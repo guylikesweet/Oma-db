@@ -119,7 +119,7 @@ jobs:
       # ------------------------------------------------------------
       - name: Install sqflite web binaries
         shell: bash
-        run: dart run sqflite_common_ffi_web:setup
+        run: dart run sqflite_common_ffi_web:setup --force
 
       # ------------------------------------------------------------
       # 5. BUILD (release)
