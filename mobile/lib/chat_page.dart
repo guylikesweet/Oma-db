@@ -408,7 +408,7 @@ class _ChatPageState extends State<ChatPage> {
       builder: (dialogContext) => AlertDialog(
         title: const Text('Activate Annie AI'),
         content: const Text(
-          'Annie uses Qwen2.5 0.5B Instruct (Apache-2.0) and needs a one-time download of about 491 MB. It requires a 64-bit ARM Android 8+ phone. The model is stored on this phone and text generation runs on-device. Live Oma records and saving replies to team chat need an internet connection. If a connection drops, Annie may use the last securely cached snapshot for this staff account (up to 24 hours), which may be out of date. Mobile data charges may apply.',
+          'Annie uses Qwen2.5 0.5B Instruct (Apache-2.0) and needs a one-time download of about 491 MB. It requires a 64-bit ARM Android 8+ phone. The model is stored on this phone and text generation runs on-device. Live Oma records and saving replies to team chat need an internet connection. If a connection drops during download, Oma automatically retries and resumes from the saved bytes. You can also pause here and resume later from More → Download resources. Annie may use the last securely cached snapshot for this staff account (up to 24 hours), which may be out of date. Mobile data charges may apply.',
         ),
         actions: [
           TextButton(
@@ -442,7 +442,7 @@ class _ChatPageState extends State<ChatPage> {
               const SizedBox(height: 12),
               Text('${(value * 100).toStringAsFixed(0)}% • One-time download'),
               const SizedBox(height: 4),
-              const Text('Keep Oma open until the download finishes.'),
+              const Text('If internet drops, the download waits and resumes automatically. Pause to save progress and continue later from More → Download resources.'),
             ],
           ),
         ),
@@ -453,7 +453,7 @@ class _ChatPageState extends State<ChatPage> {
               unawaited(ai.cancelDownload());
               Navigator.pop(dialogContext);
             },
-            child: const Text('Cancel'),
+            child: const Text('Pause'),
           ),
         ],
       ),
