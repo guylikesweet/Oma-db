@@ -47,5 +47,8 @@ final createSaleProvider = Provider<CreateSale>((ref) {
 
 
 final productRepositoryProvider = Provider<ProductRepository>((ref) {
-  return ProductRepositoryImpl(ref.watch(localDatabaseProvider));
+  return ProductRepositoryImpl(
+    ref.watch(localDatabaseProvider),
+    ref.watch(apiClientProvider),
+  );
 });
