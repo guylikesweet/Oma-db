@@ -844,8 +844,14 @@ def delete_product_image(product_id):
 @api_bp.route("/v1/sales", methods=("GET",))
 @require_api_token
 def v1_sales():
-    limit = request.args.get("limit", default=100, type=int)
-    sales = Sale.query.order_by(Sale.id.desc()).limit(min(max(limit, 1), 500)).all()
+    limit = min(max(request.args.get("limit", default=100, type=int), 1), 500)
+    offset = max(request.args.get("offset", default=0, type=int), 0)
+    sales = (
+        Sale.query.order_by(Sale.id.desc())
+        .offset(offset)
+        .limit(limit)
+        .all()
+    )
     return jsonify([_sale_json(s) for s in sales])
 
 
