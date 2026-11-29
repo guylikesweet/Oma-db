@@ -533,7 +533,7 @@ def _draw_content(img, ctx, logo, qr_img, gap):
     note_font = _font(24)
     note_lines = _wrap(note_font, note_text, inner_w - 60) if note_text else []
     note_line_h = 31
-    box_h = max(150, 112 + len(note_lines) * note_line_h + 18)
+    box_h = max(170, 130 + len(note_lines) * note_line_h + 18)
     d.rounded_rectangle([MARGIN, y, W - MARGIN, y + box_h], radius=26, fill=TOTAL_BG,
                         outline=ORANGE, width=3)
     label_text = str(ctx.get("total_label", "ORDER TOTAL"))
