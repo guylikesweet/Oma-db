@@ -494,6 +494,16 @@ class ApiClient {
   Future<Map<String, dynamic>> salePayments(int id) =>
       _map('GET', '/v1/sales/' + id.toString() + '/payments');
 
+  Future<Map<String, dynamic>> voidSalePayment(
+    int saleId,
+    int paymentId, {
+    required String reason,
+  }) => _map(
+    'POST',
+    '/v1/sales/$saleId/payments/$paymentId/void',
+    body: {'reason': reason},
+  );
+
   Future<Map<String, dynamic>> recordSalePayment(int id, {
     required double amount,
     required String transactionReference,
