@@ -1490,14 +1490,11 @@ class _WebSalesPageState extends State<WebSalesPage> {
                                 'Notify customer on WhatsApp',
                               ),
                             ),
-                        ],
                           ),
                         ],
                       ),
-                    ],
-                  ),
-                ),
-              );
+                    ),
+                  );
                 },
               ),
       ),
