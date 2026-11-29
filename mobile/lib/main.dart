@@ -515,13 +515,6 @@ ThemeData brandTheme(Brightness brightness) {
       headerBackgroundColor: scheme.primaryContainer,
       headerForegroundColor: scheme.onPrimaryContainer,
     ),
-    progressIndicatorTheme: ProgressIndicatorThemeData(color: scheme.primary),
-    listTileTheme: ListTileThemeData(
-      iconColor: scheme.onSurfaceVariant,
-      textColor: scheme.onSurface,
-      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-    ),
   );
 }
 
