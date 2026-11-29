@@ -60,7 +60,7 @@ class _ProfilePageState extends State<ProfilePage> {
           // Keep the initials fallback if the protected avatar cannot be loaded.
         }
       }
-      setState(() => loading = false);
+      if (mounted) setState(() => loading = false);
     } catch (e) {
       if (mounted) setState(() { loading = false; error = userFacingError(e); });
     }
@@ -134,100 +134,229 @@ class _ProfilePageState extends State<ProfilePage> {
         ? MemoryImage(photo!)
         : (currentPhotoBytes == null ? null : MemoryImage(currentPhotoBytes!));
     return CircleAvatar(
-      radius: 54,
+      radius: 43,
       backgroundColor: Theme.of(context).colorScheme.primaryContainer,
       backgroundImage: image,
       child: image == null
           ? Text(
               username.text.isEmpty ? '?' : username.text[0].toUpperCase(),
-              style: const TextStyle(fontSize: 36, fontWeight: FontWeight.w800),
+              style: const TextStyle(fontSize: 30, fontWeight: FontWeight.w900),
             )
           : null,
     );
   }
 
+  Widget _section(String title, String subtitle, IconData icon, List<Widget> children) {
+    final scheme = Theme.of(context).colorScheme;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(children: [
+              Container(
+                width: 38,
+                height: 38,
+                decoration: BoxDecoration(
+                  color: scheme.primaryContainer,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Icon(icon, color: scheme.onPrimaryContainer, size: 20),
+              ),
+              const SizedBox(width: 11),
+              Expanded(child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(title, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w900)),
+                  const SizedBox(height: 2),
+                  Text(subtitle, style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant)),
+                ],
+              )),
+            ]),
+            const SizedBox(height: 17),
+            ...children,
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _passwordField({
+    required TextEditingController controller,
+    required String label,
+    required bool obscure,
+    required VoidCallback toggle,
+    bool required = false,
+  }) {
+    return TextField(
+      controller: controller,
+      enabled: !saving,
+      obscureText: obscure,
+      autofillHints: required ? const [AutofillHints.password] : null,
+      decoration: InputDecoration(
+        labelText: label,
+        prefixIcon: const Icon(Icons.lock_outline_rounded),
+        suffixIcon: IconButton(
+          tooltip: obscure ? 'Show password' : 'Hide password',
+          onPressed: saving ? null : toggle,
+          icon: Icon(obscure ? Icons.visibility_outlined : Icons.visibility_off_outlined),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    if (loading) return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    final scheme = Theme.of(context).colorScheme;
+    if (loading) {
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    }
+
     return Scaffold(
       appBar: AppBar(title: const Text('My profile')),
-      body: ListView(
-        padding: const EdgeInsets.all(20),
-        children: [
-          Center(
-            child: Stack(
-              alignment: Alignment.bottomRight,
-              children: [
-                avatar(),
-                IconButton.filled(
-                  onPressed: saving ? null : pickPhoto,
-                  icon: const Icon(Icons.camera_alt_outlined),
+      body: SafeArea(
+        top: false,
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
+          children: [
+            Container(
+              padding: const EdgeInsets.all(19),
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [scheme.primary, scheme.primary.withValues(alpha: .82)],
                 ),
-              ],
+                borderRadius: BorderRadius.circular(24),
+              ),
+              child: Row(children: [
+                Stack(
+                  alignment: Alignment.bottomRight,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(3),
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        border: Border.all(color: Colors.white.withValues(alpha: .7), width: 2),
+                      ),
+                      child: avatar(),
+                    ),
+                    IconButton.filled(
+                      tooltip: 'Change profile photo',
+                      onPressed: saving ? null : pickPhoto,
+                      style: IconButton.styleFrom(
+                        backgroundColor: Colors.white,
+                        foregroundColor: scheme.primary,
+                        minimumSize: const Size(38, 38),
+                      ),
+                      icon: const Icon(Icons.camera_alt_rounded, size: 18),
+                    ),
+                  ],
+                ),
+                const SizedBox(width: 16),
+                Expanded(child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      username.text.trim().isEmpty ? 'Your account' : username.text.trim(),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(color: Colors.white, fontSize: 19, fontWeight: FontWeight.w900),
+                    ),
+                    const SizedBox(height: 5),
+                    Text(
+                      'OmaSales team account',
+                      style: TextStyle(color: Colors.white.withValues(alpha: .86), fontSize: 12),
+                    ),
+                    const SizedBox(height: 10),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: .16),
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                      child: const Text('PROFILE & SECURITY', style: TextStyle(
+                        color: Colors.white, fontSize: 9, letterSpacing: 1, fontWeight: FontWeight.w900,
+                      )),
+                    ),
+                  ],
+                )),
+              ]),
             ),
-          ),
-          const SizedBox(height: 12),
-          const Center(child: Text('Profile photo is automatically compressed for team use.')),
-          const SizedBox(height: 24),
-          TextField(
-            controller: username,
-            enabled: !saving,
-            decoration: const InputDecoration(labelText: 'Username', prefixIcon: Icon(Icons.person_outline)),
-          ),
-          const SizedBox(height: 14),
-          TextField(
-            controller: currentPassword,
-            enabled: !saving,
-            obscureText: obscureCurrentPassword,
-            decoration: InputDecoration(
-              labelText: 'Current password (required when changing it)',
-              prefixIcon: const Icon(Icons.lock_outline),
-              suffixIcon: IconButton(
-                onPressed: () => setState(() => obscureCurrentPassword = !obscureCurrentPassword),
-                icon: Icon(
-                  obscureCurrentPassword ? Icons.visibility : Icons.visibility_off,
+            const SizedBox(height: 10),
+            Text(
+              'Your photo is automatically compressed for team use.',
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant),
+            ),
+            const SizedBox(height: 16),
+            _section('Personal details', 'Manage how your name appears in OmaSales.', Icons.person_outline_rounded, [
+              TextField(
+                controller: username,
+                enabled: !saving,
+                textCapitalization: TextCapitalization.none,
+                decoration: const InputDecoration(
+                  labelText: 'Username',
+                  prefixIcon: Icon(Icons.alternate_email_rounded),
                 ),
               ),
-            ),
-          ),
-          const SizedBox(height: 14),
-          TextField(
-            controller: password,
-            enabled: !saving,
-            obscureText: obscurePassword,
-            decoration: InputDecoration(
-              labelText: 'New password (optional)',
-              prefixIcon: const Icon(Icons.lock_outline),
-              suffixIcon: IconButton(
-                onPressed: () => setState(() => obscurePassword = !obscurePassword),
-                icon: Icon(obscurePassword ? Icons.visibility : Icons.visibility_off),
+            ]),
+            const SizedBox(height: 12),
+            _section('Password & security', 'Change your password without losing your account.', Icons.shield_outlined, [
+              _passwordField(
+                controller: currentPassword,
+                label: 'Current password (required to change it)',
+                obscure: obscureCurrentPassword,
+                toggle: () => setState(() => obscureCurrentPassword = !obscureCurrentPassword),
+                required: true,
               ),
-            ),
-          ),
-          const SizedBox(height: 14),
-          TextField(
-            controller: confirm,
-            enabled: !saving,
-            obscureText: obscureConfirm,
-            decoration: InputDecoration(
-              labelText: 'Confirm new password',
-              suffixIcon: IconButton(
-                onPressed: () => setState(() => obscureConfirm = !obscureConfirm),
-                icon: Icon(obscureConfirm ? Icons.visibility : Icons.visibility_off),
+              const SizedBox(height: 12),
+              _passwordField(
+                controller: password,
+                label: 'New password (optional)',
+                obscure: obscurePassword,
+                toggle: () => setState(() => obscurePassword = !obscurePassword),
               ),
+              const SizedBox(height: 12),
+              _passwordField(
+                controller: confirm,
+                label: 'Confirm new password',
+                obscure: obscureConfirm,
+                toggle: () => setState(() => obscureConfirm = !obscureConfirm),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'Changing your password resets the saved biometric sign-in on this device.',
+                style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant, height: 1.4),
+              ),
+            ]),
+            if (error != null) ...[
+              const SizedBox(height: 12),
+              Container(
+                padding: const EdgeInsets.all(13),
+                decoration: BoxDecoration(
+                  color: scheme.errorContainer,
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Icon(Icons.error_outline_rounded, color: scheme.onErrorContainer),
+                  const SizedBox(width: 9),
+                  Expanded(child: Text(error!, style: TextStyle(color: scheme.onErrorContainer))),
+                ]),
+              ),
+            ],
+            const SizedBox(height: 18),
+            FilledButton.icon(
+              onPressed: saving ? null : save,
+              icon: saving
+                  ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                  : const Icon(Icons.check_rounded),
+              label: Text(saving ? 'Saving changes…' : 'Save profile changes'),
+              style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(54)),
             ),
-          ),
-          if (error != null) ...[
-            const SizedBox(height: 14),
-            Text(error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
           ],
-          const SizedBox(height: 24),
-          FilledButton.icon(
-            onPressed: saving ? null : save,
-            icon: const Icon(Icons.save_outlined),
-            label: Text(saving ? 'Saving…' : 'Save profile'),
-          ),
-        ],
+        ),
       ),
     );
   }
