@@ -6027,7 +6027,11 @@ class _DownloadResourcesPageState extends State<DownloadResourcesPage> {
   @override
   void initState() {
     super.initState();
-    _refresh();
+    if (kIsWeb) {
+      _status = 'Annie’s downloadable model is available in the Android app.';
+    } else {
+      _refresh();
+    }
   }
 
   Future<void> _refresh() async {
@@ -6053,7 +6057,7 @@ class _DownloadResourcesPageState extends State<DownloadResourcesPage> {
       '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
 
   Future<void> _startOrResume() async {
-    if (_running || _installed) return;
+    if (kIsWeb || _running || _installed) return;
     setState(() {
       _running = true;
       _paused = false;
@@ -6147,6 +6151,13 @@ class _DownloadResourcesPageState extends State<DownloadResourcesPage> {
             ),
           ),
           const SizedBox(height: 16),
+          if (kIsWeb)
+            const Card(child: ListTile(
+              leading: Icon(Icons.phone_android_rounded),
+              title: Text('Available in the Android app'),
+              subtitle: Text('Download Annie AI on your Android device from More → Download resources.'),
+            ))
+          else
           Card(
             clipBehavior: Clip.antiAlias,
             child: Padding(
