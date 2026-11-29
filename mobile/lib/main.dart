@@ -4846,6 +4846,47 @@ class _ChangePasswordDialogState
       );
 }
 
+Widget _syncQueueHero(BuildContext context, int count) {
+  final scheme = Theme.of(context).colorScheme;
+  return Container(
+    padding: const EdgeInsets.fromLTRB(18, 18, 18, 18),
+    decoration: BoxDecoration(
+      gradient: const LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: [Color(0xFF172A22), Color(0xFF365244)],
+      ),
+      borderRadius: BorderRadius.circular(22),
+    ),
+    child: Row(children: [
+      Expanded(child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text('OFFLINE RELIABILITY',
+            style: TextStyle(color: Color(0xFFBCE8D5), fontSize: 9,
+              fontWeight: FontWeight.w900, letterSpacing: 1.2)),
+          const SizedBox(height: 7),
+          const Text('Sync control',
+            style: TextStyle(color: Colors.white, fontSize: 22,
+              fontWeight: FontWeight.w900, letterSpacing: -.6)),
+          const SizedBox(height: 4),
+          Text('$' + "{count} operation" + "${count == 1 ? '' : 's'}" + ' in the local queue',
+            style: TextStyle(color: Colors.white.withValues(alpha: .78),
+              fontSize: 11)),
+        ],
+      )),
+      Container(
+        width: 50, height: 50,
+        decoration: BoxDecoration(
+          color: scheme.secondary.withValues(alpha: .18),
+          borderRadius: BorderRadius.circular(16),
+        ),
+        child: const Icon(Icons.sync_rounded,
+          color: Color(0xFFFFA17B), size: 27),
+      ),
+    ]),
+  );
+}
 class SyncQueuePage extends StatefulWidget {
   const SyncQueuePage({
     super.key,
@@ -4944,15 +4985,38 @@ class _SyncQueuePageState
             final rows = s.data!;
 
             if (rows.isEmpty) {
-              return const Center(
-                child: Text('No queued operations.'),
+              return ListView(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
+                children: [
+                  _syncQueueHero(context, 0),
+                  const SizedBox(height: 18),
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 28, horizontal: 18),
+                      child: Column(children: [
+                        Icon(Icons.cloud_done_rounded,
+                          size: 38, color: Theme.of(context).colorScheme.primary),
+                        const SizedBox(height: 10),
+                        const Text('Everything is up to date',
+                          style: TextStyle(fontWeight: FontWeight.w900, fontSize: 15)),
+                        const SizedBox(height: 4),
+                        Text('There are no local operations waiting to sync.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant,
+                            fontSize: 12)),
+                      ]),
+                    ),
+                  ),
+                ],
               );
             }
 
             return ListView.builder(
-              itemCount: rows.length,
+              padding: const EdgeInsets.fromLTRB(12, 10, 12, 24),
+              itemCount: rows.length + 1,
               itemBuilder: (_, i) {
-                final x = rows[i];
+                if (i == 0) return _syncQueueHero(context, rows.length);
+                final x = rows[i - 1];
                 final status =
                     x['status']?.toString() ?? '';
 
