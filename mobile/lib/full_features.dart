@@ -5083,11 +5083,51 @@ class _UsersPageState
                 ],
               )
             : ListView.builder(
-                itemCount: rows.length,
+                padding: const EdgeInsets.fromLTRB(12, 10, 12, 24),
+                itemCount: rows.length + 1,
                 itemBuilder: (_, index) {
+                  if (index == 0) {
+                    return Container(
+                      margin: const EdgeInsets.only(bottom: 12),
+                      padding: const EdgeInsets.fromLTRB(18, 17, 18, 18),
+                      decoration: BoxDecoration(
+                        gradient: const LinearGradient(
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                          colors: [Color(0xFF182B23), Color(0xFF365244)],
+                        ),
+                        borderRadius: BorderRadius.circular(22),
+                      ),
+                      child: Row(
+                        children: [
+                          const Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text('PEOPLE & PERMISSIONS',
+                                  style: TextStyle(color: Color(0xFFBCE8D5),
+                                    fontSize: 9, fontWeight: FontWeight.w900,
+                                    letterSpacing: 1.2)),
+                                SizedBox(height: 7),
+                                Text('Team access',
+                                  style: TextStyle(color: Colors.white,
+                                    fontSize: 22, fontWeight: FontWeight.w900,
+                                    letterSpacing: -.6)),
+                                SizedBox(height: 4),
+                                Text('Manage the people behind your operations.',
+                                  style: TextStyle(color: Colors.white70, fontSize: 11)),
+                              ],
+                            ),
+                          ),
+                          const Icon(Icons.admin_panel_settings_rounded,
+                            color: Color(0xFFFFA17B), size: 38),
+                        ],
+                      ),
+                    );
+                  }
                   final user =
                       Map<String, dynamic>.from(
-                    rows[index] as Map,
+                    rows[index - 1] as Map,
                   );
 
                   final isPrimary = user['is_primary_admin'] == true;
