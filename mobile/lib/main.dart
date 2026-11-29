@@ -3703,8 +3703,7 @@ class _StockSummaryCard extends StatelessWidget {
   final Color color;
 
   @override
-  Widget build(BuildContext context) => Expanded(
-    child: Container(
+  Widget build(BuildContext context) => Container(
       padding: const EdgeInsets.all(11),
       decoration: BoxDecoration(
         color: Theme.of(context).colorScheme.surfaceContainerLowest,
@@ -3721,8 +3720,7 @@ class _StockSummaryCard extends StatelessWidget {
             color: Theme.of(context).colorScheme.onSurfaceVariant,
             fontWeight: FontWeight.w600)),
       ]),
-    ),
-  );
+    );
 }
 
 class StockPage extends StatefulWidget {
