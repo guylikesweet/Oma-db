@@ -3188,6 +3188,14 @@ class _SalesPageState extends State<SalesPage> {
   }
 
   @override
+  void didUpdateWidget(covariant SalesPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.refreshKey != widget.refreshKey) {
+      _serverRowsCache = null;
+    }
+  }
+
+  @override
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(
           title: const Text('Sales'),
