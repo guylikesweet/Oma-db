@@ -526,15 +526,26 @@ def _draw_content(img, ctx, logo, qr_img, gap):
     y += table_h + 24 + gap
 
     # 6. total box ----------------------------------------------------------
-    box_h = 128
+    # Keep the explanatory note on its own row. Previously it shared the
+    # amount's baseline, so longer notes (e.g. "products only · shipping
+    # billed separately") collided with the large total on narrow receipts.
+    note_text = str(ctx.get("total_note") or "").strip()
+    note_font = _font(24)
+    note_lines = _wrap(note_font, note_text, inner_w - 60) if note_text else []
+    note_line_h = 31
+    box_h = max(150, 112 + len(note_lines) * note_line_h + 18)
     d.rounded_rectangle([MARGIN, y, W - MARGIN, y + box_h], radius=26, fill=TOTAL_BG,
                         outline=ORANGE, width=3)
-    d.text((MARGIN + 30, y + 26), ctx.get("total_label", "ORDER TOTAL"),
-           font=_font(36, True), fill=INK)
-    if ctx.get("total_note"):
-        d.text((MARGIN + 30, y + 76), ctx["total_note"], font=_font(27), fill=GREY)
-    _money(d, W - MARGIN - 30, y + 28, ctx["total_text"],
-           66 if len(ctx["total_text"]) <= 10 else 54, GREEN)
+    label_text = str(ctx.get("total_label", "ORDER TOTAL"))
+    label_font = _fit_font(label_text, inner_w - 60, 34, True, 24)
+    d.text((MARGIN + 30, y + 16), label_text, font=label_font, fill=INK)
+    amount_text = str(ctx["total_text"])
+    amount_font = _fit_font(amount_text, inner_w - 60, 58, True, 34)
+    _money(d, W - MARGIN - 30, y + 55, amount_text,
+           amount_font.size, GREEN)
+    for index, note_line in enumerate(note_lines):
+        d.text((MARGIN + 30, y + 116 + index * note_line_h),
+               note_line, font=note_font, fill=GREY)
     y += box_h + 24 + gap
 
     # 7. dedicated payment summary -----------------------------------------
