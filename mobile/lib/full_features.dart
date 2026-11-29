@@ -356,6 +356,37 @@ class _WebsiteFeaturesPageState extends State<WebsiteFeaturesPage> {
   }
 }
 
+Widget _webProductsHero(BuildContext context, int count) {
+  final scheme = Theme.of(context).colorScheme;
+  return Container(
+    margin: const EdgeInsets.only(bottom: 12),
+    padding: const EdgeInsets.fromLTRB(18, 18, 18, 18),
+    decoration: const BoxDecoration(
+      gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight,
+        colors: [Color(0xFF062F24), Color(0xFF087653)]),
+      borderRadius: BorderRadius.all(Radius.circular(22)),
+    ),
+    child: Row(children: [
+      Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const Text('PRODUCT INTELLIGENCE',
+          style: TextStyle(color: Color(0xFFBCE8D5), fontSize: 9,
+            fontWeight: FontWeight.w900, letterSpacing: 1.2)),
+        const SizedBox(height: 7),
+        const Text('Your catalogue',
+          style: TextStyle(color: Colors.white, fontSize: 22,
+            fontWeight: FontWeight.w900, letterSpacing: -.6)),
+        const SizedBox(height: 4),
+        Text('${count} product${count == 1 ? '' : 's'} in your catalogue',
+          style: TextStyle(color: Colors.white.withValues(alpha: .78), fontSize: 11)),
+      ])),
+      Container(width: 50, height: 50,
+        decoration: BoxDecoration(color: scheme.secondary.withValues(alpha: .18),
+          borderRadius: BorderRadius.circular(16)),
+        child: const Icon(Icons.inventory_2_rounded,
+          color: Color(0xFFFFA17B), size: 27)),
+    ]),
+  );
+}
 class WebProductsPage extends StatefulWidget {
   const WebProductsPage({
     super.key,
@@ -873,19 +904,37 @@ class _WebProductsPageState extends State<WebProductsPage> {
               onRefresh: load,
               child: rows.isEmpty
                   ? ListView(
-                      children: const [
-                        SizedBox(height: 160),
-                        Center(
-                          child: Text('No products found.'),
+                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
+                      children: [
+                        _webProductsHero(context, 0),
+                        const SizedBox(height: 16),
+                        Card(
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 28, horizontal: 18),
+                            child: Column(children: [
+                              Icon(Icons.inventory_2_outlined, size: 38,
+                                color: Theme.of(context).colorScheme.primary),
+                              const SizedBox(height: 10),
+                              const Text('Your catalogue is ready',
+                                style: TextStyle(fontWeight: FontWeight.w900, fontSize: 15)),
+                              const SizedBox(height: 4),
+                              Text('Add products to manage pricing, photos and stock in one place.',
+                                textAlign: TextAlign.center,
+                                style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant,
+                                  fontSize: 12)),
+                            ]),
+                          ),
                         ),
                       ],
                     )
                   : ListView.builder(
-                      itemCount: rows.length,
+                      padding: const EdgeInsets.fromLTRB(12, 10, 12, 24),
+                      itemCount: rows.length + 1,
                       itemBuilder: (_, index) {
+                        if (index == 0) return _webProductsHero(context, rows.length);
                         final product =
                             Map<String, dynamic>.from(
-                          rows[index] as Map,
+                          rows[index - 1] as Map,
                         );
 
                         return Card(
@@ -983,8 +1032,34 @@ class ProductDetailsPage extends StatelessWidget {
         title: Text('${product['name'] ?? 'Product'}'),
       ),
       body: ListView(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
         children: [
+          Container(
+            margin: const EdgeInsets.only(bottom: 14),
+            padding: const EdgeInsets.fromLTRB(18, 17, 18, 17),
+            decoration: const BoxDecoration(
+              gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight,
+                colors: [Color(0xFF172A22), Color(0xFF365244)]),
+              borderRadius: BorderRadius.all(Radius.circular(22)),
+            ),
+            child: Row(children: [
+              Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                const Text('CATALOGUE / PRODUCT PROFILE',
+                  style: TextStyle(color: Color(0xFFBCE8D5), fontSize: 9,
+                    fontWeight: FontWeight.w900, letterSpacing: 1.1)),
+                const SizedBox(height: 7),
+                Text('${product['name'] ?? 'Product details'}',
+                  maxLines: 2, overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(color: Colors.white, fontSize: 20,
+                    fontWeight: FontWeight.w900, letterSpacing: -.5)),
+                const SizedBox(height: 4),
+                Text('Product information, imagery and commercial details.',
+                  style: TextStyle(color: Colors.white.withValues(alpha: .78), fontSize: 11)),
+              ])),
+              const SizedBox(width: 10),
+              const Icon(Icons.inventory_2_rounded, color: Color(0xFFFFA17B), size: 34),
+            ]),
+          ),
           Card(
             clipBehavior: Clip.antiAlias,
             child: imageId != null
@@ -4203,6 +4278,31 @@ class _ReportPageState extends State<ReportPage> {
       appBar: AppBar(title: Text(widget.title)),
       body: Column(
         children: [
+          Container(
+            width: double.infinity,
+            margin: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+            padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
+            decoration: const BoxDecoration(
+              gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight,
+                colors: [Color(0xFF062F24), Color(0xFF087653)]),
+              borderRadius: BorderRadius.all(Radius.circular(22)),
+            ),
+            child: Row(children: [
+              Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                const Text('BUSINESS INTELLIGENCE',
+                  style: TextStyle(color: Color(0xFFBCE8D5), fontSize: 9,
+                    fontWeight: FontWeight.w900, letterSpacing: 1.15)),
+                const SizedBox(height: 6),
+                Text(widget.title,
+                  style: const TextStyle(color: Colors.white, fontSize: 20,
+                    fontWeight: FontWeight.w900, letterSpacing: -.5)),
+                const SizedBox(height: 3),
+                Text('A focused view of your business performance.',
+                  style: TextStyle(color: Colors.white.withValues(alpha: .78), fontSize: 11)),
+              ])),
+              const Icon(Icons.insights_rounded, color: Color(0xFFFFA17B), size: 31),
+            ]),
+          ),
           if (widget.loadRange != null)
             Padding(
               padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
