@@ -6063,7 +6063,10 @@ class _DownloadResourcesPageState extends State<DownloadResourcesPage> {
       await _annie.downloadModel(
         onProgress: (value) {
           if (!mounted) return;
-          setState(() => _progress = value);
+          setState(() {
+            _progress = value;
+            _partialBytes = (value * AnnieLocalAi.expectedModelBytes).round();
+          });
         },
         onStatus: (value) {
           if (!mounted) return;
