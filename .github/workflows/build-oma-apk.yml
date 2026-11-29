@@ -174,7 +174,7 @@ jobs:
           test -s "$APK"
           AAPT="$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -n 1)"
           test -n "$AAPT"
-          "$AAPT" dump badging "$APK" | grep -F "sdkVersion:'26'"
+          "$AAPT" dump badging "$APK" | grep -F "sdkVersion:'34'"
           "$AAPT" dump badging "$APK" | grep -F "targetSdkVersion:'36'"
           "$AAPT" dump badging "$APK" | grep -F "package: name='com.omagroup.salesapp'"
           unzip -l "$APK" | grep -F "lib/arm64-v8a/libllama_jni.so"
