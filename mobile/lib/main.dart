@@ -1936,24 +1936,20 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
                       children: [
                         Row(
                           children: [
-                            Container(
-                              width: 34,
-                              height: 34,
-                              decoration: BoxDecoration(
-                                color: Colors.white.withValues(alpha: .13),
-                                borderRadius: BorderRadius.circular(11),
-                                border: Border.all(color: Colors.white.withValues(alpha: .16)),
-                              ),
-                              child: const Icon(Icons.auto_awesome_rounded, color: Colors.white, size: 18),
-                            ),
-                            const SizedBox(width: 10),
-                            const Text(
-                              'OMA SALES  /  BUSINESS',
-                              style: TextStyle(
-                                color: Color(0xFFD6F5E7),
-                                fontSize: 10,
-                                fontWeight: FontWeight.w900,
-                                letterSpacing: 1.35,
+                            Image.asset(
+                              'assets/images/logo.png',
+                              width: 174,
+                              height: 42,
+                              fit: BoxFit.contain,
+                              alignment: Alignment.centerLeft,
+                              errorBuilder: (_, __, ___) => const Text(
+                                'OMA',
+                                style: TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 25,
+                                  fontWeight: FontWeight.w900,
+                                  letterSpacing: 2.2,
+                                ),
                               ),
                             ),
                             const Spacer(),
