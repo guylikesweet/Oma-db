@@ -2172,11 +2172,51 @@ class _BatchesPageState extends State<BatchesPage> {
                 ],
               )
             : ListView.builder(
-                itemCount: rows.length,
+                padding: const EdgeInsets.only(top: 8, bottom: 24),
+                itemCount: rows.length + 1,
                 itemBuilder: (_, index) {
+                  if (index == 0) {
+                    return Container(
+                      margin: const EdgeInsets.fromLTRB(12, 4, 12, 10),
+                      padding: const EdgeInsets.fromLTRB(18, 17, 18, 18),
+                      decoration: BoxDecoration(
+                        gradient: const LinearGradient(
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                          colors: [Color(0xFF073B2C), Color(0xFF087653)],
+                        ),
+                        borderRadius: BorderRadius.circular(22),
+                      ),
+                      child: Row(
+                        children: [
+                          const Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text('GLOBAL FULFILMENT',
+                                  style: TextStyle(color: Color(0xFFBCE8D5),
+                                    fontSize: 9, fontWeight: FontWeight.w900,
+                                    letterSpacing: 1.2)),
+                                SizedBox(height: 7),
+                                Text('Shipment control',
+                                  style: TextStyle(color: Colors.white,
+                                    fontSize: 22, fontWeight: FontWeight.w900,
+                                    letterSpacing: -.6)),
+                                SizedBox(height: 4),
+                                Text('Track departures, manifests and arrivals.',
+                                  style: TextStyle(color: Colors.white70, fontSize: 11)),
+                              ],
+                            ),
+                          ),
+                          const Icon(Icons.public_rounded,
+                            color: Color(0xFFFFA17B), size: 39),
+                        ],
+                      ),
+                    );
+                  }
                   final batch =
                       Map<String, dynamic>.from(
-                    rows[index] as Map,
+                    rows[index - 1] as Map,
                   );
 
                   final saleCount =
