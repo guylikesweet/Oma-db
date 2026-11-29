@@ -3263,17 +3263,66 @@ class _DeliveryDetailPageState
                 children: [
                   if (error != null)
                     Padding(
-                      padding:
-                          const EdgeInsets.only(bottom: 12),
-                      child: Text(
-                        error!,
-                        style: TextStyle(
-                          color: Theme.of(context)
-                              .colorScheme
-                              .error,
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: Material(
+                        color: Theme.of(context).colorScheme.errorContainer,
+                        borderRadius: BorderRadius.circular(14),
+                        child: Padding(
+                          padding: const EdgeInsets.all(12),
+                          child: Row(children: [
+                            Icon(Icons.warning_amber_rounded,
+                              color: Theme.of(context).colorScheme.onErrorContainer),
+                            const SizedBox(width: 9),
+                            Expanded(child: Text(error!,
+                              style: TextStyle(
+                                color: Theme.of(context).colorScheme.onErrorContainer))),
+                          ]),
                         ),
                       ),
                     ),
+                  Container(
+                    margin: const EdgeInsets.only(bottom: 16),
+                    padding: const EdgeInsets.fromLTRB(18, 18, 18, 17),
+                    decoration: const BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: [Color(0xFF062F24), Color(0xFF087653), Color(0xFF0B5941)],
+                      ),
+                      borderRadius: BorderRadius.all(Radius.circular(23)),
+                    ),
+                    child: Row(children: [
+                      Expanded(child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text('LAST-MILE / DELIVERY RECORD',
+                            style: TextStyle(color: Color(0xFFBCE8D5),
+                              fontSize: 9, fontWeight: FontWeight.w900,
+                              letterSpacing: 1.15)),
+                          const SizedBox(height: 8),
+                          Text('Delivery #$id',
+                            style: const TextStyle(color: Colors.white,
+                              fontSize: 23, fontWeight: FontWeight.w900,
+                              letterSpacing: -.6)),
+                          const SizedBox(height: 5),
+                          Text('A clear view of this parcel’s dispatch and handover.',
+                            style: TextStyle(color: Colors.white.withValues(alpha: .78),
+                              fontSize: 11, height: 1.4)),
+                        ],
+                      )),
+                      const SizedBox(width: 10),
+                      Container(
+                        width: 50,
+                        height: 50,
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFFF8A62).withValues(alpha: .18),
+                          borderRadius: BorderRadius.circular(16),
+                        ),
+                        child: const Icon(Icons.local_shipping_rounded,
+                          color: Color(0xFFFFA17B), size: 26),
+                      ),
+                    ]),
+                  ),
                   Wrap(
                     spacing: 8,
                     children: [
