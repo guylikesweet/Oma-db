@@ -1885,39 +1885,166 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
         slivers: [
           SliverToBoxAdapter(
             child: Padding(
-              padding: EdgeInsets.fromLTRB(wide ? 28 : 18, 20, wide ? 28 : 18, 8),
-              child: Row(children: [
-                Expanded(child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('OMA SALES',
-                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                        color: scheme.primary, fontWeight: FontWeight.w900,
-                        letterSpacing: 1.5)),
-                    const SizedBox(height: 5),
-                    Text('Your business, at a glance',
-                      style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                        fontWeight: FontWeight.w900, letterSpacing: -.8)),
-                    const SizedBox(height: 4),
-                    Text('Welcome back, ${AppSession.username.isEmpty ? 'team' : AppSession.username}',
-                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                        color: scheme.onSurfaceVariant)),
-                  ],
-                )),
-                const SizedBox(width: 8),
-                Material(
-                  color: scheme.surfaceContainerLowest,
-                  shape: CircleBorder(side: BorderSide(color: scheme.outlineVariant)),
-                  child: IconButton(
-                    tooltip: kIsWeb ? 'Refresh' : 'Sync',
-                    onPressed: widget.syncing ? null : () => widget.onSync(silent: false),
-                    icon: widget.syncing
-                      ? const SizedBox(width: 20, height: 20,
-                          child: CircularProgressIndicator(strokeWidth: 2))
-                      : const Icon(Icons.sync_rounded),
+              padding: EdgeInsets.fromLTRB(wide ? 28 : 18, 16, wide ? 28 : 18, 8),
+              child: Container(
+                clipBehavior: Clip.antiAlias,
+                padding: const EdgeInsets.fromLTRB(21, 20, 17, 21),
+                decoration: BoxDecoration(
+                  gradient: const LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [Color(0xFF062F24), Color(0xFF087653), Color(0xFF0B5941)],
+                    stops: [0, .58, 1],
                   ),
+                  borderRadius: BorderRadius.circular(28),
+                  boxShadow: [
+                    BoxShadow(
+                      color: const Color(0xFF07583F).withValues(alpha: .22),
+                      blurRadius: 28,
+                      offset: const Offset(0, 12),
+                    ),
+                  ],
                 ),
-              ]),
+                child: Stack(
+                  children: [
+                    Positioned(
+                      right: -62,
+                      top: -82,
+                      child: Container(
+                        width: 205,
+                        height: 205,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          border: Border.all(color: Colors.white.withValues(alpha: .08), width: 1.2),
+                        ),
+                      ),
+                    ),
+                    Positioned(
+                      right: -28,
+                      bottom: -108,
+                      child: Container(
+                        width: 185,
+                        height: 185,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: brandOrange.withValues(alpha: .12),
+                        ),
+                      ),
+                    ),
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Container(
+                              width: 34,
+                              height: 34,
+                              decoration: BoxDecoration(
+                                color: Colors.white.withValues(alpha: .13),
+                                borderRadius: BorderRadius.circular(11),
+                                border: Border.all(color: Colors.white.withValues(alpha: .16)),
+                              ),
+                              child: const Icon(Icons.auto_awesome_rounded, color: Colors.white, size: 18),
+                            ),
+                            const SizedBox(width: 10),
+                            const Text(
+                              'OMA SALES  /  BUSINESS',
+                              style: TextStyle(
+                                color: Color(0xFFD6F5E7),
+                                fontSize: 10,
+                                fontWeight: FontWeight.w900,
+                                letterSpacing: 1.35,
+                              ),
+                            ),
+                            const Spacer(),
+                            Material(
+                              color: Colors.white.withValues(alpha: .13),
+                              shape: const CircleBorder(),
+                              child: IconButton(
+                                tooltip: kIsWeb ? 'Refresh dashboard' : 'Sync workspace',
+                                onPressed: widget.syncing ? null : () => widget.onSync(silent: false),
+                                icon: widget.syncing
+                                    ? const SizedBox(
+                                        width: 18,
+                                        height: 18,
+                                        child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                                      )
+                                    : const Icon(Icons.sync_rounded, color: Colors.white, size: 21),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 22),
+                        Text(
+                          'Good to see you,',
+                          style: TextStyle(
+                            color: Colors.white.withValues(alpha: .76),
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        const SizedBox(height: 3),
+                        Text(
+                          AppSession.username.isEmpty ? 'Your team' : AppSession.username,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 29,
+                            height: 1.08,
+                            fontWeight: FontWeight.w900,
+                            letterSpacing: -1.0,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          'Your business, beautifully in control.',
+                          style: TextStyle(
+                            color: Colors.white.withValues(alpha: .82),
+                            fontSize: 12,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                        const SizedBox(height: 17),
+                        Row(
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                              decoration: BoxDecoration(
+                                color: Colors.white.withValues(alpha: .12),
+                                borderRadius: BorderRadius.circular(30),
+                                border: Border.all(color: Colors.white.withValues(alpha: .14)),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Container(
+                                    width: 7,
+                                    height: 7,
+                                    decoration: const BoxDecoration(color: Color(0xFF7BE0B3), shape: BoxShape.circle),
+                                  ),
+                                  const SizedBox(width: 7),
+                                  Text(
+                                    widget.syncing ? 'SYNCING WORKSPACE' : (kIsWeb ? 'LIVE WORKSPACE' : 'WORKSPACE READY'),
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 9,
+                                      fontWeight: FontWeight.w900,
+                                      letterSpacing: .8,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const Spacer(),
+                            Icon(Icons.north_east_rounded, color: brandOrange.withValues(alpha: .95), size: 21),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
             ),
           ),
           SliverPadding(
