@@ -1494,8 +1494,10 @@ class _WebSalesPageState extends State<WebSalesPage> {
                           ),
                         ],
                       ),
-                    ),
-                  );
+                    ],
+                  ),
+                ),
+              );
                 },
               ),
       ),
@@ -2151,26 +2153,45 @@ class _BatchesPageState extends State<BatchesPage> {
                               ?.length ??
                           0;
 
+                  final scheme = Theme.of(context).colorScheme;
+                  final isAir = batch['transport_mode'] == 'air';
+                  final status = '${batch['status'] ?? 'Unknown status'}';
                   return Card(
-                    child: ListTile(
-                      leading: Icon(
-                        batch['transport_mode'] == 'air'
-                            ? Icons.flight
-                            : Icons.directions_boat,
-                        color: batch['transport_mode'] == 'air'
-                            ? Theme.of(context).colorScheme.primary
-                            : Theme.of(context).colorScheme.secondary,
-                      ),
-                      title: Text(
-                        '${batch['name'] ?? ''}',
-                      ),
-                      subtitle: Text(
-                        '${batch['transport_mode'] == 'air' ? 'Air' : 'Sea'}'
-                        ' • ${batch['status'] ?? ''}'
-                        ' • $saleCount sales',
-                      ),
+                    margin: const EdgeInsets.fromLTRB(12, 5, 12, 5),
+                    clipBehavior: Clip.antiAlias,
+                    child: InkWell(
                       onTap: () => manageBatch(batch),
-                      trailing: PopupMenuButton<String>(
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(14, 13, 6, 13),
+                        child: Row(children: [
+                          Container(
+                            width: 46,
+                            height: 46,
+                            decoration: BoxDecoration(
+                              color: (isAir ? scheme.primary : scheme.secondary).withValues(alpha: .12),
+                              borderRadius: BorderRadius.circular(15),
+                            ),
+                            child: Icon(isAir ? Icons.flight_rounded : Icons.directions_boat_rounded,
+                              color: isAir ? scheme.primary : scheme.secondary, size: 23),
+                          ),
+                          const SizedBox(width: 13),
+                          Expanded(child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text('${batch['name'] ?? ''}', style: const TextStyle(fontWeight: FontWeight.w850, fontSize: 14)),
+                              const SizedBox(height: 5),
+                              Wrap(spacing: 6, runSpacing: 5, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                                Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                  decoration: BoxDecoration(color: scheme.surfaceContainerHigh, borderRadius: BorderRadius.circular(20)),
+                                  child: Text(isAir ? 'AIR' : 'SEA', style: TextStyle(fontSize: 9, fontWeight: FontWeight.w900, color: scheme.onSurfaceVariant)),
+                                ),
+                                Text(status, style: TextStyle(fontSize: 10, color: scheme.onSurfaceVariant, fontWeight: FontWeight.w600)),
+                                Text('• $saleCount sales', style: TextStyle(fontSize: 10, color: scheme.onSurfaceVariant)),
+                              ]),
+                            ],
+                          )),
+                          PopupMenuButton<String>(
                         onSelected: (value) async {
                           if (value == 'remind') {
                             await notifyBatchPaymentReminders(context, batch['id'] as int);
