@@ -1485,7 +1485,7 @@ class _WebSalesPageState extends State<WebSalesPage> {
                             ],
                           ),
                         ],
-                      )
+                      ),
                     ),
                   );
                 },
