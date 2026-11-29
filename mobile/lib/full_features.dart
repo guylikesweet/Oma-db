@@ -3732,61 +3732,76 @@ class ReportsPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    void open(Widget page) => Navigator.push(context, MaterialPageRoute(builder: (_) => page));
+
+    Widget reportCard({
+      required IconData icon,
+      required String title,
+      required String subtitle,
+      required String detail,
+      required VoidCallback onTap,
+      required Color accent,
+    }) {
+      return Card(
+        margin: const EdgeInsets.only(bottom: 12),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Row(children: [
+              Container(
+                width: 50,
+                height: 50,
+                decoration: BoxDecoration(color: accent.withValues(alpha: .11), borderRadius: BorderRadius.circular(16)),
+                child: Icon(icon, color: accent, size: 25),
+              ),
+              const SizedBox(width: 14),
+              Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(title, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w850)),
+                const SizedBox(height: 4),
+                Text(subtitle, style: TextStyle(fontSize: 11, height: 1.35, color: scheme.onSurfaceVariant)),
+                const SizedBox(height: 7),
+                Text(detail.toUpperCase(), style: TextStyle(fontSize: 9, letterSpacing: .7, fontWeight: FontWeight.w900, color: accent)),
+              ])),
+              Icon(Icons.arrow_forward_ios_rounded, size: 15, color: scheme.onSurfaceVariant),
+            ]),
+          ),
+        ),
+      );
+    }
+
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Reports'),
-      ),
+      appBar: AppBar(title: const Text('Reports & insights')),
       body: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
         children: [
-          ListTile(
-            leading: const Icon(Icons.point_of_sale),
-            title: const Text('Sales'),
-            onTap: () => Navigator.push(
-              context,
-              MaterialPageRoute(
-                builder: (_) => ReportPage(
-                  title: 'Sales',
-                  type: 'sales',
-                  load: api.salesReport,
-                  loadRange: api.salesReport,
-                ),
-              ),
-            ),
+          Container(
+            padding: const EdgeInsets.all(18),
+            decoration: BoxDecoration(color: scheme.primaryContainer.withValues(alpha: .72), borderRadius: BorderRadius.circular(22)),
+            child: Row(children: [
+              Icon(Icons.insights_rounded, color: scheme.onPrimaryContainer, size: 28),
+              const SizedBox(width: 12),
+              Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('Business performance', style: TextStyle(color: scheme.onPrimaryContainer, fontWeight: FontWeight.w900, fontSize: 17)),
+                const SizedBox(height: 4),
+                Text('Explore your sales, fulfilment and inventory records.', style: TextStyle(color: scheme.onPrimaryContainer.withValues(alpha: .82), fontSize: 11, height: 1.35)),
+              ])),
+            ]),
           ),
-          ListTile(
-            leading: const Icon(Icons.local_shipping),
-            title: const Text('Shipping'),
-            onTap: () => Navigator.push(
-              context,
-              MaterialPageRoute(
-                builder: (_) => ReportPage(
-                  title: 'Shipping',
-                  type: 'shipping',
-                  load: api.shippingReport,
-                ),
-              ),
-            ),
-          ),
-          ListTile(
-            leading: const Icon(Icons.inventory_2),
-            title: const Text('Inventory'),
-            onTap: () => Navigator.push(
-              context,
-              MaterialPageRoute(
-                builder: (_) => ReportPage(
-                  title: 'Inventory',
-                  type: 'inventory',
-                  load: api.inventoryReport,
-                ),
-              ),
-            ),
-          ),
+          const SizedBox(height: 18),
+          reportCard(icon: Icons.point_of_sale_rounded, title: 'Sales performance', subtitle: 'Revenue, orders and sales activity', detail: 'Includes date-range filtering', accent: scheme.primary,
+            onTap: () => open(ReportPage(title: 'Sales', type: 'sales', load: api.salesReport, loadRange: api.salesReport))),
+          reportCard(icon: Icons.local_shipping_rounded, title: 'Shipping overview', subtitle: 'Shipment costs, batches and fulfilment', detail: 'Shipping report', accent: scheme.secondary,
+            onTap: () => open(ReportPage(title: 'Shipping', type: 'shipping', load: api.shippingReport))),
+          reportCard(icon: Icons.inventory_2_rounded, title: 'Inventory health', subtitle: 'Stock levels, product costs and availability', detail: 'Inventory report', accent: scheme.tertiary,
+            onTap: () => open(ReportPage(title: 'Inventory', type: 'inventory', load: api.inventoryReport))),
         ],
       ),
     );
   }
 }
-
 String _money(dynamic v) {
   if (v == null) return '₦0.00';
   final n = v is num ? v : num.tryParse('$v') ?? 0;
