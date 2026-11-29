@@ -177,7 +177,8 @@ def receipt_block_reason(sale):
         return "A cancelled order does not get a receipt."
     if (sale.payment_status or "") == "Refunded":
         return "A refunded order does not get a sales receipt."
-    if not sale.payments and (sale.payment_status or "") != "Paid":
+    active_payments = [p for p in sale.payments if not getattr(p, "voided_at", None)]
+    if not active_payments and (sale.payment_status or "") != "Paid":
         return "A receipt is available after the first verified payment is recorded."
     return None
 
