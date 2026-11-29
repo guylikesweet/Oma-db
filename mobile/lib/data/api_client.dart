@@ -471,14 +471,26 @@ class ApiClient {
   // SALES
   // ============================================================
 
-  Future<List<dynamic>> sales() {
-    return _list(
-      'GET',
-      '/v1/sales',
-      query: {
-        'limit': '1000',
-      },
-    );
+  Future<List<dynamic>> sales() async {
+    // The API caps each response page for predictable memory use. Walk every
+    // page so the history view does not silently stop at the newest 500 sales.
+    final all = <dynamic>[];
+    const pageSize = 500;
+    var offset = 0;
+    while (true) {
+      final page = await _list(
+        'GET',
+        '/v1/sales',
+        query: {
+          'limit': '$pageSize',
+          'offset': '$offset',
+        },
+      );
+      all.addAll(page);
+      if (page.length < pageSize) break;
+      offset += page.length;
+    }
+    return all;
   }
 
   Future<Map<String, dynamic>> createSale(
