@@ -1640,12 +1640,12 @@ class _SalePaymentsPageState extends State<SalePaymentsPage> {
               const SizedBox(height: 17),
               Container(
                 padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(color: Colors.white.withValues(alpha: .12), borderRadius: BorderRadius.circular(15)),
+                decoration: BoxDecoration(color: scheme.surfaceContainerLowest, borderRadius: BorderRadius.circular(15)),
                 child: Column(children: [
                   _summary('Product total', data?['total']),
                   _summary('Payments received', data?['amount_paid']),
                   _summary('Outstanding product balance', data?['outstanding']),
-                  const Text('Shipping is separate and is not included in this balance.', style: TextStyle(color: Colors.white70, fontSize: 10)),
+                  Text('Shipping is separate and is not included in this balance.', style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 10)),
                   if (data?['minimum_first_payment'] != null)
                     _summary('Minimum first payment', data?['minimum_first_payment']),
                 ]),
