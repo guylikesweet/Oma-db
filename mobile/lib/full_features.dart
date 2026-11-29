@@ -1591,6 +1591,10 @@ class _SalePaymentsPageState extends State<SalePaymentsPage> {
   @override
   Widget build(BuildContext context) {
     final payments = (data?['payments'] as List?) ?? const [];
+    final totalAmount = (data?['total'] as num?)?.toDouble() ?? 0;
+    final paidAmount = (data?['amount_paid'] as num?)?.toDouble() ?? 0;
+    final paymentProgress = totalAmount <= 0 ? 0.0 : (paidAmount / totalAmount).clamp(0.0, 1.0).toDouble();
+    final scheme = Theme.of(context).colorScheme;
     return Scaffold(
       appBar: AppBar(title: const Text('Pay Small Small'), actions: [IconButton(onPressed: load, icon: const Icon(Icons.refresh))]),
       floatingActionButton: data != null &&
@@ -1601,16 +1605,53 @@ class _SalePaymentsPageState extends State<SalePaymentsPage> {
       body: busy ? const Center(child: BrandLoader()) : error != null ? Center(child: Text(error!)) : RefreshIndicator(
         onRefresh: load,
         child: ListView(padding: const EdgeInsets.fromLTRB(16, 12, 16, 90), children: [
-          Card(child: Padding(padding: const EdgeInsets.all(16), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('Order ${data?['order_id'] ?? widget.saleId}', style: Theme.of(context).textTheme.titleLarge),
-            const SizedBox(height: 12),
-            _summary('Product total', data?['total']),
-            _summary('Payments received', data?['amount_paid']),
-            _summary('Outstanding product balance', data?['outstanding']),
-            const Text('Shipping is separate and is not included in this balance.', style: TextStyle(color: Colors.grey)),
-            if (data?['minimum_first_payment'] != null)
-              _summary('Minimum first payment', data?['minimum_first_payment']),
-          ]))),
+          Container(
+            padding: const EdgeInsets.all(18),
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [scheme.primary, scheme.primary.withValues(alpha: .84)],
+              ),
+              borderRadius: BorderRadius.circular(23),
+              boxShadow: [BoxShadow(color: scheme.primary.withValues(alpha: .15), blurRadius: 20, offset: const Offset(0, 8))],
+            ),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(children: [
+                const Icon(Icons.account_balance_wallet_rounded, color: Colors.white, size: 22),
+                const SizedBox(width: 9),
+                const Expanded(child: Text('PAY SMALL SMALL', style: TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w900, letterSpacing: 1.1))),
+                Text('Order ${data?['order_id'] ?? widget.saleId}', style: const TextStyle(color: Colors.white70, fontSize: 11, fontWeight: FontWeight.w700)),
+              ]),
+              const SizedBox(height: 18),
+              const Text('Outstanding balance', style: TextStyle(color: Colors.white70, fontSize: 11, fontWeight: FontWeight.w600)),
+              const SizedBox(height: 4),
+              Text(_money(data?['outstanding']), style: const TextStyle(color: Colors.white, fontSize: 29, fontWeight: FontWeight.w900, letterSpacing: -.8)),
+              const SizedBox(height: 14),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(20),
+                child: LinearProgressIndicator(value: paymentProgress, minHeight: 7, backgroundColor: Colors.white.withValues(alpha: .2), color: Colors.white),
+              ),
+              const SizedBox(height: 8),
+              Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+                Text('${(paymentProgress * 100).round()}% paid', style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w800)),
+                Text('${_money(data?['amount_paid'])} of ${_money(data?['total'])}', style: const TextStyle(color: Colors.white70, fontSize: 10, fontWeight: FontWeight.w600)),
+              ]),
+              const SizedBox(height: 17),
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(color: Colors.white.withValues(alpha: .12), borderRadius: BorderRadius.circular(15)),
+                child: Column(children: [
+                  _summary('Product total', data?['total']),
+                  _summary('Payments received', data?['amount_paid']),
+                  _summary('Outstanding product balance', data?['outstanding']),
+                  const Text('Shipping is separate and is not included in this balance.', style: TextStyle(color: Colors.white70, fontSize: 10)),
+                  if (data?['minimum_first_payment'] != null)
+                    _summary('Minimum first payment', data?['minimum_first_payment']),
+                ]),
+              ),
+            ]),
+          ),
           const SizedBox(height: 12),
           Text('Payment history', style: Theme.of(context).textTheme.titleMedium),
           if (payments.isEmpty) const Padding(padding: EdgeInsets.all(18), child: Text('No payments recorded yet.')),
