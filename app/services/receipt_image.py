@@ -382,42 +382,50 @@ def _draw_content(img, ctx, logo, qr_img, gap):
     Returns the y position where content ends (before the footer bar)."""
     d = ImageDraw.Draw(img)
     inner_w = W - 2 * MARGIN
-    y = 64
+    y = 32
 
-    # 1. header -------------------------------------------------------------
+    # 1. glossy Oma brand panel ---------------------------------------------
+    header_h = 352
+    panel_w = W - 64
+    gradient = Image.new("RGB", (panel_w, header_h), GREEN)
+    gd = ImageDraw.Draw(gradient)
+    top_col, bottom_col = (8, 48, 36), (21, 111, 76)
+    for gy in range(header_h):
+        t = gy / max(1, header_h - 1)
+        col = tuple(int(top_col[k] * (1 - t) + bottom_col[k] * t) for k in range(3))
+        gd.line((0, gy, panel_w, gy), fill=col)
+    panel_mask = Image.new("L", (panel_w, header_h), 0)
+    ImageDraw.Draw(panel_mask).rounded_rectangle([0, 0, panel_w - 1, header_h - 1], radius=42, fill=255)
+    img.paste(gradient, (32, y), panel_mask)
+    gloss = Image.new("RGBA", (panel_w, header_h), (0, 0, 0, 0))
+    gloss_draw = ImageDraw.Draw(gloss)
+    gloss_draw.ellipse([-80, -210, panel_w + 120, 150], fill=(255, 255, 255, 24))
+    gloss_draw.rounded_rectangle([18, 18, panel_w - 18, 84], radius=30, outline=(255, 255, 255, 30), width=2)
+    img.paste(gloss, (32, y), gloss)
     if logo is not None:
-        max_w, max_h = 640, 150
-        s = min(max_w / logo.width, max_h / logo.height)
-        lw, lh = int(logo.width * s), int(logo.height * s)
+        max_w, max_h = 610, 132
+        scale = min(max_w / logo.width, max_h / logo.height)
+        lw, lh = max(1, int(logo.width * scale)), max(1, int(logo.height * scale))
+        d.rounded_rectangle([W // 2 - 338, y + 28, W // 2 + 338, y + 180], radius=28, fill=(255, 255, 255))
         lg = logo.resize((lw, lh), Image.LANCZOS)
-        img.paste(lg, ((W - lw) // 2, y), lg)
-        y += lh + 14
-    # No logo file found: leave the space empty rather than printing plain
-    # text that only pretends to be the logo.
-    _center_text(d, y, ctx["business_name"], _fit_font(ctx["business_name"], inner_w, 36, True), GREEN)
-    y += 48
+        img.paste(lg, ((W - lw) // 2, y + 28 + (152 - lh) // 2), lg)
+    _center_text(d, y + 198, ctx["business_name"], _fit_font(ctx["business_name"], inner_w - 50, 38, True), (255, 255, 255))
     contact = []
-    if ctx.get("business_phone"):
-        contact.append("Phone: " + ctx["business_phone"])
-    if ctx.get("instagram"):
-        contact.append("Instagram: " + ctx["instagram"])
+    if ctx.get("business_phone"): contact.append("Phone: " + ctx["business_phone"])
+    if ctx.get("instagram"): contact.append("Instagram: " + ctx["instagram"])
     if contact:
-        line = "  |  ".join(contact)
-        _center_text(d, y, line, _fit_font(line, inner_w, 28, False, 20), GREY)
-        y += 40
+        line = "   •   ".join(contact)
+        _center_text(d, y + 248, line, _fit_font(line, inner_w - 60, 25, False, 19), (224, 244, 234))
     if ctx.get("business_address"):
-        for ln in _wrap(_font(26), ctx["business_address"], inner_w)[:2]:
-            _center_text(d, y, ln, _font(26), GREY)
-            y += 36
-    y += 10 + gap
+        for idx, line in enumerate(_wrap(_font(22), ctx["business_address"], inner_w - 80)[:2]):
+            _center_text(d, y + 286 + idx * 27, line, _font(22), (224, 244, 234))
+    y += header_h + 28 + gap
 
-    # 2. title bar ----------------------------------------------------------
-    d.rectangle([MARGIN, y, W - MARGIN, y + 3], fill=ORANGE)
-    y += 3
+    # 2. title and order reference ------------------------------------------
     title = "INVOICE / RECEIPT"
-    _center_text(d, y + 18, title, _fit_font(title, inner_w, 72, True), GREEN)
-    y += 18 + 88 + 8
-    d.rectangle([MARGIN, y, W - MARGIN, y + 1], fill=HAIR)
+    _center_text(d, y, title, _fit_font(title, inner_w, 58, True), GREEN)
+    y += 70
+    d.rounded_rectangle([MARGIN, y, W - MARGIN, y + 3], radius=2, fill=ORANGE)
     y += 22 + gap
 
     # 3. order info ---------------------------------------------------------
@@ -433,23 +441,18 @@ def _draw_content(img, ctx, logo, qr_img, gap):
         d.text((x, y + 50), value, font=vf, fill=INK)
     y += 50 + 56 + 4
 
-    # status pills
+    # clear payment and order status pills
     pill_h = 52
-    pf = _font(26, True)
-    ptxt = "Payment Status:"
-    pw = int(_tw(pf, ptxt) + _tw(pf, "Paid") + 120)
-    d.rounded_rectangle([col_l, y, col_l + pw, y + pill_h], radius=pill_h // 2, fill=PILL_GREEN)
-    d.text((col_l + 20, y + 13), ptxt, font=pf, fill="white")
-    bx = col_l + 20 + _tw(pf, ptxt) + 14
-    d.ellipse([bx, y + 9, bx + 38, y + 47], fill=GREEN)
-    _tick(d, bx + 19, y + 28, 20, "white", 4)
-    d.text((bx + 50, y + 13), "Paid", font=pf, fill="white")
-
-    sf = _font(26, True)
-    stxt = "Order Status: " + ctx["order_status_label"]
-    sw = int(_tw(sf, stxt) + 40)
-    d.rounded_rectangle([col_r, y, col_r + sw, y + pill_h], radius=pill_h // 2,
-                        outline=GREEN, width=3, fill="white")
+    pf = _font(23, True)
+    payment_label = ctx.get("payment_status_label", "PAID IN FULL")
+    payment_color = GREEN if payment_label == "PAID IN FULL" else ORANGE
+    pw = min(inner_w, int(_tw(pf, payment_label) + 42))
+    d.rounded_rectangle([col_l, y, col_l + pw, y + pill_h], radius=pill_h // 2, fill=payment_color)
+    d.text((col_l + 20, y + 13), payment_label, font=pf, fill="white")
+    sf = _font(23, True)
+    stxt = "ORDER  ·  " + ctx["order_status_label"].upper()
+    sw = min(inner_w, int(_tw(sf, stxt) + 40))
+    d.rounded_rectangle([col_r, y, col_r + sw, y + pill_h], radius=pill_h // 2, outline=GREEN, width=3, fill="white")
     d.text((col_r + 20, y + 13), stxt, font=sf, fill=GREEN)
     y += pill_h + 22
     d.rectangle([MARGIN, y, W - MARGIN, y + 1], fill=HAIR)
@@ -519,16 +522,48 @@ def _draw_content(img, ctx, logo, qr_img, gap):
 
     # 6. total box ----------------------------------------------------------
     box_h = 128
-    d.rounded_rectangle([MARGIN, y, W - MARGIN, y + box_h], radius=22, fill=TOTAL_BG,
+    d.rounded_rectangle([MARGIN, y, W - MARGIN, y + box_h], radius=26, fill=TOTAL_BG,
                         outline=ORANGE, width=3)
-    d.text((MARGIN + 30, y + 26), "TOTAL PAID", font=_font(40, True), fill=INK)
+    d.text((MARGIN + 30, y + 26), ctx.get("total_label", "ORDER TOTAL"),
+           font=_font(36, True), fill=INK)
     if ctx.get("total_note"):
         d.text((MARGIN + 30, y + 76), ctx["total_note"], font=_font(27), fill=GREY)
     _money(d, W - MARGIN - 30, y + 28, ctx["total_text"],
            66 if len(ctx["total_text"]) <= 10 else 54, GREEN)
     y += box_h + 24 + gap
 
-    # 7. shipping notice ----------------------------------------------------
+    # 7. dedicated payment summary -----------------------------------------
+    summary = ctx.get("payment_summary") or {}
+    history = summary.get("history") or []
+    if summary:
+        row_h = 48
+        summary_h = 178 + len(history) * row_h
+        sx0, sx1 = MARGIN, W - MARGIN
+        d.rounded_rectangle([sx0, y, sx1, y + summary_h], radius=25,
+                            fill=(246, 250, 247), outline=(190, 215, 199), width=3)
+        d.text((sx0 + 28, y + 20), "PAYMENT SUMMARY", font=_font(31, True), fill=GREEN)
+        d.text((sx0 + 28, y + 68), "AMOUNT RECEIVED", font=_font(21, True), fill=GREY)
+        received = "NGN " + str(summary.get("amount_paid", "0.00"))
+        d.text((sx0 + 28, y + 96), received, font=_fit_font(received, 390, 34, True, 24), fill=GREEN)
+        d.text((sx0 + 500, y + 68), "PRODUCT BALANCE", font=_font(21, True), fill=GREY)
+        balance = "NGN " + str(summary.get("balance", "0.00"))
+        d.text((sx0 + 500, y + 96), balance, font=_fit_font(balance, 390, 34, True, 24), fill=ORANGE if summary.get("balance") not in ("0.00", "0") else GREEN)
+        if history:
+            hy = y + 150
+            d.line([sx0 + 24, hy, sx1 - 24, hy], fill=(210, 224, 215), width=2)
+            hy += 12
+            d.text((sx0 + 26, hy), "VERIFIED PAYMENT HISTORY", font=_font(19, True), fill=GREY)
+            hy += 31
+            for entry in history:
+                date_ref = str(entry.get("date", "")) + "  ·  " + str(entry.get("reference", ""))
+                date_ref = date_ref[:58]
+                d.text((sx0 + 28, hy + 4), date_ref, font=_fit_font(date_ref, 620, 23, False, 16), fill=INK)
+                amount = "NGN " + str(entry.get("amount", "0.00"))
+                d.text((sx1 - 28 - _tw(_font(22, True), amount), hy + 4), amount, font=_font(22, True), fill=GREEN)
+                hy += row_h
+        y += summary_h + 24 + gap
+
+    # 8. shipping notice ----------------------------------------------------
     paras = ctx.get("notice_paragraphs") or []
     if paras:
         body = 25
@@ -568,7 +603,7 @@ def _draw_content(img, ctx, logo, qr_img, gap):
     else:
         y += 6
 
-    # 8. QR + verify --------------------------------------------------------
+    # 9. QR + verify --------------------------------------------------------
     hd = "TRACK YOUR ORDER & VERIFY THIS INVOICE"
     _center_text(d, y, hd, _fit_font(hd, inner_w, 28, True, 20), GREEN)
     y += 38

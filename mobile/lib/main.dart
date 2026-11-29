@@ -11,6 +11,7 @@ import 'package:sqflite_common_ffi_web/sqflite_ffi_web.dart';
 import 'brand_loader.dart';
 import 'invoice_actions.dart';
 import 'login_background.dart';
+import 'product_photo.dart';
 import 'data/api_client.dart';
 import 'core/network_errors.dart';
 import 'data/app_session.dart';
@@ -771,26 +772,35 @@ class _LoginPageState extends State<LoginPage> {
                         ),
                         child: Column(children: [
                           Container(
-                            width: 88, height: 88,
-                            padding: const EdgeInsets.all(10),
+                            width: 224, height: 76,
+                            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
                             decoration: BoxDecoration(
                               color: Colors.white,
-                              borderRadius: BorderRadius.circular(25),
-                              boxShadow: [BoxShadow(
-                                color: Colors.black.withValues(alpha: .13),
-                                blurRadius: 20, offset: const Offset(0, 8))]),
-                            child: Image.asset('assets/images/app_icon.png',
-                              fit: BoxFit.contain),
+                              borderRadius: BorderRadius.circular(22),
+                              border: Border.all(color: Colors.white.withValues(alpha: .7)),
+                              boxShadow: [
+                                BoxShadow(color: Colors.black.withValues(alpha: .16),
+                                  blurRadius: 26, offset: const Offset(0, 10)),
+                                BoxShadow(color: Colors.white.withValues(alpha: .45),
+                                  blurRadius: 1, spreadRadius: 1),
+                              ],
+                            ),
+                            child: Image.asset('assets/images/logo.png',
+                              fit: BoxFit.contain,
+                              errorBuilder: (_, __, ___) => Image.asset(
+                                'assets/images/app_icon.png', fit: BoxFit.contain)),
                           ),
-                          const SizedBox(height: 15),
-                          const Text('OmaSales',
+                          const SizedBox(height: 17),
+                          const Text('Good to have you back.',
+                            textAlign: TextAlign.center,
                             style: TextStyle(color: Colors.white,
-                              fontSize: 26, fontWeight: FontWeight.w900,
+                              fontSize: 24, fontWeight: FontWeight.w900,
                               letterSpacing: -.7)),
-                          const SizedBox(height: 5),
-                          Text('Your business, in sync.',
-                            style: TextStyle(color: Colors.white.withValues(alpha: .86),
-                              fontSize: 13, fontWeight: FontWeight.w600)),
+                          const SizedBox(height: 6),
+                          Text('Your people, products and daily trade — all moving together.',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(color: Colors.white.withValues(alpha: .88),
+                              fontSize: 12, height: 1.45, fontWeight: FontWeight.w600)),
                         ]),
                       ),
                       Padding(
@@ -2446,13 +2456,14 @@ class _ProductsPageState extends State<ProductsPage> {
                           child: Padding(
                             padding: const EdgeInsets.all(13),
                             child: Row(children: [
-                              Container(
-                                width: 48, height: 48,
-                                decoration: BoxDecoration(
-                                  color: scheme.primaryContainer,
-                                  borderRadius: BorderRadius.circular(15)),
-                                child: Icon(Icons.inventory_2_rounded,
-                                  color: scheme.onPrimaryContainer, size: 23),
+                              ProductPhoto(
+                                api: widget.api,
+                                productId: p['id'] as int,
+                                hasImage: p['has_image'] == true ||
+                                    p['has_image'] == 1 ||
+                                    '${p['has_image']}'.toLowerCase() == 'true',
+                                size: 68,
+                                borderRadius: 17,
                               ),
                               const SizedBox(width: 12),
                               Expanded(child: Column(

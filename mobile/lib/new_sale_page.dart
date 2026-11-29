@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'brand_loader.dart';
+import 'data/api_client.dart';
+import 'product_photo.dart';
 import 'presentation/controllers/product_controller.dart';
 import 'presentation/controllers/sales_controller.dart';
 import 'presentation/providers/app_providers.dart';
@@ -146,6 +148,7 @@ class _NewSalePageState extends ConsumerState<NewSalePage> {
       builder: (_) => _ProductPickerSheet(
         products: availableProducts,
         stocked: widget.stocked,
+        api: ref.read(apiClientProvider),
       ),
     );
 
@@ -293,6 +296,16 @@ class _NewSalePageState extends ConsumerState<NewSalePage> {
         padding: const EdgeInsets.all(14),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [
+            ProductPhoto(
+              api: ref.read(apiClientProvider),
+              productId: line.id,
+              hasImage: line.product['has_image'] == true ||
+                  line.product['has_image'] == 1 ||
+                  '${line.product['has_image']}'.toLowerCase() == 'true',
+              size: 54,
+              borderRadius: 14,
+            ),
+            const SizedBox(width: 10),
             Container(width: 30, height: 30,
               decoration: BoxDecoration(color: scheme.primaryContainer,
                 borderRadius: BorderRadius.circular(10)),
@@ -481,16 +494,49 @@ class _NewSalePageState extends ConsumerState<NewSalePage> {
                     const SizedBox(height: 10),
                     DropdownButtonFormField<String>(
                       initialValue: payment,
-                      decoration: const InputDecoration(
-                        labelText: 'Payment status',
-                        prefixIcon: Icon(Icons.payments_outlined)),
-                      items: const [
-                        DropdownMenuItem(value: 'Paid', child: Text('Paid')),
-                        DropdownMenuItem(value: 'Pending', child: Text('Pending')),
-                        DropdownMenuItem(value: 'Refunded', child: Text('Refunded')),
-                      ],
+                      decoration: InputDecoration(
+                        labelText: widget.stocked ? 'Payment status' : 'Payment type',
+                        prefixIcon: const Icon(Icons.payments_outlined)),
+                      items: widget.stocked
+                          ? const [
+                              DropdownMenuItem(value: 'Paid', child: Text('Paid')),
+                              DropdownMenuItem(value: 'Pending', child: Text('Pending')),
+                              DropdownMenuItem(value: 'Refunded', child: Text('Refunded')),
+                            ]
+                          : const [
+                              DropdownMenuItem(value: 'Paid', child: Text('Paid in full')),
+                              DropdownMenuItem(value: 'Pay Small Small', child: Text('Pay Small Small')),
+                            ],
                       onChanged: (v) { if (v != null) setState(() => payment = v); },
                     ),
+                    if (!widget.stocked && payment == 'Pay Small Small')
+                      Padding(
+                        padding: const EdgeInsets.only(top: 10),
+                        child: Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFFFF4EC),
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(color: const Color(0xFFF6C7AD)),
+                          ),
+                          child: const Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Icon(Icons.account_balance_wallet_rounded,
+                                color: Color(0xFFB94B1C), size: 19),
+                              SizedBox(width: 9),
+                              Expanded(child: Text(
+                                'This preorder will be managed as Pay Small Small. '
+                                'Open its payment history after saving to record each verified instalment. '
+                                'The server calculates the first-payment minimum privately.',
+                                style: TextStyle(color: Color(0xFF7C3C20),
+                                  fontSize: 11, height: 1.4, fontWeight: FontWeight.w600),
+                              )),
+                            ],
+                          ),
+                        ),
+                      ),
                   ]),
                 ),
               ),
@@ -588,10 +634,12 @@ class _ProductPickerSheet extends StatefulWidget {
   const _ProductPickerSheet({
     required this.products,
     required this.stocked,
+    required this.api,
   });
 
   final List<Map<String, dynamic>> products;
   final bool stocked;
+  final ApiClient api;
 
   @override
   State<_ProductPickerSheet> createState() => _ProductPickerSheetState();
@@ -645,10 +693,23 @@ class _ProductPickerSheetState extends State<_ProductPickerSheet> {
 
                         return ListTile(
                           key: ValueKey(product['id']),
-                          title: Text('${product['name']}'),
+                          contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 5),
+                          leading: ProductPhoto(
+                            api: widget.api,
+                            productId: product['id'] as int,
+                            hasImage: product['has_image'] == true ||
+                                product['has_image'] == 1 ||
+                                '${product['has_image']}'.toLowerCase() == 'true',
+                            size: 58,
+                            borderRadius: 14,
+                          ),
+                          title: Text('${product['name']}', maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontWeight: FontWeight.w800)),
                           subtitle: widget.stocked
                               ? Text('Stock: ${product['stock']}')
-                              : null,
+                              : Text(product['sku']?.toString() ?? 'Tap to add to order'),
+                          trailing: const Icon(Icons.add_circle_outline_rounded),
                           onTap: () => Navigator.pop(context, product),
                         );
                       },

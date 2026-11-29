@@ -350,7 +350,7 @@ def update_sale_status(sale_id, new_status):
     return sale
 
 
-VALID_PAYMENT_STATUSES = {"Paid", "Pending", "Refunded"}
+VALID_PAYMENT_STATUSES = {"Paid", "Pending", "Pay Small Small", "Refunded"}
 
 
 def update_sale_payment_status(sale_id, new_payment_status):

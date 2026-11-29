@@ -266,19 +266,18 @@ def get_invoice_context(sale):
     payment_rows = sorted(list(sale.payments), key=lambda p: (p.received_at or datetime.min, p.id or 0))
     amount_paid = sum((p.amount or 0 for p in payment_rows), 0)
     product_balance = max(0, (sale.subtotal_amount or 0) - amount_paid)
-    payment_paragraphs = []
-    if payment_rows:
-        payment_paragraphs.append([("PAYMENT HISTORY", True)])
-        for payment in payment_rows:
-            stamp = _to_wat(payment.received_at).strftime("%d %b %Y %H:%M") if payment.received_at else "Recorded by server"
-            payment_paragraphs.append([
-                (f"{stamp} — {payment.transaction_reference}: ", False),
-                (f"NGN {_money(payment.amount)}", True),
-            ])
-        payment_paragraphs.append([
-            ("Total received: ", False), (f"NGN {_money(amount_paid)}", True),
-            (" • Product balance outstanding: ", False), (f"NGN {_money(product_balance)}", True),
-        ])
+    payment_history = []
+    for payment in payment_rows:
+        stamp = _to_wat(payment.received_at).strftime("%d %b %Y %H:%M") if payment.received_at else "Recorded by server"
+        payment_history.append({
+            "date": stamp, "reference": payment.transaction_reference,
+            "amount": _money(payment.amount),
+        })
+    payment_status = (sale.payment_status or "Pending").strip()
+    payment_status_label = {
+        "Paid": "PAID IN FULL", "Pay Small Small": "PAY SMALL SMALL",
+        "Partially Paid": "PARTIALLY PAID", "Pending": "PENDING", "Refunded": "REFUNDED",
+    }.get(payment_status, payment_status.upper())
     return {
         "business_name": business_name,
         "business_phone": _clean(settings.business_phone),
@@ -291,11 +290,16 @@ def get_invoice_context(sale):
         "customer_phone": _clean(sale.customer_phone),
         "address_text": _address_text(sale),
         "line_items": line_items,
-        # Products only. sale.total_amount gains the actual shipping once a batch
-        # arrives, but shipping is billed separately and never part of this figure.
+        # Products only. Shipping is billed separately and never included here.
+        "total_label": "ORDER TOTAL",
         "total_text": _money(sale.subtotal_amount or 0),
-        "total_note": None if sale.is_stock_sale else "(products only)",
-        "notice_paragraphs": _notice_paragraphs(sale) + payment_paragraphs,
+        "total_note": None if sale.is_stock_sale else "(products only · shipping billed separately)",
+        "payment_status_label": payment_status_label,
+        "payment_summary": {
+            "amount_paid": _money(amount_paid), "balance": _money(product_balance),
+            "history": payment_history,
+        },
+        "notice_paragraphs": _notice_paragraphs(sale),
         "verify_url": verify_url(sale),
         "signature": signature,
         "code_text": "-".join(signature[i:i + 5] for i in range(0, len(signature), 5)),
@@ -392,8 +396,9 @@ def generate_payment_receipt_image(payment, fmt="png"):
         raise ReceiptNotAllowed("This payment is not linked to an order.")
     context = get_invoice_context(sale)
     context["order_id"] = f"{sale.order_id or sale.id} • PAYMENT {payment.id}"
+    context["total_label"] = "AMOUNT RECEIVED"
     context["total_text"] = _money(payment.amount)
-    context["total_note"] = "(payment received)"
+    context["total_note"] = "(verified payment · shipping billed separately)"
     context["notice_paragraphs"] = [[
         ("Payment reference: ", False), (payment.transaction_reference, True),
     ], [
