@@ -1498,64 +1498,220 @@ class _OmaBottomNavigation extends StatelessWidget {
   final int selectedIndex;
   final ValueChanged<int> onSelected;
 
-  static const _destinations = <NavigationDestination>[
-    NavigationDestination(
-      icon: Icon(Icons.receipt_long_outlined),
-      selectedIcon: Icon(Icons.receipt_long_rounded),
-      label: 'Sales',
-    ),
-    NavigationDestination(
-      icon: Icon(Icons.inventory_2_outlined),
-      selectedIcon: Icon(Icons.inventory_2_rounded),
-      label: 'Products',
-    ),
-    NavigationDestination(
-      icon: Icon(Icons.space_dashboard_outlined),
-      selectedIcon: Icon(Icons.space_dashboard_rounded),
-      label: 'Home',
-    ),
-    NavigationDestination(
-      icon: Icon(Icons.warehouse_outlined),
-      selectedIcon: Icon(Icons.warehouse_rounded),
-      label: 'Stock',
-    ),
-    NavigationDestination(
-      icon: Icon(Icons.grid_view_rounded),
-      selectedIcon: Icon(Icons.grid_view_rounded),
-      label: 'More',
-    ),
-  ];
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    Widget destination(int index, IconData icon, String label) {
+      final selected = selectedIndex == index;
+      return Expanded(
+        child: Semantics(
+          button: true,
+          selected: selected,
+          label: label,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(18),
+            onTap: () => onSelected(index),
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 240),
+              curve: Curves.easeOutCubic,
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              decoration: BoxDecoration(
+                color: selected
+                    ? scheme.primary.withValues(alpha: .10)
+                    : Colors.transparent,
+                borderRadius: BorderRadius.circular(17),
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  AnimatedScale(
+                    scale: selected ? 1.12 : 1,
+                    duration: const Duration(milliseconds: 220),
+                    curve: Curves.easeOutBack,
+                    child: Icon(icon,
+                      size: 22,
+                      color: selected ? scheme.primary : scheme.onSurfaceVariant),
+                  ),
+                  const SizedBox(height: 4),
+                  AnimatedDefaultTextStyle(
+                    duration: const Duration(milliseconds: 180),
+                    style: TextStyle(
+                      color: selected ? scheme.primary : scheme.onSurfaceVariant,
+                      fontSize: 10,
+                      fontWeight: selected ? FontWeight.w900 : FontWeight.w600,
+                      letterSpacing: selected ? .1 : 0,
+                    ),
+                    child: Text(label),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return SafeArea(
+      top: false,
+      minimum: const EdgeInsets.fromLTRB(13, 5, 13, 8),
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(7, 7, 7, 7),
+        decoration: BoxDecoration(
+          color: scheme.surfaceContainerLowest,
+          borderRadius: BorderRadius.circular(26),
+          border: Border.all(color: scheme.outlineVariant.withValues(alpha: .8)),
+          boxShadow: [
+            BoxShadow(
+              color: scheme.primary.withValues(alpha: .07),
+              blurRadius: 30,
+              spreadRadius: 1,
+              offset: const Offset(0, 9),
+            ),
+            BoxShadow(
+              color: Colors.black.withValues(alpha: .045),
+              blurRadius: 12,
+              offset: const Offset(0, 3),
+            ),
+          ],
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            destination(0, Icons.receipt_long_rounded, 'Sales'),
+            destination(1, Icons.inventory_2_rounded, 'Products'),
+            Expanded(
+              child: _OmaHomeNavButton(
+                selected: selectedIndex == 2,
+                onTap: () => onSelected(2),
+              ),
+            ),
+            destination(3, Icons.warehouse_rounded, 'Stock'),
+            destination(4, Icons.grid_view_rounded, 'More'),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _OmaHomeNavButton extends StatefulWidget {
+  const _OmaHomeNavButton({required this.selected, required this.onTap});
+
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  State<_OmaHomeNavButton> createState() => _OmaHomeNavButtonState();
+}
+
+class _OmaHomeNavButtonState extends State<_OmaHomeNavButton>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _breath = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1900),
+  )..repeat(reverse: true);
+
+  @override
+  void dispose() {
+    _breath.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    return SafeArea(
-      top: false,
-      minimum: const EdgeInsets.fromLTRB(12, 6, 12, 7),
-      child: Container(
-        decoration: BoxDecoration(
-          color: scheme.surfaceContainerLowest,
-          borderRadius: BorderRadius.circular(23),
-          border: Border.all(color: scheme.outlineVariant),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: .07),
-              blurRadius: 22,
-              offset: const Offset(0, 5),
+    return AnimatedBuilder(
+      animation: _breath,
+      builder: (context, child) {
+        final pulse = _breath.value;
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            GestureDetector(
+              onTap: widget.onTap,
+              behavior: HitTestBehavior.opaque,
+              child: AnimatedScale(
+                scale: widget.selected ? 1.06 : 1,
+                duration: const Duration(milliseconds: 260),
+                curve: Curves.easeOutBack,
+                child: Container(
+                  width: 58,
+                  height: 58,
+                  padding: const EdgeInsets.all(3),
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    gradient: LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: [
+                        brandOrange.withValues(alpha: .92),
+                        scheme.primary.withValues(alpha: .96),
+                        scheme.primary,
+                      ],
+                    ),
+                    boxShadow: [
+                      BoxShadow(
+                        color: scheme.primary.withValues(
+                          alpha: widget.selected ? .25 + pulse * .10 : .12,
+                        ),
+                        blurRadius: widget.selected ? 17 + pulse * 5 : 12,
+                        spreadRadius: widget.selected ? 1 + pulse : 0,
+                        offset: const Offset(0, 5),
+                      ),
+                    ],
+                  ),
+                  child: Container(
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: scheme.surfaceContainerLowest,
+                    ),
+                    child: Container(
+                      margin: const EdgeInsets.all(3),
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        gradient: LinearGradient(
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                          colors: [
+                            scheme.primary,
+                            const Color(0xFF07563F),
+                          ],
+                        ),
+                      ),
+                      child: AnimatedSwitcher(
+                        duration: const Duration(milliseconds: 220),
+                        transitionBuilder: (child, animation) => ScaleTransition(
+                          scale: animation,
+                          child: FadeTransition(opacity: animation, child: child),
+                        ),
+                        child: Icon(
+                          widget.selected
+                              ? Icons.space_dashboard_rounded
+                              : Icons.home_rounded,
+                          key: ValueKey(widget.selected),
+                          color: Colors.white,
+                          size: 25,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 2),
+            AnimatedDefaultTextStyle(
+              duration: const Duration(milliseconds: 180),
+              style: TextStyle(
+                color: widget.selected ? scheme.primary : scheme.onSurfaceVariant,
+                fontSize: 10,
+                fontWeight: FontWeight.w900,
+                letterSpacing: .35,
+              ),
+              child: const Text('HOME'),
             ),
           ],
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: NavigationBar(
-          height: 68,
-          backgroundColor: Colors.transparent,
-          surfaceTintColor: Colors.transparent,
-          elevation: 0,
-          selectedIndex: selectedIndex,
-          onDestinationSelected: onSelected,
-          destinations: _destinations,
-        ),
-      ),
+        );
+      },
     );
   }
 }
