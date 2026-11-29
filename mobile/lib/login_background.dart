@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 
@@ -43,7 +44,7 @@ class _LoginBackgroundState extends State<LoginBackground>
       },
     );
   }
-  double _sin(double v) => (v * 0.5 + 0.5);
+  double _sin(double v) => math.sin(v);
   Widget _orb(double size, Color color) => ImageFiltered(
     imageFilter: ui.ImageFilter.blur(sigmaX: 30, sigmaY: 30),
     child: Container(width: size, height: size,
