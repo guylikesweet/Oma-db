@@ -129,3 +129,28 @@ def test_batch_reminders_use_the_batch_transport_estimate():
     now = created + timedelta(days=35)
     assert build_batch_payment_reminders(sea, now=now)[0]["estimated_shipping"] == 1200
     assert build_batch_payment_reminders(air, now=now)[0]["estimated_shipping"] == 3400
+
+
+def test_voided_duplicate_payment_does_not_reduce_outstanding_balance():
+    from app.services.payments import _paid, _balance
+
+    sale = SimpleNamespace(
+        subtotal_amount=Decimal("11000"),
+        payments=[
+            SimpleNamespace(amount=Decimal("11000"), voided_at=None),
+            SimpleNamespace(amount=Decimal("11000"), voided_at=datetime(2026, 11, 29)),
+        ],
+    )
+    assert _paid(sale) == Decimal("11000")
+    assert _balance(sale) == Decimal("0")
+
+
+def test_voided_only_payment_leaves_full_product_balance():
+    from app.services.payments import _paid, _balance
+
+    sale = SimpleNamespace(
+        subtotal_amount=Decimal("11000"),
+        payments=[SimpleNamespace(amount=Decimal("11000"), voided_at=datetime(2026, 11, 29))],
+    )
+    assert _paid(sale) == Decimal("0")
+    assert _balance(sale) == Decimal("11000")
