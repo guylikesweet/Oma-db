@@ -3693,6 +3693,77 @@ class _SaleDetailPageState extends State<SaleDetailPage> {
     }
   }
 
+  Future<void> _voidPayment(Map<String, dynamic> payment) async {
+    if (!AppSession.isAdmin) return;
+    final paymentId = int.tryParse('${payment['id'] ?? ''}');
+    if (paymentId == null) return;
+    final reasonController = TextEditingController();
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Correct a payment record?'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'This preserves the original record for audit but excludes it from the amount paid. Only use this when the payment was recorded in error and the bank transaction was not actually received.',
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: reasonController,
+              minLines: 2,
+              maxLines: 4,
+              decoration: const InputDecoration(
+                labelText: 'Reason for correction',
+                hintText: 'Explain why this payment is a duplicate or incorrect record',
+                border: OutlineInputBorder(),
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(
+              dialogContext,
+              reasonController.text.trim().length >= 10,
+            ),
+            child: const Text('Void record'),
+          ),
+        ],
+      ),
+    );
+    final reason = reasonController.text.trim();
+    reasonController.dispose();
+    if (confirmed != true || reason.length < 10) {
+      if (confirmed == true && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Please enter a reason of at least 10 characters.')),
+        );
+      }
+      return;
+    }
+    try {
+      await widget.api.voidSalePayment(widget.saleId, paymentId, reason: reason);
+      await load();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Payment record corrected. The original remains in the audit history.')),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(userFacingError(e))),
+        );
+      }
+    }
+  }
+
   Future<void> payment(String value) async {
     try {
       if (kIsWeb) {
@@ -4062,6 +4133,19 @@ class _SaleDetailPageState extends State<SaleDetailPage> {
                       Text('Verified: ${payment['verified_at']}', style: Theme.of(context).textTheme.bodySmall),
                     if (voided && '${payment['void_reason'] ?? ''}'.isNotEmpty)
                       Text('Correction: ${payment['void_reason']}', style: Theme.of(context).textTheme.bodySmall),
+                    if (AppSession.isAdmin && !voided)
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: TextButton.icon(
+                          onPressed: () => _voidPayment(payment),
+                          icon: const Icon(Icons.undo_rounded, size: 16),
+                          label: const Text('Correct record'),
+                          style: TextButton.styleFrom(
+                            foregroundColor: Theme.of(context).colorScheme.error,
+                            visualDensity: VisualDensity.compact,
+                          ),
+                        ),
+                      ),
                   ],
                 );
               }),
