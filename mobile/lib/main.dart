@@ -2749,6 +2749,7 @@ class _ProductDialogState extends State<ProductDialog> {
         // photo would exist on the server but the active page would still
         // report has_image=false until the next full sync.
         if (mediaResult != null) {
+          ProductPhoto.invalidate(savedId);
           await widget.repo.local.applyChanges([
             {
               'entity_type': 'product',
