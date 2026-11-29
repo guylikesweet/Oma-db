@@ -413,18 +413,31 @@ class _WebProductsPageState extends State<WebProductsPage> {
 
   Future<void> load() async {
     try {
-      if (kIsWeb) {
-        rows = await widget.api.products();
-      } else {
-        // More > Manage products must not depend on a previously populated
-        // local cache. Refresh the local snapshot first, then render it.
-        try {
-          await widget.repo.syncOnce();
-        } catch (_) {
-          // Offline is still supported: fall back to whatever is cached.
+      // Always refresh the catalogue from the server first. The local
+      // database is an offline fallback, not the authority for image metadata:
+      // a product photo may have been uploaded or replaced since the last sync.
+      try {
+        final remote = await widget.api.products();
+        rows = remote;
+        if (!kIsWeb) {
+          await LocalDatabase.instance.applyChanges([
+            for (final raw in remote)
+              if (raw is Map)
+                {
+                  'entity_type': 'product',
+                  'entity_id': '${raw['id']}',
+                  'operation': 'upsert',
+                  'payload': Map<String, dynamic>.from(raw),
+                },
+          ]);
         }
-        final db = await LocalDatabase.instance.db;
-        rows = await db.query('products', orderBy: 'name ASC');
+      } catch (_) {
+        if (!kIsWeb) {
+          final db = await LocalDatabase.instance.db;
+          rows = await db.query('products', orderBy: 'name ASC');
+        } else {
+          rethrow;
+        }
       }
     } catch (_) {}
 
@@ -1265,16 +1278,27 @@ class _WebSalesPageState extends State<WebSalesPage> {
       if (kIsWeb) {
         rows = await widget.api.sales();
       } else {
-        // More > Manage sales was reading SQLite without first syncing it.
-        // A fresh install therefore showed "No sales found" even when the
-        // server contained sales. Sync first, then use the local snapshot.
+        // Sync first for normal operation, but do not let an empty/stale
+        // SQLite snapshot hide server sales when bootstrap or delta sync fails.
         try {
           await widget.repo.syncOnce();
         } catch (_) {
-          // Preserve offline behaviour by falling back to the cached rows.
+          // The authenticated full-history endpoint below is the recovery path.
         }
         final db = await LocalDatabase.instance.db;
         rows = await db.query('sales', orderBy: 'id DESC');
+        if (rows.isEmpty) {
+          final remote = await widget.api.sales();
+          for (final raw in remote) {
+            if (raw is Map) {
+              await LocalDatabase.instance.upsertSaleFromResponse(
+                Map<String, dynamic>.from(raw),
+              );
+            }
+          }
+          rows = await db.query('sales', orderBy: 'id DESC');
+          if (rows.isEmpty) rows = remote;
+        }
       }
     } catch (_) {}
 
