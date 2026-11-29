@@ -3489,19 +3489,9 @@ class _SalesPageState extends State<SalesPage> {
   Future<List<Map<String, dynamic>>> _load() async {
     List<Map<String, dynamic>> rows;
 
-    if (kIsWeb) {
-      // The web build has no real offline mode and keeps no durable local
-      // copy (see createSaleOnline) — so it always shows exactly what the
-      // server has. Without this, a deletion (e.g. clearing test data)
-      // could never be reflected here, since nothing would ever tell a
-      // browser tab's local cache that a row it already has is now gone.
-      //
-      // That fetch is cached for the lifetime of this page, though — the
-      // dropdowns and search box below call setState() on every change,
-      // which would otherwise re-run this whole method (network call
-      // included) on every keystroke. Filtering re-runs freely; fetching
-      // only happens once, until _webRowsCache is explicitly cleared by a
-      // refresh.
+    {
+      // Fetch the live server history on every platform. Cache the response
+      // for this page lifetime so filtering does not trigger another request.
       if (_serverRowsCache == null) {
         try {
           final remote = await widget.api.sales();
