@@ -544,7 +544,7 @@ def _draw_content(img, ctx, logo, qr_img, gap):
     _money(d, W - MARGIN - 30, y + 55, amount_text,
            amount_font.size, GREEN)
     for index, note_line in enumerate(note_lines):
-        d.text((MARGIN + 30, y + 116 + index * note_line_h),
+        d.text((MARGIN + 30, y + 132 + index * note_line_h),
                note_line, font=note_font, fill=GREY)
     y += box_h + 24 + gap
 
