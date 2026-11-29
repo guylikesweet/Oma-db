@@ -4870,7 +4870,7 @@ Widget _syncQueueHero(BuildContext context, int count) {
             style: TextStyle(color: Colors.white, fontSize: 22,
               fontWeight: FontWeight.w900, letterSpacing: -.6)),
           const SizedBox(height: 4),
-          Text('$' + "{count} operation" + "${count == 1 ? '' : 's'}" + ' in the local queue',
+          Text('${count} operation${count == 1 ? '' : 's'} in the local queue',
             style: TextStyle(color: Colors.white.withValues(alpha: .78),
               fontSize: 11)),
         ],
