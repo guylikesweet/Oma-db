@@ -313,11 +313,63 @@ class _JourneyPageState extends State<JourneyPage> {
                   : RefreshIndicator(
                       onRefresh: load,
                       child: ListView.separated(
-                        padding: const EdgeInsets.all(16),
-                        itemCount: sales.length,
-                        separatorBuilder: (_, __) => const SizedBox(height: 8),
+                        padding: const EdgeInsets.fromLTRB(15, 14, 15, 28),
+                        itemCount: sales.length + 1,
+                        separatorBuilder: (_, index) => SizedBox(height: index == 0 ? 13 : 9),
                         itemBuilder: (_, index) {
-                          final sale = sales[index];
+                          if (index == 0) {
+                            return Container(
+                              padding: const EdgeInsets.fromLTRB(19, 19, 18, 19),
+                              decoration: BoxDecoration(
+                                gradient: const LinearGradient(
+                                  begin: Alignment.topLeft,
+                                  end: Alignment.bottomRight,
+                                  colors: [Color(0xFF062F24), Color(0xFF087653), Color(0xFF0D5942)],
+                                ),
+                                borderRadius: BorderRadius.circular(24),
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: const Color(0xFF07583F).withValues(alpha: .17),
+                                    blurRadius: 22,
+                                    offset: const Offset(0, 9),
+                                  ),
+                                ],
+                              ),
+                              child: Row(children: [
+                                Expanded(child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    const Text('FULFILMENT CONTROL',
+                                      style: TextStyle(color: Color(0xFFBCE8D5),
+                                        fontSize: 9, fontWeight: FontWeight.w900,
+                                        letterSpacing: 1.2)),
+                                    const SizedBox(height: 7),
+                                    const Text('Order journey',
+                                      style: TextStyle(color: Colors.white, fontSize: 23,
+                                        fontWeight: FontWeight.w900, letterSpacing: -.6)),
+                                    const SizedBox(height: 5),
+                                    const Text('Track every order milestone from confirmation to delivery.',
+                                      style: TextStyle(color: Colors.white70, fontSize: 11, height: 1.4)),
+                                    const SizedBox(height: 13),
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                                      decoration: BoxDecoration(
+                                        color: Colors.white.withValues(alpha: .13),
+                                        borderRadius: BorderRadius.circular(30),
+                                      ),
+                                      child: Text('${sales.length} active order records',
+                                        style: const TextStyle(color: Colors.white,
+                                          fontSize: 10, fontWeight: FontWeight.w800)),
+                                    ),
+                                  ],
+                                )),
+                                const SizedBox(width: 10),
+                                const Icon(Icons.route_rounded,
+                                  color: Color(0xFFFFA17B), size: 43),
+                              ]),
+                            );
+                          }
+                          final sale = sales[index - 1];
                           final id = (sale['id'] as num?)?.toInt();
                           final order =
                               '${sale['order_id'] ?? '#${sale['id']}'}';
@@ -325,14 +377,20 @@ class _JourneyPageState extends State<JourneyPage> {
                               '${sale['customer_name'] ?? 'Customer'}';
                           final current =
                               '${sale['journey_label'] ?? sale['order_status'] ?? 'Order received'}';
+                          final selected = id != null && selectedIds.contains(id);
 
                           return Card(
+                            elevation: selected ? 2 : 0,
+                            color: selected
+                                ? Theme.of(context).colorScheme.primaryContainer.withValues(alpha: .55)
+                                : Theme.of(context).colorScheme.surfaceContainerLowest,
                             child: ListTile(
+                              contentPadding: const EdgeInsets.symmetric(horizontal: 13, vertical: 5),
                               leading: Row(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
                                   Checkbox(
-                                    value: id != null && selectedIds.contains(id),
+                                    value: selected,
                                     onChanged: id == null
                                         ? null
                                         : (checked) {
@@ -345,23 +403,44 @@ class _JourneyPageState extends State<JourneyPage> {
                                             });
                                           },
                                   ),
-                                  CircleAvatar(
-                                    child: Text(id?.toString() ?? ''),
+                                  Container(
+                                    width: 38,
+                                    height: 38,
+                                    decoration: BoxDecoration(
+                                      color: Theme.of(context).colorScheme.primary.withValues(alpha: .10),
+                                      borderRadius: BorderRadius.circular(13),
+                                    ),
+                                    child: Icon(Icons.local_shipping_rounded,
+                                      color: Theme.of(context).colorScheme.primary, size: 19),
                                   ),
                                 ],
                               ),
-                              title: Text(
-                                order,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
+                              title: Text(order,
+                                maxLines: 1, overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(fontWeight: FontWeight.w900)),
+                              subtitle: Padding(
+                                padding: const EdgeInsets.only(top: 4),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(customer, maxLines: 1, overflow: TextOverflow.ellipsis),
+                                    const SizedBox(height: 6),
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+                                      decoration: BoxDecoration(
+                                        color: Theme.of(context).colorScheme.secondaryContainer,
+                                        borderRadius: BorderRadius.circular(20),
+                                      ),
+                                      child: Text(current, maxLines: 1, overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          color: Theme.of(context).colorScheme.onSecondaryContainer,
+                                          fontSize: 10, fontWeight: FontWeight.w800)),
+                                    ),
+                                  ],
+                                ),
                               ),
-                              subtitle: Text(
-                                '$customer\n$current',
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                              isThreeLine: true,
-                              trailing: const Icon(Icons.chevron_right),
+                              trailing: Icon(Icons.arrow_forward_ios_rounded,
+                                size: 15, color: Theme.of(context).colorScheme.onSurfaceVariant),
                               onTap: selectedIds.isNotEmpty
                                   ? () {
                                       if (id == null) return;
