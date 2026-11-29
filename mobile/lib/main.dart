@@ -429,6 +429,34 @@ ThemeData brandTheme(Brightness brightness) {
       contentTextStyle: TextStyle(color: scheme.onInverseSurface),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
     ),
+    dialogTheme: DialogThemeData(
+      backgroundColor: scheme.surfaceContainerLowest,
+      surfaceTintColor: Colors.transparent,
+      elevation: 8,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+      titleTextStyle: TextStyle(
+        color: scheme.onSurface,
+        fontSize: 20,
+        fontWeight: FontWeight.w900,
+        letterSpacing: -.3,
+      ),
+    ),
+    bottomSheetTheme: BottomSheetThemeData(
+      backgroundColor: scheme.surfaceContainerLowest,
+      surfaceTintColor: Colors.transparent,
+      modalBackgroundColor: scheme.surfaceContainerLowest,
+      showDragHandle: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+    ),
+    datePickerTheme: DatePickerThemeData(
+      backgroundColor: scheme.surfaceContainerLowest,
+      surfaceTintColor: Colors.transparent,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+      headerBackgroundColor: scheme.primaryContainer,
+      headerForegroundColor: scheme.onPrimaryContainer,
+    ),
     progressIndicatorTheme: ProgressIndicatorThemeData(color: scheme.primary),
     listTileTheme: ListTileThemeData(
       iconColor: scheme.onSurfaceVariant,
