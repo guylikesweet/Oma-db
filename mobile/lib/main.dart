@@ -3584,6 +3584,7 @@ class SaleDetailPage extends StatefulWidget {
 class _SaleDetailPageState extends State<SaleDetailPage> {
   Map<String, dynamic>? sale;
   List<Map<String, dynamic>> items = [];
+  List<Map<String, dynamic>> paymentRows = [];
   bool loading = true;
 
   @override
@@ -3635,10 +3636,22 @@ class _SaleDetailPageState extends State<SaleDetailPage> {
         }
       }
 
+      var remotePayments = <Map<String, dynamic>>[];
+      try {
+        final paymentData = await widget.api.salePayments(widget.saleId);
+        remotePayments = (paymentData['payments'] as List? ?? const [])
+            .whereType<Map>()
+            .map((p) => Map<String, dynamic>.from(p))
+            .toList();
+      } catch (_) {
+        // Payment references remain available when the device reconnects.
+      }
+
       if (mounted) {
         setState(() {
           sale = rows.first;
           items = its;
+          paymentRows = remotePayments;
           loading = false;
         });
       }
@@ -3748,6 +3761,17 @@ class _SaleDetailPageState extends State<SaleDetailPage> {
       'Tracking number': '${s['tracking_number'] ?? ''}',
       'Notes': '${s['notes'] ?? ''}',
     };
+    for (var index = 0; index < paymentRows.length; index++) {
+      final payment = paymentRows[index];
+      final prefix = 'Payment ${index + 1}';
+      values['$prefix amount'] = '₦${_money(payment['amount'])}';
+      values['$prefix transaction reference'] = '${payment['transaction_reference'] ?? ''}';
+      values['$prefix session ID'] = '${payment['session_id'] ?? ''}';
+      values['$prefix verified at'] = '${payment['verified_at'] ?? ''}';
+      if (payment['voided_at'] != null) {
+        values['$prefix correction'] = 'VOIDED: ${payment['void_reason'] ?? ''}';
+      }
+    }
     return values.entries
         .where((e) => e.value.trim().isNotEmpty)
         .map((e) => '${e.key}: ${e.value}')
@@ -3974,6 +3998,76 @@ class _SaleDetailPageState extends State<SaleDetailPage> {
             style: const TextStyle(fontWeight: FontWeight.w800),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _paymentHistoryCard(BuildContext context) {
+    if (paymentRows.isEmpty) return const SizedBox.shrink();
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(15),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _sectionTitle(context, 'Payment history', action: '${paymentRows.length} record${paymentRows.length == 1 ? '' : 's'}'),
+            for (var index = 0; index < paymentRows.length; index++) ...[
+              if (index > 0) const Divider(height: 18),
+              Builder(builder: (context) {
+                final payment = paymentRows[index];
+                final reference = '${payment['transaction_reference'] ?? ''}';
+                final session = '${payment['session_id'] ?? ''}';
+                final voided = payment['voided_at'] != null;
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            '₦${_money(payment['amount'])}',
+                            style: TextStyle(
+                              fontWeight: FontWeight.w900,
+                              color: voided ? Theme.of(context).colorScheme.error : Theme.of(context).colorScheme.primary,
+                            ),
+                          ),
+                        ),
+                        if (voided)
+                          const Chip(
+                            label: Text('VOIDED'),
+                            visualDensity: VisualDensity.compact,
+                          )
+                        else
+                          const Chip(
+                            label: Text('VERIFIED'),
+                            visualDensity: VisualDensity.compact,
+                          ),
+                      ],
+                    ),
+                    if (reference.isNotEmpty)
+                      Row(
+                        children: [
+                          Expanded(child: Text('Reference: $reference', softWrap: true)),
+                          _copyButton('transaction reference', reference),
+                        ],
+                      ),
+                    if (session.isNotEmpty)
+                      Row(
+                        children: [
+                          Expanded(child: Text('Session ID: $session', softWrap: true)),
+                          _copyButton('session ID', session),
+                        ],
+                      ),
+                    if (payment['verified_at'] != null)
+                      Text('Verified: ${payment['verified_at']}', style: Theme.of(context).textTheme.bodySmall),
+                    if (voided && '${payment['void_reason'] ?? ''}'.isNotEmpty)
+                      Text('Correction: ${payment['void_reason']}', style: Theme.of(context).textTheme.bodySmall),
+                  ],
+                );
+              }),
+            ],
+          ],
+        ),
       ),
     );
   }
@@ -4214,6 +4308,10 @@ class _SaleDetailPageState extends State<SaleDetailPage> {
               ...items.map((item) => _itemCard(context, item)),
             const SizedBox(height: 8),
             _totalCard(context, s),
+            if (paymentRows.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              _paymentHistoryCard(context),
+            ],
             if ('${s['notes'] ?? ''}'.trim().isNotEmpty) ...[
               const SizedBox(height: 16),
               _sectionTitle(context, 'Order note'),
