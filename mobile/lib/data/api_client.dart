@@ -418,10 +418,6 @@ class ApiClient {
     );
   }
 
-  Future<Uint8List> productImage(int productId) async {
-    final savedToken = await token();
-    final base = Uri.parse(AppConfig.apiBaseUrl);
-    final basePath = base.path.replaceFirst(RegExp(r'/
   Future<Map<String, dynamic>> createProduct(
     Map<String, dynamic> payload,
   ) {
