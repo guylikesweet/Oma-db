@@ -1494,401 +1494,352 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
   Widget build(BuildContext context) {
     final dashboard = ref.watch(dashboardControllerProvider);
     final data = dashboard.valueOrNull?.data ?? <String, dynamic>{};
-    final pending =
-        dashboard.valueOrNull?.pendingOperations ?? 0;
+    final pending = dashboard.valueOrNull?.pendingOperations ?? 0;
+    final scheme = Theme.of(context).colorScheme;
+    final width = MediaQuery.sizeOf(context).width;
+    final wide = width >= 760;
 
-    return RefreshIndicator(
-        onRefresh: () async {
-          await widget.onSync(silent: false);
-          await load();
-        },
-        child: CustomScrollView(
-          slivers: [
-            SliverAppBar(
-              pinned: true,
-              title: const Text('Oma Dashboard'),
-              actions: [
-                IconButton(
-                  tooltip: kIsWeb ? 'Refresh' : 'Sync',
-                  onPressed: widget.syncing
-                      ? null
-                      : () => widget.onSync(silent: false),
-                  icon: Icon(kIsWeb ? Icons.refresh : Icons.sync),
-                ),
+    void open(Widget page) => Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => page),
+    );
+
+    Widget metric({
+      required String label,
+      required String value,
+      required IconData icon,
+      Color? accent,
+      VoidCallback? onTap,
+    }) {
+      final color = accent ?? scheme.primary;
+      return Material(
+        color: scheme.surfaceContainerLowest,
+        borderRadius: BorderRadius.circular(20),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(20),
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 112),
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: scheme.outlineVariant),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Row(children: [
+                  Container(
+                    width: 34, height: 34,
+                    decoration: BoxDecoration(
+                      color: color.withValues(alpha: .12),
+                      borderRadius: BorderRadius.circular(11),
+                    ),
+                    child: Icon(icon, color: color, size: 19),
+                  ),
+                  const Spacer(),
+                  if (onTap != null)
+                    Icon(Icons.arrow_outward_rounded,
+                      size: 16, color: scheme.onSurfaceVariant),
+                ]),
+                const SizedBox(height: 14),
+                Text(value, maxLines: 1, overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                    fontWeight: FontWeight.w900, letterSpacing: -.6)),
+                const SizedBox(height: 3),
+                Text(label, maxLines: 1, overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: scheme.onSurfaceVariant, fontWeight: FontWeight.w600)),
               ],
             ),
-            SliverPadding(
-              padding: const EdgeInsets.all(16),
-              sliver: SliverList(
-                delegate: SliverChildListDelegate(
-                  [
-                    // Primary actions stay above the dashboard data.
-                    Card(
-                      child: Padding(
-                        padding: const EdgeInsets.all(12),
-                        child: LayoutBuilder(
-                          builder: (context, constraints) {
-                            final compact = constraints.maxWidth < 520;
-                            final children = [
-                              FilledButton.icon(
-                                onPressed: () => Navigator.push(
-                                  context,
-                                  MaterialPageRoute(
-                                    builder: (_) => NewSalePage(
-                                    ),
-                                  ),
-                                ),
-                                icon: const Icon(Icons.add_shopping_cart),
-                                label: const Text('Preorder sale'),
-                              ),
-                              FilledButton.tonalIcon(
-                                onPressed: () => Navigator.push(
-                                  context,
-                                  MaterialPageRoute(
-                                    builder: (_) => NewSalePage(
-                                      stocked: true,
-                                    ),
-                                  ),
-                                ),
-                                icon: const Icon(Icons.inventory_2_outlined),
-                                label: const Text('Stock sale'),
-                              ),
-                              OutlinedButton.icon(
-                                onPressed: () => Navigator.push(
-                                  context,
-                                  MaterialPageRoute(
-                                    builder: (_) => StockPage(
-                                      api: widget.api,
-                                      local: widget.local,
-                                      repo: widget.repo,
-                                      refreshKey: widget.refreshKey,
-                                    ),
-                                  ),
-                                ),
-                                icon: const Icon(Icons.add_box),
-                                label: const Text('Adjust stock'),
-                              ),
-                            ];
-                            if (compact) {
-                              return Column(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: [
-                                  for (var i = 0; i < children.length; i++) ...[
-                                    children[i],
-                                    if (i < children.length - 1)
-                                      const SizedBox(height: 8),
-                                  ],
-                                ],
-                              );
-                            }
-                            return Row(
-                              children: [
-                                for (var i = 0; i < children.length; i++) ...[
-                                  Expanded(child: children[i]),
-                                  if (i < children.length - 1)
-                                    const SizedBox(width: 8),
-                                ],
-                              ],
-                            );
-                          },
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 14),
-                    // The web build has no real offline mode — nothing is
-                    // ever "waiting to sync" there, so this whole card
-                    // (which is about the offline queue) is mobile-only.
-                    if (!kIsWeb)
-                    Card(
-                      child: ListTile(
-                        leading: Icon(
-                          widget.syncing
-                              ? Icons.sync
-                              : Icons.cloud_done,
-                        ),
-                        title: Text(widget.syncText),
-                        subtitle: Text(
-                          pending == 0
-                              ? 'No pending offline operations'
-                              : '$pending operation(s) waiting to sync',
-                        ),
-                        trailing: widget.syncing
-                            ? const SizedBox(
-                                width: 22,
-                                height: 22,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                ),
-                              )
-                            : null,
-                      ),
-                    ),
-                    const SizedBox(height: 14),
-                    if (dashboard.hasValue)
-                      GridView.count(
-                        crossAxisCount:
-                            MediaQuery.sizeOf(context).width > 600
-                                ? 4
-                                : 2,
-                        shrinkWrap: true,
-                        physics: const NeverScrollableScrollPhysics(),
-                        crossAxisSpacing: 10,
-                        mainAxisSpacing: 10,
-                        childAspectRatio: 1.5,
-                        children: [
-                          _Kpi(
-                            title: 'Sales today',
-                            value:
-                                '₦${_money(data['sales_today'])}',
-                            icon: Icons.payments,
-                            onTap: () => Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (_) => SalesPage(
-                                  api: widget.api,
-                                  local: widget.local,
-                                  repo: widget.repo,
-                                  refreshKey: widget.refreshKey,
-                                ),
-                              ),
-                            ),
-                          ),
-                          _Kpi(
-                            title: 'Profit today',
-                            value:
-                                '₦${_money(data['profit_today'])}',
-                            icon: Icons.trending_up,
-                            onTap: () => Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (_) => ReportsPage(api: widget.api),
-                              ),
-                            ),
-                          ),
-                          _Kpi(
-                            title: 'Pending shipments',
-                            value:
-                                '${data['pending_shipments'] ?? 0}',
-                            icon: Icons.local_shipping,
-                            onTap: () => Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (_) => BatchesPage(
-                                  api: widget.api,
-                                  repo: widget.repo,
-                                  isAdmin: AppSession.isAdmin,
-                                ),
-                              ),
-                            ),
-                          ),
-                          _Kpi(
-                            title: 'Low stock',
-                            value:
-                                '${data['low_stock_count'] ?? 0}',
-                            icon: Icons.warning_amber,
-                            onTap: () => Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (_) => ProductsPage(
-                                  api: widget.api,
-                                  local: widget.local,
-                                  repo: widget.repo,
-                                  refreshKey: widget.refreshKey,
-                                ),
-                              ),
-                            ),
-                          ),
-                          _Kpi(
-                            title: 'Shipping owed',
-                            value:
-                                '₦${data['shipping_owed'] ?? 0}',
-                            icon: Icons.account_balance_wallet_outlined,
-                            onTap: () => Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (_) => ReportsPage(api: widget.api),
-                              ),
-                            ),
-                          ),
-                          _Kpi(
-                            title: 'Batches in transit',
-                            value:
-                                '${data['batches_in_transit'] ?? 0}',
-                            icon: Icons.flight_takeoff,
-                            onTap: () => Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (_) => BatchesPage(
-                                  api: widget.api,
-                                  repo: widget.repo,
-                                  isAdmin: AppSession.isAdmin,
-                                ),
-                              ),
-                            ),
-                          ),
-                          _Kpi(
-                            title: 'Sync exceptions',
-                            value:
-                                '${data['sync_exceptions'] ?? 0}',
-                            icon: Icons.sync_problem,
-                            onTap: () => widget.onSync(silent: false),
-                          ),
-                        ],
-                      )
-                    else
-                      const SizedBox(
-                        height: 160,
-                        child: Center(
-                          child: BrandLoader(size: 56),
-                        ),
-                      ),
-                    const SizedBox(height: 16),
-                    Text(
-                      'Quick access',
-                      style: Theme.of(context).textTheme.titleLarge,
-                    ),
-                    const SizedBox(height: 8),
-                    LayoutBuilder(
-                      builder: (context, constraints) {
-                        final columns = constraints.maxWidth > 760 ? 3 : 2;
-                        final shortcuts = <_DashboardShortcut>[
-                          _DashboardShortcut(
-                            icon: Icons.receipt_long,
-                            title: 'Sales & sale details',
-                            onTap: () => Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (_) => SalesPage(
-                                  api: widget.api,
-                                  local: widget.local,
-                                  repo: widget.repo,
-                                  refreshKey: widget.refreshKey,
-                                ),
-                              ),
-                            ),
-                          ),
-                          _DashboardShortcut(
-                            icon: Icons.inventory_2,
-                            title: 'Products & product details',
-                            onTap: () => Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (_) => ProductsPage(
-                                  api: widget.api,
-                                  local: widget.local,
-                                  repo: widget.repo,
-                                  refreshKey: widget.refreshKey,
-                                ),
-                              ),
-                            ),
-                          ),
-                          _DashboardShortcut(
-                            icon: Icons.local_shipping,
-                            title: 'Shipment batches',
-                            onTap: () => Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (_) => BatchesPage(
-                                  api: widget.api,
-                                  repo: widget.repo,
-                                  isAdmin: AppSession.isAdmin,
-                                ),
-                              ),
-                            ),
-                          ),
-                          _DashboardShortcut(
-                            icon: Icons.timeline,
-                            title: 'Sales journey',
-                            onTap: () => Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (_) => JourneyPage(api: widget.api),
-                              ),
-                            ),
-                          ),
-                          _DashboardShortcut(
-                            icon: Icons.delivery_dining,
-                            title: 'Deliveries',
-                            onTap: () => Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (_) => DeliveriesPage(
-                                  api: widget.api,
-                                  repo: widget.repo,
-                                ),
-                              ),
-                            ),
-                          ),
-                          _DashboardShortcut(
-                            icon: Icons.bar_chart,
-                            title: 'Reports',
-                            onTap: () => Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (_) => ReportsPage(api: widget.api),
-                              ),
-                            ),
-                          ),
-                        ];
-                        return GridView.count(
-                          crossAxisCount: columns,
-                          shrinkWrap: true,
-                          physics: const NeverScrollableScrollPhysics(),
-                          crossAxisSpacing: 8,
-                          mainAxisSpacing: 8,
-                          childAspectRatio: columns == 3 ? 3.2 : 2.8,
-                          children: shortcuts,
-                        );
-                      },
-                    ),
-                    const SizedBox(height: 16),
-                    if ((data['low_stock_products'] as List?)
-                            ?.isNotEmpty ==
-                        true)
-                      Card(
-                        child: Padding(
-                          padding: const EdgeInsets.all(16),
-                          child: Column(
-                            crossAxisAlignment:
-                                CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                'Low stock',
-                                style: Theme.of(context)
-                                    .textTheme
-                                    .titleLarge,
-                              ),
-                              const SizedBox(height: 8),
-                              ...List<dynamic>.from(
-                                data['low_stock_products'],
-                              ).take(8).map(
-                                    (x) => ListTile(
-                                      contentPadding:
-                                          EdgeInsets.zero,
-                                      leading: const Icon(
-                                        Icons.inventory_2,
-                                      ),
-                                      title: Text('${x['name']}'),
-                                      subtitle: Text(
-                                        x['sku']?.toString() ??
-                                            'No SKU',
-                                      ),
-                                      trailing: Text(
-                                        '${x['stock']}',
-                                      ),
-                                    ),
-                                  ),
-                            ],
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-            ),
-          ],
+          ),
         ),
       );
+    }
+
+    Widget shortcut(IconData icon, String title, VoidCallback action) {
+      return Material(
+        color: scheme.surfaceContainerLowest,
+        borderRadius: BorderRadius.circular(17),
+        child: InkWell(
+          onTap: action,
+          borderRadius: BorderRadius.circular(17),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 15),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(17),
+              border: Border.all(color: scheme.outlineVariant),
+            ),
+            child: Row(children: [
+              Container(
+                width: 38, height: 38,
+                decoration: BoxDecoration(
+                  color: scheme.primaryContainer,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Icon(icon, color: scheme.onPrimaryContainer, size: 20),
+              ),
+              const SizedBox(width: 11),
+              Expanded(child: Text(title,
+                maxLines: 2, overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13))),
+              Icon(Icons.chevron_right_rounded,
+                color: scheme.onSurfaceVariant, size: 20),
+            ]),
+          ),
+        ),
+      );
+    }
+
+    Widget sectionTitle(String title, {String? trailing}) => Padding(
+      padding: const EdgeInsets.only(bottom: 12, top: 25),
+      child: Row(children: [
+        Expanded(child: Text(title,
+          style: Theme.of(context).textTheme.titleMedium?.copyWith(
+            fontWeight: FontWeight.w900, letterSpacing: -.25))),
+        if (trailing != null)
+          Text(trailing, style: Theme.of(context).textTheme.labelMedium?.copyWith(
+            color: scheme.onSurfaceVariant, fontWeight: FontWeight.w600)),
+      ]),
+    );
+
+    return RefreshIndicator(
+      onRefresh: () async {
+        await widget.onSync(silent: false);
+        await load();
+      },
+      child: CustomScrollView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        slivers: [
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(wide ? 28 : 18, 20, wide ? 28 : 18, 8),
+              child: Row(children: [
+                Expanded(child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('OMA SALES',
+                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                        color: scheme.primary, fontWeight: FontWeight.w900,
+                        letterSpacing: 1.5)),
+                    const SizedBox(height: 5),
+                    Text('Your business, at a glance',
+                      style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                        fontWeight: FontWeight.w900, letterSpacing: -.8)),
+                    const SizedBox(height: 4),
+                    Text('Welcome back, ${AppSession.username.isEmpty ? 'team' : AppSession.username}',
+                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                        color: scheme.onSurfaceVariant)),
+                  ],
+                )),
+                const SizedBox(width: 8),
+                Material(
+                  color: scheme.surfaceContainerLowest,
+                  shape: CircleBorder(side: BorderSide(color: scheme.outlineVariant)),
+                  child: IconButton(
+                    tooltip: kIsWeb ? 'Refresh' : 'Sync',
+                    onPressed: widget.syncing ? null : () => widget.onSync(silent: false),
+                    icon: widget.syncing
+                      ? const SizedBox(width: 20, height: 20,
+                          child: CircularProgressIndicator(strokeWidth: 2))
+                      : const Icon(Icons.sync_rounded),
+                  ),
+                ),
+              ]),
+            ),
+          ),
+          SliverPadding(
+            padding: EdgeInsets.fromLTRB(wide ? 28 : 18, 14, wide ? 28 : 18, 32),
+            sliver: SliverList(delegate: SliverChildListDelegate([
+              // Prominent, high-contrast action surface replaces the old
+              // stack of generic buttons and keeps the two sale paths obvious.
+              Container(
+                padding: const EdgeInsets.all(18),
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topLeft, end: Alignment.bottomRight,
+                    colors: [scheme.primary, scheme.primary.withValues(alpha: .82)],
+                  ),
+                  borderRadius: BorderRadius.circular(24),
+                ),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Row(children: [
+                    const Expanded(child: Text('Ready to make a sale?',
+                      style: TextStyle(color: Colors.white, fontSize: 18,
+                        fontWeight: FontWeight.w900, letterSpacing: -.3))),
+                    Icon(Icons.point_of_sale_rounded,
+                      color: Colors.white.withValues(alpha: .9), size: 25),
+                  ]),
+                  const SizedBox(height: 5),
+                  Text('Create a preorder or sell from available stock.',
+                    style: TextStyle(color: Colors.white.withValues(alpha: .82), fontSize: 12)),
+                  const SizedBox(height: 16),
+                  Wrap(spacing: 9, runSpacing: 9, children: [
+                    FilledButton.icon(
+                      style: FilledButton.styleFrom(
+                        backgroundColor: Colors.white, foregroundColor: scheme.primary,
+                        minimumSize: const Size(0, 46),
+                      ),
+                      onPressed: () => open(const NewSalePage()),
+                      icon: const Icon(Icons.add_rounded),
+                      label: const Text('Preorder sale'),
+                    ),
+                    FilledButton.tonalIcon(
+                      style: FilledButton.styleFrom(
+                        backgroundColor: Colors.white.withValues(alpha: .18),
+                        foregroundColor: Colors.white,
+                        minimumSize: const Size(0, 46),
+                      ),
+                      onPressed: () => open(const NewSalePage(stocked: true)),
+                      icon: const Icon(Icons.inventory_2_outlined),
+                      label: const Text('Stock sale'),
+                    ),
+                  ]),
+                ]),
+              ),
+              if (!kIsWeb) ...[
+                const SizedBox(height: 12),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                  decoration: BoxDecoration(
+                    color: scheme.surfaceContainerLowest,
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: scheme.outlineVariant),
+                  ),
+                  child: Row(children: [
+                    Icon(widget.syncing ? Icons.sync_rounded : Icons.cloud_done_rounded,
+                      color: scheme.primary, size: 21),
+                    const SizedBox(width: 10),
+                    Expanded(child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(widget.syncing ? 'Syncing your workspace' : widget.syncText,
+                          style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12)),
+                        const SizedBox(height: 2),
+                        Text(pending == 0 ? 'Everything is up to date' :
+                          '$pending item(s) safely waiting to sync',
+                          style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant)),
+                      ],
+                    )),
+                    if (widget.syncing)
+                      const SizedBox(width: 18, height: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2)),
+                  ]),
+                ),
+              ],
+              sectionTitle('Today at a glance', trailing: 'LIVE BUSINESS OVERVIEW'),
+              if (dashboard.hasValue)
+                GridView.count(
+                  crossAxisCount: wide ? 4 : 2,
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  crossAxisSpacing: 11,
+                  mainAxisSpacing: 11,
+                  childAspectRatio: wide ? 1.42 : 1.34,
+                  children: [
+                    metric(label: 'Sales today', value: '₦${_money(data['sales_today'])}',
+                      icon: Icons.payments_rounded,
+                      onTap: () => open(SalesPage(api: widget.api, local: widget.local,
+                        repo: widget.repo, refreshKey: widget.refreshKey))),
+                    metric(label: 'Profit today', value: '₦${_money(data['profit_today'])}',
+                      icon: Icons.trending_up_rounded,
+                      accent: const Color(0xFF16865D),
+                      onTap: () => open(ReportsPage(api: widget.api))),
+                    metric(label: 'Pending shipments', value: '${data['pending_shipments'] ?? 0}',
+                      icon: Icons.local_shipping_rounded,
+                      onTap: () => open(BatchesPage(api: widget.api, repo: widget.repo,
+                        isAdmin: AppSession.isAdmin))),
+                    metric(label: 'Low stock items', value: '${data['low_stock_count'] ?? 0}',
+                      icon: Icons.warning_amber_rounded,
+                      accent: const Color(0xFFCA761C),
+                      onTap: () => open(ProductsPage(api: widget.api, local: widget.local,
+                        repo: widget.repo, refreshKey: widget.refreshKey))),
+                    metric(label: 'Shipping owed', value: '₦${data['shipping_owed'] ?? 0}',
+                      icon: Icons.account_balance_wallet_rounded,
+                      onTap: () => open(ReportsPage(api: widget.api))),
+                    metric(label: 'Batches in transit', value: '${data['batches_in_transit'] ?? 0}',
+                      icon: Icons.flight_takeoff_rounded,
+                      onTap: () => open(BatchesPage(api: widget.api, repo: widget.repo,
+                        isAdmin: AppSession.isAdmin))),
+                    metric(label: 'Sync exceptions', value: '${data['sync_exceptions'] ?? 0}',
+                      icon: Icons.sync_problem_rounded,
+                      accent: scheme.error,
+                      onTap: () => widget.onSync(silent: false)),
+                  ],
+                )
+              else
+                const SizedBox(height: 150, child: Center(child: BrandLoader(size: 52))),
+              sectionTitle('Shortcuts', trailing: 'COMMON TASKS'),
+              GridView.count(
+                crossAxisCount: wide ? 3 : 2,
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                crossAxisSpacing: 10,
+                mainAxisSpacing: 10,
+                childAspectRatio: wide ? 3.1 : 2.65,
+                children: [
+                  shortcut(Icons.receipt_long_rounded, 'Sales & orders',
+                    () => open(SalesPage(api: widget.api, local: widget.local,
+                      repo: widget.repo, refreshKey: widget.refreshKey))),
+                  shortcut(Icons.inventory_2_rounded, 'Products',
+                    () => open(ProductsPage(api: widget.api, local: widget.local,
+                      repo: widget.repo, refreshKey: widget.refreshKey))),
+                  shortcut(Icons.local_shipping_rounded, 'Shipment batches',
+                    () => open(BatchesPage(api: widget.api, repo: widget.repo,
+                      isAdmin: AppSession.isAdmin))),
+                  shortcut(Icons.timeline_rounded, 'Order journey',
+                    () => open(JourneyPage(api: widget.api))),
+                  shortcut(Icons.delivery_dining_rounded, 'Deliveries',
+                    () => open(DeliveriesPage(api: widget.api, repo: widget.repo))),
+                  shortcut(Icons.bar_chart_rounded, 'Reports',
+                    () => open(ReportsPage(api: widget.api))),
+                  shortcut(Icons.add_box_rounded, 'Adjust stock',
+                    () => open(StockPage(api: widget.api, local: widget.local,
+                      repo: widget.repo, refreshKey: widget.refreshKey))),
+                ],
+              ),
+              if ((data['low_stock_products'] as List?)?.isNotEmpty == true) ...[
+                sectionTitle('Needs attention', trailing: 'LOW STOCK'),
+                Container(
+                  decoration: BoxDecoration(
+                    color: scheme.surfaceContainerLowest,
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(color: scheme.outlineVariant),
+                  ),
+                  child: Column(children: [
+                    ...List<dynamic>.from(data['low_stock_products']).take(8).toList()
+                      .asMap().entries.map((entry) {
+                        final item = entry.value;
+                        return Column(children: [
+                          ListTile(
+                            contentPadding: const EdgeInsets.symmetric(horizontal: 15, vertical: 3),
+                            leading: Container(width: 38, height: 38,
+                              decoration: BoxDecoration(
+                                color: scheme.tertiaryContainer,
+                                borderRadius: BorderRadius.circular(12)),
+                              child: Icon(Icons.inventory_2_outlined,
+                                color: scheme.onTertiaryContainer, size: 19)),
+                            title: Text('${item['name']}',
+                              style: const TextStyle(fontWeight: FontWeight.w750)),
+                            subtitle: Text(item['sku']?.toString() ?? 'No SKU'),
+                            trailing: Text('${item['stock']} left',
+                              style: TextStyle(color: scheme.error,
+                                fontWeight: FontWeight.w800, fontSize: 12)),
+                          ),
+                          if (entry.key < List<dynamic>.from(data['low_stock_products']).take(8).length - 1)
+                            Divider(height: 1, indent: 15, endIndent: 15,
+                              color: scheme.outlineVariant),
+                        ]);
+                      }),
+                  ]),
+                ),
+              ],
+            ])),
+          ),
+        ],
+      ),
+    );
   }
 }
 
