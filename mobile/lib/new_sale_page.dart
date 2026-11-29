@@ -285,90 +285,80 @@ class _NewSalePageState extends ConsumerState<NewSalePage> {
 
   Widget buildLine(int index, _SaleLine line) {
     final stock = line.product['stock'] as int? ?? 0;
-
+    final scheme = Theme.of(context).colorScheme;
     return Card(
+      margin: const EdgeInsets.only(bottom: 10),
+      clipBehavior: Clip.antiAlias,
       child: Padding(
-        padding: const EdgeInsets.all(10),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    '${index + 1}. ${line.product['name']}',
-                    style: const TextStyle(fontWeight: FontWeight.bold),
-                  ),
-                ),
-                IconButton(
-                  onPressed: () => removeLine(line),
-                  icon: const Icon(Icons.close),
-                  tooltip: 'Remove from sale',
-                ),
-              ],
+        padding: const EdgeInsets.all(14),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            Container(width: 30, height: 30,
+              decoration: BoxDecoration(color: scheme.primaryContainer,
+                borderRadius: BorderRadius.circular(10)),
+              alignment: Alignment.center,
+              child: Text('${index + 1}', style: TextStyle(
+                color: scheme.onPrimaryContainer, fontWeight: FontWeight.w900))),
+            const SizedBox(width: 10),
+            Expanded(child: Text('${line.product['name']}',
+              maxLines: 1, overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 14))),
+            IconButton(
+              tooltip: 'Remove product',
+              onPressed: () => removeLine(line),
+              icon: Icon(Icons.delete_outline_rounded, color: scheme.error),
             ),
-            if (widget.stocked) Text('Stock: $stock'),
-            const SizedBox(height: 8),
-            TextField(
-              controller: line.variant,
-              textCapitalization: TextCapitalization.sentences,
+          ]),
+          if (widget.stocked)
+            Padding(
+              padding: const EdgeInsets.only(left: 40, bottom: 8),
+              child: Text('Available stock: $stock',
+                style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant)),
+            ),
+          TextField(
+            controller: line.variant,
+            textCapitalization: TextCapitalization.sentences,
+            decoration: const InputDecoration(
+              labelText: 'Variant (optional)',
+              hintText: 'e.g. Red, Large',
+              prefixIcon: Icon(Icons.tune_rounded),
+            ),
+          ),
+          const SizedBox(height: 10),
+          Row(children: [
+            IconButton.filledTonal(
+              onPressed: () => changeQty(line, -1),
+              icon: const Icon(Icons.remove_rounded)),
+            SizedBox(width: 62, child: TextField(
+              controller: line.qty,
+              keyboardType: TextInputType.number,
+              textAlign: TextAlign.center,
+              onChanged: (_) => setState(() {}),
+              decoration: const InputDecoration(labelText: 'Qty'),
+            )),
+            IconButton.filledTonal(
+              onPressed: () => changeQty(line, 1),
+              icon: const Icon(Icons.add_rounded)),
+            const SizedBox(width: 10),
+            Expanded(child: TextField(
+              controller: line.price,
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              onChanged: (_) => setState(() {}),
               decoration: const InputDecoration(
-                labelText: 'Variant (optional)',
-                hintText: 'e.g. Red, Large',
-                border: OutlineInputBorder(),
+                labelText: 'Unit price', prefixText: '₦'),
+            )),
+          ]),
+          if (line.lineTotal > 0)
+            Align(
+              alignment: Alignment.centerRight,
+              child: Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text('Line total  ₦${line.lineTotal.toStringAsFixed(2)}',
+                  style: TextStyle(fontWeight: FontWeight.w800,
+                    color: scheme.primary, fontSize: 12)),
               ),
             ),
-            const SizedBox(height: 8),
-            Row(
-              children: [
-                IconButton(
-                  onPressed: () => changeQty(line, -1),
-                  icon: const Icon(Icons.remove_circle_outline),
-                ),
-                SizedBox(
-                  width: 64,
-                  child: TextField(
-                    controller: line.qty,
-                    keyboardType: TextInputType.number,
-                    textAlign: TextAlign.center,
-                    onChanged: (_) => setState(() {}),
-                    decoration: const InputDecoration(
-                      labelText: 'Qty',
-                      border: OutlineInputBorder(),
-                    ),
-                  ),
-                ),
-                IconButton(
-                  onPressed: () => changeQty(line, 1),
-                  icon: const Icon(Icons.add_circle_outline),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: TextField(
-                    controller: line.price,
-                    keyboardType: const TextInputType.numberWithOptions(
-                      decimal: true,
-                    ),
-                    onChanged: (_) => setState(() {}),
-                    decoration: InputDecoration(
-                      labelText: 'Unit price',
-                      prefixText: '₦',
-                      border: const OutlineInputBorder(),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            if (line.lineTotal > 0)
-              Padding(
-                padding: const EdgeInsets.only(top: 6),
-                child: Text(
-                  'Line total: ₦${line.lineTotal.toStringAsFixed(2)}',
-                  style: const TextStyle(color: Colors.grey),
-                ),
-              ),
-          ],
-        ),
+        ]),
       ),
     );
   }
@@ -378,163 +368,187 @@ class _NewSalePageState extends ConsumerState<NewSalePage> {
     final productState = ref.watch(productsProvider(widget.stocked));
     final availableProducts =
         productState.valueOrNull ?? const <Map<String, dynamic>>[];
+    final scheme = Theme.of(context).colorScheme;
+
+    Widget section(String title, String subtitle, IconData icon) => Padding(
+      padding: const EdgeInsets.only(top: 22, bottom: 10),
+      child: Row(children: [
+        Container(width: 34, height: 34,
+          decoration: BoxDecoration(color: scheme.primaryContainer,
+            borderRadius: BorderRadius.circular(11)),
+          child: Icon(icon, size: 18, color: scheme.onPrimaryContainer)),
+        const SizedBox(width: 10),
+        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(title, style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 15)),
+          Text(subtitle, style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant)),
+        ])),
+      ]),
+    );
 
     if (productState.isLoading && productState.valueOrNull == null) {
-      return const Scaffold(
-        body: Center(child: BrandLoader()),
-      );
+      return const Scaffold(body: Center(child: BrandLoader()));
     }
 
     return Scaffold(
-        appBar: AppBar(
-          title: Text(
-            widget.stocked ? 'New Stock Sale' : 'New Preorder Sale',
-          ),
-        ),
-        body: loading
-            ? const Center(child: BrandLoader())
-            : ListView(
+      appBar: AppBar(
+        title: Text(widget.stocked ? 'New stock sale' : 'New preorder'),
+      ),
+      body: loading
+        ? const Center(child: BrandLoader())
+        : Column(children: [
+          Expanded(child: ListView(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 22),
+            children: [
+              Container(
                 padding: const EdgeInsets.all(16),
-                children: [
-                  Card(
-                    color: widget.stocked
-                        ? Colors.green.shade50
-                        : Colors.amber.shade50,
-                    child: Padding(
-                      padding: const EdgeInsets.all(12),
-                      child: Text(
-                        widget.stocked
-                            ? 'Stocked goods: stock is checked and deducted. '
-                                'No shipping cost — delivery is settled off record. '
-                                'Sale ID starts with OMBSTK-.'
-                            : 'Preorder goods: stock does not matter here. '
-                                'Enter the quantity the customer requested.',
-                        style: const TextStyle(color: Colors.black),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  TextField(
-                    controller: name,
-                    decoration: const InputDecoration(
-                      labelText: 'Customer name',
-                      border: OutlineInputBorder(),
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  TextField(
-                    controller: phone,
-                    keyboardType: TextInputType.phone,
-                    decoration: const InputDecoration(
-                      labelText: 'Phone (WhatsApp number)',
-                      border: OutlineInputBorder(),
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  TextField(
-                    controller: address,
-                    decoration: const InputDecoration(
-                      labelText: 'Address',
-                      border: OutlineInputBorder(),
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: TextField(
-                          controller: city,
-                          decoration: const InputDecoration(
-                            labelText: 'City (optional)',
-                            border: OutlineInputBorder(),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: TextField(
-                          controller: state,
-                          decoration: const InputDecoration(
-                            labelText: 'State',
-                            border: OutlineInputBorder(),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 10),
-                  DropdownButtonFormField<String>(
-                    initialValue: payment,
-                    decoration: const InputDecoration(
-                      labelText: 'Payment status',
-                      border: OutlineInputBorder(),
-                    ),
-                    items: const [
-                      DropdownMenuItem(value: 'Paid', child: Text('Paid')),
-                      DropdownMenuItem(value: 'Pending', child: Text('Pending')),
-                      DropdownMenuItem(value: 'Refunded', child: Text('Refunded')),
-                    ],
-                    onChanged: (v) {
-                      if (v != null) {
-                        setState(() => payment = v);
-                      }
-                    },
-                  ),
-                  const SizedBox(height: 16),
-                  Text(
-                    lines.isEmpty
-                        ? 'Products'
-                        : 'Products (${lines.length})',
-                    style: Theme.of(context).textTheme.titleMedium,
-                  ),
-                  const SizedBox(height: 8),
-                  for (var i = 0; i < lines.length; i++) buildLine(i, lines[i]),
-                  if (lines.isEmpty)
-                    const Padding(
-                      padding: EdgeInsets.symmetric(vertical: 8),
-                      child: Text(
-                        'No products added yet.',
-                        style: TextStyle(color: Colors.grey),
-                      ),
-                    ),
-                  OutlinedButton.icon(
-                    onPressed: () => addProduct(availableProducts),
-                    icon: const Icon(Icons.add),
-                    label: Text(
-                      lines.isEmpty ? 'Add product' : 'Add another product',
-                    ),
-                  ),
-                  if (lines.isNotEmpty) ...[
-                    const SizedBox(height: 12),
-                    Align(
-                      alignment: Alignment.centerRight,
-                      child: Text(
-                        'Total: ₦${saleTotal.toStringAsFixed(2)}',
-                        style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                              fontWeight: FontWeight.bold,
-                            ),
-                      ),
-                    ),
-                  ],
-                  const SizedBox(height: 16),
-                  TextField(
-                    controller: notes,
-                    maxLines: 2,
-                    decoration: const InputDecoration(
-                      labelText: 'Notes',
-                      border: OutlineInputBorder(),
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  FilledButton.icon(
-                    onPressed: saving ? null : save,
-                    icon: const Icon(Icons.save),
-                    label: Text(saving ? 'Saving...' : 'Save sale'),
-                  ),
-                ],
+                decoration: BoxDecoration(
+                  color: scheme.primaryContainer,
+                  borderRadius: BorderRadius.circular(19)),
+                child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Icon(widget.stocked ? Icons.inventory_2_rounded : Icons.shopping_bag_rounded,
+                    color: scheme.onPrimaryContainer, size: 23),
+                  const SizedBox(width: 11),
+                  Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(widget.stocked ? 'Sale from available stock' : 'Customer preorder',
+                      style: TextStyle(fontWeight: FontWeight.w900,
+                        color: scheme.onPrimaryContainer)),
+                    const SizedBox(height: 4),
+                    Text(
+                      widget.stocked
+                        ? 'Available stock is checked and deducted. Delivery is settled separately.'
+                        : 'Record the items and quantities requested by the customer.',
+                      style: TextStyle(fontSize: 12, height: 1.35,
+                        color: scheme.onPrimaryContainer)),
+                  ])),
+                ]),
               ),
-      );
+              section('Customer details', 'Who are we preparing this order for?',
+                Icons.person_outline_rounded),
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: Column(children: [
+                    TextField(controller: name,
+                      textCapitalization: TextCapitalization.words,
+                      decoration: const InputDecoration(
+                        labelText: 'Customer name',
+                        prefixIcon: Icon(Icons.person_outline_rounded))),
+                    const SizedBox(height: 10),
+                    TextField(controller: phone, keyboardType: TextInputType.phone,
+                      decoration: const InputDecoration(
+                        labelText: 'Phone / WhatsApp number',
+                        prefixIcon: Icon(Icons.phone_outlined))),
+                    const SizedBox(height: 10),
+                    TextField(controller: address,
+                      decoration: const InputDecoration(
+                        labelText: 'Address',
+                        prefixIcon: Icon(Icons.location_on_outlined))),
+                    const SizedBox(height: 10),
+                    Row(children: [
+                      Expanded(child: TextField(controller: city,
+                        decoration: const InputDecoration(labelText: 'City (optional)'))),
+                      const SizedBox(width: 10),
+                      Expanded(child: TextField(controller: state,
+                        decoration: const InputDecoration(labelText: 'State'))),
+                    ]),
+                    const SizedBox(height: 10),
+                    DropdownButtonFormField<String>(
+                      initialValue: payment,
+                      decoration: const InputDecoration(
+                        labelText: 'Payment status',
+                        prefixIcon: Icon(Icons.payments_outlined)),
+                      items: const [
+                        DropdownMenuItem(value: 'Paid', child: Text('Paid')),
+                        DropdownMenuItem(value: 'Pending', child: Text('Pending')),
+                        DropdownMenuItem(value: 'Refunded', child: Text('Refunded')),
+                      ],
+                      onChanged: (v) { if (v != null) setState(() => payment = v); },
+                    ),
+                  ]),
+                ),
+              ),
+              section('Order items', 'Add products and set quantity and price.',
+                Icons.shopping_basket_outlined),
+              if (lines.isEmpty)
+                Container(
+                  padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 18),
+                  decoration: BoxDecoration(
+                    color: scheme.surfaceContainerLowest,
+                    borderRadius: BorderRadius.circular(17),
+                    border: Border.all(color: scheme.outlineVariant)),
+                  child: Column(children: [
+                    Icon(Icons.add_shopping_cart_rounded, size: 32,
+                      color: scheme.onSurfaceVariant),
+                    const SizedBox(height: 8),
+                    const Text('No products added yet.',
+                      style: TextStyle(fontWeight: FontWeight.w800)),
+                    const SizedBox(height: 4),
+                    Text('Choose an item to start this sale.',
+                      style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant)),
+                  ]),
+                )
+              else
+                for (var i = 0; i < lines.length; i++) buildLine(i, lines[i]),
+              OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  minimumSize: const Size.fromHeight(48),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
+                onPressed: () => addProduct(availableProducts),
+                icon: const Icon(Icons.add_rounded),
+                label: Text(lines.isEmpty ? 'Add a product' : 'Add another product'),
+              ),
+              section('Additional information', 'Optional notes for the team.',
+                Icons.notes_rounded),
+              TextField(
+                controller: notes,
+                maxLines: 3,
+                decoration: const InputDecoration(
+                  labelText: 'Order notes',
+                  alignLabelWithHint: true,
+                  prefixIcon: Icon(Icons.edit_note_rounded)),
+              ),
+            ],
+          )),
+          Container(
+            padding: EdgeInsets.fromLTRB(16, 12, 16,
+              12 + MediaQuery.viewPaddingOf(context).bottom),
+            decoration: BoxDecoration(
+              color: scheme.surfaceContainerLowest,
+              border: Border(top: BorderSide(color: scheme.outlineVariant)),
+              boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: .05),
+                blurRadius: 16, offset: const Offset(0, -4))]),
+            child: Row(children: [
+              Expanded(child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('SALE TOTAL', style: TextStyle(fontSize: 9,
+                    letterSpacing: 1, fontWeight: FontWeight.w900,
+                    color: scheme.onSurfaceVariant)),
+                  const SizedBox(height: 2),
+                  Text('₦${saleTotal.toStringAsFixed(2)}',
+                    style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w900)),
+                ],
+              )),
+              const SizedBox(width: 12),
+              FilledButton.icon(
+                style: FilledButton.styleFrom(
+                  minimumSize: const Size(0, 48),
+                  padding: const EdgeInsets.symmetric(horizontal: 18),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
+                onPressed: saving ? null : save,
+                icon: saving
+                  ? const SizedBox(width: 17, height: 17,
+                      child: CircularProgressIndicator(strokeWidth: 2))
+                  : const Icon(Icons.check_rounded),
+                label: Text(saving ? 'Saving…' : 'Save sale'),
+              ),
+            ]),
+          ),
+        ]),
+    );
   }
+
 }
 
 /// Search-and-pick sheet for adding a product to a sale.
