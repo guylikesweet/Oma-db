@@ -2215,8 +2215,10 @@ class _BatchesPageState extends State<BatchesPage> {
                             const PopupMenuItem(value: 'undo', child: Text('Undo arrival')),
                         ],
                       ),
-                    ),
-                  );
+                    ]),
+                  ),
+                ),
+              );
                 },
               ),
       ),
