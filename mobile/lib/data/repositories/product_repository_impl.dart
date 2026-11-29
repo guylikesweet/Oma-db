@@ -17,26 +17,33 @@ class ProductRepositoryImpl implements ProductRepository {
     // example, when a photo is uploaded), so refresh it from the API before
     // returning the local catalogue used by the sale picker.
     try {
-      final remote = await api.products();
+      final remote = (await api.products())
+          .whereType<Map>()
+          .map((raw) => Map<String, dynamic>.from(raw))
+          .toList()
+        ..sort((a, b) => '${a['name'] ?? ''}'.compareTo('${b['name'] ?? ''}'));
       await local.applyChanges([
-        for (final raw in remote)
-          if (raw is Map)
-            {
-              'entity_type': 'product',
-              'entity_id': raw['id']?.toString() ?? '',
-              'operation': 'upsert',
-              'payload': Map<String, dynamic>.from(raw),
-            },
+        for (final product in remote)
+          {
+            'entity_type': 'product',
+            'entity_id': product['id']?.toString() ?? '',
+            'operation': 'upsert',
+            'payload': product,
+          },
       ]);
+      // Return the fresh API objects, not SQLite's older representation.
+      // This keeps has_image/image_url current after a photo is uploaded.
+      return stockedOnly
+          ? remote.where((p) => (p['stock'] as num? ?? 0) > 0).toList()
+          : remote;
     } catch (_) {
-      // Keep the last known local catalogue usable while offline.
+      // Offline fallback: keep the last known local catalogue usable.
+      final db = await local.db;
+      return db.query(
+        'products',
+        where: stockedOnly ? 'stock > 0' : null,
+        orderBy: 'name ASC',
+      );
     }
-
-    final db = await local.db;
-    return db.query(
-      'products',
-      where: stockedOnly ? 'stock > 0' : null,
-      orderBy: 'name ASC',
-    );
   }
 }
