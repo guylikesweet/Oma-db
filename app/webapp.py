@@ -40,6 +40,16 @@ def serve_webapp(subpath=""):
         candidate = os.path.join(WEBAPP_DIR, subpath)
         if os.path.isfile(candidate):
             response = send_from_directory(WEBAPP_DIR, subpath)
+
+            # Werkzeug's MIME database can classify .wasm as
+            # application/octet-stream on some production images. The
+            # sqflite_common_ffi_web worker requires the WebAssembly MIME
+            # type exactly; with nosniff enabled, the browser rejects the
+            # SQLite engine and Flutter reports "unsupported result null".
+            # Set it explicitly instead of relying on host MIME configuration.
+            if subpath.lower().endswith(".wasm"):
+                response.headers["Content-Type"] = "application/wasm"
+
             response.headers.setdefault("Cache-Control", "public, max-age=86400")
             return response
 
