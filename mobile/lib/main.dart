@@ -4,6 +4,7 @@ import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart' show debugPrint, kIsWeb;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:sqflite/sqflite.dart' show databaseFactory;
@@ -179,6 +180,23 @@ class _OmaMobileAppState extends State<OmaMobileApp> with WidgetsBindingObserver
         themeMode: mode,
         theme: brandTheme(Brightness.light),
         darkTheme: brandTheme(Brightness.dark),
+        builder: (context, child) {
+          final dark = mode == ThemeMode.dark;
+          return AnnotatedRegion<SystemUiOverlayStyle>(
+            value: SystemUiOverlayStyle(
+              statusBarColor: Colors.transparent,
+              statusBarIconBrightness: dark ? Brightness.light : Brightness.dark,
+              statusBarBrightness: dark ? Brightness.dark : Brightness.light,
+              systemNavigationBarColor: dark
+                  ? const Color(0xFF0B100D)
+                  : const Color(0xFFFFFFFF),
+              systemNavigationBarIconBrightness:
+                  dark ? Brightness.light : Brightness.dark,
+              systemNavigationBarDividerColor: Colors.transparent,
+            ),
+            child: child ?? const SizedBox.shrink(),
+          );
+        },
         home: FutureBuilder<void>(
           future: widget.initialization,
           builder: (context, snapshot) {
