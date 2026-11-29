@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:typed_data';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart' show debugPrint, kIsWeb;
@@ -4212,7 +4211,7 @@ class MorePage extends StatelessWidget {
                     ?? const <String>[];
                   messenger.showSnackBar(SnackBar(content: Text(
                     sent > 0 ? 'Push test sent. Check this device.' :
-                    (errors.isNotEmpty ? errors.first : 'Push test was not delivered.')));
+                    (errors.isNotEmpty ? errors.first : 'Push test was not delivered.'))));
                 } catch (e) {
                   messenger.showSnackBar(SnackBar(
                     content: Text('Push test failed: ${userFacingError(e)}')));
