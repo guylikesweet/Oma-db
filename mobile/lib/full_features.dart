@@ -338,7 +338,7 @@ class _WebsiteFeaturesPageState extends State<WebsiteFeaturesPage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(title, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w850, letterSpacing: -.15)),
+                    Text(title, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800, letterSpacing: -.15)),
                     const SizedBox(height: 4),
                     Text(subtitle, maxLines: 2, overflow: TextOverflow.ellipsis,
                       style: TextStyle(fontSize: 11, height: 1.35, color: scheme.onSurfaceVariant)),
@@ -2178,7 +2178,7 @@ class _BatchesPageState extends State<BatchesPage> {
                           Expanded(child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text('${batch['name'] ?? ''}', style: const TextStyle(fontWeight: FontWeight.w850, fontSize: 14)),
+                              Text('${batch['name'] ?? ''}', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14)),
                               const SizedBox(height: 5),
                               Wrap(spacing: 6, runSpacing: 5, crossAxisAlignment: WrapCrossAlignment.center, children: [
                                 Container(
@@ -3780,7 +3780,7 @@ class ReportsPage extends StatelessWidget {
               ),
               const SizedBox(width: 14),
               Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(title, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w850)),
+                Text(title, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
                 const SizedBox(height: 4),
                 Text(subtitle, style: TextStyle(fontSize: 11, height: 1.35, color: scheme.onSurfaceVariant)),
                 const SizedBox(height: 7),
