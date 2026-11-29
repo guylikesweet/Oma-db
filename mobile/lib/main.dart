@@ -1821,7 +1821,7 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
                               child: Icon(Icons.inventory_2_outlined,
                                 color: scheme.onTertiaryContainer, size: 19)),
                             title: Text('${item['name']}',
-                              style: const TextStyle(fontWeight: FontWeight.w750)),
+                              style: const TextStyle(fontWeight: FontWeight.w700)),
                             subtitle: Text(item['sku']?.toString() ?? 'No SKU'),
                             trailing: Text('${item['stock']} left',
                               style: TextStyle(color: scheme.error,
