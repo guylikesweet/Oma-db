@@ -14,6 +14,10 @@ class ProductPhoto extends StatefulWidget {
 }
 class _ProductPhotoState extends State<ProductPhoto> {
   static final Map<int, Uint8List> _cache = {};
+
+  /// Call after an image upload or deletion so every thumbnail reloads the
+  /// current server image rather than retaining stale bytes.
+  static void invalidate(int productId) => _cache.remove(productId);
   late Future<Uint8List?> _image;
   @override void initState() { super.initState(); _image = _load(); }
   @override void didUpdateWidget(covariant ProductPhoto oldWidget) {
