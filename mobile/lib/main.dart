@@ -270,7 +270,7 @@ ThemeData brandTheme(Brightness brightness) {
     outlineVariant: dark ? const Color(0xFF344238) : const Color(0xFFE3EAE5),
   );
 
-  final radius = BorderRadius.circular(18);
+  final radius = BorderRadius.circular(22);
   final subtleBorder = BorderSide(color: scheme.outlineVariant, width: 1);
 
   return ThemeData(
@@ -310,17 +310,19 @@ ThemeData brandTheme(Brightness brightness) {
       elevation: 0,
       scrolledUnderElevation: 0,
       centerTitle: false,
+      toolbarHeight: 72,
       titleTextStyle: TextStyle(
         color: scheme.onSurface,
-        fontSize: 21,
-        letterSpacing: -.45,
+        fontSize: 22,
+        letterSpacing: -.65,
         fontWeight: FontWeight.w800,
       ),
     ),
     cardTheme: CardThemeData(
       color: scheme.surfaceContainerLowest,
       surfaceTintColor: Colors.transparent,
-      elevation: 0,
+      elevation: dark ? 0 : 1.2,
+      shadowColor: const Color(0xFF173D2D).withValues(alpha: .07),
       margin: EdgeInsets.zero,
       shape: RoundedRectangleBorder(
         borderRadius: radius,
@@ -332,6 +334,38 @@ ThemeData brandTheme(Brightness brightness) {
       thickness: 1,
       space: 1,
     ),
+    listTileTheme: ListTileThemeData(
+      iconColor: scheme.onSurfaceVariant,
+      textColor: scheme.onSurface,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 5),
+      minLeadingWidth: 42,
+      horizontalTitleGap: 14,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+      titleTextStyle: TextStyle(
+        color: scheme.onSurface,
+        fontSize: 14,
+        fontWeight: FontWeight.w800,
+        letterSpacing: -.15,
+      ),
+      subtitleTextStyle: TextStyle(
+        color: scheme.onSurfaceVariant,
+        fontSize: 12,
+        height: 1.35,
+      ),
+    ),
+    popupMenuTheme: PopupMenuThemeData(
+      color: scheme.surfaceContainerLowest,
+      surfaceTintColor: Colors.transparent,
+      elevation: 10,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+      textStyle: TextStyle(color: scheme.onSurface, fontWeight: FontWeight.w600),
+    ),
+    progressIndicatorTheme: ProgressIndicatorThemeData(
+      color: scheme.primary,
+      linearTrackColor: scheme.primary.withValues(alpha: .12),
+      circularTrackColor: scheme.primary.withValues(alpha: .12),
+    ),
+
     navigationBarTheme: NavigationBarThemeData(
       height: 72,
       backgroundColor: scheme.surfaceContainerLowest,
@@ -380,7 +414,7 @@ ThemeData brandTheme(Brightness brightness) {
       hintStyle: TextStyle(color: scheme.onSurfaceVariant.withValues(alpha: .78)),
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
       border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(17),
         borderSide: subtleBorder,
       ),
       enabledBorder: OutlineInputBorder(
@@ -407,7 +441,7 @@ ThemeData brandTheme(Brightness brightness) {
         minimumSize: const Size(48, 50),
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 13),
         textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       ),
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
@@ -451,13 +485,13 @@ ThemeData brandTheme(Brightness brightness) {
       behavior: SnackBarBehavior.floating,
       backgroundColor: scheme.inverseSurface,
       contentTextStyle: TextStyle(color: scheme.onInverseSurface),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
     ),
     dialogTheme: DialogThemeData(
       backgroundColor: scheme.surfaceContainerLowest,
       surfaceTintColor: Colors.transparent,
       elevation: 8,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(26)),
       titleTextStyle: TextStyle(
         color: scheme.onSurface,
         fontSize: 20,
