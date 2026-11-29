@@ -695,116 +695,144 @@ class _LoginPageState extends State<LoginPage> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-        body: Stack(
-          children: [
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Scaffold(
+      body: Stack(children: [
         const Positioned.fill(child: LoginBackground()),
         SafeArea(
-          child: LoginPopIn(child: Center(
+          child: Center(
             child: SingleChildScrollView(
-              padding: const EdgeInsets.all(24),
+              padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 28),
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 440),
-                child: Card(
-                  elevation: 10,
-                  child: Padding(
-                    padding: const EdgeInsets.all(24),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Image.asset(
-                          'assets/images/app_icon.png',
-                          height: 82,
+                child: LoginPopIn(
+                  child: Card(
+                    clipBehavior: Clip.antiAlias,
+                    child: Column(mainAxisSize: MainAxisSize.min, children: [
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.fromLTRB(24, 28, 24, 24),
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topLeft, end: Alignment.bottomRight,
+                            colors: [scheme.primary, scheme.primary.withValues(alpha: .82)]),
                         ),
-                        const SizedBox(height: 14),
-                        Text(
-                          'Oma Mobile',
-                          style: Theme.of(context)
-                              .textTheme
-                              .headlineMedium
-                              ?.copyWith(fontWeight: FontWeight.bold),
-                        ),
-                        const SizedBox(height: 6),
-                        const Text(
-                          'Full business system • offline capable',
-                          textAlign: TextAlign.center,
-                        ),
-                        const SizedBox(height: 26),
-                        TextField(
-                          controller: username,
-                          textInputAction: TextInputAction.next,
-                          decoration: const InputDecoration(
-                            labelText: 'Username',
-                            border: OutlineInputBorder(),
-                            prefixIcon: Icon(Icons.person_outline),
+                        child: Column(children: [
+                          Container(
+                            width: 88, height: 88,
+                            padding: const EdgeInsets.all(10),
+                            decoration: BoxDecoration(
+                              color: Colors.white,
+                              borderRadius: BorderRadius.circular(25),
+                              boxShadow: [BoxShadow(
+                                color: Colors.black.withValues(alpha: .13),
+                                blurRadius: 20, offset: const Offset(0, 8))]),
+                            child: Image.asset('assets/images/app_icon.png',
+                              fit: BoxFit.contain),
                           ),
-                          onChanged: (_) => setState(() {}),
-                        ),
-                        const SizedBox(height: 12),
-                        TextField(
-                          controller: password,
-                          obscureText: obscure,
-                          onSubmitted: (_) => login(),
-                          decoration: InputDecoration(
-                            labelText: 'Password',
-                            border: const OutlineInputBorder(),
-                            prefixIcon: const Icon(Icons.lock_outline),
-                            suffixIcon: IconButton(
-                              icon: Icon(
-                                obscure
-                                    ? Icons.visibility
-                                    : Icons.visibility_off,
-                              ),
-                              onPressed: () =>
-                                  setState(() => obscure = !obscure),
-                            ),
+                          const SizedBox(height: 15),
+                          const Text('OmaSales',
+                            style: TextStyle(color: Colors.white,
+                              fontSize: 26, fontWeight: FontWeight.w900,
+                              letterSpacing: -.7)),
+                          const SizedBox(height: 5),
+                          Text('Your business, in sync.',
+                            style: TextStyle(color: Colors.white.withValues(alpha: .86),
+                              fontSize: 13, fontWeight: FontWeight.w600)),
+                        ]),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(22, 23, 22, 24),
+                        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                          Text('Welcome back',
+                            style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                              fontWeight: FontWeight.w900, letterSpacing: -.4)),
+                          const SizedBox(height: 4),
+                          Text('Sign in to continue to your workspace.',
+                            style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12)),
+                          const SizedBox(height: 20),
+                          TextField(
+                            controller: username,
+                            textInputAction: TextInputAction.next,
+                            decoration: const InputDecoration(
+                              labelText: 'Username',
+                              prefixIcon: Icon(Icons.person_outline_rounded)),
+                            onChanged: (_) => setState(() {}),
                           ),
-                        ),
-                        if (error != null) ...[
                           const SizedBox(height: 12),
-                          Text(
-                            error!,
-                            style: TextStyle(
-                              color: Theme.of(context).colorScheme.error,
+                          TextField(
+                            controller: password,
+                            obscureText: obscure,
+                            onSubmitted: (_) => login(),
+                            decoration: InputDecoration(
+                              labelText: 'Password',
+                              prefixIcon: const Icon(Icons.lock_outline_rounded),
+                              suffixIcon: IconButton(
+                                tooltip: obscure ? 'Show password' : 'Hide password',
+                                icon: Icon(obscure
+                                  ? Icons.visibility_outlined
+                                  : Icons.visibility_off_outlined),
+                                onPressed: () => setState(() => obscure = !obscure),
+                              ),
                             ),
-                            textAlign: TextAlign.center,
                           ),
-                        ],
-                        const SizedBox(height: 10),
-                        if (biometricAvailable &&
-                            savedBiometricUsername != null &&
-                            username.text.trim().toLowerCase() ==
-                                savedBiometricUsername!.toLowerCase())
-                          SizedBox(
-                            width: double.infinity,
-                            child: OutlinedButton.icon(
+                          if (error != null) ...[
+                            const SizedBox(height: 12),
+                            Container(
+                              padding: const EdgeInsets.all(12),
+                              decoration: BoxDecoration(
+                                color: scheme.errorContainer,
+                                borderRadius: BorderRadius.circular(12)),
+                              child: Row(children: [
+                                Icon(Icons.error_outline_rounded,
+                                  color: scheme.onErrorContainer, size: 19),
+                                const SizedBox(width: 8),
+                                Expanded(child: Text(error!,
+                                  style: TextStyle(color: scheme.onErrorContainer,
+                                    fontSize: 12, fontWeight: FontWeight.w600))),
+                              ]),
+                            ),
+                          ],
+                          if (biometricAvailable &&
+                              savedBiometricUsername != null &&
+                              username.text.trim().toLowerCase() ==
+                                  savedBiometricUsername!.toLowerCase()) ...[
+                            const SizedBox(height: 13),
+                            OutlinedButton.icon(
                               onPressed: busy ? null : biometricLogin,
-                              icon: const Icon(Icons.fingerprint),
+                              icon: const Icon(Icons.fingerprint_rounded),
                               label: const Text('Use biometrics'),
                             ),
-                          ),
-                        const SizedBox(height: 20),
-                        SizedBox(
-                          width: double.infinity,
-                          child: FilledButton.icon(
+                          ],
+                          const SizedBox(height: 18),
+                          FilledButton.icon(
+                            style: FilledButton.styleFrom(
+                              minimumSize: const Size.fromHeight(52)),
                             onPressed: busy ? null : login,
-                            icon: const Icon(Icons.login),
-                            label: Text(
-                              busy ? 'Signing in...' : 'Sign in',
-                            ),
+                            icon: busy
+                              ? const SizedBox(width: 18, height: 18,
+                                  child: CircularProgressIndicator(strokeWidth: 2))
+                              : const Icon(Icons.login_rounded),
+                            label: Text(busy ? 'Signing in…' : 'Sign in'),
                           ),
-                        ),
-                      ],
-                    ),
+                          const SizedBox(height: 13),
+                          Center(child: Text('SECURE STAFF ACCESS',
+                            style: TextStyle(fontSize: 9, letterSpacing: 1.3,
+                              fontWeight: FontWeight.w900,
+                              color: scheme.onSurfaceVariant))),
+                        ]),
+                      ),
+                    ]),
                   ),
                 ),
               ),
             ),
-          )),
+          ),
         ),
-          ],
-        ),
-      );
+      ]),
+    );
+  }
 }
 
 class GlobalChatLauncher extends StatefulWidget {
