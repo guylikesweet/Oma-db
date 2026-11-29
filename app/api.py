@@ -409,13 +409,15 @@ def _sale_json(s):
         "journey_description": journey["current_description"],
         "journey_mode": journey["mode"],
         "payment_status": s.payment_status,
-        "amount_paid": float(sum((p.amount or Decimal("0")) for p in s.payments)),
-        "product_balance": float(max(Decimal("0"), (s.subtotal_amount or Decimal("0")) - sum((p.amount or Decimal("0")) for p in s.payments))),
+        "amount_paid": float(sum((p.amount or Decimal("0")) for p in s.payments if not p.voided_at)),
+        "product_balance": float(max(Decimal("0"), (s.subtotal_amount or Decimal("0")) - sum((p.amount or Decimal("0")) for p in s.payments if not p.voided_at))),
         "payments": [
             {"id": p.id, "amount": float(p.amount), "received_at": p.received_at.isoformat() if p.received_at else None,
              "transaction_reference": p.transaction_reference, "session_id": p.session_id,
              "payment_method": p.payment_method, "verified_at": p.verified_at.isoformat() if p.verified_at else None,
-             "verified_by": p.verified_by.username if p.verified_by else None, "is_legacy": bool(p.is_legacy)}
+             "verified_by": p.verified_by.username if p.verified_by else None, "is_legacy": bool(p.is_legacy),
+             "voided_at": p.voided_at.isoformat() if p.voided_at else None,
+             "voided_by": p.voided_by.username if p.voided_by else None, "void_reason": p.void_reason}
             for p in s.payments
         ],
         "subtotal_amount": float(s.subtotal_amount) if s.subtotal_amount is not None else None,
@@ -944,7 +946,9 @@ def _create_sale_api(require_operation_id):
 # PAY SMALL SMALL — verified product-payment ledger (shipping stays separate)
 # ---------------------------------------------------------------------------
 def _payment_totals(sale):
-    paid = sum((p.amount or Decimal("0")) for p in sale.payments)
+    # A voided payment remains in the immutable history but never contributes
+    # to the amount received or the outstanding product balance.
+    paid = sum((p.amount or Decimal("0")) for p in sale.payments if not p.voided_at)
     total = Decimal(str(sale.subtotal_amount or 0))
     return paid, max(Decimal("0"), total - paid)
 
@@ -956,6 +960,9 @@ def _payment_json(payment):
         "session_id": payment.session_id, "payment_method": payment.payment_method,
         "verified_at": payment.verified_at.isoformat(), "verified_by": payment.verified_by.username if payment.verified_by else None,
         "is_legacy": bool(payment.is_legacy),
+        "voided_at": payment.voided_at.isoformat() if payment.voided_at else None,
+        "voided_by": payment.voided_by.username if payment.voided_by else None,
+        "void_reason": payment.void_reason,
     }
 
 
@@ -1017,8 +1024,8 @@ def mobile_record_sale_payment(sale_id):
             return jsonify({"payment": _payment_json(duplicate), "amount_paid": float(paid), "outstanding": float(balance), "duplicate": True})
         return jsonify({"error": "This transaction reference or session ID has already been used."}), 409
     paid, balance = _payment_totals(sale)
-    if len(sale.payments) >= 3:
-        return jsonify({"error": "This order has reached the maximum of three payment stages: the first payment and up to two further settlements."}), 400
+    if sum(1 for p in sale.payments if not p.voided_at) >= 3:
+        return jsonify({"error": "This order has reached the maximum of three active payment stages: the first payment and up to two further settlements."}), 400
     if amount > balance:
         return jsonify({"error": "Payment cannot exceed the outstanding product balance."}), 400
     if paid <= 0:
@@ -1047,6 +1054,37 @@ def mobile_record_sale_payment(sale_id):
         raise
     return jsonify({"payment": _payment_json(payment), "amount_paid": float(paid),
                     "outstanding": float(balance), "payment_status": sale.payment_status}), 201
+
+
+@api_bp.route("/v1/sales/<int:sale_id>/payments/<int:payment_id>/void", methods=("POST",))
+@require_api_token
+@require_admin_api
+def mobile_void_sale_payment(sale_id, payment_id):
+    """Void an incorrectly recorded payment without deleting its audit history."""
+    data = request.get_json(silent=True) or {}
+    reason = str(data.get("reason") or "").strip()
+    if len(reason) < 10 or len(reason) > 500:
+        return jsonify({"error": "Enter a correction reason between 10 and 500 characters."}), 400
+    sale = Sale.query.filter_by(id=sale_id).with_for_update().first_or_404()
+    payment = SalePayment.query.filter_by(id=payment_id, sale_id=sale.id).with_for_update().first_or_404()
+    if payment.voided_at:
+        return jsonify({"error": "This payment has already been voided.", "payment": _payment_json(payment)}), 409
+
+    payment.voided_at = datetime.utcnow()
+    payment.voided_by_user_id = g.api_user.id
+    payment.void_reason = reason
+    paid, balance = _payment_totals(sale)
+    sale.payment_status = "Paid" if balance <= 0 else ("Partially Paid" if paid > 0 else "Pending")
+    record_audit(
+        "sale.payment.voided", target_type="sale", target_id=sale.id,
+        details={"payment_id": payment.id, "amount": str(payment.amount),
+                 "reason": reason, "amount_paid_after": str(paid),
+                 "outstanding_after": str(balance)},
+        user=g.api_user,
+    )
+    db.session.commit()
+    return jsonify({"payment": _payment_json(payment), "amount_paid": float(paid),
+                    "outstanding": float(balance), "payment_status": sale.payment_status})
 
 
 @api_bp.route("/v1/batches/<int:batch_id>/payment-reminders", methods=("GET",))
