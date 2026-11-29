@@ -2110,6 +2110,60 @@ class _ChatPageState extends State<ChatPage> {
                       ),
                     ],
                   ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(14, 10, 14, 7),
+                  child: Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.fromLTRB(15, 13, 15, 13),
+                    decoration: BoxDecoration(
+                      gradient: const LinearGradient(
+                        begin: Alignment.centerLeft,
+                        end: Alignment.centerRight,
+                        colors: [Color(0xFF073B2C), Color(0xFF087653)],
+                      ),
+                      borderRadius: BorderRadius.circular(19),
+                      boxShadow: [
+                        BoxShadow(
+                          color: const Color(0xFF07583F).withValues(alpha: .12),
+                          blurRadius: 17,
+                          offset: const Offset(0, 6),
+                        ),
+                      ],
+                    ),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 40,
+                          height: 40,
+                          decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: .13),
+                            borderRadius: BorderRadius.circular(13),
+                            border: Border.all(color: Colors.white.withValues(alpha: .16)),
+                          ),
+                          child: const Icon(Icons.forum_rounded, color: Colors.white, size: 20),
+                        ),
+                        const SizedBox(width: 12),
+                        const Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text('OMA TEAM SPACE',
+                                style: TextStyle(color: Color(0xFFBCE8D5), fontSize: 9,
+                                  fontWeight: FontWeight.w900, letterSpacing: 1.2)),
+                              SizedBox(height: 4),
+                              Text('Conversations that move business forward',
+                                maxLines: 1, overflow: TextOverflow.ellipsis,
+                                style: TextStyle(color: Colors.white, fontSize: 12,
+                                  fontWeight: FontWeight.w700)),
+                            ],
+                          ),
+                        ),
+                        const Icon(Icons.auto_awesome_rounded,
+                          color: Color(0xFFFFA17B), size: 21),
+                      ],
+                    ),
+                  ),
+                ),
                 Expanded(
                   child: messages.isEmpty
                       ? const Center(
