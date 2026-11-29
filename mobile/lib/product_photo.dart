@@ -57,7 +57,6 @@ class _ProductPhotoState extends State<ProductPhoto> {
   }
 
   Future<Uint8List?> _load({bool force = false}) async {
-    if (!widget.hasImage) return null;
     if (!force && ProductPhoto._cache.containsKey(widget.productId)) {
       return ProductPhoto._cache[widget.productId];
     }
@@ -99,8 +98,7 @@ class _ProductPhotoState extends State<ProductPhoto> {
                 errorBuilder: (_, __, ___) => _retryPlaceholder(scheme),
               );
             }
-            if (snap.connectionState == ConnectionState.waiting &&
-                widget.hasImage) {
+            if (snap.connectionState == ConnectionState.waiting) {
               return Center(
                 child: SizedBox(
                   width: 17,
