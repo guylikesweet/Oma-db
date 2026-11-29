@@ -6019,7 +6019,6 @@ class _DownloadResourcesPageState extends State<DownloadResourcesPage> {
   final AnnieLocalAi _annie = AnnieLocalAi.instance;
   bool _installed = false;
   bool _running = false;
-  bool _paused = false;
   double _progress = 0;
   int _partialBytes = 0;
   String _status = 'Checking this device…';
@@ -6044,7 +6043,6 @@ class _DownloadResourcesPageState extends State<DownloadResourcesPage> {
       _progress = installed
           ? 1
           : (partial / AnnieLocalAi.expectedModelBytes).clamp(0.0, 1.0);
-      _paused = !installed && partial > 0 && !_running;
       _status = installed
           ? 'Installed and ready for on-device use'
           : partial > 0
@@ -6060,7 +6058,6 @@ class _DownloadResourcesPageState extends State<DownloadResourcesPage> {
     if (kIsWeb || _running || _installed) return;
     setState(() {
       _running = true;
-      _paused = false;
       _status = 'Connecting to Hugging Face…';
     });
     try {
@@ -6089,7 +6086,6 @@ class _DownloadResourcesPageState extends State<DownloadResourcesPage> {
       if (mounted) {
         setState(() {
           _running = false;
-          _paused = !_installed && _partialBytes > 0;
         });
         await _refresh();
       }
@@ -6101,7 +6097,6 @@ class _DownloadResourcesPageState extends State<DownloadResourcesPage> {
     if (!mounted) return;
     setState(() {
       _running = false;
-      _paused = true;
       _status = 'Paused — downloaded data is saved on this phone';
     });
     await _refresh();
