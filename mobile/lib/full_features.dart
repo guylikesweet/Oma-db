@@ -5422,28 +5422,99 @@ class _ClearDataPageState
           'Clear test data',
         ),
       ),
-      body: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment:
-              CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Use this only when you intentionally '
-              'want to remove test transaction data.',
-            ),
-            const SizedBox(height: 20),
-            FilledButton.icon(
-              onPressed: clear,
-              icon: const Icon(
-                Icons.delete_forever,
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 30),
+        children: [
+          Container(
+            padding: const EdgeInsets.fromLTRB(19, 20, 19, 20),
+            decoration: BoxDecoration(
+              gradient: const LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [Color(0xFF3A211D), Color(0xFF742F25), Color(0xFF4C2420)],
               ),
-              label: const Text(
-                'Clear test data',
+              borderRadius: BorderRadius.circular(24),
+              boxShadow: [
+                BoxShadow(
+                  color: const Color(0xFF742F25).withValues(alpha: .18),
+                  blurRadius: 22,
+                  offset: const Offset(0, 9),
+                ),
+              ],
+            ),
+            child: Row(
+              children: [
+                Container(
+                  width: 50,
+                  height: 50,
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: .12),
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  child: const Icon(Icons.admin_panel_settings_rounded,
+                    color: Color(0xFFFFB49A), size: 27),
+                ),
+                const SizedBox(width: 13),
+                const Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('ADMINISTRATIVE CONTROL',
+                        style: TextStyle(color: Color(0xFFFFC6B3), fontSize: 9,
+                          fontWeight: FontWeight.w900, letterSpacing: 1.1)),
+                      SizedBox(height: 6),
+                      Text('Test data cleanup',
+                        style: TextStyle(color: Colors.white, fontSize: 21,
+                          fontWeight: FontWeight.w900, letterSpacing: -.5)),
+                      SizedBox(height: 4),
+                      Text('A protected maintenance action for non-production records.',
+                        style: TextStyle(color: Colors.white70, fontSize: 11, height: 1.4)),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(17),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(children: [
+                    Icon(Icons.warning_amber_rounded,
+                      color: Theme.of(context).colorScheme.error, size: 22),
+                    const SizedBox(width: 9),
+                    const Expanded(child: Text('Before you continue',
+                      style: TextStyle(fontWeight: FontWeight.w900, fontSize: 15))),
+                  ]),
+                  const SizedBox(height: 9),
+                  Text(
+                    'Use this only when you intentionally want to remove test transaction data. '
+                    'Do not use it for routine cleanup or live business records.',
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      height: 1.5,
+                      fontSize: 12,
+                    ),
+                  ),
+                ],
               ),
             ),
-          ],
-        ),
+          ),
+          const SizedBox(height: 14),
+          FilledButton.icon(
+            style: FilledButton.styleFrom(
+              backgroundColor: Theme.of(context).colorScheme.error,
+              foregroundColor: Theme.of(context).colorScheme.onError,
+              minimumSize: const Size.fromHeight(54),
+            ),
+            onPressed: clear,
+            icon: const Icon(Icons.delete_forever_rounded),
+            label: const Text('Clear test data'),
+          ),
+        ],
       ),
     );
   }
