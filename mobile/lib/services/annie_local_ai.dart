@@ -172,12 +172,21 @@ class AnnieLocalAi {
           await Future<void>.delayed(const Duration(seconds: 3));
           return;
         }
-        await Future.any([
-          connectivity.onConnectivityChanged.firstWhere(
-            (items) => items.any((item) => item != ConnectivityResult.none),
-          ),
-          Future<void>.delayed(const Duration(seconds: 20)),
-        ]);
+        final resumed = Completer<void>();
+        final subscription = connectivity.onConnectivityChanged.listen((items) {
+          if (!resumed.isCompleted &&
+              items.any((item) => item != ConnectivityResult.none)) {
+            resumed.complete();
+          }
+        });
+        try {
+          await Future.any([
+            resumed.future,
+            Future<void>.delayed(const Duration(seconds: 20)),
+          ]);
+        } finally {
+          await subscription.cancel();
+        }
       } catch (_) {
         await Future<void>.delayed(const Duration(seconds: 10));
       }
@@ -265,8 +274,8 @@ class AnnieLocalAi {
 
         if (_pauseRequested) break;
         if (receivedBytes < minimumModelBytes || receivedBytes < totalBytes) {
-          throw const FormatException(
-            'The downloaded model is incomplete. It will be resumed when the connection is available.',
+          throw const SocketException(
+            'The downloaded model response ended early.',
           );
         }
 
@@ -289,8 +298,8 @@ class AnnieLocalAi {
         }
 
         if (rangeTotal != null && receivedBytes != rangeTotal) {
-          throw const FormatException(
-            'The model download is not complete yet. Continuing from the saved data…',
+          throw const SocketException(
+            'The model download response is incomplete.',
           );
         }
         if (await file.exists()) await file.delete();
