@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:http/http.dart' as http;
 import 'package:llama_flutter_android/llama_flutter_android.dart';
 import 'package:path_provider/path_provider.dart';
@@ -146,108 +147,190 @@ class AnnieLocalAi {
     }
   }
 
+  bool _pauseRequested = false;
+  String _downloadStatus = 'Ready to download';
+  String get downloadStatus => _downloadStatus;
+
+  Future<int> partialDownloadBytes() async {
+    final file = await _modelFile();
+    final partial = File('${file.path}.part');
+    return await partial.exists() ? partial.length() : 0;
+  }
+
+  Future<void> _waitForNetwork({
+    required ValueChanged<String>? onStatus,
+  }) async {
+    _downloadStatus = 'Waiting for internet connection…';
+    onStatus?.call(_downloadStatus);
+    final connectivity = Connectivity();
+    while (!_pauseRequested) {
+      try {
+        final current = await connectivity.checkConnectivity();
+        if (current.any((item) => item != ConnectivityResult.none)) {
+          // A short delay avoids repeatedly reconnecting while a mobile
+          // network is still negotiating its data route.
+          await Future<void>.delayed(const Duration(seconds: 3));
+          return;
+        }
+        await Future.any([
+          connectivity.onConnectivityChanged.firstWhere(
+            (items) => items.any((item) => item != ConnectivityResult.none),
+          ),
+          Future<void>.delayed(const Duration(seconds: 20)),
+        ]);
+      } catch (_) {
+        await Future<void>.delayed(const Duration(seconds: 10));
+      }
+    }
+  }
+
   Future<void> downloadModel({
     required ValueChanged<double> onProgress,
+    ValueChanged<String>? onStatus,
   }) async {
-    if (await isModelDownloaded()) return;
+    if (await isModelDownloaded()) {
+      onProgress(1);
+      _downloadStatus = 'Annie AI is ready';
+      onStatus?.call(_downloadStatus);
+      return;
+    }
 
     final file = await _modelFile();
     await file.parent.create(recursive: true);
-
     final partial = File('${file.path}.part');
-    var existingBytes = await partial.exists() ? await partial.length() : 0;
-    if (existingBytes >= expectedModelBytes) {
-      await partial.delete();
-      existingBytes = 0;
-    }
+    _pauseRequested = false;
 
-    final client = http.Client();
-    _downloadClient = client;
-
-    try {
-      final request = http.Request('GET', Uri.parse(modelUrl));
-      request.headers['User-Agent'] = 'OmaSales-Mobile/0.4';
-      if (existingBytes > 0) {
-        request.headers['Range'] = 'bytes=$existingBytes-';
-      }
-
-      final response = await client.send(request);
-      final append = existingBytes > 0 && response.statusCode == 206;
-      if (response.statusCode != 200 && response.statusCode != 206) {
-        throw HttpException(
-          'The Annie model download failed (HTTP ${response.statusCode}).',
-        );
-      }
-
-      if (existingBytes > 0 && !append) {
+    while (!_pauseRequested) {
+      var existingBytes = await partial.exists() ? await partial.length() : 0;
+      if (existingBytes >= expectedModelBytes) {
+        await partial.delete();
         existingBytes = 0;
       }
+      onProgress((existingBytes / expectedModelBytes).clamp(0.0, 1.0));
+      _downloadStatus = existingBytes > 0
+          ? 'Resuming from ${(existingBytes / (1024 * 1024)).toStringAsFixed(1)} MB…'
+          : 'Connecting to model host…';
+      onStatus?.call(_downloadStatus);
 
-      final contentRange = response.headers['content-range'];
-      final rangeTotal = contentRange == null
-          ? null
-          : int.tryParse(contentRange.split('/').last);
-      final contentLength = response.contentLength ?? 0;
-      final totalBytes = rangeTotal ??
-          (contentLength > 0
-              ? contentLength + existingBytes
-              : expectedModelBytes);
-
-      var receivedBytes = existingBytes;
-      final sink = partial.openWrite(
-        mode: append ? FileMode.append : FileMode.write,
-      );
-
+      final client = http.Client();
+      _downloadClient = client;
       try {
-        await for (final chunk in response.stream) {
-          sink.add(chunk);
-          receivedBytes += chunk.length;
-          onProgress(
-            (receivedBytes / totalBytes).clamp(0.0, 1.0).toDouble(),
+        final request = http.Request('GET', Uri.parse(modelUrl));
+        request.headers['User-Agent'] = 'OmaSales-Mobile/0.4';
+        request.headers['Accept-Encoding'] = 'identity';
+        if (existingBytes > 0) {
+          request.headers['Range'] = 'bytes=$existingBytes-';
+        }
+
+        final response = await client.send(request).timeout(
+          const Duration(seconds: 45),
+        );
+        final append = existingBytes > 0 && response.statusCode == 206;
+        if (response.statusCode != 200 && response.statusCode != 206) {
+          throw HttpException(
+            'The Annie model download failed (HTTP ${response.statusCode}).',
           );
         }
-        await sink.flush();
-      } finally {
-        await sink.close();
-      }
+        if (existingBytes > 0 && !append) existingBytes = 0;
 
-      if (receivedBytes < minimumModelBytes) {
-        throw const FormatException(
-          'The downloaded model is incomplete. Please retry the download.',
+        final contentRange = response.headers['content-range'];
+        final rangeTotal = contentRange == null
+            ? null
+            : int.tryParse(contentRange.split('/').last);
+        final contentLength = response.contentLength ?? 0;
+        final totalBytes = rangeTotal ??
+            (contentLength > 0
+                ? contentLength + existingBytes
+                : expectedModelBytes);
+        var receivedBytes = existingBytes;
+        _downloadStatus = 'Downloading Annie AI…';
+        onStatus?.call(_downloadStatus);
+
+        final sink = partial.openWrite(
+          mode: append ? FileMode.append : FileMode.write,
         );
-      }
+        try {
+          await for (final chunk in response.stream.timeout(
+            const Duration(seconds: 35),
+          )) {
+            if (_pauseRequested) break;
+            sink.add(chunk);
+            receivedBytes += chunk.length;
+            onProgress((receivedBytes / totalBytes).clamp(0.0, 1.0).toDouble());
+          }
+          await sink.flush();
+        } finally {
+          await sink.close();
+        }
 
-      final handle = await partial.open();
-      List<int> header;
-      try {
-        header = await handle.read(4);
+        if (_pauseRequested) break;
+        if (receivedBytes < minimumModelBytes) {
+          throw const FormatException(
+            'The downloaded model is incomplete. It will be resumed when the connection is available.',
+          );
+        }
+
+        final handle = await partial.open();
+        List<int> header;
+        try {
+          header = await handle.read(4);
+        } finally {
+          await handle.close();
+        }
+        if (header.length != 4 ||
+            header[0] != 0x47 ||
+            header[1] != 0x47 ||
+            header[2] != 0x55 ||
+            header[3] != 0x46) {
+          await partial.delete();
+          throw const FormatException(
+            'The downloaded file is not a valid GGUF model. The partial file was cleared.',
+          );
+        }
+
+        if (rangeTotal != null && receivedBytes != rangeTotal) {
+          throw const FormatException(
+            'The model download is not complete yet. Continuing from the saved data…',
+          );
+        }
+        if (await file.exists()) await file.delete();
+        await partial.rename(file.path);
+        onProgress(1);
+        _downloadStatus = 'Annie AI is ready';
+        onStatus?.call(_downloadStatus);
+        return;
+      } on SocketException {
+        // Keep the .part file; the next request uses HTTP Range.
+      } on TimeoutException {
+        // A weak or interrupted connection is normal for large downloads.
+      } on HttpException catch (error) {
+        if (error.message.contains('(HTTP 4') ||
+            error.message.contains('(HTTP 5')) {
+          rethrow;
+        }
+      } on IOException {
+        // The stream was interrupted; keep the partial file and retry.
       } finally {
-        await handle.close();
+        if (identical(_downloadClient, client)) _downloadClient = null;
+        client.close();
       }
 
-      if (header.length != 4 ||
-          header[0] != 0x47 ||
-          header[1] != 0x47 ||
-          header[2] != 0x55 ||
-          header[3] != 0x46) {
-        throw const FormatException(
-          'The downloaded file is not a valid GGUF model.',
-        );
-      }
-
-      if (await file.exists()) await file.delete();
-      await partial.rename(file.path);
-      onProgress(1);
-    } finally {
-      _downloadClient = null;
-      client.close();
+      if (_pauseRequested) break;
+      await _waitForNetwork(onStatus: onStatus);
     }
+
+    _downloadStatus = 'Paused — your downloaded data is saved';
+    onStatus?.call(_downloadStatus);
   }
 
-  Future<void> cancelDownload() async {
+  Future<void> pauseDownload() async {
+    _pauseRequested = true;
+    _downloadStatus = 'Pausing and saving progress…';
     _downloadClient?.close();
     _downloadClient = null;
   }
+
+  Future<void> cancelDownload() => pauseDownload();
 
   Future<void> _ensureLoaded() async {
     _idleUnloadTimer?.cancel();
