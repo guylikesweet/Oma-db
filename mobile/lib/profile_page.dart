@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
+import 'brand_loader.dart';
 import 'data/api_client.dart';
 import 'core/network_errors.dart';
 import 'data/app_session.dart';
@@ -210,7 +211,7 @@ class _ProfilePageState extends State<ProfilePage> {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     if (loading) {
-      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+      return const Scaffold(body: Center(child: BrandLoader()));
     }
 
     return Scaffold(
