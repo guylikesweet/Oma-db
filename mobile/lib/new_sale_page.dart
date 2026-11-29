@@ -400,26 +400,53 @@ class _NewSalePageState extends ConsumerState<NewSalePage> {
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 22),
             children: [
               Container(
-                padding: const EdgeInsets.all(16),
+                padding: const EdgeInsets.fromLTRB(18, 18, 18, 19),
                 decoration: BoxDecoration(
-                  color: scheme.primaryContainer,
-                  borderRadius: BorderRadius.circular(19)),
-                child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Icon(widget.stocked ? Icons.inventory_2_rounded : Icons.shopping_bag_rounded,
-                    color: scheme.onPrimaryContainer, size: 23),
-                  const SizedBox(width: 11),
+                  gradient: const LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [Color(0xFF062F24), Color(0xFF087653), Color(0xFF0C5942)],
+                  ),
+                  borderRadius: BorderRadius.circular(23),
+                  boxShadow: [
+                    BoxShadow(
+                      color: const Color(0xFF07583F).withValues(alpha: .16),
+                      blurRadius: 22,
+                      offset: const Offset(0, 9),
+                    ),
+                  ],
+                ),
+                child: Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
                   Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text(widget.stocked ? 'Sale from available stock' : 'Customer preorder',
-                      style: TextStyle(fontWeight: FontWeight.w900,
-                        color: scheme.onPrimaryContainer)),
-                    const SizedBox(height: 4),
+                    const Text('OMA  /  ORDER DESK',
+                      style: TextStyle(color: Color(0xFFBCE8D5), fontSize: 9,
+                        fontWeight: FontWeight.w900, letterSpacing: 1.3)),
+                    const SizedBox(height: 8),
+                    Text(widget.stocked ? 'Stock sale' : 'New preorder',
+                      style: const TextStyle(color: Colors.white, fontSize: 23,
+                        fontWeight: FontWeight.w900, letterSpacing: -.7)),
+                    const SizedBox(height: 5),
                     Text(
                       widget.stocked
                         ? 'Available stock is checked and deducted. Delivery is settled separately.'
-                        : 'Record the items and quantities requested by the customer.',
-                      style: TextStyle(fontSize: 12, height: 1.35,
-                        color: scheme.onPrimaryContainer)),
+                        : 'Build the customer order, one detail at a time.',
+                      style: TextStyle(fontSize: 11, height: 1.4,
+                        color: Colors.white.withValues(alpha: .78))),
                   ])),
+                  const SizedBox(width: 12),
+                  Container(
+                    width: 56,
+                    height: 56,
+                    decoration: BoxDecoration(
+                      color: brandOrange.withValues(alpha: .18),
+                      borderRadius: BorderRadius.circular(18),
+                      border: Border.all(color: brandOrange.withValues(alpha: .32)),
+                    ),
+                    child: Icon(
+                      widget.stocked ? Icons.inventory_2_rounded : Icons.shopping_bag_rounded,
+                      color: const Color(0xFFFFA17B), size: 27,
+                    ),
+                  ),
                 ]),
               ),
               section('Customer details', 'Who are we preparing this order for?',
