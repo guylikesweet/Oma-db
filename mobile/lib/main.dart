@@ -184,7 +184,9 @@ class _OmaMobileAppState extends State<OmaMobileApp> with WidgetsBindingObserver
           final dark = mode == ThemeMode.dark;
           return AnnotatedRegion<SystemUiOverlayStyle>(
             value: SystemUiOverlayStyle(
-              statusBarColor: Colors.transparent,
+              statusBarColor: dark
+                  ? const Color(0xFF101714)
+                  : const Color(0xFFF7F9F7),
               statusBarIconBrightness: dark ? Brightness.light : Brightness.dark,
               statusBarBrightness: dark ? Brightness.dark : Brightness.light,
               systemNavigationBarColor: dark
