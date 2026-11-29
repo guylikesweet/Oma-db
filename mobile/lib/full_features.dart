@@ -1429,70 +1429,63 @@ class _WebSalesPageState extends State<WebSalesPage> {
                             icon: const Icon(Icons.receipt_long_outlined),
                           ),
                           PopupMenuButton<String>(
-                        onSelected: (value) async {
-                          if (value == 'status') {
-                            await changeStatus(
-                              sale['id'] as int,
-                              '${sale['order_status'] ?? ''}',
-                            );
-                          }
-
-                          if (value == 'payments') {
-                            await Navigator.push(context, MaterialPageRoute(
-                              builder: (_) => SalePaymentsPage(api: widget.api, saleId: sale['id'] as int),
-                            ));
-                            await load();
-                          }
-
-                          if (value == 'settle') {
-                            await settleShipping(
-                              sale['id'] as int,
-                            );
-                          }
-
-                          if (value == 'notify') {
-                            await openArrivalNotice(
-                              context,
-                              widget.api,
-                              sale['id'] as int,
-                            );
-                          }
-
-                        },
-                        itemBuilder: (_) => [
-                          const PopupMenuItem(
-                            value: 'status',
-                            child: Text(
-                              'Update status',
-                            ),
-                          ),
-                          if ((sale['sale_type'] ?? 'preorder') != 'stock')
-                            const PopupMenuItem(
-                              value: 'payments',
-                              child: Text('Pay Small Small / Payment history'),
-                            ),
-                          if (sale['batch_id'] != null &&
-                              sale['shipping_payment_settled'] !=
-                                  true)
-                            const PopupMenuItem(
-                              value: 'settle',
-                              child: Text(
-                                'Settle shipping',
+                            onSelected: (value) async {
+                              if (value == 'status') {
+                                await changeStatus(
+                                  sale['id'] as int,
+                                  '${sale['order_status'] ?? ''}',
+                                );
+                              }
+                              if (value == 'payments') {
+                                await Navigator.push(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (_) => SalePaymentsPage(
+                                      api: widget.api,
+                                      saleId: sale['id'] as int,
+                                    ),
+                                  ),
+                                );
+                                await load();
+                              }
+                              if (value == 'settle') {
+                                await settleShipping(sale['id'] as int);
+                              }
+                              if (value == 'notify') {
+                                await openArrivalNotice(
+                                  context,
+                                  widget.api,
+                                  sale['id'] as int,
+                                );
+                              }
+                            },
+                            itemBuilder: (_) => [
+                              const PopupMenuItem(
+                                value: 'status',
+                                child: Text('Update status'),
                               ),
-                            ),
-                          // actual_shipping_cost is only filled in once the batch
-                          // has arrived — that's when customers get notified.
-                          if (sale['batch_id'] != null &&
-                              sale['shipping_payment_settled'] != true)
-                            const PopupMenuItem(
-                              value: 'notify',
-                              child: Text(
-                                'Notify customer on WhatsApp',
-                              ),
-                            ),
+                              if ((sale['sale_type'] ?? 'preorder') != 'stock')
+                                const PopupMenuItem(
+                                  value: 'payments',
+                                  child: Text('Pay Small Small / Payment history'),
+                                ),
+                              if (sale['batch_id'] != null &&
+                                  sale['shipping_payment_settled'] != true)
+                                const PopupMenuItem(
+                                  value: 'settle',
+                                  child: Text('Settle shipping'),
+                                ),
+                              // actual_shipping_cost is filled after batch arrival.
+                              if (sale['batch_id'] != null &&
+                                  sale['shipping_payment_settled'] != true)
+                                const PopupMenuItem(
+                                  value: 'notify',
+                                  child: Text('Notify customer on WhatsApp'),
+                                ),
+                            ],
                           ),
                         ],
-                      ),
+                      )
                     ),
                   );
                 },
