@@ -264,7 +264,7 @@ class AnnieLocalAi {
         }
 
         if (_pauseRequested) break;
-        if (receivedBytes < minimumModelBytes) {
+        if (receivedBytes < minimumModelBytes || receivedBytes < totalBytes) {
           throw const FormatException(
             'The downloaded model is incomplete. It will be resumed when the connection is available.',
           );
@@ -299,15 +299,14 @@ class AnnieLocalAi {
         _downloadStatus = 'Annie AI is ready';
         onStatus?.call(_downloadStatus);
         return;
+      } on http.ClientException {
+        // The HTTP client can report a closed connection as ClientException.
       } on SocketException {
         // Keep the .part file; the next request uses HTTP Range.
       } on TimeoutException {
         // A weak or interrupted connection is normal for large downloads.
-      } on HttpException catch (error) {
-        if (error.message.contains('(HTTP 4') ||
-            error.message.contains('(HTTP 5')) {
-          rethrow;
-        }
+      } on HttpException {
+        rethrow;
       } on IOException {
         // The stream was interrupted; keep the partial file and retry.
       } finally {
