@@ -385,7 +385,13 @@ def _draw_content(img, ctx, logo, qr_img, gap):
     y = 32
 
     # 1. glossy Oma brand panel ---------------------------------------------
-    header_h = 352
+    contact = []
+    if ctx.get("business_phone"): contact.append("Phone: " + ctx["business_phone"])
+    if ctx.get("instagram"): contact.append("Instagram: " + ctx["instagram"])
+    contact_lines = _wrap(_font(22), "   •   ".join(contact), inner_w - 60) if contact else []
+    address_lines = _wrap(_font(22), ctx["business_address"], inner_w - 80) if ctx.get("business_address") else []
+    address_y = 248 + len(contact_lines) * 27 + (8 if contact_lines else 0)
+    header_h = max(352, address_y + len(address_lines) * 27 + 28)
     panel_w = W - 64
     gradient = Image.new("RGB", (panel_w, header_h), GREEN)
     gd = ImageDraw.Draw(gradient)
@@ -410,15 +416,10 @@ def _draw_content(img, ctx, logo, qr_img, gap):
         lg = logo.resize((lw, lh), Image.LANCZOS)
         img.paste(lg, ((W - lw) // 2, y + 28 + (152 - lh) // 2), lg)
     _center_text(d, y + 198, ctx["business_name"], _fit_font(ctx["business_name"], inner_w - 50, 38, True), (255, 255, 255))
-    contact = []
-    if ctx.get("business_phone"): contact.append("Phone: " + ctx["business_phone"])
-    if ctx.get("instagram"): contact.append("Instagram: " + ctx["instagram"])
-    if contact:
-        line = "   •   ".join(contact)
-        _center_text(d, y + 248, line, _fit_font(line, inner_w - 60, 25, False, 19), (224, 244, 234))
-    if ctx.get("business_address"):
-        for idx, line in enumerate(_wrap(_font(22), ctx["business_address"], inner_w - 80)[:2]):
-            _center_text(d, y + 286 + idx * 27, line, _font(22), (224, 244, 234))
+    for idx, line in enumerate(contact_lines):
+        _center_text(d, y + 248 + idx * 27, line, _font(22), (224, 244, 234))
+    for idx, line in enumerate(address_lines):
+        _center_text(d, y + address_y + idx * 27, line, _font(22), (224, 244, 234))
     y += header_h + 28 + gap
 
     # 2. title and order reference ------------------------------------------
@@ -443,15 +444,15 @@ def _draw_content(img, ctx, logo, qr_img, gap):
 
     # clear payment and order status pills
     pill_h = 52
-    pf = _font(23, True)
     payment_label = ctx.get("payment_status_label", "PAID IN FULL")
+    pf = _fit_font(payment_label, inner_w - 40, 23, True, 16)
     payment_color = GREEN if payment_label == "PAID IN FULL" else ORANGE
     pw = min(inner_w, int(_tw(pf, payment_label) + 42))
     d.rounded_rectangle([col_l, y, col_l + pw, y + pill_h], radius=pill_h // 2, fill=payment_color)
     d.text((col_l + 20, y + 13), payment_label, font=pf, fill="white")
-    sf = _font(23, True)
     stxt = "ORDER  ·  " + ctx["order_status_label"].upper()
-    sw = min(inner_w, int(_tw(sf, stxt) + 40))
+    sf = _fit_font(stxt, W - MARGIN - col_r - 24, 23, True, 15)
+    sw = min(W - MARGIN - col_r, int(_tw(sf, stxt) + 40))
     d.rounded_rectangle([col_r, y, col_r + sw, y + pill_h], radius=pill_h // 2, outline=GREEN, width=3, fill="white")
     d.text((col_r + 20, y + 13), stxt, font=sf, fill=GREEN)
     y += pill_h + 22
@@ -462,12 +463,16 @@ def _draw_content(img, ctx, logo, qr_img, gap):
     _person_icon(d, MARGIN - 4, y + 4, 42, GREEN)
     d.text((MARGIN + 58, y), "BILL TO", font=_font(40, True), fill=GREEN)
     y += 56
-    name_f = _fit_font(ctx["customer_name"], inner_w - 20, 50, True, 30)
-    d.text((MARGIN + 20, y), ctx["customer_name"], font=name_f, fill=INK)
-    y += 60
+    name_f = _font(40, True)
+    name_lines = _wrap(name_f, ctx["customer_name"], inner_w - 20)
+    for name_line in name_lines:
+        d.text((MARGIN + 20, y), name_line, font=name_f, fill=INK)
+        y += 46
     if ctx.get("customer_phone"):
-        d.text((MARGIN + 20, y), "Phone: " + ctx["customer_phone"], font=_font(30), fill=INK)
-        y += 42
+        phone_lines = _wrap(_font(28), "Phone: " + ctx["customer_phone"], inner_w - 20)
+        for phone_line in phone_lines:
+            d.text((MARGIN + 20, y), phone_line, font=_font(28), fill=INK)
+            y += 36
     if ctx.get("address_text"):
         for ln in _wrap(_font(30), "Address: " + ctx["address_text"], inner_w - 20):
             d.text((MARGIN + 20, y), ln, font=_font(30), fill=INK)
@@ -537,7 +542,17 @@ def _draw_content(img, ctx, logo, qr_img, gap):
     history = summary.get("history") or []
     if summary:
         row_h = 48
-        summary_h = 178 + len(history) * row_h
+        history_layout = []
+        history_text_width = inner_w - 56
+        amount_font = _font(22, True)
+        for entry in history:
+            amount_text = "NGN " + str(entry.get("amount", "0.00"))
+            amount_width = min(history_text_width // 2, int(_tw(amount_font, amount_text) + 12))
+            date_ref = str(entry.get("date", "")) + "  ·  " + str(entry.get("reference", ""))
+            ref_lines = _wrap(_font(22), date_ref, max(120, history_text_width - amount_width - 24))
+            row_height = max(row_h, len(ref_lines) * 28 + 12)
+            history_layout.append((entry, amount_text, ref_lines, row_height, amount_width))
+        summary_h = 178 + sum(row[3] for row in history_layout)
         sx0, sx1 = MARGIN, W - MARGIN
         d.rounded_rectangle([sx0, y, sx1, y + summary_h], radius=25,
                             fill=(246, 250, 247), outline=(190, 215, 199), width=3)
@@ -554,13 +569,12 @@ def _draw_content(img, ctx, logo, qr_img, gap):
             hy += 12
             d.text((sx0 + 26, hy), "VERIFIED PAYMENT HISTORY", font=_font(19, True), fill=GREY)
             hy += 31
-            for entry in history:
-                date_ref = str(entry.get("date", "")) + "  ·  " + str(entry.get("reference", ""))
-                date_ref = date_ref[:58]
-                d.text((sx0 + 28, hy + 4), date_ref, font=_fit_font(date_ref, 620, 23, False, 16), fill=INK)
-                amount = "NGN " + str(entry.get("amount", "0.00"))
-                d.text((sx1 - 28 - _tw(_font(22, True), amount), hy + 4), amount, font=_font(22, True), fill=GREEN)
-                hy += row_h
+            for entry, amount, ref_lines, row_height, amount_width in history_layout:
+                for line_index, ref_line in enumerate(ref_lines):
+                    d.text((sx0 + 28, hy + 4 + line_index * 28), ref_line, font=_font(22), fill=INK)
+                amount_font = _fit_font(amount, amount_width, 22, True, 14)
+                d.text((sx1 - 28 - _tw(amount_font, amount), hy + 4), amount, font=amount_font, fill=GREEN)
+                hy += row_height
         y += summary_h + 24 + gap
 
     # 8. shipping notice ----------------------------------------------------
