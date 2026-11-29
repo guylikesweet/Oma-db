@@ -147,7 +147,7 @@ class AnnieLocalAi {
     }
   }
 
-  bool _pauseRequested = false;
+  Completer<void>? _pauseSignal;
   String _downloadStatus = 'Ready to download';
   String get downloadStatus => _downloadStatus;
 
@@ -157,13 +157,14 @@ class AnnieLocalAi {
     return await partial.exists() ? partial.length() : 0;
   }
 
-  Future<void> _waitForNetwork({
+  Future<bool> _waitForNetwork({
     required ValueChanged<String>? onStatus,
+    required Completer<void> pauseSignal,
   }) async {
     _downloadStatus = 'Waiting for internet connection…';
     onStatus?.call(_downloadStatus);
     final connectivity = Connectivity();
-    while (!_pauseRequested) {
+    while (!pauseSignal.isCompleted) {
       try {
         final current = await connectivity.checkConnectivity();
         if (current.any((item) => item != ConnectivityResult.none)) {
@@ -183,6 +184,7 @@ class AnnieLocalAi {
           await Future.any([
             resumed.future,
             Future<void>.delayed(const Duration(seconds: 20)),
+            pauseSignal.future,
           ]);
         } finally {
           await subscription.cancel();
@@ -191,6 +193,7 @@ class AnnieLocalAi {
         await Future<void>.delayed(const Duration(seconds: 10));
       }
     }
+    return !pauseSignal.isCompleted;
   }
 
   Future<void> downloadModel({
@@ -207,9 +210,10 @@ class AnnieLocalAi {
     final file = await _modelFile();
     await file.parent.create(recursive: true);
     final partial = File('${file.path}.part');
-    _pauseRequested = false;
+    final pauseSignal = Completer<void>();
+    _pauseSignal = pauseSignal;
 
-    while (!_pauseRequested) {
+    while (!pauseSignal.isCompleted) {
       var existingBytes = await partial.exists() ? await partial.length() : 0;
       if (existingBytes >= expectedModelBytes) {
         await partial.delete();
@@ -262,7 +266,7 @@ class AnnieLocalAi {
           await for (final chunk in response.stream.timeout(
             const Duration(seconds: 35),
           )) {
-            if (_pauseRequested) break;
+            if (pauseSignal.isCompleted) break;
             sink.add(chunk);
             receivedBytes += chunk.length;
             onProgress((receivedBytes / totalBytes).clamp(0.0, 1.0).toDouble());
@@ -272,7 +276,7 @@ class AnnieLocalAi {
           await sink.close();
         }
 
-        if (_pauseRequested) break;
+        if (pauseSignal.isCompleted) break;
         if (receivedBytes < minimumModelBytes || receivedBytes < totalBytes) {
           throw const SocketException(
             'The downloaded model response ended early.',
@@ -323,16 +327,22 @@ class AnnieLocalAi {
         client.close();
       }
 
-      if (_pauseRequested) break;
-      await _waitForNetwork(onStatus: onStatus);
+      if (pauseSignal.isCompleted) break;
+      final shouldRetry = await _waitForNetwork(
+        onStatus: onStatus,
+        pauseSignal: pauseSignal,
+      );
+      if (!shouldRetry) break;
     }
 
+    if (identical(_pauseSignal, pauseSignal)) _pauseSignal = null;
     _downloadStatus = 'Paused — your downloaded data is saved';
     onStatus?.call(_downloadStatus);
   }
 
   Future<void> pauseDownload() async {
-    _pauseRequested = true;
+    final signal = _pauseSignal;
+    if (signal != null && !signal.isCompleted) signal.complete();
     _downloadStatus = 'Pausing and saving progress…';
     _downloadClient?.close();
     _downloadClient = null;
