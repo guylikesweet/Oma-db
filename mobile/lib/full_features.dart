@@ -1786,6 +1786,10 @@ class _SalePaymentsPageState extends State<SalePaymentsPage> {
   @override
   Widget build(BuildContext context) {
     final payments = (data?['payments'] as List?) ?? const [];
+    final activePaymentCount = payments.where((raw) {
+      final payment = Map<String, dynamic>.from(raw as Map);
+      return payment['voided_at'] == null;
+    }).length;
     final totalAmount = (data?['total'] as num?)?.toDouble() ?? 0;
     final paidAmount = (data?['amount_paid'] as num?)?.toDouble() ?? 0;
     final paymentProgress = totalAmount <= 0 ? 0.0 : (paidAmount / totalAmount).clamp(0.0, 1.0).toDouble();
@@ -1794,7 +1798,7 @@ class _SalePaymentsPageState extends State<SalePaymentsPage> {
       appBar: AppBar(title: const Text('Pay Small Small'), actions: [IconButton(onPressed: load, icon: const Icon(Icons.refresh))]),
       floatingActionButton: data != null &&
               (data!['outstanding'] as num? ?? 0) > 0 &&
-              payments.length < 3
+              activePaymentCount < 3
           ? FloatingActionButton.extended(onPressed: addPayment, icon: const Icon(Icons.add), label: const Text('Record payment'))
           : null,
       body: busy ? const Center(child: BrandLoader()) : error != null ? Center(child: Text(error!)) : RefreshIndicator(
