@@ -2523,23 +2523,29 @@ class _ProductsPageState extends State<ProductsPage> {
 
   Future<List<Map<String, dynamic>>> _fetchCatalogue() async {
     try {
-      final remote = await widget.api.products();
+      final remote = (await widget.api.products())
+          .whereType<Map>()
+          .map((raw) => Map<String, dynamic>.from(raw))
+          .toList()
+        ..sort((a, b) => '${a['name'] ?? ''}'.compareTo('${b['name'] ?? ''}'));
       await widget.local.applyChanges([
-        for (final raw in remote)
-          if (raw is Map)
-            {
-              'entity_type': 'product',
-              'entity_id': raw['id']?.toString() ?? '',
-              'operation': 'upsert',
-              'payload': Map<String, dynamic>.from(raw),
-            },
+        for (final product in remote)
+          {
+            'entity_type': 'product',
+            'entity_id': product['id']?.toString() ?? '',
+            'operation': 'upsert',
+            'payload': product,
+          },
       ]);
+      // Use the fresh server representation for the visible catalogue so
+      // image flags/URLs are never masked by stale SQLite cache values.
+      return remote;
     } catch (_) {
       // Use the most recent local catalogue when offline or temporarily
       // unable to reach the server.
+      final db = await widget.local.db;
+      return db.query('products', orderBy: 'name ASC');
     }
-    final db = await widget.local.db;
-    return db.query('products', orderBy: 'name ASC');
   }
 
   Future<List<Map<String, dynamic>>> _load() async {
@@ -3518,8 +3524,24 @@ class _SalesPageState extends State<SalesPage> {
         }
       }
 
-      if (kIsWeb && _serverRowsCache != null) {
+      if (_serverRowsCache != null) {
         rows = List<Map<String, dynamic>>.from(_serverRowsCache!);
+        if (!kIsWeb) {
+          // Keep unsynced offline sales visible, but prefer the complete
+          // server history for every sale that has reached the backend.
+          final db = await widget.local.db;
+          final offline = await db.query(
+            'sales',
+            where: 'local_only = 1',
+            orderBy: 'id DESC',
+          );
+          rows.addAll(offline);
+        }
+        rows.sort((a, b) {
+          final ai = int.tryParse('${a['id']}') ?? 0;
+          final bi = int.tryParse('${b['id']}') ?? 0;
+          return bi.compareTo(ai);
+        });
       } else {
         final db = await widget.local.db;
         rows = await db.query('sales', orderBy: 'id DESC');
