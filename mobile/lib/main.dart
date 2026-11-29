@@ -2338,12 +2338,57 @@ class _ProductsPageState extends State<ProductsPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('Your catalogue',
-                  style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                    fontWeight: FontWeight.w900, letterSpacing: -.6)),
-                const SizedBox(height: 4),
-                Text('Manage products, pricing and availability.',
-                  style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 13)),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.fromLTRB(18, 17, 18, 18),
+                  decoration: BoxDecoration(
+                    gradient: const LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: [Color(0xFF073B2C), Color(0xFF087653)],
+                    ),
+                    borderRadius: BorderRadius.circular(22),
+                    boxShadow: [
+                      BoxShadow(
+                        color: const Color(0xFF07583F).withValues(alpha: .13),
+                        blurRadius: 20,
+                        offset: const Offset(0, 8),
+                      ),
+                    ],
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text('PRODUCT INTELLIGENCE',
+                              style: TextStyle(color: Color(0xFFB8E8D2), fontSize: 9,
+                                fontWeight: FontWeight.w900, letterSpacing: 1.25)),
+                            const SizedBox(height: 8),
+                            const Text('Your catalogue',
+                              style: TextStyle(color: Colors.white, fontSize: 22,
+                                fontWeight: FontWeight.w900, letterSpacing: -.65)),
+                            const SizedBox(height: 4),
+                            Text('Every product. Every detail. In one place.',
+                              style: TextStyle(color: Colors.white.withValues(alpha: .78),
+                                fontSize: 11, fontWeight: FontWeight.w500)),
+                          ],
+                        ),
+                      ),
+                      Container(
+                        width: 54,
+                        height: 54,
+                        decoration: BoxDecoration(
+                          color: brandOrange.withValues(alpha: .17),
+                          borderRadius: BorderRadius.circular(18),
+                          border: Border.all(color: brandOrange.withValues(alpha: .32)),
+                        ),
+                        child: const Icon(Icons.widgets_rounded, color: Color(0xFFFFA47F), size: 27),
+                      ),
+                    ],
+                  ),
+                ),
                 const SizedBox(height: 14),
                 TextField(
                   controller: search,
@@ -3153,13 +3198,53 @@ class _SalesPageState extends State<SalesPage> {
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 10, 16, 7),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('Orders & sales',
-                  style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                    fontWeight: FontWeight.w900, letterSpacing: -.6)),
-                const SizedBox(height: 3),
-                Text('Find orders, review payments and track fulfilment.',
-                  style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant,
-                    fontSize: 12)),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.fromLTRB(18, 17, 18, 18),
+                  decoration: BoxDecoration(
+                    color: Theme.of(context).colorScheme.surfaceContainerLowest,
+                    borderRadius: BorderRadius.circular(22),
+                    border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
+                    boxShadow: [
+                      BoxShadow(
+                        color: const Color(0xFF163E2C).withValues(alpha: .055),
+                        blurRadius: 20,
+                        offset: const Offset(0, 7),
+                      ),
+                    ],
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text('TRADE PERFORMANCE',
+                              style: TextStyle(color: Theme.of(context).colorScheme.primary,
+                                fontSize: 9, fontWeight: FontWeight.w900, letterSpacing: 1.2)),
+                            const SizedBox(height: 7),
+                            Text('Orders & sales',
+                              style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                                fontWeight: FontWeight.w900, letterSpacing: -.7)),
+                            const SizedBox(height: 4),
+                            Text('Find orders, review payments and track fulfilment.',
+                              style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant,
+                                fontSize: 11)),
+                          ],
+                        ),
+                      ),
+                      Container(
+                        width: 52,
+                        height: 52,
+                        decoration: BoxDecoration(
+                          color: brandOrange.withValues(alpha: .10),
+                          borderRadius: BorderRadius.circular(17),
+                        ),
+                        child: const Icon(Icons.query_stats_rounded, color: brandOrange, size: 26),
+                      ),
+                    ],
+                  ),
+                ),
                 const SizedBox(height: 13),
                 Row(children: [
                   Expanded(child: TextField(
@@ -4196,12 +4281,41 @@ class _StockPageState extends State<StockPage> {
             child: ListView(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
               children: [
-                Text('Inventory health',
-                  style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                    fontWeight: FontWeight.w900, letterSpacing: -.6)),
-                const SizedBox(height: 4),
-                Text('Keep an eye on what is available to sell.',
-                  style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 13)),
+                Container(
+                  padding: const EdgeInsets.fromLTRB(18, 17, 18, 18),
+                  decoration: BoxDecoration(
+                    gradient: const LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: [Color(0xFF202D28), Color(0xFF354A40)],
+                    ),
+                    borderRadius: BorderRadius.circular(22),
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text('LIVE INVENTORY',
+                              style: TextStyle(color: Color(0xFFB9D8C9), fontSize: 9,
+                                fontWeight: FontWeight.w900, letterSpacing: 1.25)),
+                            const SizedBox(height: 7),
+                            const Text('Inventory health',
+                              style: TextStyle(color: Colors.white, fontSize: 22,
+                                fontWeight: FontWeight.w900, letterSpacing: -.65)),
+                            const SizedBox(height: 4),
+                            Text('Know what is ready, moving or running low.',
+                              style: TextStyle(color: Colors.white.withValues(alpha: .75),
+                                fontSize: 11)),
+                          ],
+                        ),
+                      ),
+                      const Icon(Icons.stacked_bar_chart_rounded,
+                        color: Color(0xFFFF9A70), size: 42),
+                    ],
+                  ),
+                ),
                 const SizedBox(height: 16),
                 Row(children: [
                   Expanded(child: _StockSummaryCard(
