@@ -1907,96 +1907,155 @@ class _ProductsPageState extends State<ProductsPage> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(
-          title: const Text('Products'),
-          actions: [
-            IconButton(
-              onPressed: () => _editProduct(context, null),
-              icon: const Icon(Icons.add),
-            ),
-          ],
-        ),
-        body: Column(
-          children: [
-            Padding(
-              padding:
-                  const EdgeInsets.fromLTRB(16, 12, 16, 8),
-              child: TextField(
-                controller: search,
-                onChanged: (v) => setState(() => q = v.trim()),
-                decoration: const InputDecoration(
-                  prefixIcon: Icon(Icons.search),
-                  hintText: 'Search name or SKU',
-                  border: OutlineInputBorder(),
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Products'),
+        actions: [
+          IconButton(
+            tooltip: 'Add product',
+            onPressed: () => _editProduct(context, null),
+            icon: const Icon(Icons.add_rounded),
+          ),
+        ],
+      ),
+      body: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Your catalogue',
+                  style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                    fontWeight: FontWeight.w900, letterSpacing: -.6)),
+                const SizedBox(height: 4),
+                Text('Manage products, pricing and availability.',
+                  style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 13)),
+                const SizedBox(height: 14),
+                TextField(
+                  controller: search,
+                  onChanged: (v) => setState(() => q = v.trim()),
+                  decoration: InputDecoration(
+                    prefixIcon: const Icon(Icons.search_rounded),
+                    hintText: 'Search name or SKU',
+                    filled: true,
+                    fillColor: scheme.surfaceContainerLowest,
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(16),
+                      borderSide: BorderSide(color: scheme.outlineVariant)),
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(16),
+                      borderSide: BorderSide(color: scheme.outlineVariant)),
+                  ),
                 ),
-              ),
+              ],
             ),
-            Expanded(
-              child: FutureBuilder<List<Map<String, dynamic>>>(
-                future: _load(),
-                builder: (_, s) {
-                  if (!s.hasData) {
-                    return const Center(
-                      child: BrandLoader(),
-                    );
-                  }
-
-                  final rows = s.data!;
-
-                  if (rows.isEmpty) {
-                    return const Center(
-                      child: Text('No products found.'),
-                    );
-                  }
-
-                  return RefreshIndicator(
-                    onRefresh: () async {
-                      await widget.repo
-                          .syncOnce()
-                          .catchError(
-                            (_) => SyncResult(
-                              completed: 0,
-                              downloaded: 0,
-                              cursor: 0,
-                            ),
-                          );
-
-                      if (mounted) setState(() {});
+          ),
+          Expanded(
+            child: FutureBuilder<List<Map<String, dynamic>>>(
+              future: _load(),
+              builder: (_, s) {
+                if (!s.hasData) {
+                  return const Center(child: BrandLoader());
+                }
+                final rows = s.data!;
+                if (rows.isEmpty) {
+                  return Center(child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.inventory_2_outlined, size: 44,
+                        color: scheme.onSurfaceVariant),
+                      const SizedBox(height: 10),
+                      const Text('No products found.',
+                        style: TextStyle(fontWeight: FontWeight.w700)),
+                      const SizedBox(height: 5),
+                      Text('Add a product or change your search.',
+                        style: TextStyle(color: scheme.onSurfaceVariant)),
+                    ],
+                  ));
+                }
+                return RefreshIndicator(
+                  onRefresh: () async {
+                    await widget.repo.syncOnce().catchError((_) => SyncResult(
+                      completed: 0, downloaded: 0, cursor: 0));
+                    if (mounted) setState(() {});
+                  },
+                  child: ListView.builder(
+                    padding: const EdgeInsets.fromLTRB(14, 0, 14, 24),
+                    itemCount: rows.length,
+                    itemBuilder: (_, i) {
+                      final p = rows[i];
+                      final stock = int.tryParse('${p['stock'] ?? 0}') ?? 0;
+                      final low = stock <= 5;
+                      return Card(
+                        margin: const EdgeInsets.only(bottom: 10),
+                        clipBehavior: Clip.antiAlias,
+                        child: InkWell(
+                          onTap: () => _editProduct(context, p),
+                          child: Padding(
+                            padding: const EdgeInsets.all(13),
+                            child: Row(children: [
+                              Container(
+                                width: 48, height: 48,
+                                decoration: BoxDecoration(
+                                  color: scheme.primaryContainer,
+                                  borderRadius: BorderRadius.circular(15)),
+                                child: Icon(Icons.inventory_2_rounded,
+                                  color: scheme.onPrimaryContainer, size: 23),
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text('${p['name']}',
+                                    maxLines: 1, overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(fontWeight: FontWeight.w800)),
+                                  const SizedBox(height: 3),
+                                  Text('${p['sku'] ?? 'No SKU'}',
+                                    style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 11)),
+                                  const SizedBox(height: 7),
+                                  Wrap(spacing: 6, children: [
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                      decoration: BoxDecoration(
+                                        color: (low ? scheme.error : const Color(0xFF16865D)).withValues(alpha: .10),
+                                        borderRadius: BorderRadius.circular(8)),
+                                      child: Text('$stock in stock',
+                                        style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800,
+                                          color: low ? scheme.error : const Color(0xFF16865D))),
+                                    ),
+                                  ]),
+                                ],
+                              )),
+                              const SizedBox(width: 8),
+                              Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                                Text('₦${_money(p['selling_price'] ?? p['cost'])}',
+                                  style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 13)),
+                                const SizedBox(height: 5),
+                                Icon(Icons.edit_outlined, size: 17,
+                                  color: scheme.onSurfaceVariant),
+                              ]),
+                            ]),
+                          ),
+                        ),
+                      );
                     },
-                    child: ListView.separated(
-                      itemCount: rows.length,
-                      separatorBuilder: (_, __) =>
-                          const Divider(height: 1),
-                      itemBuilder: (_, i) {
-                        final p = rows[i];
-
-                        return ListTile(
-                          leading: CircleAvatar(
-                            child: Text('${p['stock'] ?? 0}'),
-                          ),
-                          title: Text('${p['name']}'),
-                          subtitle: Text(
-                            '${p['sku'] ?? 'No SKU'} • '
-                            '₦${_money(p['cost'])}',
-                          ),
-                          trailing: IconButton(
-                            icon: const Icon(
-                              Icons.edit_outlined,
-                            ),
-                            onPressed: () =>
-                                _editProduct(context, p),
-                          ),
-                        );
-                      },
-                    ),
-                  );
-                },
-              ),
+                  ),
+                );
+              },
             ),
-          ],
-        ),
-      );
+          ),
+        ],
+      ),
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: () => _editProduct(context, null),
+        icon: const Icon(Icons.add_rounded),
+        label: const Text('Add product'),
+      ),
+    );
+  }
 
   Future<List<Map<String, dynamic>>> _load() async {
     final db = await widget.local.db;
@@ -3630,6 +3689,42 @@ class _SaleStatusPill extends StatelessWidget {
   }
 }
 
+
+class _StockSummaryCard extends StatelessWidget {
+  const _StockSummaryCard({
+    required this.label,
+    required this.value,
+    required this.icon,
+    required this.color,
+  });
+  final String label;
+  final String value;
+  final IconData icon;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) => Expanded(
+    child: Container(
+      padding: const EdgeInsets.all(11),
+      decoration: BoxDecoration(
+        color: Theme.of(context).colorScheme.surfaceContainerLowest,
+        borderRadius: BorderRadius.circular(17),
+        border: Border.all(color: Theme.of(context).colorScheme.outlineVariant)),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Icon(icon, color: color, size: 19),
+        const SizedBox(height: 10),
+        Text(value, maxLines: 1, overflow: TextOverflow.ellipsis,
+          style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 18)),
+        const SizedBox(height: 2),
+        Text(label, maxLines: 1, overflow: TextOverflow.ellipsis,
+          style: TextStyle(fontSize: 10,
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+            fontWeight: FontWeight.w600)),
+      ]),
+    ),
+  );
+}
+
 class StockPage extends StatefulWidget {
   const StockPage({
     super.key,
@@ -3652,74 +3747,127 @@ class _StockPageState extends State<StockPage> {
   int? selected;
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(
-          title: const Text('Stock'),
-          actions: [
-            IconButton(
-              onPressed: () => _history(context),
-              icon: const Icon(Icons.history),
-            ),
-          ],
-        ),
-        body: FutureBuilder<List<Map<String, dynamic>>>(
-          future: widget.local.db.then(
-            (db) => db.query(
-              'products',
-              orderBy: 'stock ASC, name ASC',
-            ),
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Stock'),
+        actions: [
+          IconButton(
+            tooltip: 'Stock history',
+            onPressed: () => _history(context),
+            icon: const Icon(Icons.history_rounded),
           ),
-          builder: (_, s) {
-            if (!s.hasData) {
-              return const Center(
-                child: BrandLoader(),
-              );
-            }
-
-            final rows = s.data!;
-
-            return RefreshIndicator(
-              onRefresh: () async {
-                await widget.repo
-                    .syncOnce()
-                    .catchError(
-                      (_) => SyncResult(
-                        completed: 0,
-                        downloaded: 0,
-                        cursor: 0,
+        ],
+      ),
+      body: FutureBuilder<List<Map<String, dynamic>>>(
+        future: widget.local.db.then((db) => db.query(
+          'products', orderBy: 'stock ASC, name ASC')),
+        builder: (_, s) {
+          if (!s.hasData) return const Center(child: BrandLoader());
+          final rows = s.data!;
+          final totalUnits = rows.fold<int>(0, (sum, p) =>
+            sum + (int.tryParse('${p['stock'] ?? 0}') ?? 0));
+          final lowCount = rows.where((p) =>
+            (int.tryParse('${p['stock'] ?? 0}') ?? 0) <= 5).length;
+          return RefreshIndicator(
+            onRefresh: () async {
+              await widget.repo.syncOnce().catchError((_) => SyncResult(
+                completed: 0, downloaded: 0, cursor: 0));
+              if (mounted) setState(() {});
+            },
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
+              children: [
+                Text('Inventory health',
+                  style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                    fontWeight: FontWeight.w900, letterSpacing: -.6)),
+                const SizedBox(height: 4),
+                Text('Keep an eye on what is available to sell.',
+                  style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 13)),
+                const SizedBox(height: 16),
+                Row(children: [
+                  Expanded(child: _StockSummaryCard(
+                    label: 'Products', value: '${rows.length}',
+                    icon: Icons.inventory_2_rounded, color: scheme.primary)),
+                  const SizedBox(width: 10),
+                  Expanded(child: _StockSummaryCard(
+                    label: 'Total units', value: '$totalUnits',
+                    icon: Icons.warehouse_rounded, color: const Color(0xFF16865D))),
+                  const SizedBox(width: 10),
+                  Expanded(child: _StockSummaryCard(
+                    label: 'Low stock', value: '$lowCount',
+                    icon: Icons.warning_amber_rounded, color: scheme.error)),
+                ]),
+                const SizedBox(height: 22),
+                Row(children: [
+                  Expanded(child: Text('Stock levels',
+                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w900))),
+                  Text('${rows.length} items',
+                    style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 11)),
+                ]),
+                const SizedBox(height: 10),
+                if (rows.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 48),
+                    child: Center(child: Text('No inventory items yet.')),
+                  )
+                else
+                  ...rows.map((p) {
+                    final quantity = int.tryParse('${p['stock'] ?? 0}') ?? 0;
+                    final low = quantity <= 5;
+                    return Card(
+                      margin: const EdgeInsets.only(bottom: 9),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 11),
+                        child: Row(children: [
+                          Container(
+                            width: 42, height: 42,
+                            decoration: BoxDecoration(
+                              color: (low ? scheme.error : scheme.primary).withValues(alpha: .10),
+                              borderRadius: BorderRadius.circular(13)),
+                            child: Icon(Icons.inventory_2_outlined,
+                              color: low ? scheme.error : scheme.primary),
+                          ),
+                          const SizedBox(width: 11),
+                          Expanded(child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text('${p['name']}',
+                                maxLines: 1, overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(fontWeight: FontWeight.w800)),
+                              const SizedBox(height: 3),
+                              Text('${p['sku'] ?? 'No SKU'}',
+                                style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant)),
+                            ],
+                          )),
+                          Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                            Text('$quantity',
+                              style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900,
+                                color: low ? scheme.error : scheme.onSurface)),
+                            Text(low ? 'LOW STOCK' : 'IN STOCK',
+                              style: TextStyle(fontSize: 9, letterSpacing: .5,
+                                fontWeight: FontWeight.w900,
+                                color: low ? scheme.error : const Color(0xFF16865D))),
+                          ]),
+                          const SizedBox(width: 4),
+                          IconButton(
+                            tooltip: 'Adjust stock',
+                            onPressed: () => _adjust(context, p),
+                            icon: const Icon(Icons.tune_rounded),
+                          ),
+                        ]),
                       ),
                     );
-
-                if (mounted) setState(() {});
-              },
-              child: ListView.separated(
-                itemCount: rows.length,
-                separatorBuilder: (_, __) =>
-                    const Divider(height: 1),
-                itemBuilder: (_, i) {
-                  final p = rows[i];
-
-                  return ListTile(
-                    title: Text('${p['name']}'),
-                    subtitle: Text(
-                      '${p['sku'] ?? 'No SKU'} • '
-                      'Stock ${p['stock']}',
-                    ),
-                    leading: CircleAvatar(
-                      child: Text('${p['stock']}'),
-                    ),
-                    trailing: IconButton(
-                      icon: const Icon(Icons.edit),
-                      onPressed: () =>
-                          _adjust(context, p),
-                    ),
-                  );
-                },
-              ),
-            );
-          },
-        ),
-      );
+                  }),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
 
   Future<void> _adjust(
     BuildContext context,
@@ -3882,181 +4030,142 @@ class MorePage extends StatelessWidget {
   final int refreshKey;
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(
-          title: const Text('More'),
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    Widget item({
+      required IconData icon,
+      required String title,
+      required String subtitle,
+      required VoidCallback onTap,
+      Color? accent,
+    }) => Card(
+      margin: const EdgeInsets.only(bottom: 9),
+      child: ListTile(
+        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 5),
+        leading: Container(
+          width: 42, height: 42,
+          decoration: BoxDecoration(
+            color: (accent ?? scheme.primary).withValues(alpha: .11),
+            borderRadius: BorderRadius.circular(13)),
+          child: Icon(icon, color: accent ?? scheme.primary, size: 21),
         ),
-        body: ListView(
-          padding: const EdgeInsets.all(16),
-          children: [
-            Card(
-              child: ListTile(
-                leading: const Icon(Icons.palette_outlined),
-                title: const Text('Appearance'),
-                subtitle: const Text(
-                  'System, sunset to sunrise, light or dark',
-                ),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () => Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => const ThemeSettingsPage(),
-                  ),
-                ),
-              ),
-            ),
-            Card(
-              child: ListTile(
-                leading: const Icon(Icons.apps),
-                title: const Text('More features'),
-                subtitle: const Text(
-                  'Batches, deliveries, rates, reports, settings, users, clear test data',
-                ),
-                trailing:
-                    const Icon(Icons.chevron_right),
-                onTap: () => Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => WebsiteFeaturesPage(
-                      api: api,
-                      local: local,
-                      repo: repo,
-                      refreshKey: refreshKey,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-            // The offline sync queue only exists on the mobile build now —
-            // the web build creates sales directly online, so there's
-            // nothing here to show.
-            if (!kIsWeb)
-            Card(
-              child: ListTile(
-                leading:
-                    const Icon(Icons.cloud_sync),
-                title: const Text('Sync queue'),
-                subtitle: const Text(
-                  'Pending, failed and retrying operations',
-                ),
-                trailing:
-                    const Icon(Icons.chevron_right),
-                onTap: () => Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => SyncQueuePage(
-                      repo: repo,
-                      local: local,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-            Card(
-              child: ListTile(
-                leading: const Icon(Icons.account_circle_outlined),
-                title: const Text('My profile'),
-                subtitle: const Text('Username, profile photo and password'),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () => Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => ProfilePage(api: api),
-                  ),
-                ),
-              ),
-            ),
-            if (!kIsWeb)
-            Card(
-              child: ListTile(
-                leading: const Icon(Icons.sync),
-                title: const Text('Sync now'),
-                onTap: () => onSync(silent: false),
-              ),
-            ),
-            if (!kIsWeb)
-            Card(
-              child: ListTile(
-                leading: const Icon(Icons.notifications_active_outlined),
-                title: const Text('Test push notifications'),
-                subtitle: const Text(
-                  'Send a test notification to this device',
-                ),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () async {
-                  final messenger = ScaffoldMessenger.of(context);
-                  try {
-                    final result = await api.testPushNotification();
-                    final sent = result['sent'] ?? 0;
-                    final errors = (result['errors'] as List?)
-                            ?.map((x) => '$x')
-                            .where((x) => x.isNotEmpty)
-                            .toList() ??
-                        const <String>[];
-                    if (sent > 0) {
-                      messenger.showSnackBar(
-                        const SnackBar(
-                          content: Text(
-                            'Push test sent. Check this device for the notification.',
-                          ),
-                        ),
-                      );
-                    } else {
-                      messenger.showSnackBar(
-                        SnackBar(
-                          content: Text(
-                            errors.isNotEmpty
-                                ? errors.first
-                                : 'Push test was not delivered.',
-                          ),
-                        ),
-                      );
-                    }
-                  } catch (e) {
-                    messenger.showSnackBar(
-                      SnackBar(content: Text('Push test failed: ${userFacingError(e)}')),
-                    );
-                  }
-                },
-              ),
-            ),
-            const SizedBox(height: 16),
-            OutlinedButton.icon(
-              onPressed: () async {
-                // Ask first, so a stray tap on this button can't sign
-                // the user out.
-                final sure = await showDialog<bool>(
-                  context: context,
-                  builder: (dialogContext) => AlertDialog(
-                    title: const Text('Log out?'),
-                    content: const Text(
-                      'Are you sure you want to log out?',
-                    ),
-                    actions: [
-                      TextButton(
-                        onPressed: () =>
-                            Navigator.pop(dialogContext, false),
-                        child: const Text('Cancel'),
-                      ),
-                      FilledButton(
-                        onPressed: () =>
-                            Navigator.pop(dialogContext, true),
-                        child: const Text('Log out'),
-                      ),
-                    ],
-                  ),
-                );
-
-                if (sure == true) {
-                  await onLogout();
+        title: Text(title, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13)),
+        subtitle: Text(subtitle, style: const TextStyle(fontSize: 11)),
+        trailing: const Icon(Icons.chevron_right_rounded),
+        onTap: onTap,
+      ),
+    );
+    return Scaffold(
+      appBar: AppBar(title: const Text('More')),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
+        children: [
+          Container(
+            padding: const EdgeInsets.all(19),
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topLeft, end: Alignment.bottomRight,
+                colors: [scheme.primary, scheme.primary.withValues(alpha: .82)]),
+              borderRadius: BorderRadius.circular(22)),
+            child: Row(children: [
+              Container(
+                width: 48, height: 48,
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: .17),
+                  borderRadius: BorderRadius.circular(15)),
+                child: const Icon(Icons.storefront_rounded, color: Colors.white, size: 25)),
+              const SizedBox(width: 13),
+              const Expanded(child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('OMA SALES', style: TextStyle(color: Colors.white,
+                    fontWeight: FontWeight.w900, letterSpacing: 1.2, fontSize: 11)),
+                  SizedBox(height: 4),
+                  Text('Workspace & preferences', style: TextStyle(color: Colors.white,
+                    fontWeight: FontWeight.w800, fontSize: 17)),
+                ],
+              )),
+            ]),
+          ),
+          const SizedBox(height: 22),
+          Text('PERSONALISE', style: TextStyle(fontSize: 10, letterSpacing: 1.2,
+            fontWeight: FontWeight.w900, color: scheme.onSurfaceVariant)),
+          const SizedBox(height: 10),
+          item(icon: Icons.palette_outlined, title: 'Appearance',
+            subtitle: 'System, sunset to sunrise, light or dark',
+            onTap: () => Navigator.push(context,
+              MaterialPageRoute(builder: (_) => const ThemeSettingsPage()))),
+          item(icon: Icons.account_circle_outlined, title: 'My profile',
+            subtitle: 'Username, profile photo and password',
+            onTap: () => Navigator.push(context,
+              MaterialPageRoute(builder: (_) => ProfilePage(api: api)))),
+          const SizedBox(height: 14),
+          Text('BUSINESS TOOLS', style: TextStyle(fontSize: 10, letterSpacing: 1.2,
+            fontWeight: FontWeight.w900, color: scheme.onSurfaceVariant)),
+          const SizedBox(height: 10),
+          item(icon: Icons.apps_rounded, title: 'More features',
+            subtitle: 'Batches, deliveries, rates, reports and team settings',
+            onTap: () => Navigator.push(context, MaterialPageRoute(
+              builder: (_) => WebsiteFeaturesPage(api: api, local: local,
+                repo: repo, refreshKey: refreshKey)))),
+          if (!kIsWeb)
+            item(icon: Icons.cloud_sync_rounded, title: 'Sync queue',
+              subtitle: 'Pending, failed and retrying operations',
+              onTap: () => Navigator.push(context, MaterialPageRoute(
+                builder: (_) => SyncQueuePage(repo: repo, local: local)))),
+          if (!kIsWeb)
+            item(icon: Icons.sync_rounded, title: 'Sync now',
+              subtitle: 'Refresh this device with the latest business data',
+              onTap: () => onSync(silent: false)),
+          if (!kIsWeb)
+            item(icon: Icons.notifications_active_outlined, title: 'Test push notifications',
+              subtitle: 'Send a test notification to this device',
+              onTap: () async {
+                final messenger = ScaffoldMessenger.of(context);
+                try {
+                  final result = await api.testPushNotification();
+                  final sent = result['sent'] ?? 0;
+                  final errors = (result['errors'] as List?)
+                    ?.map((x) => '$x').where((x) => x.isNotEmpty).toList()
+                    ?? const <String>[];
+                  messenger.showSnackBar(SnackBar(content: Text(
+                    sent > 0 ? 'Push test sent. Check this device.' :
+                    (errors.isNotEmpty ? errors.first : 'Push test was not delivered.')));
+                } catch (e) {
+                  messenger.showSnackBar(SnackBar(
+                    content: Text('Push test failed: ${userFacingError(e)}')));
                 }
-              },
-              icon: const Icon(Icons.logout),
-              label: const Text('Log out'),
-            ),
-          ],
-        ),
-      );
+              }),
+          const SizedBox(height: 20),
+          OutlinedButton.icon(
+            style: OutlinedButton.styleFrom(
+              minimumSize: const Size.fromHeight(48),
+              foregroundColor: scheme.error,
+              side: BorderSide(color: scheme.error.withValues(alpha: .4)),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
+            onPressed: () async {
+              final sure = await showDialog<bool>(
+                context: context,
+                builder: (dialogContext) => AlertDialog(
+                  title: const Text('Log out?'),
+                  content: const Text('Are you sure you want to log out?'),
+                  actions: [
+                    TextButton(onPressed: () => Navigator.pop(dialogContext, false),
+                      child: const Text('Cancel')),
+                    FilledButton(onPressed: () => Navigator.pop(dialogContext, true),
+                      child: const Text('Log out')),
+                  ],
+                ),
+              );
+              if (sure == true) await onLogout();
+            },
+            icon: const Icon(Icons.logout_rounded),
+            label: const Text('Log out'),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 class ChangePasswordDialog extends StatefulWidget {
