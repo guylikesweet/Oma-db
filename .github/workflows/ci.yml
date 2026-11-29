@@ -233,7 +233,7 @@ jobs:
           }
           JSON
 
-      - name: Build Android 8+ ARM64 debug APK
+      - name: Build Android 14+ ARM64 debug APK
         working-directory: mobile
         run: flutter build apk --debug --target-platform android-arm64 --dart-define=API_BASE_URL=https://oma-db.onrender.com/api
 
@@ -246,7 +246,7 @@ jobs:
           test -s "$APK"
           AAPT="$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -n 1)"
           test -n "$AAPT"
-          "$AAPT" dump badging "$APK" | grep -F "sdkVersion:'26'"
+          "$AAPT" dump badging "$APK" | grep -F "sdkVersion:'34'"
           "$AAPT" dump badging "$APK" | grep -F "targetSdkVersion:'36'"
           "$AAPT" dump badging "$APK" | grep -F "package: name='com.omagroup.salesapp'"
           unzip -l "$APK" | grep -F "lib/arm64-v8a/libllama_jni.so"
