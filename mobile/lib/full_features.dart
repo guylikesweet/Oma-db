@@ -3442,14 +3442,75 @@ class RatesPage extends StatelessWidget {
             ],
           ),
         ),
-        body: TabBarView(
+        body: Column(
           children: [
-            _RateList(
-              api: api,
-              courier: true,
-              isAdmin: isAdmin,
+            Container(
+              width: double.infinity,
+              margin: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+              padding: const EdgeInsets.fromLTRB(19, 18, 18, 18),
+              decoration: BoxDecoration(
+                gradient: const LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [Color(0xFF062F24), Color(0xFF087653), Color(0xFF104D3B)],
+                ),
+                borderRadius: BorderRadius.circular(24),
+                boxShadow: [
+                  BoxShadow(
+                    color: const Color(0xFF07583F).withValues(alpha: .17),
+                    blurRadius: 22,
+                    offset: const Offset(0, 9),
+                  ),
+                ],
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text('LOGISTICS INTELLIGENCE',
+                          style: TextStyle(color: Color(0xFFBCE8D5), fontSize: 9,
+                            fontWeight: FontWeight.w900, letterSpacing: 1.2)),
+                        const SizedBox(height: 7),
+                        const Text('Shipping rates',
+                          style: TextStyle(color: Colors.white, fontSize: 23,
+                            fontWeight: FontWeight.w900, letterSpacing: -.6)),
+                        const SizedBox(height: 5),
+                        Text(
+                          isAdmin
+                              ? 'Control the pricing behind every delivery.'
+                              : 'View current business shipping prices.',
+                          style: const TextStyle(color: Colors.white70, fontSize: 11, height: 1.4),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Container(
+                    width: 54,
+                    height: 54,
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: .12),
+                      borderRadius: BorderRadius.circular(17),
+                      border: Border.all(color: Colors.white.withValues(alpha: .16)),
+                    ),
+                    child: const Icon(Icons.route_rounded, color: Color(0xFFFFA17B), size: 28),
+                  ),
+                ],
+              ),
             ),
-            _MonthlyRates(api: api, isAdmin: isAdmin),
+            Expanded(
+              child: TabBarView(
+                children: [
+                  _RateList(
+                    api: api,
+                    courier: true,
+                    isAdmin: isAdmin,
+                  ),
+                  _MonthlyRates(api: api, isAdmin: isAdmin),
+                ],
+              ),
+            ),
           ],
         ),
       ),
