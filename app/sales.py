@@ -1,8 +1,14 @@
 from itertools import zip_longest
+from datetime import datetime
+from decimal import Decimal
+
 from flask import Blueprint, render_template, request, redirect, url_for, flash, send_file
 from flask_login import login_required, current_user
 
-from app.models import Product, Sale
+from app import db
+from app.access import admin_required
+from app.models import Product, Sale, SalePayment
+from app.services.audit import record_audit
 from app.services.sales import create_sale, update_sale_status, update_sale_payment_status, SaleValidationError
 from app.services.invoices import generate_invoice_pdf
 from app.services.journey import journey_for, current_stage_key, set_manual_stage_bulk, JourneyError, manual_stages_for
@@ -106,6 +112,40 @@ def journey_board():
 def sale_detail(sale_id):
     sale = Sale.query.get_or_404(sale_id)
     return render_template("sales/detail.html", sale=sale, journey=journey_for(sale), tracking_url=url_for("verify.track", tracking_code=sale.public_tracking_code, _external=True))
+
+
+@sales_bp.route("/<int:sale_id>/payments/<int:payment_id>/void", methods=("POST",))
+@login_required
+@admin_required
+def void_sale_payment(sale_id, payment_id):
+    sale = Sale.query.get_or_404(sale_id)
+    payment = SalePayment.query.filter_by(id=payment_id, sale_id=sale.id).first_or_404()
+    reason = (request.form.get("reason") or "").strip()
+    if len(reason) < 10 or len(reason) > 500:
+        flash("Enter a correction reason between 10 and 500 characters.", "error")
+        return redirect(url_for("sales.sale_detail", sale_id=sale.id))
+    if payment.voided_at:
+        flash("This payment has already been voided.", "error")
+        return redirect(url_for("sales.sale_detail", sale_id=sale.id))
+
+    payment.voided_at = datetime.utcnow()
+    payment.voided_by_user_id = current_user.id
+    payment.void_reason = reason
+    paid = sum((p.amount or Decimal("0") for p in sale.payments if not p.voided_at), Decimal("0"))
+    outstanding = max(Decimal("0"), Decimal(str(sale.subtotal_amount or 0)) - paid)
+    sale.payment_status = "Paid" if outstanding <= 0 else ("Partially Paid" if paid > 0 else "Pending")
+    record_audit(
+        "sale.payment.voided",
+        target_type="sale",
+        target_id=sale.id,
+        details={"payment_id": payment.id, "amount": str(payment.amount),
+                 "reason": reason, "amount_paid_after": str(paid),
+                 "outstanding_after": str(outstanding)},
+        user=current_user,
+    )
+    db.session.commit()
+    flash("Payment voided. Paid amount and outstanding balance recalculated.", "success")
+    return redirect(url_for("sales.sale_detail", sale_id=sale.id))
 
 
 @sales_bp.route("/<int:sale_id>/invoice.pdf")
