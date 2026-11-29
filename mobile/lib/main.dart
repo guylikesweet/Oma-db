@@ -2306,17 +2306,19 @@ class ProductsPage extends StatefulWidget {
 class _ProductsPageState extends State<ProductsPage> {
   final search = TextEditingController();
   String q = '';
+  Future<List<Map<String, dynamic>>>? _catalogueFuture;
 
   @override
   void initState() {
     super.initState();
-    // Products are read from the local cache on every platform. Pull the
-    // server snapshot when this tab is first opened so a fresh install does
-    // not remain stuck on an empty local catalogue.
+    // Refresh photo flags and product details directly from the live API.
+    // Photo uploads do not necessarily create a stock/catalogue sync event.
+    _catalogueFuture = _fetchCatalogue();
     widget.repo.syncOnce().then((_) {
-      if (mounted) setState(() {});
+      if (!mounted) return;
+      setState(() => _catalogueFuture = _fetchCatalogue());
     }).catchError((_) {
-      // Keep the local cache usable while offline; a later refresh retries.
+      // The direct catalogue fetch and local cache remain available offline.
     });
   }
 
@@ -2439,7 +2441,9 @@ class _ProductsPageState extends State<ProductsPage> {
                   onRefresh: () async {
                     await widget.repo.syncOnce().catchError((_) => SyncResult(
                       completed: 0, downloaded: 0, cursor: 0));
-                    if (mounted) setState(() {});
+                    if (!mounted) return;
+                    setState(() => _catalogueFuture = _fetchCatalogue());
+                    await _catalogueFuture;
                   },
                   child: ListView.builder(
                     padding: const EdgeInsets.fromLTRB(14, 0, 14, 24),
@@ -2517,13 +2521,29 @@ class _ProductsPageState extends State<ProductsPage> {
     );
   }
 
-  Future<List<Map<String, dynamic>>> _load() async {
+  Future<List<Map<String, dynamic>>> _fetchCatalogue() async {
+    try {
+      final remote = await widget.api.products();
+      await widget.local.applyChanges([
+        for (final raw in remote)
+          if (raw is Map)
+            {
+              'entity_type': 'product',
+              'entity_id': raw['id']?.toString() ?? '',
+              'operation': 'upsert',
+              'payload': Map<String, dynamic>.from(raw),
+            },
+      ]);
+    } catch (_) {
+      // Use the most recent local catalogue when offline or temporarily
+      // unable to reach the server.
+    }
     final db = await widget.local.db;
+    return db.query('products', orderBy: 'name ASC');
+  }
 
-    final rows = await db.query(
-      'products',
-      orderBy: 'name ASC',
-    );
+  Future<List<Map<String, dynamic>>> _load() async {
+    final rows = await (_catalogueFuture ??= _fetchCatalogue());
 
     if (q.isEmpty) return rows;
 
@@ -2552,7 +2572,7 @@ class _ProductsPageState extends State<ProductsPage> {
     );
 
     if (result == true && mounted) {
-      setState(() {});
+      setState(() => _catalogueFuture = _fetchCatalogue());
     }
   }
 }
