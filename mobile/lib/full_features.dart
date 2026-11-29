@@ -85,8 +85,50 @@ class _WebsiteFeaturesPageState extends State<WebsiteFeaturesPage> {
         ],
       ),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(14, 12, 14, 24),
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
         children: [
+          Container(
+            padding: const EdgeInsets.all(20),
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [Theme.of(context).colorScheme.primary, Theme.of(context).colorScheme.primary.withValues(alpha: .82)],
+              ),
+              borderRadius: BorderRadius.circular(24),
+              boxShadow: [
+                BoxShadow(color: Theme.of(context).colorScheme.primary.withValues(alpha: .16), blurRadius: 22, offset: const Offset(0, 9)),
+              ],
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(children: [
+                  Container(
+                    width: 42,
+                    height: 42,
+                    decoration: BoxDecoration(color: Colors.white.withValues(alpha: .16), borderRadius: BorderRadius.circular(14)),
+                    child: const Icon(Icons.grid_view_rounded, color: Colors.white, size: 22),
+                  ),
+                  const Spacer(),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+                    decoration: BoxDecoration(color: Colors.white.withValues(alpha: .16), borderRadius: BorderRadius.circular(30)),
+                    child: Row(mainAxisSize: MainAxisSize.min, children: [
+                      Icon(isAdmin ? Icons.verified_user_rounded : Icons.badge_rounded, color: Colors.white, size: 14),
+                      const SizedBox(width: 6),
+                      Text(isAdmin ? 'ADMIN ACCESS' : 'STAFF ACCESS', style: const TextStyle(color: Colors.white, fontSize: 9, fontWeight: FontWeight.w900, letterSpacing: .8)),
+                    ]),
+                  ),
+                ]),
+                const SizedBox(height: 18),
+                const Text('Everything in one place', style: TextStyle(color: Colors.white, fontSize: 21, fontWeight: FontWeight.w900, letterSpacing: -.55)),
+                const SizedBox(height: 6),
+                Text('Manage daily trading, fulfilment and your team with the tools available to your role.', style: TextStyle(color: Colors.white.withValues(alpha: .86), fontSize: 12, height: 1.45)),
+              ],
+            ),
+          ),
+          const SizedBox(height: 10),
           if (error != null)
             Card(
               child: ListTile(
@@ -268,25 +310,47 @@ class _WebsiteFeaturesPageState extends State<WebsiteFeaturesPage> {
     VoidCallback onTap, {
     bool locked = false,
   }) {
+    final scheme = Theme.of(context).colorScheme;
     return Card(
-      margin: const EdgeInsets.symmetric(vertical: 3),
+      margin: const EdgeInsets.symmetric(vertical: 4),
       clipBehavior: Clip.antiAlias,
-      child: ListTile(
-        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 3),
-        leading: Container(
-          width: 40,
-          height: 40,
-          decoration: BoxDecoration(
-            color: Theme.of(context).colorScheme.surfaceContainerHighest.withValues(alpha: .65),
-            borderRadius: BorderRadius.circular(12),
-          ),
-          child: Icon(icon, size: 21),
-        ),
-        title: Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
-        subtitle: Text(subtitle, maxLines: 2, overflow: TextOverflow.ellipsis),
-        isThreeLine: false,
-        trailing: Icon(locked ? Icons.lock_outline : Icons.chevron_right),
+      child: InkWell(
         onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+          child: Row(
+            children: [
+              Container(
+                width: 46,
+                height: 46,
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [scheme.primaryContainer, scheme.primaryContainer.withValues(alpha: .58)],
+                  ),
+                  borderRadius: BorderRadius.circular(15),
+                ),
+                child: Icon(icon, size: 22, color: scheme.onPrimaryContainer),
+              ),
+              const SizedBox(width: 13),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(title, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w850, letterSpacing: -.15)),
+                    const SizedBox(height: 4),
+                    Text(subtitle, maxLines: 2, overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 11, height: 1.35, color: scheme.onSurfaceVariant)),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              Icon(locked ? Icons.lock_outline_rounded : Icons.arrow_forward_ios_rounded,
+                size: locked ? 18 : 15, color: scheme.onSurfaceVariant.withValues(alpha: .8)),
+            ],
+          ),
+        ),
       ),
     );
   }
