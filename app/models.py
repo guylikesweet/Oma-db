@@ -797,7 +797,13 @@ class SalePayment(db.Model):
     created_by_user_id = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=True)
     is_legacy = db.Column(db.Boolean, nullable=False, default=False, server_default="false")
     notes = db.Column(db.String(500), nullable=True)
+    # Corrections are append-preserving: the original payment row remains visible
+    # for audit, but a voided row is excluded from all paid/balance calculations.
+    voided_at = db.Column(db.DateTime, nullable=True)
+    voided_by_user_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    void_reason = db.Column(db.String(500), nullable=True)
     verified_by = db.relationship("User", foreign_keys=[verified_by_user_id])
     created_by = db.relationship("User", foreign_keys=[created_by_user_id])
+    voided_by = db.relationship("User", foreign_keys=[voided_by_user_id])
     def __repr__(self):
         return f"<SalePayment #{self.id} sale={self.sale_id} amount={self.amount}>"
