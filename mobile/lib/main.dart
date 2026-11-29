@@ -230,101 +230,193 @@ const brandGreen = Color(0xFF039664);
 /// orange is reserved for attention/warning accents.
 ThemeData brandTheme(Brightness brightness) {
   final dark = brightness == Brightness.dark;
-
   final scheme = ColorScheme.fromSeed(
     seedColor: brandGreen,
     brightness: brightness,
   ).copyWith(
-    primary: brandGreen,
-    onPrimary: Colors.white,
+    primary: dark ? const Color(0xFF72D9B0) : const Color(0xFF087B56),
+    onPrimary: dark ? const Color(0xFF003824) : Colors.white,
     secondary: brandOrange,
     onSecondary: Colors.white,
-    tertiary: brandGreen,
-    onTertiary: Colors.white,
-    surface: dark ? const Color(0xFF111513) : Colors.white,
-    surfaceContainer: dark ? const Color(0xFF18201C) : const Color(0xFFF7FAF8),
-    surfaceContainerHighest:
-        dark ? const Color(0xFF202A25) : const Color(0xFFEFF5F2),
-    onSurface: dark ? Colors.white : const Color(0xFF18201C),
-    outline: dark ? const Color(0xFF3A4841) : const Color(0xFFD6E2DC),
+    tertiary: dark ? const Color(0xFFFFB68F) : const Color(0xFFB5471C),
+    surface: dark ? const Color(0xFF101714) : const Color(0xFFF7F9F7),
+    surfaceContainerLowest: dark ? const Color(0xFF0B100D) : Colors.white,
+    surfaceContainerLow: dark ? const Color(0xFF151D18) : const Color(0xFFF1F5F2),
+    surfaceContainer: dark ? const Color(0xFF1A241E) : const Color(0xFFEBF1ED),
+    surfaceContainerHigh: dark ? const Color(0xFF222D26) : const Color(0xFFE4ECE7),
+    surfaceContainerHighest: dark ? const Color(0xFF2B3730) : const Color(0xFFDDE7E1),
+    onSurface: dark ? const Color(0xFFE7F0EA) : const Color(0xFF17231C),
+    onSurfaceVariant: dark ? const Color(0xFFB8C8BE) : const Color(0xFF53645A),
+    outline: dark ? const Color(0xFF46564B) : const Color(0xFFD2DED6),
+    outlineVariant: dark ? const Color(0xFF344238) : const Color(0xFFE3EAE5),
   );
+
+  final radius = BorderRadius.circular(18);
+  final subtleBorder = BorderSide(color: scheme.outlineVariant, width: 1);
 
   return ThemeData(
     useMaterial3: true,
     colorScheme: scheme,
+    brightness: brightness,
     scaffoldBackgroundColor: scheme.surface,
+    visualDensity: VisualDensity.standard,
+    splashFactory: InkSparkle.splashFactory,
     appBarTheme: AppBarTheme(
       backgroundColor: scheme.surface,
       foregroundColor: scheme.onSurface,
       surfaceTintColor: Colors.transparent,
       elevation: 0,
       scrolledUnderElevation: 0,
+      centerTitle: false,
       titleTextStyle: TextStyle(
         color: scheme.onSurface,
-        fontSize: 20,
+        fontSize: 21,
+        letterSpacing: -.45,
         fontWeight: FontWeight.w800,
       ),
-      shape: Border(
-        bottom: BorderSide(
-          color: brandGreen.withValues(alpha: .55),
-          width: 2,
-        ),
+    ),
+    cardTheme: CardThemeData(
+      color: scheme.surfaceContainerLowest,
+      surfaceTintColor: Colors.transparent,
+      elevation: 0,
+      margin: EdgeInsets.zero,
+      shape: RoundedRectangleBorder(
+        borderRadius: radius,
+        side: subtleBorder,
       ),
     ),
+    dividerTheme: DividerThemeData(
+      color: scheme.outlineVariant,
+      thickness: 1,
+      space: 1,
+    ),
     navigationBarTheme: NavigationBarThemeData(
-      backgroundColor: scheme.surface,
-      indicatorColor: brandGreen.withValues(alpha: .16),
-      labelTextStyle: WidgetStatePropertyAll(
-        TextStyle(
-          fontWeight: FontWeight.w700,
-          color: scheme.onSurface,
-        ),
+      height: 72,
+      backgroundColor: scheme.surfaceContainerLowest,
+      surfaceTintColor: Colors.transparent,
+      indicatorColor: scheme.primary.withValues(alpha: dark ? .22 : .12),
+      elevation: 0,
+      labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
+      labelTextStyle: WidgetStateProperty.resolveWith((states) {
+        final selected = states.contains(WidgetState.selected);
+        return TextStyle(
+          fontSize: 11,
+          letterSpacing: -.1,
+          fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+        );
+      }),
+      iconTheme: WidgetStateProperty.resolveWith((states) => IconThemeData(
+        size: 23,
+        color: states.contains(WidgetState.selected)
+            ? scheme.primary
+            : scheme.onSurfaceVariant,
+      )),
+    ),
+    navigationRailTheme: NavigationRailThemeData(
+      backgroundColor: scheme.surfaceContainerLowest,
+      indicatorColor: scheme.primary.withValues(alpha: dark ? .22 : .12),
+      selectedIconTheme: IconThemeData(color: scheme.primary),
+      unselectedIconTheme: IconThemeData(color: scheme.onSurfaceVariant),
+      selectedLabelTextStyle: TextStyle(
+        color: scheme.primary,
+        fontWeight: FontWeight.w800,
+      ),
+      unselectedLabelTextStyle: TextStyle(
+        color: scheme.onSurfaceVariant,
+        fontWeight: FontWeight.w600,
       ),
     ),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
-      fillColor: scheme.surfaceContainerHighest.withValues(alpha: .55),
-      floatingLabelBehavior: FloatingLabelBehavior.always,
+      fillColor: scheme.surfaceContainerLow,
+      floatingLabelBehavior: FloatingLabelBehavior.auto,
       labelStyle: TextStyle(
-        color: scheme.onSurface.withValues(alpha: .78),
+        color: scheme.onSurfaceVariant,
         fontSize: 13,
         fontWeight: FontWeight.w600,
       ),
-      floatingLabelStyle: TextStyle(
-        color: scheme.onSurface.withValues(alpha: .82),
-        fontSize: 13,
-        fontWeight: FontWeight.w700,
-      ),
-      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+      hintStyle: TextStyle(color: scheme.onSurfaceVariant.withValues(alpha: .78)),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
       border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
-        borderSide: BorderSide(color: scheme.outline),
+        borderRadius: BorderRadius.circular(14),
+        borderSide: subtleBorder,
       ),
       enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
-        borderSide: BorderSide(color: scheme.outline),
+        borderRadius: BorderRadius.circular(14),
+        borderSide: subtleBorder,
       ),
       focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
-        borderSide: const BorderSide(color: brandGreen, width: 2),
+        borderRadius: BorderRadius.circular(14),
+        borderSide: BorderSide(color: scheme.primary, width: 1.8),
+      ),
+      errorBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide: BorderSide(color: scheme.error),
+      ),
+      focusedErrorBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide: BorderSide(color: scheme.error, width: 1.8),
       ),
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
-        backgroundColor: brandGreen,
-        foregroundColor: Colors.white,
-        minimumSize: const Size(48, 48),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(14),
-        ),
+        backgroundColor: scheme.primary,
+        foregroundColor: scheme.onPrimary,
+        minimumSize: const Size(48, 50),
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 13),
+        textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
       ),
     ),
-    floatingActionButtonTheme: const FloatingActionButtonThemeData(
-      backgroundColor: brandGreen,
-      foregroundColor: Colors.white,
+    outlinedButtonTheme: OutlinedButtonThemeData(
+      style: OutlinedButton.styleFrom(
+        foregroundColor: scheme.primary,
+        minimumSize: const Size(48, 50),
+        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 13),
+        side: BorderSide(color: scheme.outline),
+        textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+      ),
     ),
-    progressIndicatorTheme: ProgressIndicatorThemeData(
-      color: brandGreen,
+    textButtonTheme: TextButtonThemeData(
+      style: TextButton.styleFrom(
+        foregroundColor: scheme.primary,
+        textStyle: const TextStyle(fontWeight: FontWeight.w700),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      ),
+    ),
+    iconButtonTheme: IconButtonThemeData(
+      style: IconButton.styleFrom(
+        foregroundColor: scheme.onSurfaceVariant,
+        minimumSize: const Size(44, 44),
+      ),
+    ),
+    floatingActionButtonTheme: FloatingActionButtonThemeData(
+      backgroundColor: scheme.primary,
+      foregroundColor: scheme.onPrimary,
+      elevation: 3,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+    ),
+    chipTheme: ChipThemeData(
+      backgroundColor: scheme.surfaceContainer,
+      selectedColor: scheme.primary.withValues(alpha: .14),
+      side: BorderSide(color: scheme.outlineVariant),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      labelStyle: TextStyle(color: scheme.onSurface, fontWeight: FontWeight.w600),
+      secondaryLabelStyle: TextStyle(color: scheme.primary, fontWeight: FontWeight.w700),
+    ),
+    snackBarTheme: SnackBarThemeData(
+      behavior: SnackBarBehavior.floating,
+      backgroundColor: scheme.inverseSurface,
+      contentTextStyle: TextStyle(color: scheme.onInverseSurface),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+    ),
+    progressIndicatorTheme: ProgressIndicatorThemeData(color: scheme.primary),
+    listTileTheme: ListTileThemeData(
+      iconColor: scheme.onSurfaceVariant,
+      textColor: scheme.onSurface,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
     ),
   );
 }
@@ -1308,160 +1400,46 @@ class _OmaBottomNavigation extends StatelessWidget {
   final int selectedIndex;
   final ValueChanged<int> onSelected;
 
-  static const _items = <(IconData, IconData, String)>[
-    (Icons.receipt_long_outlined, Icons.receipt_long, 'Sales'),
-    (Icons.inventory_2_outlined, Icons.inventory_2, 'Products'),
-    (Icons.dashboard_outlined, Icons.dashboard, 'Home'),
-    (Icons.warehouse_outlined, Icons.warehouse, 'Stock'),
-    (Icons.more_horiz, Icons.more_horiz, 'More'),
+  static const _destinations = <NavigationDestination>[
+    NavigationDestination(
+      icon: Icon(Icons.receipt_long_outlined),
+      selectedIcon: Icon(Icons.receipt_long_rounded),
+      label: 'Sales',
+    ),
+    NavigationDestination(
+      icon: Icon(Icons.inventory_2_outlined),
+      selectedIcon: Icon(Icons.inventory_2_rounded),
+      label: 'Products',
+    ),
+    NavigationDestination(
+      icon: Icon(Icons.space_dashboard_outlined),
+      selectedIcon: Icon(Icons.space_dashboard_rounded),
+      label: 'Home',
+    ),
+    NavigationDestination(
+      icon: Icon(Icons.warehouse_outlined),
+      selectedIcon: Icon(Icons.warehouse_rounded),
+      label: 'Stock',
+    ),
+    NavigationDestination(
+      icon: Icon(Icons.grid_view_rounded),
+      selectedIcon: Icon(Icons.grid_view_rounded),
+      label: 'More',
+    ),
   ];
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    return SafeArea(
-      top: false,
-      child: Material(
-        color: scheme.surface,
-        elevation: 0,
-        child: Container(
-          height: 82,
-          // Keep the home button floating visually without a hard divider
-          // across the entire navigation bar.
-          child: Row(
-            children: List.generate(_items.length, (index) {
-              final item = _items[index];
-              final selected = selectedIndex == index;
-              if (index == 2) {
-                return Expanded(
-                  child: InkWell(
-                    onTap: () => onSelected(index),
-                    child: Transform.translate(
-                      offset: const Offset(0, -14),
-                      child: Center(
-                        child: Container(
-                          width: 68,
-                          height: 68,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            gradient: const LinearGradient(
-                              begin: Alignment.topLeft,
-                              end: Alignment.bottomRight,
-                              colors: [
-                                Color(0xFF12B985),
-                                Color(0xFF039664),
-                                Color(0xFF006B49),
-                              ],
-                              stops: [0.0, 0.48, 1.0],
-                            ),
-                            border: Border.all(
-                              color: Colors.white.withValues(alpha: .42),
-                              width: 1.5,
-                            ),
-                            boxShadow: [
-                              BoxShadow(
-                                color: brandGreen.withValues(alpha: .28),
-                                blurRadius: 20,
-                                spreadRadius: 1,
-                                offset: const Offset(0, 7),
-                              ),
-                              const BoxShadow(
-                                color: Color(0x26000000),
-                                blurRadius: 4,
-                                offset: Offset(0, 2),
-                              ),
-                            ],
-                          ),
-                          child: ClipOval(
-                            child: Stack(
-                              alignment: Alignment.center,
-                              children: [
-                                // Layered specular highlight for a glassy, polished finish.
-                                Positioned(
-                                  top: 3,
-                                  left: 8,
-                                  right: 8,
-                                  height: 28,
-                                  child: DecoratedBox(
-                                    decoration: BoxDecoration(
-                                      borderRadius: BorderRadius.circular(30),
-                                      gradient: LinearGradient(
-                                        begin: Alignment.topCenter,
-                                        end: Alignment.bottomCenter,
-                                        colors: [
-                                          Colors.white.withValues(alpha: .58),
-                                          Colors.white.withValues(alpha: .22),
-                                          Colors.white.withValues(alpha: .015),
-                                          Colors.transparent,
-                                        ],
-                                        stops: const [0, .24, .72, 1],
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                                Positioned(
-                                  top: 5,
-                                  left: 12,
-                                  right: 12,
-                                  height: 2,
-                                  child: DecoratedBox(
-                                    decoration: BoxDecoration(
-                                      color: Colors.white.withValues(alpha: .62),
-                                      borderRadius: BorderRadius.circular(99),
-                                    ),
-                                  ),
-                                ),
-                                // Larger logo, still clearly inset from the circular housing.
-                                Image.asset(
-                                  'assets/images/app_icon.png',
-                                  width: 38,
-                                  height: 38,
-                                  fit: BoxFit.contain,
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                );
-              }
-              return Expanded(
-                child: InkWell(
-                  onTap: () => onSelected(index),
-                  child: Padding(
-                    padding: const EdgeInsets.only(top: 8, bottom: 5),
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon(
-                          selected ? item.$2 : item.$1,
-                          color: selected
-                              ? scheme.primary
-                              : scheme.onSurface.withValues(alpha: .58),
-                          size: 23,
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          item.$3,
-                          style: TextStyle(
-                            fontSize: 11,
-                            fontWeight:
-                                selected ? FontWeight.w800 : FontWeight.w600,
-                            color: selected
-                                ? scheme.primary
-                                : scheme.onSurface.withValues(alpha: .62),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              );
-            }),
-          ),
-        ),
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainerLowest,
+        border: Border(top: BorderSide(color: scheme.outlineVariant)),
+      ),
+      child: NavigationBar(
+        selectedIndex: selectedIndex,
+        onDestinationSelected: onSelected,
+        destinations: _destinations,
       ),
     );
   }
