@@ -2752,9 +2752,42 @@ class _DeliveriesPageState
                 ],
               )
             : ListView(
+          padding: const EdgeInsets.only(bottom: 24),
           children: [
+            Container(
+              margin: const EdgeInsets.fromLTRB(14, 12, 14, 10),
+              padding: const EdgeInsets.fromLTRB(18, 17, 18, 18),
+              decoration: BoxDecoration(
+                color: Theme.of(context).colorScheme.surfaceContainerLowest,
+                borderRadius: BorderRadius.circular(22),
+                border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('LAST-MILE OPERATIONS',
+                          style: TextStyle(color: Theme.of(context).colorScheme.primary,
+                            fontSize: 9, fontWeight: FontWeight.w900, letterSpacing: 1.2)),
+                        const SizedBox(height: 7),
+                        Text('Delivery command',
+                          style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                            fontWeight: FontWeight.w900, letterSpacing: -.65)),
+                        const SizedBox(height: 4),
+                        Text('Prepare, dispatch and follow every parcel.',
+                          style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant,
+                            fontSize: 11)),
+                      ],
+                    ),
+                  ),
+                  const Icon(Icons.local_shipping_rounded, color: Color(0xFFFC4300), size: 37),
+                ],
+              ),
+            ),
             Padding(
-              padding: const EdgeInsets.fromLTRB(14, 12, 14, 4),
+              padding: const EdgeInsets.fromLTRB(14, 4, 14, 4),
               child: Row(children: [
                 Expanded(child: _deliveryMetric(context, 'Ready orders', readySales.length.toString(), Icons.inventory_2_outlined)),
                 const SizedBox(width: 9),
