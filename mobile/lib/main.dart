@@ -2740,112 +2740,85 @@ class _SalesPageState extends State<SalesPage> {
         body: Column(
           children: [
             Padding(
-              padding:
-                  const EdgeInsets.fromLTRB(16, 12, 16, 8),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: TextField(
-                      controller: search,
-                      onChanged: (v) =>
-                          setState(() => q = v.trim()),
-                      decoration: const InputDecoration(
-                        prefixIcon:
-                            Icon(Icons.search),
-                        hintText:
-                            'Order, customer, phone or state',
-                        border: OutlineInputBorder(),
+              padding: const EdgeInsets.fromLTRB(16, 10, 16, 7),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('Orders & sales',
+                  style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                    fontWeight: FontWeight.w900, letterSpacing: -.6)),
+                const SizedBox(height: 3),
+                Text('Find orders, review payments and track fulfilment.',
+                  style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    fontSize: 12)),
+                const SizedBox(height: 13),
+                Row(children: [
+                  Expanded(child: TextField(
+                    controller: search,
+                    onChanged: (v) => setState(() => q = v.trim()),
+                    decoration: InputDecoration(
+                      prefixIcon: const Icon(Icons.search_rounded),
+                      hintText: 'Order, customer, phone or state',
+                      filled: true,
+                      fillColor: Theme.of(context).colorScheme.surfaceContainerLowest,
+                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(15),
+                        borderSide: BorderSide(color: Theme.of(context).colorScheme.outlineVariant)),
+                      enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(15),
+                        borderSide: BorderSide(color: Theme.of(context).colorScheme.outlineVariant)),
+                    ),
+                  )),
+                  const SizedBox(width: 9),
+                  Container(
+                    decoration: BoxDecoration(
+                      color: Theme.of(context).colorScheme.surfaceContainerLowest,
+                      border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
+                      borderRadius: BorderRadius.circular(14)),
+                    child: DropdownButtonHideUnderline(
+                      child: DropdownButton<String>(
+                        padding: const EdgeInsets.symmetric(horizontal: 10),
+                        borderRadius: BorderRadius.circular(14),
+                        value: status,
+                        items: const ['All','New','Packed','Shipped','Delivered','Cancelled']
+                          .map((x) => DropdownMenuItem(value: x, child: Text(x))).toList(),
+                        onChanged: (v) => setState(() => status = v ?? 'All'),
                       ),
                     ),
                   ),
-                  const SizedBox(width: 8),
-                  DropdownButton<String>(
-                    value: status,
-                    items: const [
-                      'All',
-                      'New',
-                      'Packed',
-                      'Shipped',
-                      'Delivered',
-                      'Cancelled',
-                    ]
-                        .map(
-                          (x) => DropdownMenuItem(
-                            value: x,
-                            child: Text(x),
-                          ),
-                        )
-                        .toList(),
-                    onChanged: (v) =>
-                        setState(() => status = v ?? 'All'),
-                  ),
-                ],
-              ),
-            ),
-            Padding(
-              padding:
-                  const EdgeInsets.fromLTRB(16, 0, 16, 8),
-              child: Wrap(
-                spacing: 8,
-                runSpacing: 4,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  const Text('Type:'),
-                  DropdownButton<String>(
-                    value: saleKind,
-                    items: const ['All', 'Preorder', 'Stocked']
-                        .map(
-                          (x) => DropdownMenuItem(
-                            value: x,
-                            child: Text(x),
-                          ),
-                        )
-                        .toList(),
-                    onChanged: (v) =>
-                        setState(() => saleKind = v ?? 'All'),
-                  ),
-                  const Text('Payment:'),
-                  DropdownButton<String>(
-                    value: payment,
-                    items: const [
-                      'All',
-                      'Paid',
-                      'Pending',
-                      'Refunded',
-                    ]
-                        .map(
-                          (x) => DropdownMenuItem(
-                            value: x,
-                            child: Text(x),
-                          ),
-                        )
-                        .toList(),
-                    onChanged: (v) =>
-                        setState(() => payment = v ?? 'All'),
-                  ),
-                  OutlinedButton.icon(
-                    onPressed: _pickRange,
-                    icon: const Icon(Icons.date_range),
-                    label: Text(
-                      range == null
-                          ? 'Any date'
-                          : '${_d(range!.start)} → ${_d(range!.end)}',
+                ]),
+                const SizedBox(height: 9),
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(children: [
+                    _SalesFilterDropdown<String>(
+                      label: 'Type', value: saleKind,
+                      values: const ['All','Preorder','Stocked'],
+                      onChanged: (v) => setState(() => saleKind = v)),
+                    const SizedBox(width: 8),
+                    _SalesFilterDropdown<String>(
+                      label: 'Payment', value: payment,
+                      values: const ['All','Paid','Pending','Refunded'],
+                      onChanged: (v) => setState(() => payment = v)),
+                    const SizedBox(width: 8),
+                    OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
+                      onPressed: _pickRange,
+                      icon: const Icon(Icons.calendar_month_rounded, size: 17),
+                      label: Text(range == null ? 'Any date' :
+                        '${_d(range!.start)} – ${_d(range!.end)}'),
                     ),
-                  ),
-                  if (_filtered)
-                    TextButton(
-                      onPressed: () => setState(() {
-                        search.clear();
-                        q = '';
-                        status = 'All';
-                        payment = 'All';
-                        saleKind = 'All';
-                        range = null;
-                      }),
-                      child: const Text('Clear filters'),
-                    ),
-                ],
-              ),
+                    if (_filtered) ...[
+                      const SizedBox(width: 5),
+                      TextButton.icon(
+                        onPressed: () => setState(() {
+                          search.clear(); q = ''; status = 'All';
+                          payment = 'All'; saleKind = 'All'; range = null;
+                        }),
+                        icon: const Icon(Icons.close_rounded, size: 16),
+                        label: const Text('Clear'),
+                      ),
+                    ],
+                  ]),
+                ),
+              ]),
             ),
             Expanded(
               child:
@@ -3721,6 +3694,41 @@ class _StockSummaryCard extends StatelessWidget {
             fontWeight: FontWeight.w600)),
       ]),
     );
+}
+
+
+class _SalesFilterDropdown<T> extends StatelessWidget {
+  const _SalesFilterDropdown({
+    required this.label,
+    required this.value,
+    required this.values,
+    required this.onChanged,
+  });
+  final String label;
+  final T value;
+  final List<T> values;
+  final ValueChanged<T> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10),
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainerLowest,
+        border: Border.all(color: scheme.outlineVariant),
+        borderRadius: BorderRadius.circular(12)),
+      child: DropdownButtonHideUnderline(
+        child: DropdownButton<T>(
+          value: value,
+          borderRadius: BorderRadius.circular(12),
+          items: values.map((v) => DropdownMenuItem<T>(
+            value: v, child: Text('${v.toString()}'))).toList(),
+          onChanged: (v) { if (v != null) onChanged(v); },
+        ),
+      ),
+    );
+  }
 }
 
 class StockPage extends StatefulWidget {
