@@ -118289,17 +118289,29 @@ R(){return new A.S8([])}}
 A.S8.prototype={
 ac(){this.aq()
 this.a2(0)},
-a2(a){var s=0,r=A.m(t.H),q=1,p=[],o=this,n,m
+a2(a){var s=0,r=A.m(t.H),q=1,p=[],o=this,n,m,l,k
 var $async$a2=A.n(function(b,c){if(b===1){p.push(c)
 s=q}for(;;)switch(s){case 0:q=3
-s=6
+q=7
+s=10
 return A.c(o.a.c.hq("GET","/v1/products"),$async$a2)
-case 6:o.d=c
-q=1
+case 10:n=c
+o.d=n
+q=3
+s=9
+break
+case 7:q=6
+l=p.pop()
+throw l
+s=9
+break
+case 6:s=3
+break
+case 9:q=1
 s=5
 break
 case 3:q=2
-m=p.pop()
+k=p.pop()
 s=5
 break
 case 2:s=1
@@ -125468,15 +125480,12 @@ AZ(a){return this.ayR(a)},
 a42(){return this.AZ(!1)},
 ayR(a){var s=0,r=A.m(t.nc),q,p=2,o=[],n=this,m,l,k,j
 var $async$AZ=A.n(function(b,c){if(b===1){o.push(c)
-s=p}for(;;)switch(s){case 0:k=n.a
-if(!k.e){q=null
-s=1
-break}if(!a&&$.axF.aF(0,k.d)){q=$.axF.h(0,n.a.d)
+s=p}for(;;)switch(s){case 0:if(!a&&$.axF.aF(0,n.a.d)){q=$.axF.h(0,n.a.d)
 s=1
 break}p=4
-k=n.a
+l=n.a
 s=7
-return A.c(k.c.ph(k.d),$async$AZ)
+return A.c(l.c.ph(l.d),$async$AZ)
 case 7:m=c
 $.axF.m(0,n.a.d,m)
 q=m
@@ -125518,7 +125527,7 @@ A.aX9.prototype={
 $2(a,b){var s,r,q=this,p=null,o=b.b
 if(o!=null){s=q.a
 r=s.a.f
-return A.kO(o,p,p,new A.aX8(s,q.b),B.cw,r,r)}if(b.a===B.rV&&q.a.a.e)return A.e_(A.ci(A.beh(p,q.b.b.ai(0.65),p,p,p,p,p,1.8,p,p),17,17),p,p)
+return A.kO(o,p,p,new A.aX8(s,q.b),B.cw,r,r)}if(b.a===B.rV)return A.e_(A.ci(A.beh(p,q.b.b.ai(0.65),p,p,p,p,p,1.8,p,p),17,17),p,p)
 return q.a.a4L(q.b)},
 $S:788}
 A.aX8.prototype={
