@@ -42,11 +42,6 @@ REQUIRED_COLUMNS = {
         "voided_by_user_id": "INTEGER REFERENCES public.users(id) ON DELETE SET NULL",
         "void_reason": "VARCHAR(500)",
     },
-    "sale_payments": {
-        "voided_at": "TIMESTAMP",
-        "voided_by_user_id": "INTEGER REFERENCES public.users(id) ON DELETE SET NULL",
-        "void_reason": "VARCHAR(500)",
-    },
     "chat_messages": {
         "audio_data": "BYTEA",
         "audio_mimetype": "VARCHAR(50)",
