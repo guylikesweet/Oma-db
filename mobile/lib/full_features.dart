@@ -5614,11 +5614,50 @@ class _AuditLogPageState extends State<AuditLogPage> {
                   : RefreshIndicator(
                       onRefresh: load,
                       child: ListView.separated(
-                        padding: const EdgeInsets.all(12),
-                        itemCount: rows.length,
-                        separatorBuilder: (_, __) => const Divider(height: 1),
+                        padding: const EdgeInsets.fromLTRB(14, 12, 14, 26),
+                        itemCount: rows.length + 1,
+                        separatorBuilder: (_, index) => index == 0
+                            ? const SizedBox(height: 12)
+                            : const Divider(height: 1),
                         itemBuilder: (_, index) {
-                          final row = Map<String, dynamic>.from(rows[index] as Map);
+                          if (index == 0) {
+                            return Container(
+                              padding: const EdgeInsets.fromLTRB(18, 18, 18, 18),
+                              decoration: BoxDecoration(
+                                gradient: const LinearGradient(
+                                  begin: Alignment.topLeft,
+                                  end: Alignment.bottomRight,
+                                  colors: [Color(0xFF102B23), Color(0xFF17654B), Color(0xFF214B3A)],
+                                ),
+                                borderRadius: BorderRadius.circular(23),
+                              ),
+                              child: Row(children: [
+                                Expanded(child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    const Text('OPERATIONAL TRANSPARENCY',
+                                      style: TextStyle(color: Color(0xFFBCE8D5),
+                                        fontSize: 9, fontWeight: FontWeight.w900,
+                                        letterSpacing: 1.15)),
+                                    const SizedBox(height: 7),
+                                    const Text('Activity history',
+                                      style: TextStyle(color: Colors.white, fontSize: 22,
+                                        fontWeight: FontWeight.w900, letterSpacing: -.5)),
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      '${rows.length} recorded ${rows.length == 1 ? 'event' : 'events'} across your workspace.',
+                                      style: const TextStyle(color: Colors.white70,
+                                        fontSize: 11, height: 1.4),
+                                    ),
+                                  ],
+                                )),
+                                const SizedBox(width: 10),
+                                const Icon(Icons.manage_search_rounded,
+                                  color: Color(0xFFFFA17B), size: 37),
+                              ]),
+                            );
+                          }
+                          final row = Map<String, dynamic>.from(rows[index - 1] as Map);
                           final detail = row['details'];
                           final subtitle = [
                             (row['username'] ?? 'System').toString(),
@@ -5629,8 +5668,18 @@ class _AuditLogPageState extends State<AuditLogPage> {
                             if (detail != null) detail.toString(),
                           ].join(' • ');
                           return ListTile(
-                            leading: const Icon(Icons.history),
-                            title: Text(row['action']?.toString() ?? 'Action'),
+                            leading: Container(
+                              width: 40,
+                              height: 40,
+                              decoration: BoxDecoration(
+                                color: Theme.of(context).colorScheme.primaryContainer,
+                                borderRadius: BorderRadius.circular(13),
+                              ),
+                              child: Icon(Icons.history_rounded,
+                                color: Theme.of(context).colorScheme.onPrimaryContainer),
+                            ),
+                            title: Text(row['action']?.toString() ?? 'Action',
+                              style: const TextStyle(fontWeight: FontWeight.w800)),
                             subtitle: Text(subtitle),
                           );
                         },
