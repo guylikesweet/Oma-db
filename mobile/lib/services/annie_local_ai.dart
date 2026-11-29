@@ -171,7 +171,7 @@ class AnnieLocalAi {
           // A short delay avoids repeatedly reconnecting while a mobile
           // network is still negotiating its data route.
           await Future<void>.delayed(const Duration(seconds: 3));
-          return;
+          return true;
         }
         final resumed = Completer<void>();
         final subscription = connectivity.onConnectivityChanged.listen((items) {
@@ -311,6 +311,7 @@ class AnnieLocalAi {
         onProgress(1);
         _downloadStatus = 'Annie AI is ready';
         onStatus?.call(_downloadStatus);
+        if (identical(_pauseSignal, pauseSignal)) _pauseSignal = null;
         return;
       } on http.ClientException {
         // The HTTP client can report a closed connection as ClientException.
@@ -319,6 +320,10 @@ class AnnieLocalAi {
       } on TimeoutException {
         // A weak or interrupted connection is normal for large downloads.
       } on HttpException {
+        if (identical(_pauseSignal, pauseSignal)) _pauseSignal = null;
+        rethrow;
+      } on FormatException {
+        if (identical(_pauseSignal, pauseSignal)) _pauseSignal = null;
         rethrow;
       } on IOException {
         // The stream was interrupted; keep the partial file and retry.
