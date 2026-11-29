@@ -154,3 +154,14 @@ def test_voided_only_payment_leaves_full_product_balance():
     )
     assert _paid(sale) == Decimal("0")
     assert _balance(sale) == Decimal("11000")
+
+
+def test_voided_only_payment_does_not_unlock_order_receipt():
+    from app.services.invoices import receipt_block_reason
+
+    sale = SimpleNamespace(
+        order_status="New",
+        payment_status="Pending",
+        payments=[SimpleNamespace(amount=Decimal("11000"), voided_at=datetime(2026, 11, 29))],
+    )
+    assert receipt_block_reason(sale) == "A receipt is available after the first verified payment is recorded."
