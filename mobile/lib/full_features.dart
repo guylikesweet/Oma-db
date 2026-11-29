@@ -1132,6 +1132,39 @@ Future<void> openArrivalNotice(
   }
 }
 
+Widget _webSalesHero(BuildContext context, int count) {
+  final scheme = Theme.of(context).colorScheme;
+  return Container(
+    margin: const EdgeInsets.only(bottom: 12),
+    padding: const EdgeInsets.fromLTRB(18, 18, 18, 18),
+    decoration: BoxDecoration(
+      gradient: const LinearGradient(
+        begin: Alignment.topLeft, end: Alignment.bottomRight,
+        colors: [Color(0xFF062F24), Color(0xFF087653)],
+      ),
+      borderRadius: BorderRadius.circular(22),
+    ),
+    child: Row(children: [
+      Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const Text('TRADE PERFORMANCE',
+          style: TextStyle(color: Color(0xFFBCE8D5), fontSize: 9,
+            fontWeight: FontWeight.w900, letterSpacing: 1.2)),
+        const SizedBox(height: 7),
+        const Text('Orders & sales',
+          style: TextStyle(color: Colors.white, fontSize: 22,
+            fontWeight: FontWeight.w900, letterSpacing: -.6)),
+        const SizedBox(height: 4),
+        Text('${count} order${count == 1 ? '' : 's'} in your workspace',
+          style: TextStyle(color: Colors.white.withValues(alpha: .78), fontSize: 11)),
+      ])),
+      Container(width: 50, height: 50,
+        decoration: BoxDecoration(color: scheme.secondary.withValues(alpha: .18),
+          borderRadius: BorderRadius.circular(16)),
+        child: const Icon(Icons.receipt_long_rounded,
+          color: Color(0xFFFFA17B), size: 27)),
+    ]),
+  );
+}
 class WebSalesPage extends StatefulWidget {
   const WebSalesPage({super.key, required this.api, required this.repo});
 
@@ -1392,19 +1425,37 @@ class _WebSalesPageState extends State<WebSalesPage> {
               )
             : rows.isEmpty
             ? ListView(
-                children: const [
-                  SizedBox(height: 160),
-                  Center(
-                    child: Text('No sales found.'),
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
+                children: [
+                  _webSalesHero(context, 0),
+                  const SizedBox(height: 16),
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 28, horizontal: 18),
+                      child: Column(children: [
+                        Icon(Icons.receipt_long_outlined, size: 38,
+                          color: Theme.of(context).colorScheme.primary),
+                        const SizedBox(height: 10),
+                        const Text('No sales yet',
+                          style: TextStyle(fontWeight: FontWeight.w900, fontSize: 15)),
+                        const SizedBox(height: 4),
+                        Text('Create a preorder or stock sale to start tracking orders.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant,
+                            fontSize: 12)),
+                      ]),
+                    ),
                   ),
                 ],
               )
             : ListView.builder(
-                itemCount: rows.length,
+                padding: const EdgeInsets.fromLTRB(12, 10, 12, 24),
+                itemCount: rows.length + 1,
                 itemBuilder: (_, index) {
+                  if (index == 0) return _webSalesHero(context, rows.length);
                   final sale =
                       Map<String, dynamic>.from(
-                    rows[index] as Map,
+                    rows[index - 1] as Map,
                   );
 
                   return Card(
