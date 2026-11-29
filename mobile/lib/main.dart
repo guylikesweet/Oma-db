@@ -3714,6 +3714,57 @@ class _SaleDetailPageState extends State<SaleDetailPage> {
     return Theme.of(context).colorScheme.primary;
   }
 
+  Future<void> _copySaleValue(String label, String value) async {
+    final text = value.trim();
+    if (text.isEmpty) return;
+    await Clipboard.setData(ClipboardData(text: text));
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('$label copied'),
+        behavior: SnackBarBehavior.floating,
+        duration: const Duration(seconds: 2),
+      ),
+    );
+  }
+
+  String _allSaleDetails(Map<String, dynamic> s) {
+    final values = <String, String>{
+      'Order ID': '${s['order_id'] ?? widget.saleId}',
+      'Date': '${s['sale_date'] ?? ''}',
+      'Customer': '${s['customer_name'] ?? ''}',
+      'Phone': '${s['customer_phone'] ?? ''}',
+      'Address': [
+        '${s['customer_address'] ?? ''}',
+        '${s['customer_city'] ?? ''}',
+        '${s['customer_state'] ?? ''}',
+      ].where((v) => v.trim().isNotEmpty).join(', '),
+      'Order status': '${s['order_status'] ?? ''}',
+      'Payment status': '${s['payment_status'] ?? ''}',
+      'Order total': '₦${_money(s['total_amount'] ?? s['subtotal_amount'])}',
+      'Estimated shipping': s['estimated_shipping_cost'] == null
+          ? ''
+          : '₦${_money(s['estimated_shipping_cost'])}',
+      'Tracking number': '${s['tracking_number'] ?? ''}',
+      'Notes': '${s['notes'] ?? ''}',
+    };
+    return values.entries
+        .where((e) => e.value.trim().isNotEmpty)
+        .map((e) => '${e.key}: ${e.value}')
+        .join('\n');
+  }
+
+  Widget _copyButton(String label, String value) {
+    if (value.trim().isEmpty) return const SizedBox.shrink();
+    return IconButton(
+      tooltip: 'Copy $label',
+      visualDensity: VisualDensity.compact,
+      iconSize: 18,
+      onPressed: () => _copySaleValue(label, value),
+      icon: const Icon(Icons.copy_rounded),
+    );
+  }
+
   Widget _pill(BuildContext context, String value, {IconData? icon}) {
     final color = _statusColor(context, value);
     return Container(
@@ -3801,9 +3852,18 @@ class _SaleDetailPageState extends State<SaleDetailPage> {
                             ),
                       ),
                       if (phone.isNotEmpty)
-                        Text(
-                          phone,
-                          style: Theme.of(context).textTheme.bodySmall,
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                phone,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: Theme.of(context).textTheme.bodySmall,
+                              ),
+                            ),
+                            _copyButton('phone number', phone),
+                          ],
                         ),
                     ],
                   ),
@@ -3824,6 +3884,10 @@ class _SaleDetailPageState extends State<SaleDetailPage> {
                           .join(', '),
                       style: Theme.of(context).textTheme.bodyMedium,
                     ),
+                  ),
+                  _copyButton(
+                    'delivery address',
+                    [address, city, state].where((x) => x.isNotEmpty).join(', '),
                   ),
                 ],
               ),
@@ -4035,6 +4099,16 @@ class _SaleDetailPageState extends State<SaleDetailPage> {
       appBar: AppBar(
         title: Text(orderId),
         actions: [
+          IconButton(
+            tooltip: 'Copy all sale details',
+            onPressed: () => _copySaleValue('sale details', _allSaleDetails(s)),
+            icon: const Icon(Icons.copy_all_rounded),
+          ),
+          IconButton(
+            tooltip: 'Copy order ID',
+            onPressed: () => _copySaleValue('order ID', orderId),
+            icon: const Icon(Icons.copy_rounded),
+          ),
           IconButton(
             tooltip: 'Generate receipt',
             onPressed: shareInvoice,
