@@ -438,9 +438,9 @@ class _NewSalePageState extends ConsumerState<NewSalePage> {
                     width: 56,
                     height: 56,
                     decoration: BoxDecoration(
-                      color: brandOrange.withValues(alpha: .18),
+                      color: const Color(0xFFFC4300).withValues(alpha: .18),
                       borderRadius: BorderRadius.circular(18),
-                      border: Border.all(color: brandOrange.withValues(alpha: .32)),
+                      border: Border.all(color: const Color(0xFFFC4300).withValues(alpha: .32)),
                     ),
                     child: Icon(
                       widget.stocked ? Icons.inventory_2_rounded : Icons.shopping_bag_rounded,
