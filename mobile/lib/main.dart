@@ -3144,10 +3144,10 @@ class _SalesPageState extends State<SalesPage> {
   String saleKind = 'All'; // All, Preorder, Stocked
   DateTimeRange? range;
 
-  // Web-only cache of the live server fetch (see _load below). Filtering
-  // on web must not hit the network on every keystroke — only an explicit
-  // refresh (opening the page, pull-to-refresh) should do that.
-  List<Map<String, dynamic>>? _webRowsCache;
+  // Cache the server snapshot so search/filter edits never trigger repeated
+  // requests. On mobile the snapshot is also written into SQLite, repairing
+  // a stale or empty local sales table without discarding offline-only sales.
+  List<Map<String, dynamic>>? _serverRowsCache;
 
   @override
   void initState() {
@@ -3365,7 +3365,7 @@ class _SalesPageState extends State<SalesPage> {
                       // web (see _webRowsCache) instead of reusing the
                       // cached fetch — that's the whole point of a manual
                       // refresh.
-                      _webRowsCache = null;
+                      _serverRowsCache = null;
 
                       await widget.repo
                           .syncOnce()
@@ -3493,24 +3493,38 @@ class _SalesPageState extends State<SalesPage> {
       // included) on every keystroke. Filtering re-runs freely; fetching
       // only happens once, until _webRowsCache is explicitly cleared by a
       // refresh.
-      if (_webRowsCache == null) {
-        final remote = await widget.api.sales();
-        final fetched = remote
-            .whereType<Map>()
-            .map((m) => Map<String, dynamic>.from(m))
-            .toList();
-        fetched.sort(
-          (a, b) => (b['id'] as int? ?? 0).compareTo(a['id'] as int? ?? 0),
-        );
-        _webRowsCache = fetched;
+      if (_serverRowsCache == null) {
+        try {
+          final remote = await widget.api.sales();
+          final fetched = remote
+              .whereType<Map>()
+              .map((m) => Map<String, dynamic>.from(m))
+              .toList();
+          fetched.sort(
+            (a, b) => (b['id'] as int? ?? 0).compareTo(a['id'] as int? ?? 0),
+          );
+          _serverRowsCache = fetched;
+
+          // The server is authoritative for completed sales. Hydrate every
+          // returned sale into SQLite so the detail screen and offline
+          // history work even if the previous sync cursor/local cache was
+          // stale or the app's local database had been recreated.
+          if (!kIsWeb) {
+            for (final sale in fetched) {
+              await widget.local.upsertSaleFromResponse(sale);
+            }
+          }
+        } catch (_) {
+          // If the network is unavailable, the local history remains usable.
+        }
       }
-      rows = List<Map<String, dynamic>>.from(_webRowsCache!);
-    } else {
-      final db = await widget.local.db;
-      rows = await db.query(
-        'sales',
-        orderBy: 'id DESC',
-      );
+
+      if (kIsWeb && _serverRowsCache != null) {
+        rows = List<Map<String, dynamic>>.from(_serverRowsCache!);
+      } else {
+        final db = await widget.local.db;
+        rows = await db.query('sales', orderBy: 'id DESC');
+      }
     }
 
     if (status != 'All') {
