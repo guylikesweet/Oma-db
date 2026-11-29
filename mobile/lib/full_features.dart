@@ -1593,6 +1593,7 @@ class _WebSalesPageState extends State<WebSalesPage> {
                                     builder: (_) => SalePaymentsPage(
                                       api: widget.api,
                                       saleId: sale['id'] as int,
+                                      isAdmin: AppSession.isAdmin,
                                     ),
                                   ),
                                 );
@@ -1647,9 +1648,10 @@ class _WebSalesPageState extends State<WebSalesPage> {
 
 
 class SalePaymentsPage extends StatefulWidget {
-  const SalePaymentsPage({super.key, required this.api, required this.saleId});
+  const SalePaymentsPage({super.key, required this.api, required this.saleId, required this.isAdmin});
   final ApiClient api;
   final int saleId;
+  final bool isAdmin;
   @override
   State<SalePaymentsPage> createState() => _SalePaymentsPageState();
 }
@@ -1714,6 +1716,59 @@ class _SalePaymentsPageState extends State<SalePaymentsPage> {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Verified payment recorded.')));
     } catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(userFacingError(e))));
+    }
+  }
+
+  Future<void> voidPayment(Map<String, dynamic> payment) async {
+    if (!widget.isAdmin || payment['voided_at'] != null) return;
+    final reason = TextEditingController();
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Void this payment?'),
+        content: SingleChildScrollView(child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('NGN ${payment['amount']} • Ref: ${payment['transaction_reference'] ?? '—'}'),
+            const SizedBox(height: 8),
+            const Text('Only continue if this payment was recorded by mistake and the money was not received. The original record remains in the audit history.'),
+            const SizedBox(height: 12),
+            TextField(controller: reason, minLines: 2, maxLines: 4,
+              decoration: const InputDecoration(
+                labelText: 'Correction reason',
+                hintText: 'Duplicate entry; only one transfer was received.',
+                border: OutlineInputBorder(),
+              )),
+          ],
+        )),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancel')),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: Theme.of(dialogContext).colorScheme.error),
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Void payment'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    if (reason.text.trim().length < 10) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Please enter a reason of at least 10 characters.')),
+      );
+      return;
+    }
+    try {
+      await widget.api.voidSalePayment(widget.saleId, payment['id'] as int, reason: reason.text.trim());
+      await load();
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Payment voided. The balance has been recalculated.')),
+      );
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(userFacingError(e))),
+      );
     }
   }
 
@@ -1797,13 +1852,36 @@ class _SalePaymentsPageState extends State<SalePaymentsPage> {
           if (payments.isEmpty) const Padding(padding: EdgeInsets.all(18), child: Text('No payments recorded yet.')),
           ...payments.map((raw) {
             final p = Map<String, dynamic>.from(raw as Map);
-            return Card(child: ListTile(
-              leading: const Icon(Icons.verified_outlined),
-              title: Text('NGN ${(p['amount'] as num?)?.toStringAsFixed(2) ?? p['amount']}'),
-              subtitle: Text('Ref: ${p['transaction_reference']}\n${p['received_at']} • Verified by ${p['verified_by'] ?? 'system'}'),
-              isThreeLine: true,
-              trailing: IconButton(tooltip: 'Share payment receipt', onPressed: () => shareReceipt(p), icon: const Icon(Icons.share_outlined)),
-            ));
+            final isVoided = p['voided_at'] != null;
+            return Card(
+              child: ListTile(
+                leading: Icon(isVoided ? Icons.block_rounded : Icons.verified_outlined,
+                  color: isVoided ? scheme.error : scheme.primary),
+                title: Text(
+                  'NGN ${(p['amount'] as num?)?.toStringAsFixed(2) ?? p['amount']}',
+                  style: TextStyle(decoration: isVoided ? TextDecoration.lineThrough : null),
+                ),
+                subtitle: Text(
+                  'Ref: ${p['transaction_reference'] ?? '—'}'
+                  '\n${p['received_at']} • Verified by ${p['verified_by'] ?? 'system'}'
+                  '${p['session_id'] == null ? '' : '\nSession: ${p['session_id']}'}'
+                  '${isVoided ? '\nVOIDED: ${p['void_reason'] ?? 'Admin correction'}' : ''}',
+                ),
+                isThreeLine: true,
+                trailing: Wrap(
+                  spacing: 0,
+                  children: [
+                    if (!isVoided)
+                      IconButton(tooltip: 'Share payment receipt',
+                        onPressed: () => shareReceipt(p), icon: const Icon(Icons.share_outlined)),
+                    if (widget.isAdmin && !isVoided)
+                      IconButton(tooltip: 'Void duplicate payment',
+                        onPressed: () => voidPayment(p),
+                        icon: Icon(Icons.remove_circle_outline, color: scheme.error)),
+                  ],
+                ),
+              ),
+            );
           }),
         ]),
       ),
