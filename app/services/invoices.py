@@ -263,7 +263,7 @@ def get_invoice_context(sale):
         })
 
     signature = invoice_signature(sale)
-    payment_rows = sorted(list(sale.payments), key=lambda p: (p.received_at or datetime.min, p.id or 0))
+    payment_rows = sorted([p for p in sale.payments if not getattr(p, "voided_at", None)], key=lambda p: (p.received_at or datetime.min, p.id or 0))
     amount_paid = sum((p.amount or 0 for p in payment_rows), 0)
     product_balance = max(0, (sale.subtotal_amount or 0) - amount_paid)
     payment_history = []
@@ -394,6 +394,8 @@ def generate_payment_receipt_image(payment, fmt="png"):
     sale = payment.sale
     if sale is None:
         raise ReceiptNotAllowed("This payment is not linked to an order.")
+    if getattr(payment, "voided_at", None):
+        raise ReceiptNotAllowed("A voided payment cannot have a payment receipt.")
     context = get_invoice_context(sale)
     context["order_id"] = f"{sale.order_id or sale.id} • PAYMENT {payment.id}"
     context["total_label"] = "AMOUNT RECEIVED"
@@ -405,7 +407,7 @@ def generate_payment_receipt_image(payment, fmt="png"):
         ("Verified at: ", False), (payment.verified_at.strftime("%d %b %Y %H:%M") if payment.verified_at else "Server verified", True),
     ], [
         ("Outstanding product balance: ", False),
-        (_money(max(0, (sale.subtotal_amount or 0) - sum((p.amount or 0 for p in sale.payments)))), True),
+        (_money(max(0, (sale.subtotal_amount or 0) - sum((p.amount or 0 for p in sale.payments if not getattr(p, "voided_at", None))))), True),
     ], [
         ("Shipping is billed separately and is not included in this payment.", False),
     ]]
