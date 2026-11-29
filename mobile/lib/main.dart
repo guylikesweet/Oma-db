@@ -1431,15 +1431,32 @@ class _OmaBottomNavigation extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: scheme.surfaceContainerLowest,
-        border: Border(top: BorderSide(color: scheme.outlineVariant)),
-      ),
-      child: NavigationBar(
-        selectedIndex: selectedIndex,
-        onDestinationSelected: onSelected,
-        destinations: _destinations,
+    return SafeArea(
+      top: false,
+      minimum: const EdgeInsets.fromLTRB(12, 6, 12, 7),
+      child: Container(
+        decoration: BoxDecoration(
+          color: scheme.surfaceContainerLowest,
+          borderRadius: BorderRadius.circular(23),
+          border: Border.all(color: scheme.outlineVariant),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: .07),
+              blurRadius: 22,
+              offset: const Offset(0, 5),
+            ),
+          ],
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: NavigationBar(
+          height: 68,
+          backgroundColor: Colors.transparent,
+          surfaceTintColor: Colors.transparent,
+          elevation: 0,
+          selectedIndex: selectedIndex,
+          onDestinationSelected: onSelected,
+          destinations: _destinations,
+        ),
       ),
     );
   }
@@ -2908,32 +2925,86 @@ class _SalesPageState extends State<SalesPage> {
                       itemBuilder: (_, i) {
                         final x = rows[i];
 
-                        return ListTile(
-                          title: Text(
-                            '${x['order_id'] ?? 'Offline sale'} • '
-                            '${x['customer_name'] ?? ''}',
-                          ),
-                          subtitle: Text(
-                            '${x['order_status'] ?? ''} • '
-                            '${x['payment_status'] ?? ''} • '
-                            '₦${_money(x['total_amount'])}',
-                          ),
-                          leading: Icon(
-                            x['local_only'] == 1
-                                ? Icons.cloud_upload
-                                : Icons.receipt_long,
-                          ),
-                          onTap: () => Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (_) => SaleDetailPage(
-                                api: widget.api,
-                                local: widget.local,
-                                repo: widget.repo,
-                                saleId: x['id'] as int,
+                        final localOnly = x['local_only'] == 1;
+                        final paymentLabel = '${x['payment_status'] ?? 'Pending'}';
+                        final statusLabel = '${x['order_status'] ?? 'New'}';
+                        final paid = paymentLabel.toLowerCase() == 'paid';
+                        return Card(
+                          margin: const EdgeInsets.fromLTRB(14, 5, 14, 7),
+                          clipBehavior: Clip.antiAlias,
+                          child: InkWell(
+                            onTap: () => Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) => SaleDetailPage(
+                                  api: widget.api,
+                                  local: widget.local,
+                                  repo: widget.repo,
+                                  saleId: x['id'] as int,
+                                ),
+                              ),
+                            ).then((_) => setState(() {})),
+                            child: Padding(
+                              padding: const EdgeInsets.all(14),
+                              child: Row(
+                                children: [
+                                  Container(
+                                    width: 44,
+                                    height: 44,
+                                    decoration: BoxDecoration(
+                                      color: Theme.of(context).colorScheme.primaryContainer,
+                                      borderRadius: BorderRadius.circular(14),
+                                    ),
+                                    child: Icon(
+                                      localOnly ? Icons.cloud_upload_outlined : Icons.receipt_long_rounded,
+                                      color: Theme.of(context).colorScheme.onPrimaryContainer,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 12),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          '${x['order_id'] ?? 'Offline sale'}',
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 13),
+                                        ),
+                                        const SizedBox(height: 3),
+                                        Text(
+                                          '${x['customer_name'] ?? 'Customer'}',
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            color: Theme.of(context).colorScheme.onSurfaceVariant,
+                                            fontSize: 12,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 8),
+                                        Wrap(spacing: 6, runSpacing: 5, children: [
+                                          _SaleStatusPill(label: statusLabel),
+                                          _SaleStatusPill(label: paymentLabel, positive: paid),
+                                          if (localOnly) const _SaleStatusPill(label: 'Waiting to sync'),
+                                        ]),
+                                      ],
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Column(
+                                    crossAxisAlignment: CrossAxisAlignment.end,
+                                    children: [
+                                      Text('₦${_money(x['total_amount'])}',
+                                        style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 14)),
+                                      const SizedBox(height: 5),
+                                      Icon(Icons.chevron_right_rounded,
+                                        color: Theme.of(context).colorScheme.onSurfaceVariant, size: 19),
+                                    ],
+                                  ),
+                                ],
                               ),
                             ),
-                          ).then((_) => setState(() {})),
+                          ),
                         );
                       },
                     ),
@@ -3625,6 +3696,27 @@ class _SaleDetailPageState extends State<SaleDetailPage> {
           ],
         ),
       ),
+    );
+  }
+}
+
+class _SaleStatusPill extends StatelessWidget {
+  const _SaleStatusPill({required this.label, this.positive = false});
+  final String label;
+  final bool positive;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final color = positive ? const Color(0xFF16865D) : scheme.onSurfaceVariant;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: .10),
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Text(label, style: TextStyle(
+        color: color, fontSize: 10, fontWeight: FontWeight.w800)),
     );
   }
 }
