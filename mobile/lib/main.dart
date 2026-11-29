@@ -3651,12 +3651,32 @@ class _SaleDetailPageState extends State<SaleDetailPage> {
   Future<void> load() async {
     try {
       final db = await widget.local.db;
-      final rows = await db.query(
+      var rows = await db.query(
         'sales',
         where: 'id=?',
         whereArgs: [widget.saleId],
         limit: 1,
       );
+      if (rows.isEmpty) {
+        // A sale may be present in the live server history before the local
+        // cache has been hydrated (for example after an app reinstall).
+        try {
+          final remote = await widget.api.saleDetail(widget.saleId);
+          if (remote['id'] != null) {
+            await widget.local.upsertSaleFromResponse(
+              Map<String, dynamic>.from(remote),
+            );
+            rows = await db.query(
+              'sales',
+              where: 'id=?',
+              whereArgs: [widget.saleId],
+              limit: 1,
+            );
+          }
+        } catch (_) {
+          // Continue to the normal unavailable state when offline.
+        }
+      }
       if (rows.isEmpty) {
         if (mounted) setState(() => loading = false);
         return;
