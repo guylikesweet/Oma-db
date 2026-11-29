@@ -4047,49 +4047,67 @@ class _SaleDetailPageState extends State<SaleDetailPage> {
             Card(
               clipBehavior: Clip.antiAlias,
               child: Container(
-                decoration: BoxDecoration(
+                decoration: const BoxDecoration(
                   gradient: LinearGradient(
-                    colors: [
-                      Theme.of(context).colorScheme.primary.withValues(alpha: .12),
-                      Theme.of(context).colorScheme.surface,
-                    ],
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
+                    colors: [Color(0xFF062F24), Color(0xFF087653), Color(0xFF0B5941)],
                   ),
                 ),
-                padding: const EdgeInsets.all(17),
+                padding: const EdgeInsets.fromLTRB(19, 19, 17, 19),
                 child: Row(
                   children: [
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(
-                            'SALE',
-                            style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                                  letterSpacing: 1.4,
-                                  fontWeight: FontWeight.w800,
-                                ),
+                          const Text(
+                            'ORDER SUMMARY  /  OMA',
+                            style: TextStyle(
+                              color: Color(0xFFBCE8D5),
+                              fontSize: 9,
+                              fontWeight: FontWeight.w900,
+                              letterSpacing: 1.25,
+                            ),
                           ),
-                          const SizedBox(height: 4),
+                          const SizedBox(height: 8),
                           Text(
                             orderId,
-                            style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                                  fontWeight: FontWeight.w900,
-                                ),
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 23,
+                              height: 1.1,
+                              fontWeight: FontWeight.w900,
+                              letterSpacing: -.65,
+                            ),
                           ),
-                          if (saleDate.isNotEmpty)
+                          if (saleDate.isNotEmpty) ...[
+                            const SizedBox(height: 5),
                             Text(
                               saleDate,
-                              style: Theme.of(context).textTheme.bodySmall,
+                              style: const TextStyle(
+                                color: Colors.white70,
+                                fontSize: 11,
+                                fontWeight: FontWeight.w600,
+                              ),
                             ),
+                          ],
                         ],
                       ),
                     ),
-                    Icon(
-                      Icons.receipt_long_rounded,
-                      size: 42,
-                      color: Theme.of(context).colorScheme.primary,
+                    Container(
+                      width: 54,
+                      height: 54,
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFFC4300).withValues(alpha: .18),
+                        borderRadius: BorderRadius.circular(17),
+                        border: Border.all(color: const Color(0xFFFC4300).withValues(alpha: .3)),
+                      ),
+                      child: const Icon(
+                        Icons.receipt_long_rounded,
+                        size: 27,
+                        color: Color(0xFFFFA17B),
+                      ),
                     ),
                   ],
                 ),
