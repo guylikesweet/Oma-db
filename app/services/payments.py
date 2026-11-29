@@ -12,7 +12,8 @@ class PaymentError(ValueError):
 
 
 def _paid(sale):
-    return sum((p.amount or Decimal("0")) for p in sale.payments)
+    # Voided ledger entries remain auditable but are not received payments.
+    return sum((p.amount or Decimal("0")) for p in sale.payments if not getattr(p, "voided_at", None))
 
 
 def _balance(sale):
