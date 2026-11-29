@@ -2682,6 +2682,14 @@ class _DeliveriesPageState
               )
             : ListView(
           children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 12, 14, 4),
+              child: Row(children: [
+                Expanded(child: _deliveryMetric(context, 'Ready orders', readySales.length.toString(), Icons.inventory_2_outlined)),
+                const SizedBox(width: 9),
+                Expanded(child: _deliveryMetric(context, 'Active parcels', rows.length.toString(), Icons.local_shipping_outlined)),
+              ]),
+            ),
             if (loadError != null)
               Card(
                 margin: const EdgeInsets.all(12),
@@ -2885,6 +2893,26 @@ class _DeliveriesPageState
       ),
     );
   }
+}
+
+Widget _deliveryMetric(BuildContext context, String label, String value, IconData icon) {
+  final scheme = Theme.of(context).colorScheme;
+  return Container(
+    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 13),
+    decoration: BoxDecoration(
+      color: scheme.surfaceContainerLow,
+      borderRadius: BorderRadius.circular(16),
+      border: Border.all(color: scheme.outlineVariant),
+    ),
+    child: Row(children: [
+      Icon(icon, size: 19, color: scheme.primary),
+      const SizedBox(width: 9),
+      Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(value, style: TextStyle(fontSize: 17, fontWeight: FontWeight.w900, color: scheme.onSurface)),
+        Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 10, color: scheme.onSurfaceVariant, fontWeight: FontWeight.w600)),
+      ])),
+    ]),
+  );
 }
 
 class DeliveryDetailPage extends StatefulWidget {
@@ -4406,6 +4434,27 @@ class _SettingsPageState
           : ListView(
               padding: const EdgeInsets.all(16),
               children: [
+                Container(
+                  padding: const EdgeInsets.all(17),
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: [Theme.of(context).colorScheme.primary, Theme.of(context).colorScheme.primary.withValues(alpha: .84)],
+                    ),
+                    borderRadius: BorderRadius.circular(21),
+                  ),
+                  child: const Row(children: [
+                    Icon(Icons.tune_rounded, color: Colors.white, size: 27),
+                    SizedBox(width: 13),
+                    Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text('Business configuration', style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w900)),
+                      SizedBox(height: 4),
+                      Text('Protected details used on customer receipts, labels and shipping payment notices.', style: TextStyle(color: Colors.white70, fontSize: 11, height: 1.4)),
+                    ])),
+                  ]),
+                ),
+                const SizedBox(height: 14),
                 Card(
                   color: Theme.of(context).colorScheme.secondaryContainer,
                   child: const ListTile(
