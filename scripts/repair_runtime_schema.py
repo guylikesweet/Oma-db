@@ -37,6 +37,10 @@ REQUIRED_COLUMNS = {
     "app_settings": {
         "instagram_handle": "VARCHAR(100)",
     },
+    "sale_items": {
+        "supplier_cost": "NUMERIC(12, 2)",
+        "packing_cost": "NUMERIC(12, 2)",
+    },
     "sale_payments": {
         "voided_at": "TIMESTAMP",
         "voided_by_user_id": "INTEGER REFERENCES public.users(id) ON DELETE SET NULL",
