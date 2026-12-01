@@ -231,10 +231,16 @@ def create_sale(customer_name, customer_phone, customer_address, customer_state,
         if unit_price < 0:
             raise SaleValidationError("Sale prices cannot be negative.")
         unit_cost = product.cost or Decimal("0")
+        supplier_unit_cost = product.supplier_cost or Decimal("0")
 
         line_cbm = (product.cbm or Decimal("0")) * qty
         line_volumetric_kg = (product.volumetric_kg or Decimal("0")) * qty
         line_weight_kg = (product.actual_weight_kg or Decimal("0")) * qty
+        # Snapshot the packing component only. The CBM/air freight component
+        # remains a separate arrival charge and is not part of the deposit.
+        line_packing_cost = (
+            line_weight_kg * packing_rate if packing_rate is not None else Decimal("0")
+        )
 
         # Each product's own estimates; the sale's are the sums. (The line's
         # stored estimate is the sea one.)
@@ -255,6 +261,8 @@ def create_sale(customer_name, customer_phone, customer_address, customer_state,
             qty=qty,
             unit_cost=unit_cost,
             unit_price=unit_price,
+            supplier_cost=supplier_unit_cost,
+            packing_cost=line_packing_cost,
             line_cbm=line_cbm,
             line_volumetric_kg=line_volumetric_kg,
             line_weight_kg=line_weight_kg,
