@@ -88,14 +88,35 @@ def test_same_customer_in_different_batches_gets_separate_notices():
 
 
 
-def test_first_payment_minimum_uses_nearest_thousand_without_exposing_cost():
+def test_first_payment_minimum_uses_supplier_cost_plus_packing_and_excludes_shipping():
     from app.api import _first_payment_minimum
 
-    sale = SimpleNamespace(items=[
-        SimpleNamespace(unit_cost=Decimal("5500"), qty=1),
-        SimpleNamespace(unit_cost=Decimal("2400"), qty=1),
+    sale = SimpleNamespace(is_stock_sale=False, items=[
+        SimpleNamespace(supplier_cost=Decimal("5500"), packing_cost=Decimal("600"), qty=1),
+        SimpleNamespace(supplier_cost=Decimal("2400"), packing_cost=Decimal("400"), qty=1),
     ])
-    assert _first_payment_minimum(sale) == Decimal("8000")
+    # 5,500 + 600 + 2,400 + 400 = 8,900; rounded to nearest thousand.
+    assert _first_payment_minimum(sale) == Decimal("9000")
+
+
+def test_first_payment_minimum_uses_supplier_cost_not_landed_cost():
+    from app.api import _first_payment_minimum
+
+    item = SimpleNamespace(
+        supplier_cost=Decimal("5000"), packing_cost=Decimal("500"),
+        unit_cost=Decimal("12000"), qty=2,
+    )
+    sale = SimpleNamespace(is_stock_sale=False, items=[item])
+    assert _first_payment_minimum(sale) == Decimal("11000")
+
+
+def test_first_payment_minimum_is_zero_for_stock_sales():
+    from app.api import _first_payment_minimum
+
+    sale = SimpleNamespace(is_stock_sale=True, items=[
+        SimpleNamespace(supplier_cost=Decimal("5000"), packing_cost=Decimal("500"), qty=1)
+    ])
+    assert _first_payment_minimum(sale) == Decimal("0")
 
 
 def test_partial_order_can_receive_server_order_receipt_after_verified_payment():
