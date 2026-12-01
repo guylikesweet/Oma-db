@@ -345,6 +345,9 @@ class SaleItem(db.Model):
     # Snapshot pricing at time of sale
     unit_cost = db.Column(db.Numeric(12, 2))
     unit_price = db.Column(db.Numeric(12, 2))
+    # Pay Small Small deposit basis; freight is deliberately excluded.
+    supplier_cost = db.Column(db.Numeric(12, 2))
+    packing_cost = db.Column(db.Numeric(12, 2))
 
     # Calculated in application logic (Stage 3), not DB-generated,
     # because they depend on courier_rates + sale.customer_state at save time
