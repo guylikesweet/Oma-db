@@ -110,6 +110,22 @@ def test_first_payment_minimum_uses_supplier_cost_not_landed_cost():
     assert _first_payment_minimum(sale) == Decimal("11000")
 
 
+def test_first_payment_minimum_does_not_500_when_legacy_packing_rate_is_missing(monkeypatch):
+    import app.api as api
+
+    class MissingRate(Exception):
+        pass
+
+    monkeypatch.setattr(api, "get_rate_per_kg", lambda: (_ for _ in ()).throw(api.RateMissingError("missing")))
+    item = SimpleNamespace(
+        supplier_cost=Decimal("5500"), packing_cost=None,
+        unit_cost=Decimal("9000"), line_weight_kg=Decimal("2"), qty=1,
+        product=None, id=77,
+    )
+    sale = SimpleNamespace(id=123, is_stock_sale=False, items=[item])
+    assert api._first_payment_minimum(sale) == Decimal("6000")
+
+
 def test_first_payment_minimum_is_zero_for_stock_sales():
     from app.api import _first_payment_minimum
 
