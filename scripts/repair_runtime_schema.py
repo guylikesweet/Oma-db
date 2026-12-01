@@ -160,6 +160,106 @@ def repair() -> None:
                         f"without_ledger={group['without_payment_rows']}"
                     )
 
+                # Compare the ledger against the historical sale totals.
+                # This catches legacy rows that were imported with amount=0
+                # because subtotal_amount was stored as zero while
+                # total_amount held the actual goods value.
+                ledger_groups = connection.execute(text("""
+                    SELECT COALESCE(NULLIF(BTRIM(s.sale_type), ''), '(blank)') AS sale_type,
+                           COALESCE(NULLIF(BTRIM(s.payment_status), ''), '(blank)') AS payment_status,
+                           COUNT(DISTINCT s.id) AS sale_count,
+                           COALESCE(SUM(COALESCE(NULLIF(s.subtotal_amount, 0), s.total_amount, 0)), 0) AS goods_total,
+                           COALESCE(SUM(COALESCE(p.active_paid, 0)), 0) AS active_paid,
+                           COALESCE(SUM(COALESCE(p.voided_paid, 0)), 0) AS voided_paid
+                    FROM public.sales s
+                    LEFT JOIN LATERAL (
+                        SELECT SUM(amount) FILTER (WHERE voided_at IS NULL) AS active_paid,
+                               SUM(amount) FILTER (WHERE voided_at IS NOT NULL) AS voided_paid
+                        FROM public.sale_payments
+                        WHERE sale_id = s.id
+                    ) p ON TRUE
+                    GROUP BY 1, 2
+                    ORDER BY 1, 2
+                """)).mappings().all()
+                for group in ledger_groups:
+                    print(
+                        "[payment-ledger] "
+                        f"sale_type={group['sale_type']} "
+                        f"status={group['payment_status']} "
+                        f"sales={group['sale_count']} "
+                        f"goods_total={group['goods_total']} "
+                        f"active_paid={group['active_paid']} "
+                        f"voided_paid={group['voided_paid']}"
+                    )
+
+                # Recalculate only imported legacy full-payment rows. Those
+                # rows are authoritative snapshots of the old Paid status,
+                # not individually entered bank transfers. A legacy Paid sale
+                # means the entire goods subtotal was received. Never alter
+                # verified non-legacy instalments or a deliberately voided row.
+                legacy_amount_fixes = connection.execute(text("""
+                    SELECT p.id AS payment_id, p.sale_id,
+                           p.amount AS previous_amount,
+                           COALESCE(NULLIF(s.subtotal_amount, 0), s.total_amount, 0) AS corrected_amount,
+                           p.transaction_reference
+                    FROM public.sale_payments p
+                    JOIN public.sales s ON s.id = p.sale_id
+                    WHERE p.is_legacy IS TRUE
+                      AND p.voided_at IS NULL
+                      AND LOWER(BTRIM(COALESCE(s.payment_status, '')))
+                          IN ('paid', 'fully paid', 'paid in full')
+                      AND COALESCE(NULLIF(s.subtotal_amount, 0), s.total_amount, 0) > 0
+                      AND p.amount IS DISTINCT FROM
+                          COALESCE(NULLIF(s.subtotal_amount, 0), s.total_amount, 0)
+                    FOR UPDATE OF p
+                """)).mappings().all()
+
+                corrected_legacy_total = Decimal("0")
+                for fix in legacy_amount_fixes:
+                    connection.execute(text("""
+                        UPDATE public.sale_payments
+                        SET amount = :corrected_amount,
+                            notes = 'Corrected from historical fully-paid sale goods total'
+                        WHERE id = :payment_id
+                          AND amount = :previous_amount
+                          AND is_legacy IS TRUE
+                          AND voided_at IS NULL
+                    """), dict(fix))
+                    corrected_legacy_total += Decimal(str(fix["corrected_amount"] or 0))
+                    if table_exists(connection, "audit_log"):
+                        connection.execute(text("""
+                            INSERT INTO public.audit_log
+                                (username, action, target_type, target_id,
+                                 outcome, details_json, created_at)
+                            VALUES (
+                                'system-repair',
+                                'sale.payment.legacy_amount_repaired',
+                                'sale',
+                                CAST(:sale_id AS VARCHAR(80)),
+                                'success',
+                                json_build_object(
+                                    'payment_id', :payment_id,
+                                    'previous_amount', CAST(:previous_amount AS TEXT),
+                                    'corrected_amount', CAST(:corrected_amount AS TEXT),
+                                    'transaction_reference', :reference,
+                                    'source', 'legacy_paid_goods_total'
+                                )::text,
+                                CURRENT_TIMESTAMP
+                            )
+                        """), {
+                            "sale_id": fix["sale_id"],
+                            "payment_id": fix["payment_id"],
+                            "previous_amount": str(fix["previous_amount"]),
+                            "corrected_amount": str(fix["corrected_amount"]),
+                            "reference": fix["transaction_reference"],
+                        })
+
+                print(
+                    "[payment-reconcile] corrected "
+                    f"{len(legacy_amount_fixes)} legacy payment amounts; "
+                    f"goods payments total={corrected_legacy_total}"
+                )
+
                 # The previous migration matched only the exact text 'Paid'.
                 # Reconcile case/whitespace variants and common full-payment
                 # labels. The accepted legacy rule is that a legacy Paid sale
