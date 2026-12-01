@@ -1,8 +1,9 @@
 """Repair critical production columns before the web process starts.
 
 This is a defensive runtime guard for Oma's external PostgreSQL database.
-It is intentionally idempotent and only adds nullable/defaulted columns that
-the current application models require. It never deletes or rewrites data.
+It is intentionally idempotent. It adds required schema columns and repairs
+only legacy full-payment ledger amounts that contradict the historical Paid
+sale status and stored goods total. It never deletes payment or sales records.
 
 The normal Alembic migrations remain authoritative; this guard exists because
 the production database has previously reported Alembic revisions as applied
@@ -105,7 +106,8 @@ def repair() -> None:
             # These two tables are required by current application code. The
             # normal Alembic migrations create them; this idempotent fallback
             # repairs databases whose revision marker advanced without the
-            # physical tables. Existing rows are never dropped or rewritten.
+            # physical tables. Existing sale and payment rows are preserved;
+            # only verified legacy-import amounts are reconciled below.
             if table_exists(connection, "sales") and table_exists(connection, "users"):
                 connection.execute(text("""
                     CREATE TABLE IF NOT EXISTS public.sale_payments (
@@ -224,7 +226,11 @@ def repair() -> None:
                           AND amount = :previous_amount
                           AND is_legacy IS TRUE
                           AND voided_at IS NULL
-                    """), dict(fix))
+                    """), {
+                        "corrected_amount": fix["corrected_amount"],
+                        "payment_id": fix["payment_id"],
+                        "previous_amount": fix["previous_amount"],
+                    })
                     corrected_legacy_total += Decimal(str(fix["corrected_amount"] or 0))
                     if table_exists(connection, "audit_log"):
                         connection.execute(text("""
