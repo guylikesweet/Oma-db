@@ -998,10 +998,23 @@ def _first_payment_minimum(sale):
         packing_cost = getattr(item, "packing_cost", None)
         if packing_cost is None:
             weight = getattr(item, "line_weight_kg", None)
-            packing_cost = (
-                Decimal(str(weight or 0)) * Decimal(str(get_rate_per_kg()))
-                if weight is not None else Decimal("0")
-            )
+            if weight is not None:
+                try:
+                    packing_rate = Decimal(str(get_rate_per_kg()))
+                except RateMissingError:
+                    # Older sales may have no saved packing snapshot and the
+                    # current rate table may no longer contain a usable rate.
+                    # Do not let opening the payment screen fail with HTTP 500;
+                    # freight/packing remains separately payable and this
+                    # legacy fallback must not invent a charge.
+                    current_app.logger.warning(
+                        "Pay Small Small legacy packing rate unavailable for sale %s item %s",
+                        getattr(sale, "id", None), getattr(item, "id", None),
+                    )
+                    packing_rate = Decimal("0")
+                packing_cost = Decimal(str(weight or 0)) * packing_rate
+            else:
+                packing_cost = Decimal("0")
         total += line_supplier_cost + Decimal(str(packing_cost or 0))
 
     if total <= 0:
