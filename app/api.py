@@ -973,16 +973,40 @@ def _payment_json(payment):
 
 
 def _first_payment_minimum(sale):
-    def line_cost(item):
-        unit_cost = item.unit_cost
-        if unit_cost is None and item.product is not None:
-            unit_cost = item.product.cost
-        return Decimal(str(unit_cost or 0)) * int(item.qty or 0)
+    """Minimum preorder deposit: supplier cost plus packing cost, never freight.
 
-    cost = sum((line_cost(item) for item in sale.items), Decimal("0"))
-    if cost <= 0:
+    Values are snapshotted on each sale line. Legacy rows fall back to the
+    product's current supplier cost and, where available, the saved line weight
+    multiplied by the current per-kg packing rate.
+    """
+    if getattr(sale, "is_stock_sale", False):
         return Decimal("0")
-    return (cost / Decimal("1000")).quantize(Decimal("1"), rounding=ROUND_HALF_UP) * Decimal("1000")
+
+    total = Decimal("0")
+    for item in sale.items:
+        qty = int(item.qty or 0)
+        product = getattr(item, "product", None)
+        supplier_unit_cost = getattr(item, "supplier_cost", None)
+        if supplier_unit_cost is None and product is not None:
+            supplier_unit_cost = getattr(product, "supplier_cost", None)
+        # Older sales predate supplier-cost snapshots; use the recorded cost
+        # snapshot as the safest historical fallback.
+        if supplier_unit_cost is None:
+            supplier_unit_cost = getattr(item, "unit_cost", None)
+        line_supplier_cost = Decimal(str(supplier_unit_cost or 0)) * qty
+
+        packing_cost = getattr(item, "packing_cost", None)
+        if packing_cost is None:
+            weight = getattr(item, "line_weight_kg", None)
+            packing_cost = (
+                Decimal(str(weight or 0)) * Decimal(str(get_rate_per_kg()))
+                if weight is not None else Decimal("0")
+            )
+        total += line_supplier_cost + Decimal(str(packing_cost or 0))
+
+    if total <= 0:
+        return Decimal("0")
+    return (total / Decimal("1000")).quantize(Decimal("1"), rounding=ROUND_HALF_UP) * Decimal("1000")
 
 
 @api_bp.route("/v1/sales/<int:sale_id>/payments", methods=("GET",))
