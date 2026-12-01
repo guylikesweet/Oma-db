@@ -133,30 +133,106 @@ def repair() -> None:
                     CREATE INDEX IF NOT EXISTS ix_sale_payments_received_at
                     ON public.sale_payments (received_at)
                 """))
-                # Preserve the legacy Paid-sale balances exactly once. These
-                # entries are explicitly marked legacy and cannot duplicate
-                # a verified payment with the same reference.
-                connection.execute(text("""
+                # Inspect the historical payment states by sale kind before
+                # reconciling. Wholesale/stock sales are included; this is not
+                # limited to preorders.
+                status_groups = connection.execute(text("""
+                    SELECT COALESCE(NULLIF(BTRIM(s.sale_type), ''), '(blank)') AS sale_type,
+                           COALESCE(NULLIF(BTRIM(s.payment_status), ''), '(blank)') AS payment_status,
+                           COUNT(*) AS sale_count,
+                           COUNT(*) FILTER (
+                               WHERE NOT EXISTS (
+                                   SELECT 1 FROM public.sale_payments p
+                                   WHERE p.sale_id = s.id
+                               )
+                           ) AS without_payment_rows
+                    FROM public.sales s
+                    GROUP BY 1, 2
+                    ORDER BY 1, 2
+                """)).mappings().all()
+                for group in status_groups:
+                    print(
+                        "[payment-history] "
+                        f"sale_type={group['sale_type']} "
+                        f"status={group['payment_status']} "
+                        f"sales={group['sale_count']} "
+                        f"without_ledger={group['without_payment_rows']}"
+                    )
+
+                # The previous migration matched only the exact text 'Paid'.
+                # Reconcile case/whitespace variants and common full-payment
+                # labels. The accepted legacy rule is that a legacy Paid sale
+                # represents a fully settled goods subtotal. Never infer an
+                # amount for Pending or partially-paid sales.
+                # Any existing ledger row (including a voided one) blocks
+                # import, so this cannot revive a voided payment or duplicate
+                # an already-recorded installment.
+                imported_payments = connection.execute(text("""
                     INSERT INTO public.sale_payments
                         (sale_id, amount, received_at, transaction_reference,
                          payment_method, verified_at, is_legacy, notes)
                     SELECT s.id,
-                           COALESCE(s.subtotal_amount, s.total_amount, 0),
+                           COALESCE(NULLIF(s.subtotal_amount, 0), s.total_amount, 0),
                            COALESCE(s.created_at, CURRENT_TIMESTAMP),
                            'LEGACY-SALE-' || CAST(s.id AS VARCHAR(32)),
                            'legacy_import',
                            COALESCE(s.created_at, CURRENT_TIMESTAMP),
                            TRUE,
-                           'Imported from legacy Paid sale status'
+                           'Reconciled from historical fully-paid sale status'
                     FROM public.sales s
-                    WHERE s.payment_status = 'Paid'
-                      AND COALESCE(s.subtotal_amount, s.total_amount, 0) > 0
+                    WHERE LOWER(BTRIM(COALESCE(s.payment_status, '')))
+                          IN ('paid', 'fully paid', 'paid in full')
+                      AND COALESCE(NULLIF(s.subtotal_amount, 0), s.total_amount, 0) > 0
                       AND NOT EXISTS (
                           SELECT 1 FROM public.sale_payments p
-                          WHERE p.transaction_reference =
-                              'LEGACY-SALE-' || CAST(s.id AS VARCHAR(32))
+                          WHERE p.sale_id = s.id
                       )
-                """))
+                    RETURNING sale_id, amount, transaction_reference
+                """)).mappings().all()
+
+                imported_total = sum(
+                    (Decimal(str(row["amount"] or 0)) for row in imported_payments),
+                    Decimal("0"),
+                )
+                print(
+                    "[payment-reconcile] imported "
+                    f"{len(imported_payments)} historical fully-paid sales; "
+                    f"goods payments total={imported_total}"
+                )
+
+                # Add a distinct audit event for each reconciliation so the
+                # correction itself is visible without changing/deleting the
+                # original audit history.
+                if imported_payments and table_exists(connection, "audit_log"):
+                    for row in imported_payments:
+                        connection.execute(text("""
+                            INSERT INTO public.audit_log
+                                (username, action, target_type, target_id,
+                                 outcome, details_json, created_at)
+                            VALUES (
+                                'system-repair',
+                                'sale.payment.legacy_reconciled',
+                                'sale',
+                                CAST(:sale_id AS VARCHAR(80)),
+                                'success',
+                                json_build_object(
+                                    'payment_id', :payment_id,
+                                    'amount', CAST(:amount AS TEXT),
+                                    'transaction_reference', :reference,
+                                    'source', 'historical_paid_status'
+                                )::text,
+                                CURRENT_TIMESTAMP
+                            )
+                        """), {
+                            "sale_id": row["sale_id"],
+                            "payment_id": connection.execute(text("""
+                                SELECT id FROM public.sale_payments
+                                WHERE transaction_reference = :reference
+                            """), {"reference": row["transaction_reference"]}).scalar(),
+                            "amount": str(row["amount"]),
+                            "reference": row["transaction_reference"],
+                        })
+
 
             if table_exists(connection, "chat_messages") and table_exists(connection, "users"):
                 connection.execute(text("""
