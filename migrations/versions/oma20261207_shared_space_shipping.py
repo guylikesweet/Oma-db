@@ -2,7 +2,7 @@
 from alembic import op
 import sqlalchemy as sa
 
-revision = "oma20261207_shared_space_shipping"
+revision = "oma20261207_sharedspace_ship"
 down_revision = "oma20261201_pss_supplier_packing"
 branch_labels = None
 depends_on = None
