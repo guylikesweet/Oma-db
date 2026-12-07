@@ -36,7 +36,7 @@ def normalize_mode(value):
 
 def create_batch(
     name, notes=None, transport_mode=ShipmentBatch.MODE_SEA, *,
-    sale_ids=None, user=None, commit=True,
+    sale_ids=None, shared_space_discounts=None, user=None, commit=True,
 ):
     """Create a departed batch and lock its complete sale manifest atomically."""
     if not name or not str(name).strip():
@@ -72,9 +72,25 @@ def create_batch(
     db.session.add(batch)
     db.session.flush()
 
+    discount_map = {str(key): value for key, value in (shared_space_discounts or {}).items()}
+    eligible_items = {str(item.id): item for sale in sales for item in sale.items if item.shared_space_eligible}
+    for item_id in eligible_items:
+        if item_id not in discount_map or str(discount_map[item_id]).strip() == "":
+            raise BatchValidationError("Enter a discount percentage for every eligible product line.")
+    for item_id, raw_percent in discount_map.items():
+        if item_id not in eligible_items:
+            raise BatchValidationError("A discount was submitted for a product that is not eligible.")
+        try:
+            percent = Decimal(str(raw_percent))
+        except Exception:
+            raise BatchValidationError("Enter a valid shared-space discount percentage.")
+        if percent < 0 or percent > 100:
+            raise BatchValidationError("Shared-space discount must be between 0% and 100%.")
     for sale in sales:
         sale.batch_id = batch.id
         sale.batch_assigned_at = now
+        for item in sale.items:
+            item.shared_space_discount_percent = Decimal(str(discount_map[str(item.id)])) if item.shared_space_eligible else None
 
     record_audit(
         "batch.create",
@@ -141,11 +157,24 @@ def mark_arrived(batch_id):
         raise BatchValidationError(str(e))
     packing_rate = get_rate_per_kg()
 
+    from app.services.sales import line_shipping_cost, item_volumetric_kg, item_weight_kg
     for sale in batch.sales:
-        # Each product line by the batch's method, added up.
-        sale.actual_shipping_cost = shipping_cost_for_items(
-            sale.items, batch.transport_mode, volume_rate, packing_rate
-        )
+        original_total = Decimal("0")
+        discount_total = Decimal("0")
+        final_total = Decimal("0")
+        for item in sale.items:
+            original = line_shipping_cost(batch.transport_mode, item.line_cbm, item_volumetric_kg(item), item_weight_kg(item), volume_rate, packing_rate)
+            percent = Decimal(str(item.shared_space_discount_percent or 0)) if item.shared_space_eligible else Decimal("0")
+            discount = (original * percent / Decimal("100")).quantize(Decimal("0.01"))
+            item.shipping_cost_before_discount = original
+            item.shipping_discount_amount = discount
+            item.actual_shipping_cost = original - discount
+            original_total += original
+            discount_total += discount
+            final_total += item.actual_shipping_cost
+        sale.shipping_cost_before_discount = original_total
+        sale.shipping_discount_amount = discount_total
+        sale.actual_shipping_cost = final_total
         sale.total_amount = (sale.subtotal_amount or Decimal("0")) + sale.actual_shipping_cost
         # Recalculate net profit using the immutable landed-cost snapshots on
         # the sale items and the actual shipping cost locked at arrival.
@@ -190,6 +219,12 @@ def mark_unarrived(batch_id, user_id=None):
 
     for sale in batch.sales:
         sale.actual_shipping_cost = None
+        sale.shipping_cost_before_discount = None
+        sale.shipping_discount_amount = Decimal("0")
+        for item in sale.items:
+            item.shipping_cost_before_discount = None
+            item.shipping_discount_amount = Decimal("0")
+            item.actual_shipping_cost = None
         sale.total_amount = sale.subtotal_amount or Decimal("0")
         sale.shipping_payment_settled = False
         sale.shipping_payment_settled_at = None
