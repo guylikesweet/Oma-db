@@ -164,7 +164,6 @@ def mark_arrived(batch_id):
         final_total = Decimal("0")
         for item in sale.items:
             original = line_shipping_cost(batch.transport_mode, item.line_cbm, item_volumetric_kg(item), item_weight_kg(item), volume_rate, packing_rate)
-            percent = Decimal(str(item.shared_space_discount_percent or 0)) if item.shared_space_eligible else Decimal("0")
             discount = shared_space_discount_for_line(item, batch.transport_mode, volume_rate)
             item.shipping_cost_before_discount = original
             item.shipping_discount_amount = discount
