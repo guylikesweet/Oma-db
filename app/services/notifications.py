@@ -137,6 +137,7 @@ def build_batch_arrival_notices(batch):
             lines.append(
                 f"• {sale.order_id or f'#{sale.id}'} — {_product_summary(sale)} — "
                 f"Paid {format_ngn(paid)} — Shipping {format_ngn(shipping)}"
+                + (f" (before discount {format_ngn(sale.shipping_cost_before_discount)}; shared-space discount {format_ngn(sale.shipping_discount_amount)})" if (sale.shipping_discount_amount or 0) > 0 else "")
             )
 
         total_product = sum((Decimal(str(s.subtotal_amount or 0)) for s in sales), Decimal("0"))
