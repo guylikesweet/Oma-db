@@ -177,7 +177,9 @@ def mark_arrived(batch_id):
         sale.total_amount = (sale.subtotal_amount or Decimal("0")) + sale.actual_shipping_cost
         # Recalculate net profit using the immutable landed-cost snapshots on
         # the sale items and the actual shipping cost locked at arrival.
-        refresh_sale_profit(sale, sale.actual_shipping_cost)
+        # Profit accounting retains the undiscounted freight expense; the discount
+        # changes only what this customer is billed, not Oma's carrier cost.
+        refresh_sale_profit(sale, original_total)
 
     batch.arrived_at = datetime.utcnow()
     batch.status = ShipmentBatch.STATUS_ARRIVED
