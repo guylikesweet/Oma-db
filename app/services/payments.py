@@ -54,18 +54,32 @@ def build_batch_payment_reminders(batch, now=None):
             return Decimal(str(mode_estimate or 0))
 
         estimate = sum((sale_estimate(s) for s in sales), Decimal("0"))
+        discount_estimate = Decimal("0")
+        for sale in sales:
+            for item in sale.items:
+                if not item.shared_space_eligible or item.shared_space_discount_percent is None:
+                    continue
+                line_estimate = item.line_shipping_estimate or Decimal("0")
+                if batch.is_air:
+                    from app.services.rates import get_air_rate_for_month, get_rate_per_kg
+                    from app.services.sales import line_shipping_cost, item_volumetric_kg, item_weight_kg
+                    air_rate = get_air_rate_for_month(now.date())
+                    if air_rate is not None:
+                        line_estimate = line_shipping_cost("air", item.line_cbm, item_volumetric_kg(item), item_weight_kg(item), air_rate, get_rate_per_kg())
+                discount_estimate += line_estimate * Decimal(str(item.shared_space_discount_percent)) / Decimal("100")
         outstanding = sum((_balance(s) for s in sales), Decimal("0"))
         pieces = sum((_pieces(s) for s in sales), 0)
         orders = "\n".join(f"• {s.order_id or '#'+str(s.id)} — {', '.join((i.product.name if i.product else 'Product') + (' x'+str(i.qty) if i.qty > 1 else '') for i in s.items)}" for s in sales)
         message = (f"Hello {name},\n\nA quick update: your shipment is still in transit. "
                    f"Please prepare for its arrival.\n\nOrders:\n{orders}\n\n"
                    f"Outstanding product balance: NGN {outstanding:,.2f}\n"
-                   f"Estimated shipping cost: NGN {estimate:,.2f} (separate from product payment).\n\n"
+                   f"Estimated shipping before possible discount: NGN {estimate:,.2f}.\n"
+                   + (f"Possible shared-space discount: NGN {discount_estimate:,.2f}; estimated shipping after discount: NGN {max(Decimal('0'), estimate - discount_estimate):,.2f}. Final discount is confirmed at arrival.\n\n" if discount_estimate > 0 else "Shipping is separate from product payment.\n\n")
                    f"After arrival, you will have 5 days to pay shipping. From day 6, demurrage is NGN 150 per piece per day "
                    f"(currently {pieces} piece(s): NGN {pieces * 150:,} per day).\n"
                    f"Please use {raw_phone} as your payment narration.\n\nThank you.")
         notices.append({"phone": phone, "customer_name": name, "sale_ids": [s.id for s in sales],
                         "piece_count": pieces, "product_outstanding": float(outstanding),
-                        "estimated_shipping": float(estimate), "daily_demurrage": pieces * 150,
+                        "estimated_shipping": float(estimate), "estimated_shipping_discount": float(discount_estimate), "estimated_shipping_after_discount": float(max(Decimal("0"), estimate - discount_estimate)), "daily_demurrage": pieces * 150,
                         "message": message, "whatsapp_url": f"https://wa.me/{phone}?text={quote(message)}"})
     return notices
