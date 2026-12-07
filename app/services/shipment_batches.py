@@ -79,7 +79,7 @@ def create_batch(
             raise BatchValidationError("Enter a discount percentage for every eligible product line.")
     for item_id, raw_percent in discount_map.items():
         if item_id not in eligible_items:
-            raise BatchValidationError("A discount was submitted for a product that is not eligible.")
+            continue
         try:
             percent = Decimal(str(raw_percent))
         except Exception:
