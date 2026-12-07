@@ -267,6 +267,7 @@ def create_sale(customer_name, customer_phone, customer_address, customer_state,
             line_volumetric_kg=line_volumetric_kg,
             line_weight_kg=line_weight_kg,
             line_shipping_estimate=line_estimate,
+            shared_space_eligible=bool(line.get("shared_space_eligible")) if not is_stock else False,
             variant_note=line.get("variant_note") or None,
         ))
 
