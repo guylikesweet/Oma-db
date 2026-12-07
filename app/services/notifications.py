@@ -208,7 +208,7 @@ def build_arrival_notice(sale):
         "{{2}}": _product_summary(sale),
         "{{3}}": sale.order_id or f"#{sale.id}",
         "{{4}}": format_ngn(amount_paid),
-        "{{5}}": format_ngn(sale.actual_shipping_cost),
+        "{{5}}": (format_ngn(sale.actual_shipping_cost) + (f" (original {format_ngn(sale.shipping_cost_before_discount)}; shared-space discount {format_ngn(sale.shipping_discount_amount)})" if (sale.shipping_discount_amount or 0) > 0 else "")),
         "{{6}}": settings.bank_name.strip(),
         "{{7}}": settings.bank_account_number.strip(),
         "{{8}}": settings.bank_account_name.strip(),
