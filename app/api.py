@@ -423,6 +423,8 @@ def _sale_json(s):
         "subtotal_amount": float(s.subtotal_amount) if s.subtotal_amount is not None else None,
         "estimated_shipping_cost": float(s.estimated_shipping_cost) if s.estimated_shipping_cost is not None else None,
         "actual_shipping_cost": float(s.actual_shipping_cost) if s.actual_shipping_cost is not None else None,
+        "shipping_cost_before_discount": float(s.shipping_cost_before_discount) if s.shipping_cost_before_discount is not None else None,
+        "shipping_discount_amount": float(s.shipping_discount_amount or 0),
         "total_amount": float(s.total_amount) if s.total_amount is not None else None,
         "profit": float(s.profit) if g.api_user.is_admin and s.profit is not None else None,
         "shipping_payment_settled": bool(s.shipping_payment_settled),
@@ -448,6 +450,11 @@ def _sale_json(s):
                 "line_weight_kg": float(item.line_weight_kg) if item.line_weight_kg is not None else None,
                 "line_volumetric_kg": float(item.line_volumetric_kg) if item.line_volumetric_kg is not None else None,
                 "line_shipping_estimate": float(item.line_shipping_estimate) if item.line_shipping_estimate is not None else None,
+                "shared_space_eligible": bool(item.shared_space_eligible),
+                "shared_space_discount_percent": float(item.shared_space_discount_percent) if item.shared_space_discount_percent is not None else None,
+                "shipping_cost_before_discount": float(item.shipping_cost_before_discount) if item.shipping_cost_before_discount is not None else None,
+                "shipping_discount_amount": float(item.shipping_discount_amount or 0),
+                "actual_shipping_cost": float(item.actual_shipping_cost) if item.actual_shipping_cost is not None else None,
                 "variant_note": item.variant_note,
             }
             for item in s.items
@@ -894,6 +901,7 @@ def _create_sale_api(require_operation_id):
                 "qty": int(line["qty"]),
                 "unit_price": Decimal(str(line["unit_price"])),
                 "variant_note": line.get("variant_note") or None,
+                "shared_space_eligible": bool(line.get("shared_space_eligible")) and (data.get("sale_type") or "preorder").strip().lower() == "preorder",
             })
         except (KeyError, TypeError, ValueError, InvalidOperation):
             return jsonify({"error": "Each item needs product_id, qty, and unit_price."}), 400
