@@ -80,6 +80,7 @@ class _SaleLine {
   final TextEditingController qty = TextEditingController(text: '1');
   final TextEditingController price = TextEditingController();
   final TextEditingController variant = TextEditingController();
+  bool sharedSpaceEligible = false;
 
   int get id => product['id'] as int;
   int get quantity => int.tryParse(qty.text.trim()) ?? 0;
@@ -217,6 +218,7 @@ class _NewSalePageState extends ConsumerState<NewSalePage> {
         'qty': line.quantity,
         'unit_price': price.toStringAsFixed(2),
         if (variant.isNotEmpty) 'variant_note': variant,
+        if (!widget.stocked && line.sharedSpaceEligible) 'shared_space_eligible': true,
       });
     }
 
@@ -337,6 +339,16 @@ class _NewSalePageState extends ConsumerState<NewSalePage> {
               prefixIcon: Icon(Icons.tune_rounded),
             ),
           ),
+          if (!widget.stocked)
+            SwitchListTile.adaptive(
+              contentPadding: EdgeInsets.zero,
+              value: line.sharedSpaceEligible,
+              onChanged: (value) => setState(() => line.sharedSpaceEligible = value),
+              title: const Text('Can accommodate other customers’ goods',
+                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
+              subtitle: const Text('May qualify for a shared-space shipping discount',
+                style: TextStyle(fontSize: 11)),
+            ),
           const SizedBox(height: 10),
           Row(children: [
             IconButton.filledTonal(
