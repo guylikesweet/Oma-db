@@ -1756,12 +1756,15 @@ def mobile_create_batch():
         op, existing = _mobile_operation(data)
         if existing:
             return _mobile_replay(existing)
+        shared_space_discounts = data.get("shared_space_discounts") or {}
+        if not isinstance(shared_space_discounts, dict):
+            raise ValueError("shared_space_discounts must be an object keyed by sale-item ID.")
         batch = create_batch(
             str(data.get("name") or "").strip(),
             notes=str(data.get("notes") or "").strip() or None,
             transport_mode=str(data.get("transport_mode") or ShipmentBatch.MODE_SEA).strip().lower(),
             sale_ids=data.get("sale_ids") or [],
-            shared_space_discounts=data.get("shared_space_discounts") or {},
+            shared_space_discounts=shared_space_discounts,
             user=g.api_user,
             commit=False,
         )
