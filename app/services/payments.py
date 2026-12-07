@@ -66,7 +66,10 @@ def build_batch_payment_reminders(batch, now=None):
                     air_rate = get_air_rate_for_month(now.date())
                     if air_rate is not None:
                         line_estimate = line_shipping_cost("air", item.line_cbm, item_volumetric_kg(item), item_weight_kg(item), air_rate, get_rate_per_kg())
-                discount_estimate += line_estimate * Decimal(str(item.shared_space_discount_percent)) / Decimal("100")
+                from app.services.rates import get_rate_per_kg
+                from app.services.sales import item_weight_kg
+                volume_charge = max(Decimal("0"), line_estimate - (item_weight_kg(item) * get_rate_per_kg()))
+                discount_estimate += volume_charge * Decimal(str(item.shared_space_discount_percent)) / Decimal("100")
         outstanding = sum((_balance(s) for s in sales), Decimal("0"))
         pieces = sum((_pieces(s) for s in sales), 0)
         orders = "\n".join(f"• {s.order_id or '#'+str(s.id)} — {', '.join((i.product.name if i.product else 'Product') + (' x'+str(i.qty) if i.qty > 1 else '') for i in s.items)}" for s in sales)
