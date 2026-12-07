@@ -17,7 +17,7 @@ class LocalDatabase {
     final path = kIsWeb ? 'oma_mobile.db' : p.join(await getDatabasesPath(), 'oma_mobile.db');
     _db = await openDatabase(
       path,
-      version: 9,
+      version: 10,
       onCreate: (database, version) => _create(database),
       onUpgrade: (database, oldVersion, newVersion) async {
         if (oldVersion < 2) {
@@ -38,6 +38,13 @@ class LocalDatabase {
           await database.execute("ALTER TABLE sync_queue ADD COLUMN depends_on_operation_id TEXT");
           await database.execute("ALTER TABLE sync_queue ADD COLUMN next_attempt_at TEXT");
           await database.execute("ALTER TABLE sync_queue ADD COLUMN response_json TEXT");
+        }
+        if (oldVersion < 10) {
+          await database.execute('ALTER TABLE sale_items ADD COLUMN shared_space_eligible INTEGER NOT NULL DEFAULT 0');
+          await database.execute('ALTER TABLE sale_items ADD COLUMN shared_space_discount_percent TEXT');
+          await database.execute('ALTER TABLE sale_items ADD COLUMN shipping_cost_before_discount TEXT');
+          await database.execute('ALTER TABLE sale_items ADD COLUMN shipping_discount_amount TEXT');
+          await database.execute('ALTER TABLE sale_items ADD COLUMN actual_shipping_cost TEXT');
         }
         if (oldVersion < 7) {
           await database.execute("ALTER TABLE products ADD COLUMN supplier_cost TEXT");
@@ -78,7 +85,9 @@ class LocalDatabase {
     await database.execute('''CREATE TABLE sale_items (
       id INTEGER PRIMARY KEY, sale_id INTEGER NOT NULL, product_id INTEGER NOT NULL,
       product_name TEXT, qty INTEGER NOT NULL, unit_cost TEXT, unit_price TEXT,
-      variant_note TEXT, line_cbm TEXT, line_volumetric_kg TEXT)''');
+      variant_note TEXT, line_cbm TEXT, line_volumetric_kg TEXT,
+      shared_space_eligible INTEGER NOT NULL DEFAULT 0, shared_space_discount_percent TEXT,
+      shipping_cost_before_discount TEXT, shipping_discount_amount TEXT, actual_shipping_cost TEXT)''');
     await database.execute('''CREATE TABLE sync_queue (
       local_id INTEGER PRIMARY KEY AUTOINCREMENT, operation_id TEXT NOT NULL UNIQUE,
       operation_type TEXT NOT NULL, payload_json TEXT NOT NULL, local_sale_id INTEGER,
@@ -225,6 +234,7 @@ class LocalDatabase {
         await txn.insert('sale_items', {
           'id': itemId--, 'sale_id': localId, 'product_id': item['product_id'], 'product_name': name,
           'qty': item['qty'], 'unit_price': item['unit_price']?.toString(), 'variant_note': item['variant_note'],
+          'shared_space_eligible': item['shared_space_eligible'] == true ? 1 : 0,
         });
         if (isStock) {
           await txn.rawUpdate('UPDATE products SET stock = stock - ? WHERE id = ?', [item['qty'], item['product_id']]);
@@ -454,6 +464,11 @@ class LocalDatabase {
       'id': i['id'], 'sale_id': i['sale_id'], 'product_id': i['product_id'], 'product_name': i['product_name'],
       'qty': i['qty'] ?? 0, 'unit_cost': i['unit_cost']?.toString(), 'unit_price': i['unit_price']?.toString(),
       'variant_note': i['variant_note'], 'line_cbm': i['line_cbm']?.toString(), 'line_volumetric_kg': i['line_volumetric_kg']?.toString(),
+      'shared_space_eligible': i['shared_space_eligible'] == true ? 1 : 0,
+      'shared_space_discount_percent': i['shared_space_discount_percent']?.toString(),
+      'shipping_cost_before_discount': i['shipping_cost_before_discount']?.toString(),
+      'shipping_discount_amount': i['shipping_discount_amount']?.toString(),
+      'actual_shipping_cost': i['actual_shipping_cost']?.toString(),
     }, conflictAlgorithm: ConflictAlgorithm.replace);
   }
 
