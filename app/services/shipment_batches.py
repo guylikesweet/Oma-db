@@ -84,8 +84,8 @@ def create_batch(
             percent = Decimal(str(raw_percent))
         except Exception:
             raise BatchValidationError("Enter a valid shared-space discount percentage.")
-        if percent < 0 or percent > 100:
-            raise BatchValidationError("Shared-space discount must be between 0% and 100%.")
+        if not percent.is_finite() or percent < 0 or percent > 100:
+            raise BatchValidationError("Shared-space discount must be a number between 0% and 100%.")
     for sale in sales:
         sale.batch_id = batch.id
         sale.batch_assigned_at = now
