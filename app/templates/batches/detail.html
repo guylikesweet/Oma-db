@@ -61,7 +61,17 @@
           <td>{{ sale.customer_phone or '—' }}</td>
           <td>{{ sale.customer_state or '—' }}</td>
           <td>{% set est = sale.estimated_shipping_air if batch.is_air else (sale.estimated_shipping_sea if sale.estimated_shipping_sea is not none else sale.estimated_shipping_cost) %}{{ est if est is not none else '—' }}</td>
-          <td>{{ sale.actual_shipping_cost if sale.actual_shipping_cost is not none else '—' }}</td>
+          <td>{% if sale.actual_shipping_cost is not none %}
+              {{ sale.actual_shipping_cost }}
+              {% if sale.shipping_discount_amount and sale.shipping_discount_amount > 0 %}
+              <small style="display:block;color:#16834a;">Original {{ sale.shipping_cost_before_discount }} · Discount −{{ sale.shipping_discount_amount }}</small>
+              {% endif %}
+              <details style="margin-top:4px;"><summary>Product shipping breakdown</summary>
+                {% for item in sale.items %}
+                <small style="display:block;">{{ item.product.name if item.product else 'Product' }}: {{ item.actual_shipping_cost }}{% if item.shipping_discount_amount and item.shipping_discount_amount > 0 %} (was {{ item.shipping_cost_before_discount }}, −{{ item.shipping_discount_amount }}; {{ item.shared_space_discount_percent }}%){% endif %}</small>
+                {% endfor %}
+              </details>
+              {% else %}—{% endif %}</td>
           <td>{% if sale.shipping_payment_settled %}<span class="label label-success">Settled</span>{% else %}<span class="label label-default">Pending</span>{% endif %}</td>
           <td>
             {% if batch.status == 'Arrived - Awaiting Shipping Payment' and not sale.shipping_payment_settled %}
