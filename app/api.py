@@ -1761,6 +1761,7 @@ def mobile_create_batch():
             notes=str(data.get("notes") or "").strip() or None,
             transport_mode=str(data.get("transport_mode") or ShipmentBatch.MODE_SEA).strip().lower(),
             sale_ids=data.get("sale_ids") or [],
+            shared_space_discounts=data.get("shared_space_discounts") or {},
             user=g.api_user,
             commit=False,
         )
