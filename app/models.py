@@ -288,6 +288,8 @@ class Sale(db.Model):
     # Locked in only when the batch arrives, using that month's MonthlyShippingRate.
     # Distinct from estimated_shipping_cost (the by-state estimate made at order time).
     actual_shipping_cost = db.Column(db.Numeric(12, 2))
+    shipping_cost_before_discount = db.Column(db.Numeric(12, 2))
+    shipping_discount_amount = db.Column(db.Numeric(12, 2), nullable=False, default=0, server_default="0")
     # Stage 8: settlement is per-order, not per-batch — a batch arrives as one unit,
     # but each sale's shipping fee is settled (and its cost locked in) individually,
     # using whatever the monthly rate is at the moment IT is settled.
@@ -357,6 +359,11 @@ class SaleItem(db.Model):
     # NULL on older sales, which fall back to the product's current weight.
     line_weight_kg = db.Column(db.Numeric(12, 3))
     line_shipping_estimate = db.Column(db.Numeric(12, 2))
+    shared_space_eligible = db.Column(db.Boolean, nullable=False, default=False, server_default="false")
+    shared_space_discount_percent = db.Column(db.Numeric(5, 2), nullable=True)
+    shipping_cost_before_discount = db.Column(db.Numeric(12, 2), nullable=True)
+    shipping_discount_amount = db.Column(db.Numeric(12, 2), nullable=False, default=0, server_default="0")
+    actual_shipping_cost = db.Column(db.Numeric(12, 2), nullable=True)
 
     # Stage 6: which variant/color was ordered on this line, so the right
     # item reaches the right person. Carries through to Delivery in Stage 7.
