@@ -157,7 +157,7 @@ def mark_arrived(batch_id):
         raise BatchValidationError(str(e))
     packing_rate = get_rate_per_kg()
 
-    from app.services.sales import line_shipping_cost, item_volumetric_kg, item_weight_kg
+    from app.services.sales import line_shipping_cost, item_volumetric_kg, item_weight_kg, shared_space_discount_for_line
     for sale in batch.sales:
         original_total = Decimal("0")
         discount_total = Decimal("0")
@@ -165,8 +165,7 @@ def mark_arrived(batch_id):
         for item in sale.items:
             original = line_shipping_cost(batch.transport_mode, item.line_cbm, item_volumetric_kg(item), item_weight_kg(item), volume_rate, packing_rate)
             percent = Decimal(str(item.shared_space_discount_percent or 0)) if item.shared_space_eligible else Decimal("0")
-            volume_charge = max(Decimal("0"), original - (item_weight_kg(item) * packing_rate))
-            discount = (volume_charge * percent / Decimal("100")).quantize(Decimal("0.01"))
+            discount = shared_space_discount_for_line(item, batch.transport_mode, volume_rate)
             item.shipping_cost_before_discount = original
             item.shipping_discount_amount = discount
             item.actual_shipping_cost = original - discount
