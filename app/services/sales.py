@@ -99,6 +99,20 @@ def item_volumetric_kg(item):
     return product_kg * (item.qty or 0)
 
 
+def shared_space_discount_for_line(item, mode, volume_rate):
+    """Discount only the volume-based freight component, never weight-based packing."""
+    if not getattr(item, "shared_space_eligible", False):
+        return Decimal("0")
+    percent = Decimal(str(getattr(item, "shared_space_discount_percent", None) or 0))
+    if percent <= 0:
+        return Decimal("0")
+    if mode == ShipmentBatch.MODE_AIR:
+        volume_charge = (item_volumetric_kg(item) or Decimal("0")) * volume_rate
+    else:
+        volume_charge = (item.line_cbm or Decimal("0")) * volume_rate
+    return (max(Decimal("0"), volume_charge) * percent / Decimal("100")).quantize(Decimal("0.01"))
+
+
 def shipping_cost_for_items(items, mode, volume_rate, packing_rate=None):
     """
     Shipping for a sale = each product line's cost calculated separately by
