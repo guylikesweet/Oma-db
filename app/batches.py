@@ -4,6 +4,8 @@ from flask_login import login_required, current_user
 
 from app.access import admin_required, password_required
 from app.models import ShipmentBatch, Sale
+from app.services.payments import build_batch_payment_reminders, PaymentError
+from app.services.notifications import build_batch_arrival_notices, NotificationError
 from app.services.shipment_batches import (
     create_batch, add_sale_to_batch, remove_sale_from_batch, update_batch_sales,
     mark_arrived, mark_unarrived, settle_sale_shipping, BatchValidationError,
@@ -69,7 +71,6 @@ def batch_detail(batch_id):
 @batches_bp.route("/<int:batch_id>/remind-customers")
 @login_required
 def remind_customers(batch_id):
-    from app.services.payments import build_batch_payment_reminders, PaymentError
     batch = ShipmentBatch.query.get_or_404(batch_id)
     try:
         notices = build_batch_payment_reminders(batch)
@@ -88,7 +89,6 @@ def remind_customers(batch_id):
 @batches_bp.route("/<int:batch_id>/notify-customers")
 @login_required
 def notify_customers(batch_id):
-    from app.services.notifications import build_batch_arrival_notices, NotificationError
     batch = ShipmentBatch.query.get_or_404(batch_id)
     try:
         notices = build_batch_arrival_notices(batch)
