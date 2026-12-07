@@ -75,7 +75,7 @@ def build_batch_payment_reminders(batch, now=None):
                    f"Outstanding product balance: NGN {outstanding:,.2f}\n"
                    f"Estimated shipping before possible discount: NGN {estimate:,.2f}.\n"
                    + (f"Possible shared-space discount: NGN {discount_estimate:,.2f}; estimated shipping after discount: NGN {max(Decimal('0'), estimate - discount_estimate):,.2f}. Final discount is confirmed at arrival.\n\n" if discount_estimate > 0 else "Shipping is separate from product payment.\n\n")
-                   f"After arrival, you will have 5 days to pay shipping. From day 6, demurrage is NGN 150 per piece per day "
+                   + f"After arrival, you will have 5 days to pay shipping. From day 6, demurrage is NGN 150 per piece per day "
                    f"(currently {pieces} piece(s): NGN {pieces * 150:,} per day).\n"
                    f"Please use {raw_phone} as your payment narration.\n\nThank you.")
         notices.append({"phone": phone, "customer_name": name, "sale_ids": [s.id for s in sales],
