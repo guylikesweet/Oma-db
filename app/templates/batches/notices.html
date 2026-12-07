@@ -16,6 +16,9 @@
       <div><strong>{{ notice.customer_name }}</strong><div class="text-muted">{{ notice.phone }} · {{ notice.sale_ids|length }} sale(s)</div></div>
       {% if notice.estimated_shipping is defined %}
       <strong>Estimated shipping: NGN {{ '{:,.2f}'.format(notice.estimated_shipping) }}</strong>
+      {% if notice.estimated_shipping_discount is defined and notice.estimated_shipping_discount > 0 %}
+      <small style="display:block;color:#16834a;">Possible shared-space discount: NGN {{ '{:,.2f}'.format(notice.estimated_shipping_discount) }} · Estimated after discount: NGN {{ '{:,.2f}'.format(notice.estimated_shipping_after_discount) }}</small>
+      {% endif %}
       {% elif notice.total_shipping is defined %}
       <strong>Shipping due: NGN {{ '{:,.2f}'.format(notice.total_shipping) }}</strong>
       {% endif %}
