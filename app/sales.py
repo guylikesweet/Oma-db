@@ -25,9 +25,10 @@ def new_sale():
         qtys = request.form.getlist("qty[]")
         unit_prices = request.form.getlist("unit_price[]")
         variant_notes = request.form.getlist("variant_note[]")
+        shared_space_flags = request.form.getlist("shared_space_eligible[]")
 
         line_items = []
-        for pid, qty, price, variant_note in zip_longest(product_ids, qtys, unit_prices, variant_notes, fillvalue=""):
+        for pid, qty, price, variant_note, shared_flag in zip_longest(product_ids, qtys, unit_prices, variant_notes, shared_space_flags, fillvalue=""):
             if not pid:
                 continue
             try:
@@ -36,6 +37,7 @@ def new_sale():
                     "qty": int(qty),
                     "unit_price": price,
                     "variant_note": variant_note.strip() if variant_note else None,
+                    "shared_space_eligible": shared_flag == "1" and sale_type == "preorder",
                 })
             except (ValueError, TypeError):
                 flash("Every line needs a valid quantity and price.", "error")
