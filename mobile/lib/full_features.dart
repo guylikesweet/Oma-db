@@ -1532,26 +1532,7 @@ class _WebSalesPageState extends State<WebSalesPage> {
                   Center(child: BrandLoader()),
                 ],
               )
-            : loadError != null
-                ? ListView(
-                    padding: const EdgeInsets.all(24),
-                    children: [
-                      const SizedBox(height: 100),
-                      const Icon(Icons.cloud_off_rounded, size: 42),
-                      const SizedBox(height: 12),
-                      const Center(child: Text('Shipment batches could not be loaded',
-                        style: TextStyle(fontWeight: FontWeight.w800))),
-                      const SizedBox(height: 8),
-                      Center(child: Text(loadError!, textAlign: TextAlign.center)),
-                      const SizedBox(height: 14),
-                      Center(child: FilledButton.icon(
-                        onPressed: load,
-                        icon: const Icon(Icons.refresh_rounded),
-                        label: const Text('Try again'),
-                      )),
-                    ],
-                  )
-                : rows.isEmpty
+: rows.isEmpty
             ? ListView(
                 padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
                 children: [
@@ -2439,7 +2420,26 @@ class _BatchesPageState extends State<BatchesPage> {
                   Center(child: BrandLoader()),
                 ],
               )
-            : rows.isEmpty
+            : loadError != null
+                ? ListView(
+                    padding: const EdgeInsets.all(24),
+                    children: [
+                      const SizedBox(height: 100),
+                      const Icon(Icons.cloud_off_rounded, size: 42),
+                      const SizedBox(height: 12),
+                      const Center(child: Text('Shipment batches could not be loaded',
+                        style: TextStyle(fontWeight: FontWeight.w800))),
+                      const SizedBox(height: 8),
+                      Center(child: Text(loadError!, textAlign: TextAlign.center)),
+                      const SizedBox(height: 14),
+                      Center(child: FilledButton.icon(
+                        onPressed: load,
+                        icon: const Icon(Icons.refresh_rounded),
+                        label: const Text('Try again'),
+                      )),
+                    ],
+                  )
+                : rows.isEmpty
             ? ListView(
                 children: const [
                   SizedBox(height: 160),
