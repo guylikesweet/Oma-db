@@ -2,7 +2,7 @@ import base64
 from decimal import Decimal, InvalidOperation
 
 from flask import Blueprint, render_template, request, redirect, url_for, flash, send_file
-from flask_login import login_required
+from flask_login import login_required, current_user
 
 from app.models import Delivery
 from app.services.delivery import (
@@ -62,7 +62,7 @@ def delivery_detail(delivery_id):
 def set_status(delivery_id):
     new_status = request.form.get("status", "")
     try:
-        update_delivery_status(delivery_id, new_status)
+        update_delivery_status(delivery_id, new_status, user_id=current_user.id, note=request.form.get('history_note'))
         flash(f"Delivery #{delivery_id} status updated to {new_status}.", "success")
     except DeliveryValidationError as e:
         flash(str(e), "error")
