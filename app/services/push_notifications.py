@@ -215,9 +215,8 @@ def queue_chat_reaction_notification(message, *, actor_user_id):
 def queue_batch_arrival(batch, exclude_user_id=None):
     """Queue the specialized air/sea arrival notification for other registered users."""
     mode = "air" if batch.is_air else "sea"
-    air_label = batch.mode_label
     sound = "airport_arrival" if mode == "air" else "ship_horn"
-    title = "Air shipment arrived" if mode == "air" else "Sea shipment arrived"
+    title = f"{batch.mode_label} shipment arrived"
     body = f"{batch.name} has arrived and is ready for shipping settlement."
 
     for user_id in _push_user_ids(exclude_user_id=exclude_user_id):
@@ -229,7 +228,7 @@ def queue_batch_arrival(batch, exclude_user_id=None):
             data={
                 "type": "batch_arrival",
                 "batch_id": str(batch.id),
-                "transport_mode": mode,
+                "transport_mode": batch.transport_mode,
                 "sound": sound,
             },
         )
