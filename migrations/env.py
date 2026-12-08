@@ -132,6 +132,13 @@ def run_migrations_online():
                 # redundant ancestor again when it reads alembic_version.
                 connection.commit()
 
+        # The inspection SELECT above autobegins a SQLAlchemy transaction.
+        # When no stale-marker repair was needed, commit that read transaction
+        # before Alembic starts its own migration transaction; otherwise the
+        # outer connection close can roll back the revision stamp.
+        if connection.in_transaction():
+            connection.commit()
+
         context.configure(
             connection=connection,
             target_metadata=get_metadata(),
