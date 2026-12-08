@@ -1532,7 +1532,26 @@ class _WebSalesPageState extends State<WebSalesPage> {
                   Center(child: BrandLoader()),
                 ],
               )
-            : rows.isEmpty
+            : loadError != null
+                ? ListView(
+                    padding: const EdgeInsets.all(24),
+                    children: [
+                      const SizedBox(height: 100),
+                      const Icon(Icons.cloud_off_rounded, size: 42),
+                      const SizedBox(height: 12),
+                      const Center(child: Text('Shipment batches could not be loaded',
+                        style: TextStyle(fontWeight: FontWeight.w800))),
+                      const SizedBox(height: 8),
+                      Center(child: Text(loadError!, textAlign: TextAlign.center)),
+                      const SizedBox(height: 14),
+                      Center(child: FilledButton.icon(
+                        onPressed: load,
+                        icon: const Icon(Icons.refresh_rounded),
+                        label: const Text('Try again'),
+                      )),
+                    ],
+                  )
+                : rows.isEmpty
             ? ListView(
                 padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
                 children: [
@@ -1931,6 +1950,7 @@ class BatchesPage extends StatefulWidget {
 class _BatchesPageState extends State<BatchesPage> {
   List<dynamic> rows = [];
   bool busy = true;
+  String? loadError;
 
   @override
   void initState() {
@@ -1939,12 +1959,26 @@ class _BatchesPageState extends State<BatchesPage> {
   }
 
   Future<void> load() async {
-    try {
-      rows = await widget.api.batches();
-    } catch (_) {}
-
     if (mounted) {
-      setState(() => busy = false);
+      setState(() {
+        busy = true;
+        loadError = null;
+      });
+    }
+    try {
+      final result = await widget.api.batches();
+      if (!mounted) return;
+      setState(() {
+        rows = result;
+        busy = false;
+        loadError = null;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        busy = false;
+        loadError = userFacingError(error);
+      });
     }
   }
 
