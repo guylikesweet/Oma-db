@@ -143,13 +143,21 @@ class MonthlyShippingRate(db.Model):
 # ---------------------------------------------------------------------------
 class MonthlyAirRate(db.Model):
     __tablename__ = "monthly_air_rates"
+    __table_args__ = (
+        db.UniqueConstraint("month", "rate_type", name="uq_monthly_air_rate_month_type"),
+    )
+
+    TYPE_NORMAL = "normal"
+    TYPE_EXPRESS = "express"
+    TYPES = (TYPE_NORMAL, TYPE_EXPRESS)
 
     id = db.Column(db.Integer, primary_key=True)
-    month = db.Column(db.Date, nullable=False, unique=True)
+    month = db.Column(db.Date, nullable=False)
+    rate_type = db.Column(db.String(16), nullable=False, default=TYPE_NORMAL, server_default=TYPE_NORMAL)
     rate_per_kg = db.Column(db.Numeric(12, 2), nullable=False)
 
     def __repr__(self):
-        return f"<MonthlyAirRate {self.month.strftime('%Y-%m')}: {self.rate_per_kg}>"
+        return f"<MonthlyAirRate {self.rate_type} {self.month.strftime('%Y-%m')}: {self.rate_per_kg}>"
 
 
 # ---------------------------------------------------------------------------
