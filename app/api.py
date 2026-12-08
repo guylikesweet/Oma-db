@@ -3299,7 +3299,7 @@ def mobile_annie_private_chat_send():
     db.session.add(admin_message)
 
     memo_match = re.match(
-        r"^(?:please\\s+)?(?:tell|inform|announce to|send to)\\s+(?:the\\s+)?team\\b\\s*[:,—-]?\\s*(.+)$",
+        r"^(?:please\s+)?(?:tell|inform|announce to|send to)\s+(?:the\s+)?team\b\s*[:,—-]?\s*(.+)$",
         prompt, flags=re.IGNORECASE | re.DOTALL,
     )
     is_draft = bool(memo_match)
