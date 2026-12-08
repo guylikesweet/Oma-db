@@ -16,6 +16,7 @@ import json
 import re
 import secrets
 from datetime import date, datetime, timedelta
+from zoneinfo import ZoneInfo
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from functools import wraps
 
@@ -2120,46 +2121,72 @@ def mobile_update_courier_rate(rate_id):
 @api_bp.route("/v1/monthly-air-rates", methods=("GET",))
 @require_api_token
 def mobile_monthly_air_rates():
-    return jsonify([{"id": x.id, "month": x.month.isoformat() if x.month else None, "rate_per_kg": float(x.rate_per_kg)} for x in MonthlyAirRate.query.order_by(MonthlyAirRate.month.desc()).all()])
+    return jsonify([
+        {"id": x.id, "month": x.month.isoformat() if x.month else None,
+         "rate_type": x.rate_type or "normal", "rate_per_kg": float(x.rate_per_kg)}
+        for x in MonthlyAirRate.query.order_by(MonthlyAirRate.month.desc(), MonthlyAirRate.rate_type.asc()).all()
+    ])
 
 @api_bp.route("/v1/monthly-air-rates", methods=("POST",))
 @require_api_token
 @require_admin_api
 def mobile_create_monthly_air_rate():
-    data=request.get_json(silent=True) or {}
+    data = request.get_json(silent=True) or {}
     try:
-        op,existing=_mobile_operation(data)
-        if existing:return _mobile_replay(existing)
-        month=date.fromisoformat(str(data.get("month"))[:10]).replace(day=1)
-        rate=Decimal(str(data.get("rate_per_kg")))
-        if rate < 0: raise ValueError("Air rate cannot be negative.")
-        row=MonthlyAirRate(month=month,rate_per_kg=rate);db.session.add(row);db.session.flush()
+        op, existing = _mobile_operation(data)
+        if existing:
+            return _mobile_replay(existing)
+        rate_type = str(data.get("rate_type") or "normal").strip().lower()
+        if rate_type not in MonthlyAirRate.TYPES:
+            raise ValueError("Choose Normal Air or Express Air.")
+        # Month is assigned by the server in Nigeria time; handlers never type dates.
+        month = datetime.now(ZoneInfo("Africa/Lagos")).date().replace(day=1)
+        rate = Decimal(str(data.get("rate_per_kg")))
+        if rate < 0:
+            raise ValueError("Air rate cannot be negative.")
+        row = MonthlyAirRate(month=month, rate_type=rate_type, rate_per_kg=rate)
+        db.session.add(row)
+        db.session.flush()
         record_audit("rate.air.create", target_type="monthly_air_rate", target_id=row.id,
-                     details={"month": row.month.isoformat(), "source": "api"}, user=g.api_user)
-        return _mobile_finish(op,"create_monthly_air_rate",201,{"id":row.id,"month":row.month.isoformat(),"rate_per_kg":float(row.rate_per_kg)})
-    except (ValueError,InvalidOperation) as e:db.session.rollback();return jsonify({"error":str(e)}),400
+                     details={"month": row.month.isoformat(), "rate_type": rate_type, "source": "api"}, user=g.api_user)
+        payload = {"id": row.id, "month": row.month.isoformat(), "rate_type": row.rate_type, "rate_per_kg": float(row.rate_per_kg)}
+        return _mobile_finish(op, "create_monthly_air_rate", 201, payload)
+    except (ValueError, InvalidOperation) as e:
+        db.session.rollback()
+        return jsonify({"error": str(e)}), 400
 
 @api_bp.route("/v1/monthly-air-rates/<int:rate_id>", methods=("PUT","PATCH","DELETE"))
 @require_api_token
 @require_admin_api
 def mobile_update_monthly_air_rate(rate_id):
-    data=request.get_json(silent=True) or {}
+    data = request.get_json(silent=True) or {}
     try:
-        op,existing=_mobile_operation(data)
-        if existing:return _mobile_replay(existing)
-        row=MonthlyAirRate.query.get_or_404(rate_id)
-        if request.method=="DELETE":
+        op, existing = _mobile_operation(data)
+        if existing:
+            return _mobile_replay(existing)
+        row = MonthlyAirRate.query.get_or_404(rate_id)
+        if request.method == "DELETE":
             record_audit("rate.air.delete", target_type="monthly_air_rate", target_id=row.id,
-                         details={"month": row.month.isoformat(), "source": "api"}, user=g.api_user)
-            db.session.delete(row);payload={"ok":True,"id":rate_id}
+                         details={"month": row.month.isoformat(), "rate_type": row.rate_type, "source": "api"}, user=g.api_user)
+            db.session.delete(row)
+            payload = {"ok": True, "id": rate_id}
         else:
-            if "month" in data:row.month=date.fromisoformat(str(data["month"])[:10]).replace(day=1)
-            if "rate_per_kg" in data:row.rate_per_kg=Decimal(str(data["rate_per_kg"]))
+            if "rate_type" in data:
+                new_type = str(data["rate_type"]).strip().lower()
+                if new_type not in MonthlyAirRate.TYPES:
+                    raise ValueError("Choose Normal Air or Express Air.")
+                row.rate_type = new_type
+            if "rate_per_kg" in data:
+                row.rate_per_kg = Decimal(str(data["rate_per_kg"]))
+                if row.rate_per_kg < 0:
+                    raise ValueError("Air rate cannot be negative.")
             record_audit("rate.air.update", target_type="monthly_air_rate", target_id=row.id,
-                         details={"month": row.month.isoformat(), "source": "api"}, user=g.api_user)
-            payload={"id":row.id,"month":row.month.isoformat(),"rate_per_kg":float(row.rate_per_kg)}
-        return _mobile_finish(op,"update_monthly_air_rate",200,payload)
-    except (ValueError,InvalidOperation) as e:db.session.rollback();return jsonify({"error":str(e)}),400
+                         details={"month": row.month.isoformat(), "rate_type": row.rate_type, "source": "api"}, user=g.api_user)
+            payload = {"id": row.id, "month": row.month.isoformat(), "rate_type": row.rate_type, "rate_per_kg": float(row.rate_per_kg)}
+        return _mobile_finish(op, "update_monthly_air_rate", 200, payload)
+    except (ValueError, InvalidOperation) as e:
+        db.session.rollback()
+        return jsonify({"error": str(e)}), 400
 
 @api_bp.route("/v1/monthly-shipping-rates", methods=("GET",))
 @require_api_token
@@ -2173,7 +2200,7 @@ def mobile_create_monthly_rate():
     try:
         op,existing=_mobile_operation(data)
         if existing:return _mobile_replay(existing)
-        month=date.fromisoformat(str(data.get('month'))[:10]).replace(day=1);r=MonthlyShippingRate(month=month,rate_per_cbm=Decimal(str(data.get('rate_per_cbm'))));db.session.add(r);db.session.flush()
+        month=datetime.now(ZoneInfo('Africa/Lagos')).date().replace(day=1);r=MonthlyShippingRate(month=month,rate_per_cbm=Decimal(str(data.get('rate_per_cbm'))));db.session.add(r);db.session.flush()
         record_audit("rate.sea.create", target_type="monthly_shipping_rate", target_id=r.id,
                      details={"month": r.month.isoformat(), "source": "api"}, user=g.api_user)
         return _mobile_finish(op,'create_monthly_rate',201,_monthly_rate_json(r))
