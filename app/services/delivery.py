@@ -200,6 +200,12 @@ def create_delivery(sale_ids, method, consolidation_type=None, delivery_address=
     )
     db.session.add(delivery)
     db.session.flush()
+    db.session.add(DeliveryStatusEvent(
+        delivery_id=delivery.id,
+        from_status=None,
+        to_status=Delivery.STATUS_PENDING,
+        note="Delivery created",
+    ))
 
     for sale in sales:
         sale.delivery_id = delivery.id
