@@ -1618,7 +1618,7 @@ def mobile_sale_journey(sale_id):
     data = _journey_json(sale)
     data["manual_stages"] = [
         {"key": key, "label": stage_label(key)}
-        for key in flow_for(sale)
+        for key in manual_stages_for(sale)
     ]
     data["estimated_shipping_sea"] = float(sale.estimated_shipping_sea) if sale.estimated_shipping_sea is not None else None
     data["estimated_shipping_air"] = float(sale.estimated_shipping_air) if sale.estimated_shipping_air is not None else None
