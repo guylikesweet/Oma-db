@@ -1716,6 +1716,165 @@ class _ChatPageState extends State<ChatPage> {
     return _profileAvatar(userId: userId, url: url, username: sender, radius: 13);
   }
 
+  Future<void> _openAnnieSales({bool receiptsOnly = false}) async {
+    try {
+      final raw = await widget.api.sales();
+      if (!mounted) return;
+      final rows = raw.whereType<Map>().map((row) => Map<String, dynamic>.from(row)).toList();
+      rows.sort((a, b) => (b['id'] as int? ?? 0).compareTo(a['id'] as int? ?? 0));
+      await showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        showDragHandle: true,
+        builder: (sheetContext) => SafeArea(
+          child: SizedBox(
+            height: MediaQuery.sizeOf(sheetContext).height * .78,
+            child: Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          receiptsOnly ? 'Receipts' : 'Sales & order details',
+                          style: Theme.of(sheetContext).textTheme.titleLarge,
+                        ),
+                      ),
+                      Text('${rows.length} orders',
+                        style: Theme.of(sheetContext).textTheme.bodySmall),
+                    ],
+                  ),
+                ),
+                Expanded(
+                  child: rows.isEmpty
+                      ? const Center(child: Text('No sales are available.'))
+                      : ListView.separated(
+                          itemCount: rows.length,
+                          separatorBuilder: (_, __) => const Divider(height: 1, indent: 16, endIndent: 16),
+                          itemBuilder: (_, index) {
+                            final sale = rows[index];
+                            final id = int.tryParse('${sale['id'] ?? ''}');
+                            final order = '${sale['order_id'] ?? 'Order #${sale['id']}'}';
+                            final balance = double.tryParse('${sale['product_balance'] ?? sale['product_balance_ngn'] ?? 0}') ?? 0;
+                            return ListTile(
+                              dense: true,
+                              title: Text(order, style: const TextStyle(fontWeight: FontWeight.w700)),
+                              subtitle: Text('${sale['customer_name'] ?? 'Customer'} · Outstanding ₦${balance.toStringAsFixed(2)}'),
+                              onTap: id == null ? null : () {
+                                Navigator.pop(sheetContext);
+                                _showAnnieSaleDetail(id, order);
+                              },
+                              trailing: receiptsOnly && id != null
+                                  ? IconButton(
+                                      tooltip: 'Share receipt',
+                                      icon: const Icon(Icons.receipt_long_rounded),
+                                      onPressed: () => _shareAnnieReceipt(id, order),
+                                    )
+                                  : const Icon(Icons.chevron_right_rounded),
+                            );
+                          },
+                        ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(userFacingError(error))),
+      );
+    }
+  }
+
+  Future<void> _showAnnieSaleDetail(int saleId, String orderId) async {
+    try {
+      final sale = await widget.api.saleDetail(saleId);
+      if (!mounted) return;
+      final items = sale['items'] is List ? (sale['items'] as List) : const [];
+      final detailText = [
+        orderId,
+        'Customer: ${sale['customer_name'] ?? 'Customer'}',
+        'Status: ${sale['order_status'] ?? 'Unknown'}',
+        'Payment: ${sale['payment_status'] ?? 'Unknown'}',
+        'Paid: ₦${(double.tryParse('${sale['amount_paid'] ?? 0}') ?? 0).toStringAsFixed(2)}',
+        'Outstanding: ₦${(double.tryParse('${sale['product_balance'] ?? 0}') ?? 0).toStringAsFixed(2)}',
+        '',
+        ...items.map((item) => '• ${item is Map ? item['product_name'] ?? 'Product' : 'Product'} × ${item is Map ? item['qty'] ?? 1 : 1}'),
+      ].join('\n');
+      await showDialog<void>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Order details'),
+          content: SingleChildScrollView(child: SelectableText(detailText)),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('Close'),
+            ),
+            FilledButton.icon(
+              onPressed: () {
+                Navigator.pop(dialogContext);
+                _shareAnnieReceipt(saleId, orderId);
+              },
+              icon: const Icon(Icons.receipt_long_rounded),
+              label: const Text('Receipt'),
+            ),
+          ],
+        ),
+      );
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(userFacingError(error))),
+      );
+    }
+  }
+
+  Future<void> _shareAnnieReceipt(int saleId, String orderId) async {
+    try {
+      final bytes = await widget.api.invoicePdf(saleId);
+      await Share.shareXFiles(
+        [XFile.fromData(bytes, name: 'Oma-$orderId-Receipt.pdf', mimeType: 'application/pdf')],
+        text: 'OmaSales receipt for $orderId',
+      );
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(userFacingError(error))),
+      );
+    }
+  }
+
+  Widget _annieActionButtons() {
+    return Padding(
+      padding: const EdgeInsets.only(top: 7),
+      child: Wrap(
+        spacing: 6,
+        runSpacing: 4,
+        children: [
+          ActionChip(
+            avatar: const Icon(Icons.point_of_sale_rounded, size: 16),
+            label: const Text('Sales'),
+            visualDensity: VisualDensity.compact,
+            onPressed: () => _openAnnieSales(),
+          ),
+          ActionChip(
+            avatar: const Icon(Icons.receipt_long_rounded, size: 16),
+            label: const Text('Receipts'),
+            visualDensity: VisualDensity.compact,
+            onPressed: () => _openAnnieSales(receiptsOnly: true),
+          ),
+          ActionChip(
+            avatar: const Icon(Icons.search_rounded, size: 16),
+            label: const Text('Order details'),
+            visualDensity: VisualDensity.compact,
+            onPressed: () => _openAnnieSales(),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _messageBubble(Map<String, dynamic> message) {
     final reactions = message['reactions'];
     final mine = message['sender_user_id'] == AppSession.userId;
@@ -1931,6 +2090,8 @@ class _ChatPageState extends State<ChatPage> {
                                               ? Colors.white
                                               : scheme.onSurface,
                                     ),
+                                  if (message['sender_is_bot'] == true && !deleted)
+                                    _annieActionButtons(),
                                   if (message['edited'] == true && !deleted)
                                     Text(
                                       'edited',
