@@ -544,6 +544,25 @@ class ChatMessage(db.Model):
         return f"<ChatMessage #{self.id} by {self.sender_user_id}>"
 
 
+class AnniePrivateMessage(db.Model):
+    """Private owner-only conversation with Annie; never appears in team chat."""
+    __tablename__ = "annie_private_messages"
+
+    id = db.Column(db.Integer, primary_key=True)
+    primary_admin_id = db.Column(
+        db.Integer, db.ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False, index=True,
+    )
+    sender_role = db.Column(db.String(12), nullable=False)  # admin or annie
+    content = db.Column(db.Text, nullable=False)
+    is_team_draft = db.Column(db.Boolean, nullable=False, default=False, server_default="false")
+    team_message_id = db.Column(db.Integer, db.ForeignKey("chat_messages.id", ondelete="SET NULL"), nullable=True)
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+    def __repr__(self):
+        return f"<AnniePrivateMessage #{self.id} {self.sender_role}>"
+
+
 class AnnieReplyTask(db.Model):
     """Durable queue entry for one tagged question in team chat."""
     __tablename__ = "annie_reply_tasks"
