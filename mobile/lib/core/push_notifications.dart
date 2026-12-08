@@ -236,7 +236,7 @@ class OmaPushNotifications {
 
     final soundName = isChat
         ? 'chat_message'
-        : mode == 'air'
+        : mode.startsWith('air')
             ? 'airport_arrival'
             : mode == 'sea'
                 ? 'ship_horn'
