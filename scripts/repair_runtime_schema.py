@@ -124,6 +124,26 @@ def repair() -> None:
                     )
                     repaired.append(f"{table}.{column}")
 
+            # Keep the delivery status timeline available even if an old
+            # database has an Alembic marker that is ahead of its physical schema.
+            if table_exists(connection, "deliveries") and table_exists(connection, "users"):
+                connection.execute(text("""
+                    CREATE TABLE IF NOT EXISTS public.delivery_status_events (
+                        id SERIAL PRIMARY KEY,
+                        delivery_id INTEGER NOT NULL REFERENCES public.deliveries(id) ON DELETE CASCADE,
+                        from_status VARCHAR(50),
+                        to_status VARCHAR(50) NOT NULL,
+                        note VARCHAR(500),
+                        changed_by_user_id INTEGER REFERENCES public.users(id) ON DELETE SET NULL,
+                        created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+                    )
+                """))
+                connection.execute(text("""
+                    CREATE INDEX IF NOT EXISTS ix_delivery_status_events_delivery_id
+                    ON public.delivery_status_events (delivery_id)
+                """))
+                repaired.append("delivery_status_events")
+
             # These two tables are required by current application code. The
             # normal Alembic migrations create them; this idempotent fallback
             # repairs databases whose revision marker advanced without the
