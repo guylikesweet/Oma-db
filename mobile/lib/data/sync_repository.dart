@@ -432,13 +432,15 @@ class SyncRepository {
 
   Future<String> queueDeliveryStatus(
     int deliveryId,
-    String status,
-  ) {
+    String status, {
+    Map<String, dynamic> fields = const {},
+  }) {
     return enqueue(
       'delivery_status',
       {
         'delivery_id': deliveryId,
         'status': status,
+        ...fields,
       },
     );
   }
