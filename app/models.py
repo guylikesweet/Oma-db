@@ -231,22 +231,53 @@ class Delivery(db.Model):
 
     notes = db.Column(db.Text)
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
-    # Set automatically the moment status becomes "Out for Delivery" — this is
-    # the label's "date of shipment", not when the delivery record was created.
+    # Set automatically the moment status becomes "Out for Delivery".
     shipped_at = db.Column(db.DateTime)
     delivered_at = db.Column(db.DateTime)
     returned_at = db.Column(db.DateTime)
 
-    # Captured fresh per label (not pulled from product records) — the actual
-    # packed parcel may not match the original per-product dimensions.
+    # Operational hand-off and proof-of-delivery details.
+    courier_name = db.Column(db.String(120))
+    courier_phone = db.Column(db.String(50))
+    recipient_name = db.Column(db.String(255))
+    proof_reference = db.Column(db.String(255))
+    failure_reason = db.Column(db.String(500))
+
+    # Captured fresh per label (not pulled from product records).
     package_weight_kg = db.Column(db.Numeric(10, 3))
     package_dimensions = db.Column(db.String(100))
     remarks = db.Column(db.Text)
 
     sales = db.relationship("Sale", backref="delivery", lazy=True)
+    status_events = db.relationship(
+        "DeliveryStatusEvent",
+        backref="delivery",
+        lazy="selectin",
+        cascade="all, delete-orphan",
+        order_by="DeliveryStatusEvent.created_at",
+    )
 
     def __repr__(self):
         return f"<Delivery #{self.id} {self.status}>"
+
+
+class DeliveryStatusEvent(db.Model):
+    """Append-only operational history for each delivery status transition."""
+    __tablename__ = "delivery_status_events"
+
+    id = db.Column(db.Integer, primary_key=True)
+    delivery_id = db.Column(
+        db.Integer, db.ForeignKey("deliveries.id", ondelete="CASCADE"),
+        nullable=False, index=True,
+    )
+    from_status = db.Column(db.String(50))
+    to_status = db.Column(db.String(50), nullable=False)
+    note = db.Column(db.String(500))
+    changed_by_user_id = db.Column(
+        db.Integer, db.ForeignKey("users.id", ondelete="SET NULL"), nullable=True,
+    )
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+    changed_by = db.relationship("User", foreign_keys=[changed_by_user_id])
 
 
 # ---------------------------------------------------------------------------
