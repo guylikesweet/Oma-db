@@ -248,7 +248,7 @@ def build_business_context(user, question):
     def summarize_sales(rows):
         product_value = sum((Decimal(str(s.subtotal_amount or 0)) for s in rows), Decimal("0"))
         paid = sum((
-            sum((Decimal(str(p.amount or 0)) for p in s.payments), Decimal("0"))
+            sum((Decimal(str(p.amount or 0)) for p in s.payments if getattr(p, "voided_at", None) is None), Decimal("0"))
             for s in rows
         ), Decimal("0"))
         return {
@@ -374,7 +374,7 @@ def build_business_context(user, question):
             if len(matching_products) >= 15:
                 break
     matching_sales = []
-    if customer_lookup_requested:
+    if customer_lookup_requested and lookup_terms:
         # Customer balances must not be guessed from only the 500 most recent
         # orders. Search the complete active sales ledger and require every
         # meaningful name token to match, avoiding accidental matches on a
@@ -395,8 +395,6 @@ def build_business_context(user, question):
                 if getattr(payment, "voided_at", None) is None
             ), Decimal("0"))
             balance = max(Decimal("0"), Decimal(str(sale.subtotal_amount or 0)) - paid)
-            if balance <= 0:
-                continue
             matching_sales.append({
                 "order": sale.order_id or f"#{sale.id}",
                 "customer": sale.customer_name or "Customer",
@@ -407,8 +405,6 @@ def build_business_context(user, question):
                 "batch": sale.batch.name if sale.batch else None,
                 "pieces": sum(int(item.qty or 0) for item in sale.items),
             })
-            if len(matching_sales) >= 50:
-                break
 
     context = {
         "business": "Oma Group", "currency": "NGN",
