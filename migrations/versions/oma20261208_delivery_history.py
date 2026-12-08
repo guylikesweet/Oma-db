@@ -35,6 +35,7 @@ def upgrade():
             sa.Column("changed_by_user_id", sa.Integer(), sa.ForeignKey("users.id", ondelete="SET NULL"), nullable=True),
             sa.Column("created_at", sa.DateTime(), nullable=False, server_default=sa.func.now()),
         )
+
     for table, name, columns in (
         ("sales", "ix_sales_batch_id", ["batch_id"]),
         ("sales", "ix_sales_delivery_id", ["delivery_id"]),
@@ -44,15 +45,19 @@ def upgrade():
         existing = {item["name"] for item in sa.inspect(op.get_bind()).get_indexes(table)}
         if name not in existing:
             op.create_index(name, table, columns)
-    op.create_index(
-        "ix_delivery_status_events_delivery_id",
-        "delivery_status_events",
-        ["delivery_id"],
-        if_not_exists=True,
-    )
 
-    # Preserve the status transitions already recorded in the existing audit
-    # log so the new parcel timeline does not begin only from this release.
+    existing_event_indexes = {
+        item["name"] for item in sa.inspect(op.get_bind()).get_indexes("delivery_status_events")
+    }
+    if "ix_delivery_status_events_delivery_id" not in existing_event_indexes:
+        op.create_index(
+            "ix_delivery_status_events_delivery_id",
+            "delivery_status_events",
+            ["delivery_id"],
+        )
+
+    # Preserve previous transitions from the existing audit log. TRANSLATE
+    # avoids a regex anchor so this SQL remains safe through deployment tooling.
     if sa.inspect(op.get_bind()).has_table("audit_log"):
         op.execute("""
             INSERT INTO delivery_status_events
@@ -66,14 +71,8 @@ def upgrade():
             FROM audit_log
             WHERE action = 'delivery.status'
               AND target_type = 'delivery'
-              AND target_id ~ '^[0-9]+
-
-
-def downgrade():
-    # Retain operational history and proof references; a downgrade must not
-    # erase records needed to investigate a delivery dispute.
-    pass
-
+              AND target_id <> ''
+              AND translate(target_id, '0123456789', '') = ''
               AND COALESCE(details_json, '') <> ''
         """)
         op.execute("""
@@ -84,14 +83,8 @@ def downgrade():
             FROM audit_log
             WHERE action = 'delivery.create'
               AND target_type = 'delivery'
-              AND target_id ~ '^[0-9]+
-
-
-def downgrade():
-    # Retain operational history and proof references; a downgrade must not
-    # erase records needed to investigate a delivery dispute.
-    pass
-
+              AND target_id <> ''
+              AND translate(target_id, '0123456789', '') = ''
         """)
 
 
