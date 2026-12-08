@@ -2145,13 +2145,18 @@ def mobile_create_monthly_air_rate():
         rate = Decimal(str(data.get("rate_per_kg")))
         if rate < 0:
             raise ValueError("Air rate cannot be negative.")
-        row = MonthlyAirRate(month=month, rate_type=rate_type, rate_per_kg=rate)
-        db.session.add(row)
+        row = MonthlyAirRate.query.filter_by(month=month, rate_type=rate_type).first()
+        action = "rate.air.update" if row else "rate.air.create"
+        if row:
+            row.rate_per_kg = rate
+        else:
+            row = MonthlyAirRate(month=month, rate_type=rate_type, rate_per_kg=rate)
+            db.session.add(row)
         db.session.flush()
-        record_audit("rate.air.create", target_type="monthly_air_rate", target_id=row.id,
+        record_audit(action, target_type="monthly_air_rate", target_id=row.id,
                      details={"month": row.month.isoformat(), "rate_type": rate_type, "source": "api"}, user=g.api_user)
         payload = {"id": row.id, "month": row.month.isoformat(), "rate_type": row.rate_type, "rate_per_kg": float(row.rate_per_kg)}
-        return _mobile_finish(op, "create_monthly_air_rate", 201, payload)
+        return _mobile_finish(op, "create_monthly_air_rate", 200 if action.endswith("update") else 201, payload)
     except (ValueError, InvalidOperation) as e:
         db.session.rollback()
         return jsonify({"error": str(e)}), 400
@@ -2201,10 +2206,16 @@ def mobile_create_monthly_rate():
     try:
         op,existing=_mobile_operation(data)
         if existing:return _mobile_replay(existing)
-        month=datetime.now(ZoneInfo('Africa/Lagos')).date().replace(day=1);r=MonthlyShippingRate(month=month,rate_per_cbm=Decimal(str(data.get('rate_per_cbm'))));db.session.add(r);db.session.flush()
-        record_audit("rate.sea.create", target_type="monthly_shipping_rate", target_id=r.id,
+        month=datetime.now(ZoneInfo('Africa/Lagos')).date().replace(day=1);rate=Decimal(str(data.get('rate_per_cbm')))
+        if rate < 0: raise ValueError("Sea rate cannot be negative.")
+        r=MonthlyShippingRate.query.filter_by(month=month).first()
+        action="rate.sea.update" if r else "rate.sea.create"
+        if r: r.rate_per_cbm=rate
+        else: r=MonthlyShippingRate(month=month,rate_per_cbm=rate);db.session.add(r)
+        db.session.flush()
+        record_audit(action, target_type="monthly_shipping_rate", target_id=r.id,
                      details={"month": r.month.isoformat(), "source": "api"}, user=g.api_user)
-        return _mobile_finish(op,'create_monthly_rate',201,_monthly_rate_json(r))
+        return _mobile_finish(op,'create_monthly_rate',200 if action.endswith("update") else 201,_monthly_rate_json(r))
     except (ValueError,InvalidOperation) as e:db.session.rollback();return jsonify({'error':str(e)}),400
 
 @api_bp.route("/v1/monthly-shipping-rates/<int:rate_id>", methods=("PUT","PATCH","DELETE"))
