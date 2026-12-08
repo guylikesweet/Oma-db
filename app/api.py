@@ -484,6 +484,18 @@ def _shipping_json(s):
     }
 
 
+def _sale_query_with_details():
+    """Load the relationships consumed by _sale_json/journey_public in batches."""
+    return Sale.query.options(
+        selectinload(Sale.items).joinedload(SaleItem.product),
+        selectinload(Sale.payments).joinedload(SalePayment.verified_by),
+        selectinload(Sale.payments).joinedload(SalePayment.voided_by),
+        selectinload(Sale.journey_events),
+        joinedload(Sale.batch),
+        joinedload(Sale.delivery),
+    )
+
+
 def _delivery_json(d):
     return {
         "id": d.id,
@@ -871,7 +883,8 @@ def v1_sales():
     limit = min(max(request.args.get("limit", default=100, type=int), 1), 500)
     offset = max(request.args.get("offset", default=0, type=int), 0)
     sales = (
-        Sale.query.order_by(Sale.id.desc())
+        _sale_query_with_details()
+        .order_by(Sale.id.desc())
         .offset(offset)
         .limit(limit)
         .all()
@@ -1624,13 +1637,13 @@ def mobile_delete_product(product_id):
 @api_bp.route("/v1/sales/<int:sale_id>", methods=("GET",))
 @require_api_token
 def mobile_sale_detail(sale_id):
-    return jsonify(_sale_json(Sale.query.get_or_404(sale_id)))
+    return jsonify(_sale_json(_sale_query_with_details().filter_by(id=sale_id).first_or_404()))
 
 
 @api_bp.route("/v1/sales/<int:sale_id>/journey", methods=("GET",))
 @require_api_token
 def mobile_sale_journey(sale_id):
-    sale = Sale.query.get_or_404(sale_id)
+    sale = _sale_query_with_details().filter_by(id=sale_id).first_or_404()
     data = _journey_json(sale)
     data["manual_stages"] = [
         {"key": key, "label": stage_label(key)}
