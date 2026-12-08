@@ -156,7 +156,7 @@ def journey_for(sale):
     for index, key in enumerate(flow):
         label, description, headline = STAGE_INFO[key]
         if key == "cross_border":
-            if mode == ShipmentBatch.MODE_AIR:
+            if mode in ShipmentBatch.AIR_MODES:
                 label, description, headline = (
                     "On air",
                     "Your goods are on their way to Nigeria by air.",
