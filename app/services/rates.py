@@ -119,6 +119,7 @@ def get_volume_rate(mode, target_date):
     rate (per CBM) or the air rate (per volumetric kg). Air must be set."""
     from app.models import ShipmentBatch
 
-    if mode == ShipmentBatch.MODE_AIR:
-        return require_air_rate_for_month(target_date)
+    if mode in ShipmentBatch.AIR_MODES:
+        rate_type = "express" if mode == ShipmentBatch.MODE_AIR_EXPRESS else "normal"
+        return require_air_rate_for_month(target_date, rate_type=rate_type)
     return get_rate_for_month(target_date)
