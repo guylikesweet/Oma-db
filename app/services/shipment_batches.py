@@ -29,8 +29,12 @@ class BatchValidationError(Exception):
 def normalize_mode(value):
     """'air' / 'sea' (any case) -> the stored value; anything else is an error."""
     mode = (value or "").strip().lower()
+    if mode in ("normal_air", "air_normal"):
+        mode = ShipmentBatch.MODE_AIR
+    if mode in ("express", "express_air"):
+        mode = ShipmentBatch.MODE_AIR_EXPRESS
     if mode not in ShipmentBatch.MODES:
-        raise BatchValidationError("Choose how this batch travels: Air or Sea.")
+        raise BatchValidationError("Choose Sea, Normal Air, or Express Air.")
     return mode
 
 
