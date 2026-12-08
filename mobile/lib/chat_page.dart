@@ -1912,6 +1912,7 @@ class _ChatPageState extends State<ChatPage> {
     final content = message['content']?.toString() ?? '';
     final attachmentUrl = message['attachment_url']?.toString() ?? '';
     final originalContent = message['original_content']?.toString();
+    final annieShortcut = _annieShortcutFor(message);
     final scheme = Theme.of(context).colorScheme;
 
     final bubbleGradient = mine
@@ -2102,8 +2103,8 @@ class _ChatPageState extends State<ChatPage> {
                                               ? Colors.white
                                               : scheme.onSurface,
                                     ),
-                                  if (!deleted && _annieShortcutFor(message) case final shortcut?)
-                                    _annieActionButtons(shortcut),
+                                  if (!deleted && annieShortcut != null)
+                                    _annieActionButtons(annieShortcut),
                                   if (message['edited'] == true && !deleted)
                                     Text(
                                       'edited',
