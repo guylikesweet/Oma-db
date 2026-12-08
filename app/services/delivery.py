@@ -220,7 +220,7 @@ def create_delivery(sale_ids, method, consolidation_type=None, delivery_address=
     return delivery
 
 
-def update_delivery_status(delivery_id, new_status):
+def update_delivery_status(delivery_id, new_status, user_id=None, note=None):
     delivery = Delivery.query.get(delivery_id)
     if not delivery:
         raise DeliveryValidationError("Delivery not found.")
@@ -251,7 +251,8 @@ def update_delivery_status(delivery_id, new_status):
             delivery_id=delivery.id,
             from_status=old_status,
             to_status=new_status,
-            changed_by_user_id=None,
+            changed_by_user_id=user_id,
+            note=(str(note).strip()[:500] if note else None),
             created_at=now,
         ))
 
