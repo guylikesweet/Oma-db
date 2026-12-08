@@ -32,7 +32,7 @@ from app import db, limiter
 from app.services.journey import journey_public, flow_for, manual_stages_for, stage_label, set_manual_stage_bulk, JourneyError
 from app.access import require_admin_api
 from app.models import (
-    User, Product, Sale, SaleItem, SalePayment, Shipping, Delivery, ShipmentBatch,
+    User, Product, Sale, SaleItem, SalePayment, Shipping, Delivery, DeliveryStatusEvent, ShipmentBatch,
     CourierRate, MonthlyShippingRate, MonthlyAirRate, StockLog, MobileOperation, MobileChange, AuditLog, PushDevice,
     ChatMessage, ChatMention, ChatReaction, NotificationOutbox, AnniePrivateMessage,
 )
@@ -500,6 +500,22 @@ def _delivery_json(d):
         "package_weight_kg": float(d.package_weight_kg) if d.package_weight_kg is not None else None,
         "package_dimensions": d.package_dimensions,
         "remarks": d.remarks,
+        "courier_name": d.courier_name,
+        "courier_phone": d.courier_phone,
+        "recipient_name": d.recipient_name,
+        "proof_reference": d.proof_reference,
+        "failure_reason": d.failure_reason,
+        "status_history": [
+            {
+                "id": event.id,
+                "from_status": event.from_status,
+                "to_status": event.to_status,
+                "note": event.note,
+                "changed_at": event.created_at.isoformat() if event.created_at else None,
+                "changed_by": event.changed_by.username if event.changed_by else None,
+            }
+            for event in d.status_events
+        ],
         "sale_ids": [sale.id for sale in d.sales],
     }
 
@@ -1742,7 +1758,13 @@ def mobile_invoice_pdf(sale_id):
 @api_bp.route("/v1/batches", methods=("GET",))
 @require_api_token
 def mobile_batches():
-    return jsonify([_batch_json(x) for x in ShipmentBatch.query.order_by(ShipmentBatch.id.desc()).all()])
+    rows = (
+        ShipmentBatch.query
+        .options(selectinload(ShipmentBatch.sales))
+        .order_by(ShipmentBatch.id.desc())
+        .all()
+    )
+    return jsonify([_batch_json(x) for x in rows])
 
 
 @api_bp.route("/v1/batches/<int:batch_id>", methods=("GET",))
@@ -1873,14 +1895,32 @@ def mobile_batch_undo_arrival(batch_id):
 @api_bp.route("/v1/deliveries", methods=("GET",))
 @require_api_token
 def mobile_deliveries():
-    return jsonify([_delivery_json(x) for x in Delivery.query.order_by(Delivery.id.desc()).all()])
+    rows = (
+        Delivery.query
+        .options(selectinload(Delivery.sales), selectinload(Delivery.status_events).joinedload(DeliveryStatusEvent.changed_by))
+        .order_by(Delivery.id.desc())
+        .all()
+    )
+    return jsonify([_delivery_json(x) for x in rows])
 
 
 @api_bp.route("/v1/deliveries/ready", methods=("GET",))
 @require_api_token
 def mobile_ready_deliveries():
     from sqlalchemy import or_
-    rows = Sale.query.filter(or_(Sale.shipping_payment_settled.is_(True), Sale.sale_type == "stock"), Sale.delivery_id.is_(None), Sale.order_status != "Cancelled").order_by(Sale.id.desc()).all()
+    rows = (
+        Sale.query.options(
+            selectinload(Sale.items).joinedload(SaleItem.product),
+            selectinload(Sale.payments).joinedload(SalePayment.verified_by),
+            selectinload(Sale.payments).joinedload(SalePayment.voided_by),
+            selectinload(Sale.journey_events),
+            joinedload(Sale.batch),
+            joinedload(Sale.delivery),
+        )
+        .filter(or_(Sale.shipping_payment_settled.is_(True), Sale.sale_type == "stock"),
+                Sale.delivery_id.is_(None), Sale.order_status != "Cancelled")
+        .order_by(Sale.id.desc()).all()
+    )
     return jsonify([_sale_json(x) for x in rows])
 
 
@@ -1927,28 +1967,69 @@ def mobile_create_delivery():
 @api_bp.route("/v1/deliveries/<int:delivery_id>/status", methods=("POST",))
 @require_api_token
 def mobile_delivery_status(delivery_id):
-    data=request.get_json(silent=True) or {}
+    data = request.get_json(silent=True) or {}
     try:
-        op,existing=_mobile_operation(data)
-        if existing:return _mobile_replay(existing)
-        d=Delivery.query.get_or_404(delivery_id); status=str(data.get("status") or "")
-        if status not in {Delivery.STATUS_PENDING,Delivery.STATUS_OUT_FOR_DELIVERY,Delivery.STATUS_DELIVERED,Delivery.STATUS_RETURNED}:raise ValueError("Invalid delivery status.")
+        op, existing = _mobile_operation(data)
+        if existing:
+            return _mobile_replay(existing)
+        d = Delivery.query.options(
+            selectinload(Delivery.sales),
+            selectinload(Delivery.status_events).joinedload(DeliveryStatusEvent.changed_by),
+        ).get_or_404(delivery_id)
+        status = str(data.get("status") or "").strip()
+        if status not in {
+            Delivery.STATUS_PENDING, Delivery.STATUS_OUT_FOR_DELIVERY,
+            Delivery.STATUS_DELIVERED, Delivery.STATUS_RETURNED,
+        }:
+            raise ValueError("Invalid delivery status.")
+
         old_status = d.status
-        d.status=status
-        if status==Delivery.STATUS_OUT_FOR_DELIVERY and not d.shipped_at:d.shipped_at=datetime.utcnow()
-        if status==Delivery.STATUS_DELIVERED:
-            d.delivered_at=datetime.utcnow()
-            for s in d.sales:s.order_status="Delivered"
+        for field in ("courier_name", "courier_phone", "recipient_name", "proof_reference", "failure_reason"):
+            if field in data:
+                value = str(data.get(field) or "").strip()
+                setattr(d, field, value or None)
+
+        note = str(data.get("history_note") or "").strip() or None
+        d.status = status
+        now = datetime.utcnow()
+        if status == Delivery.STATUS_OUT_FOR_DELIVERY and not d.shipped_at:
+            d.shipped_at = now
+        if status == Delivery.STATUS_DELIVERED:
+            d.delivered_at = now
+            for sale in d.sales:
+                sale.order_status = "Delivered"
+        elif status == Delivery.STATUS_RETURNED:
+            d.returned_at = now
+            for sale in d.sales:
+                if sale.order_status == "Delivered":
+                    sale.order_status = "Shipped"
+
+        if old_status != status:
+            db.session.add(DeliveryStatusEvent(
+                delivery_id=d.id,
+                from_status=old_status,
+                to_status=status,
+                note=note or d.failure_reason,
+                changed_by_user_id=g.api_user.id,
+                created_at=now,
+            ))
+
         record_audit(
             "delivery.status",
             target_type="delivery",
             target_id=d.id,
-            details={"from": old_status, "to": status, "sale_ids": [s.id for s in d.sales], "source": "api"},
+            details={
+                "from": old_status, "to": status,
+                "sale_ids": [s.id for s in d.sales], "source": "api",
+                "courier_name": d.courier_name,
+                "recipient_name": d.recipient_name,
+            },
             user=g.api_user,
         )
-        return _mobile_finish(op,"delivery_status",200,_delivery_json(d))
+        return _mobile_finish(op, "delivery_status", 200, _delivery_json(d))
     except ValueError as e:
-        db.session.rollback();return jsonify({"error":str(e)}),400
+        db.session.rollback()
+        return jsonify({"error": str(e)}), 400
 
 
 @api_bp.route("/v1/deliveries/<int:delivery_id>/label", methods=("POST",))
