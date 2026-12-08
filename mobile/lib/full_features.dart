@@ -2056,11 +2056,21 @@ class _FulfilmentCentrePageState extends State<FulfilmentCentrePage> {
                   border: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide.none)),
               ),
               const SizedBox(height: 10),
-              SingleChildScrollView(scrollDirection: Axis.horizontal,
-                child: Row(children: ['All', 'Batches', 'Orders', 'Deliveries'].map((tab) =>
-                  Padding(padding: const EdgeInsets.only(right: 7),
-                    child: ChoiceChip(label: Text(tab), selected: filter == tab,
-                      onSelected: (_) => setState(() => filter = tab))).toList())),
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: ['All', 'Batches', 'Orders', 'Deliveries'].map((tab) {
+                    return Padding(
+                      padding: const EdgeInsets.only(right: 7),
+                      child: ChoiceChip(
+                        label: Text(tab),
+                        selected: filter == tab,
+                        onSelected: (_) => setState(() => filter = tab),
+                      ),
+                    );
+                  }).toList(),
+                ),
+              ),
               const SizedBox(height: 10),
               if (filteredBatches.isNotEmpty) ...[
                 _fulfilmentSectionTitle('Shipment batches', filteredBatches.length),
