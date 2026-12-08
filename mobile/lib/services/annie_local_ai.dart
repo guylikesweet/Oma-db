@@ -430,7 +430,8 @@ class AnnieLocalAi {
       'shipment_batches': takeList('shipment_batches', 12),
       'shipment_batch_status_counts': context['shipment_batch_status_counts'],
       'matching_products': takeList('matching_products', 12),
-      'matching_customer_orders': takeList('matching_customer_orders', 10),
+      'matching_customer_orders': takeList('matching_customer_orders', 50),
+      'customer_lookup_terms': takeList('customer_lookup_terms', 10),
       'largest_outstanding_orders_recent_500':
           takeList('largest_outstanding_orders_recent_500', 10),
       'outstanding_product_balance_recent_500_open_orders_ngn':
@@ -501,6 +502,36 @@ class AnnieLocalAi {
 
     if (RegExp(r'\bdemurrage\b').hasMatch(normalizedQuestion)) {
       return "Oma gives customers 5 days after a shipment batch arrives to settle shipping. Demurrage starts on day 6 at ₦150 per piece per day.";
+    }
+
+    final asksOutstanding = RegExp(
+      r'\b(outstanding|owe|owes|owing|unpaid|balance)\b',
+    ).hasMatch(normalizedQuestion);
+    final customerTerms = businessContext['customer_lookup_terms'];
+    if (asksOutstanding && customerTerms is List && customerTerms.isNotEmpty) {
+      final rows = businessContext['matching_customer_orders'];
+      final matches = rows is List
+          ? rows.whereType<Map>().toList()
+          : const <Map>[];
+      if (matches.isEmpty) {
+        return "I couldn't find active orders matching that customer name or order reference. Check the spelling or use the customer's order number. Shipping charges are tracked separately.";
+      }
+      double amount(Object? value) => double.tryParse('$value') ?? 0;
+      final total = matches.fold<double>(
+        0,
+        (sum, row) => sum + amount(row['product_balance_ngn']),
+      );
+      final names = matches
+          .map((row) => '${row['customer'] ?? 'Customer'}')
+          .toSet()
+          .join(', ');
+      final lines = matches.take(20).map((row) {
+        final order = row['order'] ?? 'Order';
+        final balance = amount(row['product_balance_ngn']);
+        final paid = amount(row['product_paid_ngn']);
+        return '• $order: outstanding ₦${balance.toStringAsFixed(2)}; paid ₦${paid.toStringAsFixed(2)}';
+      }).join('\n');
+      return "Outstanding product balance for $names: ₦${total.toStringAsFixed(2)}.\n$lines\n\nThis includes all matching active orders in Oma's records. Shipping is separate.";
     }
 
     await _ensureLoaded();
