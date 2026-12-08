@@ -15,6 +15,7 @@ import 'core/network_errors.dart';
 import 'data/api_client.dart';
 import 'data/app_session.dart';
 import 'services/annie_local_ai.dart';
+import 'annie_private_chat_page.dart';
 
 class ChatPage extends StatefulWidget {
   const ChatPage({super.key, required this.api, this.initialMessageId});
@@ -2096,6 +2097,17 @@ class _ChatPageState extends State<ChatPage> {
       appBar: AppBar(
         title: const Text('Team chat'),
         actions: [
+          if (AppSession.isPrimaryAdmin)
+            IconButton(
+              tooltip: 'Private chat with Annie',
+              onPressed: () => Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => AnniePrivateChatPage(api: widget.api),
+                ),
+              ),
+              icon: const Icon(Icons.auto_awesome_rounded),
+            ),
           IconButton(
             onPressed: () => load(),
             icon: const Icon(Icons.refresh),
