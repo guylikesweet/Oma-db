@@ -175,12 +175,14 @@ class ShipmentBatch(db.Model):
     STATUS_SETTLED = "Payment Settled - Ready for Delivery"
 
     MODE_AIR = "air"
+    MODE_AIR_EXPRESS = "air_express"
+    AIR_MODES = (MODE_AIR, MODE_AIR_EXPRESS)
     MODE_SEA = "sea"
-    MODES = (MODE_AIR, MODE_SEA)
+    MODES = (MODE_AIR, MODE_AIR_EXPRESS, MODE_SEA)
 
     id = db.Column(db.Integer, primary_key=True)
     name = db.Column(db.String(255), nullable=False)
-    transport_mode = db.Column(db.String(10), nullable=False, default=MODE_SEA, server_default=MODE_SEA)
+    transport_mode = db.Column(db.String(20), nullable=False, default=MODE_SEA, server_default=MODE_SEA)
     status = db.Column(db.String(50), default=STATUS_IN_TRANSIT)
     departed_at = db.Column(db.DateTime)
     arrived_at = db.Column(db.DateTime)
@@ -192,11 +194,11 @@ class ShipmentBatch(db.Model):
 
     @property
     def is_air(self):
-        return self.transport_mode == self.MODE_AIR
+        return self.transport_mode in self.AIR_MODES
 
     @property
     def mode_label(self):
-        return "Air" if self.is_air else "Sea"
+        return ("Express Air" if self.transport_mode == self.MODE_AIR_EXPRESS else "Normal Air") if self.is_air else "Sea"
 
     def __repr__(self):
         return f"<ShipmentBatch {self.name}: {self.status}>"
