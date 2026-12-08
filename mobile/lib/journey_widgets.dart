@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'brand_loader.dart';
 import 'data/api_client.dart';
+import 'data/local_database.dart';
 import 'core/network_errors.dart';
 
 /// Compact first-stage journey card for the sale detail screen.
@@ -147,9 +148,10 @@ class _JourneyCardState extends State<JourneyCard> {
 /// The server already exposes the journey engine and manual-stage endpoint;
 /// this page now uses those APIs instead of displaying the old placeholder.
 class JourneyPage extends StatefulWidget {
-  const JourneyPage({super.key, required this.api});
+  const JourneyPage({super.key, required this.api, this.local});
 
   final ApiClient api;
+  final LocalDatabase? local;
 
   @override
   State<JourneyPage> createState() => _JourneyPageState();
@@ -182,13 +184,15 @@ class _JourneyPageState extends State<JourneyPage> {
           .map((row) => Map<String, dynamic>.from(row))
           .where((row) => row['id'] != null)
           .toList();
-
-      if (mounted) {
-        setState(() => sales = loaded);
-      }
+      if (widget.local != null) await widget.local!.cacheSalesSnapshot(raw);
+      if (mounted) setState(() => sales = loaded);
     } catch (e) {
+      final cached = widget.local == null ? <Map<String, dynamic>>[] : await widget.local!.cachedSales();
       if (mounted) {
-        setState(() => error = '${e}');
+        setState(() {
+          sales = cached;
+          error = cached.isNotEmpty ? 'Offline view — showing saved order records.' : e.toString();
+        });
       }
     } finally {
       if (mounted) {
