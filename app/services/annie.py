@@ -350,6 +350,7 @@ def build_business_context(user, question):
         "owe", "owes", "owing", "outstanding", "balance", "pay", "paid",
         "still", "are", "is", "the", "our", "for", "of", "in", "on", "at", "show", "list", "find",
         "tell", "me", "about", "have", "has", "this", "that", "with", "current", "available", "pieces", "piece",
+        "does", "do", "did", "called", "named", "name", "please", "mr", "mrs", "miss",
     }
     lookup_terms = [
         term for term in re.findall(r"[a-z0-9-]{3,}", question_lower)
