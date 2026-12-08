@@ -11,7 +11,8 @@ at once, using that month's rate (the month of arrival). Settling a sale's shipp
 just a confirmation flag — it doesn't recalculate anything — and it's
 what individually unlocks that one sale for delivery, not the whole batch.
 """
-from datetime import date, datetime
+from datetime import datetime
+from zoneinfo import ZoneInfo
 from decimal import Decimal
 
 from app import db
@@ -156,7 +157,7 @@ def mark_arrived(batch_id):
     # The batch's method decides the volume rate. An air batch can't arrive
     # until this month's air rate has been set — never charged as zero.
     try:
-        volume_rate = get_volume_rate(batch.transport_mode, date.today())
+        volume_rate = get_volume_rate(batch.transport_mode, datetime.now(ZoneInfo('Africa/Lagos')).date())
     except RateMissingError as e:
         raise BatchValidationError(str(e))
     packing_rate = get_rate_per_kg()
