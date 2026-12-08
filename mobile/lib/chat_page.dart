@@ -71,6 +71,8 @@ class _ChatPageState extends State<ChatPage> {
   bool _initialMessageHandled = false;
   bool _loadingOlder = false;
   bool _hasOlderMessages = true;
+  bool _showTeamIntro = true;
+  Timer? _teamIntroTimer;
 
   @override
   void initState() {
@@ -80,12 +82,16 @@ class _ChatPageState extends State<ChatPage> {
     load();
     _loadMentionUsers();
     _scheduleNextPoll();
+    _teamIntroTimer = Timer(const Duration(seconds: 7), () {
+      if (mounted) setState(() => _showTeamIntro = false);
+    });
   }
 
   @override
   void dispose() {
     poller?.cancel();
     poller = null;
+    _teamIntroTimer?.cancel();
     composer.removeListener(_onComposerChanged);
     scroll.removeListener(_onScrollChanged);
     composer.dispose();
@@ -2110,18 +2116,19 @@ class _ChatPageState extends State<ChatPage> {
                       ),
                     ],
                   ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(14, 10, 14, 7),
+                if (_showTeamIntro)
+                  Padding(
+                  padding: const EdgeInsets.fromLTRB(10, 7, 10, 5),
                   child: Container(
                     width: double.infinity,
-                    padding: const EdgeInsets.fromLTRB(15, 13, 15, 13),
+                    padding: const EdgeInsets.fromLTRB(11, 9, 11, 9),
                     decoration: BoxDecoration(
                       gradient: const LinearGradient(
                         begin: Alignment.centerLeft,
                         end: Alignment.centerRight,
                         colors: [Color(0xFF073B2C), Color(0xFF087653)],
                       ),
-                      borderRadius: BorderRadius.circular(19),
+                      borderRadius: BorderRadius.circular(14),
                       boxShadow: [
                         BoxShadow(
                           color: const Color(0xFF07583F).withValues(alpha: .12),
@@ -2133,11 +2140,11 @@ class _ChatPageState extends State<ChatPage> {
                     child: Row(
                       children: [
                         Container(
-                          width: 40,
-                          height: 40,
+                          width: 34,
+                          height: 34,
                           decoration: BoxDecoration(
                             color: Colors.white.withValues(alpha: .13),
-                            borderRadius: BorderRadius.circular(13),
+                            borderRadius: BorderRadius.circular(10),
                             border: Border.all(color: Colors.white.withValues(alpha: .16)),
                           ),
                           child: const Icon(Icons.forum_rounded, color: Colors.white, size: 20),
@@ -2151,7 +2158,7 @@ class _ChatPageState extends State<ChatPage> {
                                 style: TextStyle(color: Color(0xFFBCE8D5), fontSize: 9,
                                   fontWeight: FontWeight.w900, letterSpacing: 1.2)),
                               SizedBox(height: 4),
-                              Text('Conversations that move business forward',
+                              Text('Advanced platform AI assistant is in the chat',
                                 maxLines: 1, overflow: TextOverflow.ellipsis,
                                 style: TextStyle(color: Colors.white, fontSize: 12,
                                   fontWeight: FontWeight.w700)),
@@ -2173,7 +2180,7 @@ class _ChatPageState extends State<ChatPage> {
                         )
                       : ListView.builder(
                           controller: scroll,
-                          padding: const EdgeInsets.symmetric(vertical: 8),
+                          padding: const EdgeInsets.symmetric(vertical: 4),
                           itemCount: messages.length,
                           itemBuilder: (_, index) =>
                               _messageBubble(messages[index]),
