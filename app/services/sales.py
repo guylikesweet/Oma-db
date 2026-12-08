@@ -44,7 +44,7 @@ def line_shipping_cost(mode, line_cbm, line_volumetric_kg, line_kg, volume_rate,
       air: (volumetric kg x air rate)     + (actual kg x packing rate)
     The single formula behind every shipping figure.
     """
-    if mode == ShipmentBatch.MODE_AIR:
+    if mode in ShipmentBatch.AIR_MODES:
         volume_part = (line_volumetric_kg or Decimal("0")) * volume_rate
     else:
         volume_part = (line_cbm or Decimal("0")) * volume_rate
@@ -106,7 +106,7 @@ def shared_space_discount_for_line(item, mode, volume_rate):
     percent = Decimal(str(getattr(item, "shared_space_discount_percent", None) or 0))
     if percent <= 0:
         return Decimal("0")
-    if mode == ShipmentBatch.MODE_AIR:
+    if mode in ShipmentBatch.AIR_MODES:
         volume_charge = (item_volumetric_kg(item) or Decimal("0")) * volume_rate
     else:
         volume_charge = (item.line_cbm or Decimal("0")) * volume_rate
