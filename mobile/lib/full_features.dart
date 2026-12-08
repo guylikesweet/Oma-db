@@ -3605,7 +3605,16 @@ class _DeliveryDetailPageState
           .toList();
       error = null;
     } catch (e) {
-      error = userFacingError(e);
+      final cachedDeliveries = await widget.repo.local.cachedDeliveries();
+      final saved = cachedDeliveries.where((row) => row['id'] == id);
+      if (saved.isNotEmpty) delivery = saved.first;
+      final cachedSales = await widget.repo.local.cachedSales();
+      final ids = ((delivery['sale_ids'] as List?) ?? []).toSet();
+      sales = cachedSales.where((sale) => ids.contains(sale['id']))
+          .map((sale) => Map<String, dynamic>.from(sale)).toList();
+      error = sales.isNotEmpty || saved.isNotEmpty
+          ? 'Offline view — showing saved parcel and order information. Updates require internet.'
+          : userFacingError(e);
     }
 
     if (mounted) setState(() => loading = false);
