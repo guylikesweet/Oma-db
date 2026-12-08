@@ -231,12 +231,17 @@ def current_stage_key(sale):
 def set_manual_stage(sale, stage, user_id=None):
     """Set the exact current milestone for one sale, forwards or backwards."""
     stage = (stage or "").strip()
-    flow = list(flow_for(sale))
+    allowed = list(manual_stages_for(sale))
 
-    if stage not in flow:
-        names = ", ".join(stage_label(k) for k in flow)
+    if stage not in allowed:
+        if stage in flow_for(sale):
+            raise JourneyError(
+                f"{sale.order_id or sale.id}: {stage_label(stage)} is updated automatically "
+                "from shipment and delivery records and cannot be set manually."
+            )
+        names = ", ".join(stage_label(k) for k in allowed)
         raise JourneyError(
-            f"{sale.order_id or sale.id}: choose one of the order milestones: {names}."
+            f"{sale.order_id or sale.id}: choose one of the manual milestones: {names}."
         )
     if sale.order_status == "Cancelled":
         raise JourneyError(f"{sale.order_id or sale.id}: the order is cancelled.")
