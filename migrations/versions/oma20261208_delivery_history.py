@@ -51,6 +51,49 @@ def upgrade():
         if_not_exists=True,
     )
 
+    # Preserve the status transitions already recorded in the existing audit
+    # log so the new parcel timeline does not begin only from this release.
+    if sa.inspect(op.get_bind()).has_table("audit_log"):
+        op.execute("""
+            INSERT INTO delivery_status_events
+                (delivery_id, from_status, to_status, note, changed_by_user_id, created_at)
+            SELECT target_id::INTEGER,
+                   details_json::jsonb ->> 'from',
+                   details_json::jsonb ->> 'to',
+                   NULL,
+                   user_id,
+                   created_at
+            FROM audit_log
+            WHERE action = 'delivery.status'
+              AND target_type = 'delivery'
+              AND target_id ~ '^[0-9]+
+
+
+def downgrade():
+    # Retain operational history and proof references; a downgrade must not
+    # erase records needed to investigate a delivery dispute.
+    pass
+
+              AND COALESCE(details_json, '') <> ''
+        """)
+        op.execute("""
+            INSERT INTO delivery_status_events
+                (delivery_id, from_status, to_status, note, changed_by_user_id, created_at)
+            SELECT target_id::INTEGER, NULL, 'Pending', 'Delivery created',
+                   user_id, created_at
+            FROM audit_log
+            WHERE action = 'delivery.create'
+              AND target_type = 'delivery'
+              AND target_id ~ '^[0-9]+
+
+
+def downgrade():
+    # Retain operational history and proof references; a downgrade must not
+    # erase records needed to investigate a delivery dispute.
+    pass
+
+        """)
+
 
 def downgrade():
     # Retain operational history and proof references; a downgrade must not
