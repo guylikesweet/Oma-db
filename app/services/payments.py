@@ -57,20 +57,23 @@ def build_batch_payment_reminders(batch, now=None):
         discount_estimate = Decimal("0")
         for sale in sales:
             for item in sale.items:
-                if not item.shared_space_eligible or item.shared_space_discount_percent is None:
+                if not getattr(item, "shared_space_eligible", False) or getattr(item, "shared_space_discount_percent", None) is None:
                     continue
-                line_estimate = item.line_shipping_estimate or Decimal("0")
+                line_estimate = getattr(item, "line_shipping_estimate", None) or Decimal("0")
                 if batch.is_air:
                     from app.services.rates import get_air_rate_for_month, get_rate_per_kg
                     from app.services.sales import line_shipping_cost, item_volumetric_kg, item_weight_kg
-                    air_rate = get_air_rate_for_month(now.date())
+                    air_rate = get_air_rate_for_month(
+                        now.date(),
+                        rate_type=("express" if getattr(batch, "transport_mode", "air") == "air_express" else "normal"),
+                    )
                     if air_rate is None:
                         continue
                     line_estimate = line_shipping_cost("air", item.line_cbm, item_volumetric_kg(item), item_weight_kg(item), air_rate, get_rate_per_kg())
                 from app.services.rates import get_rate_per_kg
                 from app.services.sales import item_weight_kg
                 volume_charge = max(Decimal("0"), line_estimate - (item_weight_kg(item) * get_rate_per_kg()))
-                discount_estimate += volume_charge * Decimal(str(item.shared_space_discount_percent)) / Decimal("100")
+                discount_estimate += volume_charge * Decimal(str(getattr(item, "shared_space_discount_percent", 0))) / Decimal("100")
         outstanding = sum((_balance(s) for s in sales), Decimal("0"))
         pieces = sum((_pieces(s) for s in sales), 0)
         orders = "\n".join(f"• {s.order_id or '#'+str(s.id)} — {', '.join((i.product.name if i.product else 'Product') + (' x'+str(i.qty) if i.qty > 1 else '') for i in s.items)}" for s in sales)
