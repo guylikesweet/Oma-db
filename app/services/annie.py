@@ -374,25 +374,40 @@ def build_business_context(user, question):
             if len(matching_products) >= 15:
                 break
     matching_sales = []
-    if customer_lookup_requested and lookup_terms:
-        for sale in active_sales:
+    if customer_lookup_requested:
+        # Customer balances must not be guessed from only the 500 most recent
+        # orders. Search the complete active sales ledger and require every
+        # meaningful name token to match, avoiding accidental matches on a
+        # common first name or an unrelated order number.
+        customer_search_sales = Sale.query.filter(
+            Sale.order_status != "Cancelled"
+        ).order_by(desc(Sale.created_at)).all()
+        for sale in customer_search_sales:
             searchable = " ".join([
                 sale.customer_name or "", sale.order_id or "", str(sale.id),
                 sale.batch.name if sale.batch else "",
             ]).casefold()
-            if any(term in searchable for term in lookup_terms):
-                paid = sum((Decimal(str(p.amount or 0)) for p in sale.payments), Decimal("0"))
-                matching_sales.append({
-                    "order": sale.order_id or f"#{sale.id}",
-                    "customer": sale.customer_name or "Customer",
-                    "status": sale.order_status,
-                    "payment_status": sale.payment_status,
-                    "product_paid_ngn": float(paid),
-                    "product_balance_ngn": float(max(Decimal("0"), Decimal(str(sale.subtotal_amount or 0)) - paid)),
-                    "batch": sale.batch.name if sale.batch else None,
-                    "pieces": sum(int(item.qty or 0) for item in sale.items),
-                })
-            if len(matching_sales) >= 12:
+            if lookup_terms and not all(term in searchable for term in lookup_terms):
+                continue
+            paid = sum((
+                Decimal(str(payment.amount or 0))
+                for payment in sale.payments
+                if getattr(payment, "voided_at", None) is None
+            ), Decimal("0"))
+            balance = max(Decimal("0"), Decimal(str(sale.subtotal_amount or 0)) - paid)
+            if balance <= 0:
+                continue
+            matching_sales.append({
+                "order": sale.order_id or f"#{sale.id}",
+                "customer": sale.customer_name or "Customer",
+                "status": sale.order_status,
+                "payment_status": sale.payment_status,
+                "product_paid_ngn": float(paid),
+                "product_balance_ngn": float(balance),
+                "batch": sale.batch.name if sale.batch else None,
+                "pieces": sum(int(item.qty or 0) for item in sale.items),
+            })
+            if len(matching_sales) >= 50:
                 break
 
     context = {
@@ -550,18 +565,31 @@ def answer_question(user, question):
                 "Open the relevant shipment batch in Oma to see the current shipping settlement and demurrage."
             )
         rows = context.get("matching_customer_orders") or context.get("largest_outstanding_orders_recent_500") or []
-        header = "Matching customer/order balances:" if context.get("matching_customer_orders") else "Outstanding balances in the 500 most recent active orders:"
+        if context.get("matching_customer_orders"):
+            customer_names = list(dict.fromkeys(row.get("customer") or "Customer" for row in rows))
+            customer_total = sum((Decimal(str(row.get("product_balance_ngn") or 0)) for row in rows), Decimal("0"))
+            details = list_lines(
+                rows[:20],
+                lambda row: (
+                    f"{row.get('customer') or 'Customer'} · {row.get('order') or 'order'}: "
+                    f"outstanding {money(row.get('product_balance_ngn'))}; paid {money(row.get('product_paid_ngn'))}"
+                    + (f" · {row['batch']}" if row.get("batch") else "")
+                ),
+                "No unpaid orders were found for that customer.",
+            )
+            return (
+                f"Outstanding product balance for {', '.join(customer_names)}: {money(customer_total)}.\n"
+                f"{details}\n\nThis total includes all matching active orders in Oma's records. "
+                "Shipping charges are tracked separately."
+            )
+        rows = context.get("largest_outstanding_orders_recent_500") or []
         details = list_lines(
             rows[:10],
-            lambda row: (
-                f"{row.get('customer') or 'Customer'} ({row.get('order') or 'order'}): "
-                f"{money(row.get('product_balance_ngn'))}"
-                + (f" — {row['batch']}" if row.get("batch") else "")
-            ),
-            "I couldn't find matching unpaid orders in the available records.",
+            lambda row: f"{row.get('customer') or 'Customer'} ({row.get('order') or 'order'}): {money(row.get('product_balance_ngn'))}",
+            "I couldn't find unpaid orders in the available records.",
         )
         total = context.get("outstanding_product_balance_recent_500_open_orders_ngn")
-        return f"{header}\n{details}\n\nRecent-order outstanding total: {money(total)}. This is not a full-company total."
+        return f"Outstanding balances among the 500 most recent active orders:\n{details}\n\nRecent-order outstanding total: {money(total)}. This is not a full-company total."
 
     if any(word in lowered for word in ("batch", "shipment", "in transit", "arrived")):
         rows = context.get("shipment_batches", [])
