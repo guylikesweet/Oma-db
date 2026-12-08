@@ -45,6 +45,17 @@ def build_batch_payment_reminders(batch, now=None):
         name = next(((s.customer_name or "").strip() for s in sales if (s.customer_name or "").strip()), "Customer")
         raw_phone = next(((s.customer_phone or "").strip() for s in sales if (s.customer_phone or "").strip()), phone)
         def sale_estimate(sale):
+            if batch.is_air and getattr(batch, "transport_mode", "air") == "air_express":
+                # The sale-time Air estimate is Normal Air. Rebuild the
+                # reminder estimate with Express pricing to avoid showing
+                # customers a misleadingly low figure.
+                from app.services.rates import get_air_rate_for_month, get_rate_per_kg
+                from app.services.sales import shipping_cost_for_items
+                express_rate = get_air_rate_for_month(now.date(), rate_type="express")
+                if express_rate is not None:
+                    return shipping_cost_for_items(
+                        sale.items, "air", express_rate, get_rate_per_kg()
+                    )
             mode_estimate = (
                 sale.estimated_shipping_air if batch.is_air
                 else sale.estimated_shipping_sea
