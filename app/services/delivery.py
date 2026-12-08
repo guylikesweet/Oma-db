@@ -165,7 +165,7 @@ def find_name_matches():
     }
 
 
-def create_delivery(sale_ids, method, consolidation_type=None, delivery_address=None, notes=None):
+def create_delivery(sale_ids, method, consolidation_type=None, delivery_address=None, notes=None, user_id=None):
     """
     sale_ids: list of Sale ids to include in this delivery (1 = single, 2+ = consolidated).
     consolidation_type: ignored — it is now worked out from what the sales actually share
@@ -205,6 +205,7 @@ def create_delivery(sale_ids, method, consolidation_type=None, delivery_address=
         from_status=None,
         to_status=Delivery.STATUS_PENDING,
         note="Delivery created",
+        changed_by_user_id=user_id,
     ))
 
     for sale in sales:
