@@ -3240,28 +3240,6 @@ class _DeliveriesPageState
     }
   }
 
-  Future<void> updateStatus(
-    int id,
-    String status,
-  ) async {
-    try {
-      if (kIsWeb) {
-        await widget.api.updateDeliveryStatus(id, {'status': status});
-      } else {
-        await widget.repo.queueDeliveryStatus(id, status);
-        await widget.repo.syncOnce();
-      }
-
-      await load();
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(userFacingError(e))),
-        );
-      }
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -3480,27 +3458,11 @@ class _DeliveriesPageState
                             return;
                           }
 
-                          await updateStatus(
-                            id,
-                            value,
-                          );
+                          // Status changes are handled on the detail page so
+                          // courier/recipient/proof details are captured together.
+                          return;
                         },
                         itemBuilder: (_) => const [
-                          PopupMenuItem(
-                            value: 'Pending',
-                            child: Text('Pending'),
-                          ),
-                          PopupMenuItem(
-                            value: 'Out for Delivery',
-                            child: Text(
-                              'Out for Delivery',
-                            ),
-                          ),
-                          PopupMenuItem(
-                            value: 'Delivered',
-                            child: Text('Delivered'),
-                          ),
-                          PopupMenuDivider(),
                           PopupMenuItem(
                             value: 'label',
                             child: Text(
