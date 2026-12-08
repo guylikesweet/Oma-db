@@ -454,6 +454,7 @@ def build_business_context(user, question):
             "sales_count": len(d.sales),
         } for d in deliveries],
         "matching_customer_orders": matching_sales,
+        "customer_lookup_terms": lookup_terms if customer_lookup_requested else [],
         "data_scope_note": "Outstanding balance covers at most the 500 most recent active orders; do not present it as a complete company-wide total.",
     }
     if user.is_admin:
@@ -560,8 +561,16 @@ def answer_question(user, question):
                 "Shipping charges and demurrage are separate from product-payment balances. "
                 "Open the relevant shipment batch in Oma to see the current shipping settlement and demurrage."
             )
-        rows = context.get("matching_customer_orders") or context.get("largest_outstanding_orders_recent_500") or []
-        if context.get("matching_customer_orders"):
+        customer_terms = context.get("customer_lookup_terms") or []
+        customer_rows = context.get("matching_customer_orders") or []
+        if customer_terms and not customer_rows:
+            return (
+                "I couldn't find any active orders matching that customer name or order reference. "
+                "Check the spelling or use the customer's order number. "
+                "Shipping charges are tracked separately."
+            )
+        rows = customer_rows or context.get("largest_outstanding_orders_recent_500") or []
+        if customer_rows:
             customer_names = list(dict.fromkeys(row.get("customer") or "Customer" for row in rows))
             customer_total = sum((Decimal(str(row.get("product_balance_ngn") or 0)) for row in rows), Decimal("0"))
             details = list_lines(
