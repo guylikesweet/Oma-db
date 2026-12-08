@@ -237,7 +237,8 @@ def _change_notification_for_audit(
 
     elif action == "batch.create":
         batch_name = details.get("name") or "A shipment batch"
-        mode = str(details.get("transport_mode") or "sea").upper()
+        raw_mode = str(details.get("transport_mode") or "sea").lower()
+        mode = {"air": "Normal Air", "air_express": "Express Air", "sea": "Sea"}.get(raw_mode, raw_mode.replace("_", " ").title())
         title = "New shipment batch"
         body = f"{batch_name} was created for {mode} shipment."
 
