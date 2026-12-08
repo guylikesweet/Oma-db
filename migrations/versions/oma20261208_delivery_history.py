@@ -35,6 +35,15 @@ def upgrade():
             sa.Column("changed_by_user_id", sa.Integer(), sa.ForeignKey("users.id", ondelete="SET NULL"), nullable=True),
             sa.Column("created_at", sa.DateTime(), nullable=False, server_default=sa.func.now()),
         )
+    for table, name, columns in (
+        ("sales", "ix_sales_batch_id", ["batch_id"]),
+        ("sales", "ix_sales_delivery_id", ["delivery_id"]),
+        ("deliveries", "ix_deliveries_status", ["status"]),
+        ("shipment_batches", "ix_shipment_batches_status", ["status"]),
+    ):
+        existing = {item["name"] for item in sa.inspect(op.get_bind()).get_indexes(table)}
+        if name not in existing:
+            op.create_index(name, table, columns)
     op.create_index(
         "ix_delivery_status_events_delivery_id",
         "delivery_status_events",
