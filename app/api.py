@@ -1475,15 +1475,15 @@ def mobile_product_cost_calculator():
 
         if supplier_cost < 0 or length < 0 or width < 0 or height < 0 or actual_weight < 0 or markup < 0:
             raise ValueError("Costs, dimensions, weight and markup cannot be negative.")
-        if mode not in {"sea", "air"}:
-            raise ValueError("Shipping mode must be sea or air.")
+        if mode not in {"sea", "air", "air_express"}:
+            raise ValueError("Shipping mode must be Sea, Normal Air, or Express Air.")
 
         cbm = (length * width * height) / Decimal("1000000")
         volumetric_kg = (length * width * height) / Decimal("5000")
         volume_rate = (
             get_rate_for_month(date.today())
             if mode == "sea"
-            else get_air_rate_for_month(date.today())
+            else get_air_rate_for_month(date.today(), rate_type=("express" if mode == "air_express" else "normal"))
         )
         if volume_rate is None:
             raise RateMissingError("No shipping rate is configured for this month.")
@@ -1498,6 +1498,7 @@ def mobile_product_cost_calculator():
 
         return jsonify({
             "mode": mode,
+            "mode_label": ("Express Air" if mode == "air_express" else ("Normal Air" if mode == "air" else "Sea")),
             "supplier_cost": float(supplier_cost),
             "cbm": float(cbm),
             "volumetric_kg": float(volumetric_kg),
