@@ -151,6 +151,33 @@ class LocalDatabase {
     });
   }
 
+  Future<void> cacheSalesSnapshot(List<dynamic> sales) async {
+    final database = await db;
+    await database.transaction((txn) async {
+      for (final raw in sales) {
+        if (raw is! Map) continue;
+        final sale = Map<String, dynamic>.from(raw);
+        if (sale['id'] == null) continue;
+        await _upsertSale(txn, sale);
+      }
+    });
+  }
+
+  Future<List<Map<String, dynamic>>> cachedSales() async {
+    final rows = await (await db).query(
+      'sales',
+      where: 'id > 0 AND local_only = 0',
+      orderBy: 'id DESC',
+    );
+    return rows.map((row) {
+      final raw = row['raw_json']?.toString();
+      if (raw != null && raw.isNotEmpty) {
+        try { return Map<String, dynamic>.from(jsonDecode(raw) as Map); } catch (_) {}
+      }
+      return Map<String, dynamic>.from(row);
+    }).toList();
+  }
+
   Future<List<Map<String, dynamic>>> cachedBatches() async {
     final rows = await (await db).query('batches', orderBy: 'id DESC');
     return rows.map((row) {
