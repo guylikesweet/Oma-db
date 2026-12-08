@@ -303,13 +303,13 @@ def build_business_context(user, question):
         max(
             Decimal("0"),
             Decimal(str(s.subtotal_amount or 0))
-            - sum((Decimal(str(p.amount or 0)) for p in s.payments), Decimal("0")),
+            - sum((Decimal(str(p.amount or 0)) for p in s.payments if getattr(p, "voided_at", None) is None), Decimal("0")),
         )
         for s in active_sales
     ), Decimal("0"))
     top_outstanding_orders = []
     for sale in active_sales:
-        paid = sum((Decimal(str(p.amount or 0)) for p in sale.payments), Decimal("0"))
+        paid = sum((Decimal(str(p.amount or 0)) for p in sale.payments if getattr(p, "voided_at", None) is None), Decimal("0"))
         balance = max(Decimal("0"), Decimal(str(sale.subtotal_amount or 0)) - paid)
         if balance > 0:
             top_outstanding_orders.append({
