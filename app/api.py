@@ -1480,10 +1480,11 @@ def mobile_product_cost_calculator():
 
         cbm = (length * width * height) / Decimal("1000000")
         volumetric_kg = (length * width * height) / Decimal("5000")
+        rate_month = datetime.now(ZoneInfo("Africa/Lagos")).date()
         volume_rate = (
-            get_rate_for_month(date.today())
+            get_rate_for_month(rate_month)
             if mode == "sea"
-            else get_air_rate_for_month(date.today(), rate_type=("express" if mode == "air_express" else "normal"))
+            else get_air_rate_for_month(rate_month, rate_type=("express" if mode == "air_express" else "normal"))
         )
         if volume_rate is None:
             raise RateMissingError("No shipping rate is configured for this month.")
