@@ -1845,30 +1845,42 @@ class _ChatPageState extends State<ChatPage> {
     }
   }
 
-  Widget _annieActionButtons() {
+  String? _annieShortcutFor(Map<String, dynamic> message) {
+    if (message['sender_is_bot'] != true || message['deleted'] == true) return null;
+    final index = messages.indexOf(message);
+    if (index <= 0) return null;
+    final prompt = '${messages[index - 1]['content'] ?? ''}'.toLowerCase();
+    if (!RegExp(r'(?<![a-z0-9_])@annie\b').hasMatch(prompt)) return null;
+    if (RegExp(r'\b(receipt|invoice|proof of payment)\b').hasMatch(prompt)) return 'receipt';
+    if (RegExp(r'\b(order|sale)\s*(details?|information|record)\b|\bdetails?\s*(of|for)\s*(the\s*)?(order|sale)\b').hasMatch(prompt)) return 'details';
+    if (RegExp(r'\b(sales?\s*(record|history|list)|recorded sales|sale records)\b').hasMatch(prompt)) return 'sales';
+    return null;
+  }
+
+  Widget _annieActionButtons(String action) {
+    final label = switch (action) {
+      'receipt' => 'Open receipt',
+      'details' => 'View order details',
+      _ => 'View sales record',
+    };
+    final icon = switch (action) {
+      'receipt' => Icons.receipt_long_rounded,
+      'details' => Icons.search_rounded,
+      _ => Icons.point_of_sale_rounded,
+    };
     return Padding(
-      padding: const EdgeInsets.only(top: 7),
-      child: Wrap(
-        spacing: 6,
-        runSpacing: 4,
+      padding: const EdgeInsets.only(top: 6),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          Text("Here's a shortcut to the information you requested.",
+            style: Theme.of(context).textTheme.bodySmall),
+          const SizedBox(height: 4),
           ActionChip(
-            avatar: const Icon(Icons.point_of_sale_rounded, size: 16),
-            label: const Text('Sales'),
+            avatar: Icon(icon, size: 16),
+            label: Text(label),
             visualDensity: VisualDensity.compact,
-            onPressed: () => _openAnnieSales(),
-          ),
-          ActionChip(
-            avatar: const Icon(Icons.receipt_long_rounded, size: 16),
-            label: const Text('Receipts'),
-            visualDensity: VisualDensity.compact,
-            onPressed: () => _openAnnieSales(receiptsOnly: true),
-          ),
-          ActionChip(
-            avatar: const Icon(Icons.search_rounded, size: 16),
-            label: const Text('Order details'),
-            visualDensity: VisualDensity.compact,
-            onPressed: () => _openAnnieSales(),
+            onPressed: () => _openAnnieSales(receiptsOnly: action == 'receipt'),
           ),
         ],
       ),
@@ -2090,8 +2102,8 @@ class _ChatPageState extends State<ChatPage> {
                                               ? Colors.white
                                               : scheme.onSurface,
                                     ),
-                                  if (message['sender_is_bot'] == true && !deleted)
-                                    _annieActionButtons(),
+                                  if (!deleted && _annieShortcutFor(message) case final shortcut?)
+                                    _annieActionButtons(shortcut),
                                   if (message['edited'] == true && !deleted)
                                     Text(
                                       'edited',
