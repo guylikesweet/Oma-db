@@ -3822,46 +3822,43 @@ class _MonthlyRates extends StatefulWidget {
 }
 
 class _MonthlyRatesState extends State<_MonthlyRates> {
-  bool air = false;
+  String selectedRate = 'sea';
 
   @override
   Widget build(BuildContext context) {
+    final air = selectedRate != 'sea';
+    final rateType = air ? selectedRate : 'normal';
     return Column(
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-          child: SegmentedButton<bool>(
+          padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
+          child: SegmentedButton<String>(
+            showSelectedIcon: false,
             segments: const [
-              ButtonSegment(
-                value: false,
-                label: Text('Sea'),
-                icon: Icon(Icons.directions_boat),
-              ),
-              ButtonSegment(
-                value: true,
-                label: Text('Air'),
-                icon: Icon(Icons.flight),
-              ),
+              ButtonSegment(value: 'sea', label: Text('Sea'), icon: Icon(Icons.directions_boat)),
+              ButtonSegment(value: 'normal', label: Text('Normal Air'), icon: Icon(Icons.flight)),
+              ButtonSegment(value: 'express', label: Text('Express Air'), icon: Icon(Icons.bolt)),
             ],
-            selected: {air},
-            onSelectionChanged: (value) => setState(() => air = value.first),
+            selected: {selectedRate},
+            onSelectionChanged: (value) => setState(() => selectedRate = value.first),
           ),
         ),
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
           child: Text(
-            air
-                ? 'Air: ₦ per volumetric kg, used for batches that travel by air.'
-                : 'Sea: ₦ per CBM, used for batches that travel by sea.',
+            selectedRate == 'sea'
+                ? 'Sea freight · ₦ per CBM'
+                : (selectedRate == 'express' ? 'Express Air' : 'Normal Air') + ' · ₦ per volumetric kg',
             style: const TextStyle(color: Colors.grey, fontSize: 12),
           ),
         ),
         Expanded(
           child: _RateList(
-            key: ValueKey(air),
+            key: ValueKey(selectedRate),
             api: widget.api,
             courier: false,
             air: air,
+            airType: rateType,
             isAdmin: widget.isAdmin,
           ),
         ),
@@ -3876,6 +3873,7 @@ class _RateList extends StatefulWidget {
     required this.api,
     required this.courier,
     this.air = false,
+    this.airType = 'normal',
     this.isAdmin = false,
   });
 
@@ -3884,6 +3882,7 @@ class _RateList extends StatefulWidget {
 
   /// Monthly AIR rates (₦ per volumetric kg). false = courier or monthly SEA (₦ per CBM).
   final bool air;
+  final String airType;
   final bool isAdmin;
 
   @override
@@ -3906,7 +3905,7 @@ class _RateListState extends State<_RateList> {
       rows = widget.courier
           ? await widget.api.courierRates()
           : widget.air
-              ? await widget.api.airRates()
+              ? (await widget.api.airRates()).where((row) => (row is Map ? (row['rate_type'] ?? 'normal') : 'normal') == widget.airType).toList()
               : await widget.api.monthlyRates();
     } catch (_) {}
 
@@ -3933,14 +3932,18 @@ class _RateListState extends State<_RateList> {
           content: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              TextField(
-                controller: first,
-                decoration: InputDecoration(
-                  labelText: widget.courier
-                      ? 'State'
-                      : 'Month (YYYY-MM-DD)',
+              if (widget.courier)
+                TextField(controller: first, decoration: const InputDecoration(labelText: 'State')),
+              if (!widget.courier)
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    'Effective month: ' + DateTime.now().year.toString() + '-' +
+                        DateTime.now().month.toString().padLeft(2, '0') +
+                        ' (assigned automatically)',
+                    style: Theme.of(dialogContext).textTheme.bodySmall,
+                  ),
                 ),
-              ),
               const SizedBox(height: 14),
               TextField(
                 controller: rate,
@@ -4004,12 +4007,11 @@ class _RateListState extends State<_RateList> {
         });
       } else if (widget.air) {
         await widget.api.createAirRate({
-          'month': first.text.trim(),
+          'rate_type': widget.airType,
           'rate_per_kg': parsedRate,
         });
       } else {
         await widget.api.createMonthlyRate({
-          'month': first.text.trim(),
           'rate_per_cbm': parsedRate,
         });
       }
@@ -4047,13 +4049,14 @@ class _RateListState extends State<_RateList> {
           content: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              TextField(
-                controller: first,
-                decoration:
-                    const InputDecoration(
-                  labelText: 'State or month',
+              if (widget.courier)
+                TextField(controller: first, decoration: const InputDecoration(labelText: 'State')),
+              if (!widget.courier)
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text('Effective month: ' + (row['month']?.toString() ?? '') + ' · system-managed',
+                    style: Theme.of(dialogContext).textTheme.bodySmall),
                 ),
-              ),
               const SizedBox(height: 14),
               TextField(
                 controller: rate,
@@ -4113,7 +4116,7 @@ class _RateListState extends State<_RateList> {
         await widget.api.updateAirRate(
           id,
           {
-            'month': first.text.trim(),
+            'rate_type': widget.airType,
             'rate_per_kg': parsedRate,
           },
         );
@@ -4121,7 +4124,6 @@ class _RateListState extends State<_RateList> {
         await widget.api.updateMonthlyRate(
           id,
           {
-            'month': first.text.trim(),
             'rate_per_cbm': parsedRate,
           },
         );
