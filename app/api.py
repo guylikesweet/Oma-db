@@ -34,7 +34,7 @@ from app.access import require_admin_api
 from app.models import (
     User, Product, Sale, SaleItem, SalePayment, Shipping, Delivery, ShipmentBatch,
     CourierRate, MonthlyShippingRate, MonthlyAirRate, StockLog, MobileOperation, MobileChange, AuditLog, PushDevice,
-    ChatMessage, ChatMention, ChatReaction, NotificationOutbox,
+    ChatMessage, ChatMention, ChatReaction, NotificationOutbox, AnniePrivateMessage,
 )
 from app.services.sales import create_sale, SaleValidationError, shipping_cost_for_items, refresh_sale_profit
 from app.services.rates import get_rate_for_month, get_air_rate_for_month, get_volume_rate, get_rate_per_kg, RateMissingError
@@ -3235,3 +3235,128 @@ def mobile_clear_test_data():
     except ValueError as e:
         return jsonify({'error':str(e)}),400
     return jsonify({'ok':True,'counts':counts})
+
+# ---------------------------------------------------------------------------
+# PRIVATE ANNIE — owner-only executive assistant conversation.
+# ---------------------------------------------------------------------------
+def _require_primary_annie_admin():
+    if not g.api_user.is_primary_admin:
+        return jsonify({"error": "This private assistant is available only to the primary admin."}), 403
+    return None
+
+
+def _private_annie_message_json(row):
+    return {
+        "id": row.id,
+        "sender": row.sender_role,
+        "content": row.content,
+        "is_team_draft": bool(row.is_team_draft),
+        "team_message_id": row.team_message_id,
+        "created_at": row.created_at.isoformat() if row.created_at else None,
+    }
+
+
+@api_bp.route("/v1/annie/private-chat", methods=("GET",))
+@require_api_token
+def mobile_annie_private_chat():
+    denied = _require_primary_annie_admin()
+    if denied:
+        return denied
+    rows = AnniePrivateMessage.query.filter_by(
+        primary_admin_id=g.api_user.id
+    ).order_by(AnniePrivateMessage.created_at.asc(), AnniePrivateMessage.id.asc()).limit(200).all()
+    return jsonify([_private_annie_message_json(row) for row in rows])
+
+
+@api_bp.route("/v1/annie/private-chat", methods=("POST",))
+@require_api_token
+def mobile_annie_private_chat_send():
+    denied = _require_primary_annie_admin()
+    if denied:
+        return denied
+    data = request.get_json(silent=True) or {}
+    prompt = str(data.get("content") or "").strip()
+    if not prompt:
+        return jsonify({"error": "Write a message for Annie first."}), 400
+    if len(prompt) > 4000:
+        return jsonify({"error": "Message is too long. Keep it under 4,000 characters."}), 400
+
+    admin_message = AnniePrivateMessage(
+        primary_admin_id=g.api_user.id, sender_role="admin", content=prompt,
+    )
+    db.session.add(admin_message)
+
+    memo_match = re.match(
+        r"^(?:please\\s+)?(?:tell|inform|announce to|send to)\\s+(?:the\\s+)?team\\b\\s*[:,—-]?\\s*(.+)$",
+        prompt, flags=re.IGNORECASE | re.DOTALL,
+    )
+    is_draft = bool(memo_match)
+    if is_draft:
+        instruction = memo_match.group(1).strip()
+        draft = (
+            "TEAM MEMO\n\nDear Team,\n\n"
+            + instruction.rstrip(". ")
+            + ".\n\nPlease take note and act accordingly. "
+              "If anything is unclear, kindly seek clarification through the team chat.\n\n"
+              "Thank you,\nOma Management"
+        )
+        answer = (
+            "I've prepared a team memo for your review. It has not been sent. "
+            "Use Send to Team when you're happy with the wording.\n\n" + draft
+        )
+    else:
+        from app.services.annie import answer_question
+        answer = answer_question(g.api_user, prompt)
+        if not answer:
+            answer = "I'm here. I can look up Oma records, prepare team memos, and help organise your next actions."
+
+    assistant_message = AnniePrivateMessage(
+        primary_admin_id=g.api_user.id,
+        sender_role="annie",
+        content=answer,
+        is_team_draft=is_draft,
+    )
+    db.session.add(assistant_message)
+    db.session.commit()
+    return jsonify({
+        "admin_message": _private_annie_message_json(admin_message),
+        "assistant_message": _private_annie_message_json(assistant_message),
+    }), 201
+
+
+@api_bp.route("/v1/annie/private-chat/send-to-team", methods=("POST",))
+@require_api_token
+def mobile_annie_private_chat_send_to_team():
+    denied = _require_primary_annie_admin()
+    if denied:
+        return denied
+    data = request.get_json(silent=True) or {}
+    content = str(data.get("content") or "").strip()
+    if not content or len(content) > 4000:
+        return jsonify({"error": "A valid team memo is required."}), 400
+    from app.services.annie import post_annie_message
+    try:
+        team_message, created = post_annie_message(
+            content,
+            event_key="annie-owner-memo-" + secrets.token_hex(16),
+            push_type="chat_message",
+        )
+        private_ack = AnniePrivateMessage(
+            primary_admin_id=g.api_user.id,
+            sender_role="annie",
+            content="Sent to the Oma team chat.",
+            is_team_draft=False,
+            team_message_id=team_message.id,
+        )
+        db.session.add(private_ack)
+        db.session.commit()
+        _schedule_outbox_flush()
+        return jsonify({
+            "sent": True,
+            "team_message_id": team_message.id,
+            "private_message": _private_annie_message_json(private_ack),
+        }), 201
+    except Exception:
+        db.session.rollback()
+        current_app.logger.exception("Primary admin Annie memo delivery failed")
+        return jsonify({"error": "Annie could not send the memo. Your draft is still available; please try again."}), 503
