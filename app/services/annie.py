@@ -189,7 +189,7 @@ def build_audit_update(action, target_type=None, target_id=None, details=None):
             for sale in sales
         ), Decimal("0"))
         name = (batch.name if batch else details.get("name")) or f"Batch #{target_id}"
-        mode = str(details.get("transport_mode") or (batch.transport_mode if batch else "sea")).upper()
+        mode = (batch.mode_label if batch else str(details.get("transport_mode") or "sea").replace("_", " ").title())
         body = (
             f"{name} has arrived ({mode}). {len(sales)} orders, {pieces} pieces. "
             f"Outstanding product balance: {_money(outstanding)}. "
