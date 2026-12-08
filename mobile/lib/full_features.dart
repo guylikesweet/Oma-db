@@ -1943,6 +1943,7 @@ class _FulfilmentCentrePageState extends State<FulfilmentCentrePage> {
   String? error;
   String query = '';
   String filter = 'All';
+  String statusFilter = 'Any status';
 
   @override
   void initState() { super.initState(); load(); }
@@ -1985,6 +1986,27 @@ class _FulfilmentCentrePageState extends State<FulfilmentCentrePage> {
     return fields.any((field) => (row[field]?.toString() ?? '').toLowerCase().contains(q));
   }
 
+  bool matchesStatus(dynamic row, String kind) {
+    switch (statusFilter) {
+      case 'In transit':
+        return kind == 'batch' && row['status'] == 'In Transit';
+      case 'Awaiting payment':
+        return kind == 'batch' && row['status'] == 'Arrived - Awaiting Shipping Payment';
+      case 'Ready to dispatch':
+        return kind == 'order' &&
+            (row['shipping_payment_settled'] == true || row['sale_type'] == 'stock') &&
+            row['delivery_id'] == null && row['order_status'] != 'Cancelled';
+      case 'Out for delivery':
+        return kind == 'delivery' && row['status'] == 'Out for Delivery';
+      case 'Delivered':
+        return kind == 'delivery' && row['status'] == 'Delivered';
+      case 'Returned':
+        return kind == 'delivery' && row['status'] == 'Returned';
+      default:
+        return true;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
@@ -1993,11 +2015,11 @@ class _FulfilmentCentrePageState extends State<FulfilmentCentrePage> {
     final outForDelivery = deliveries.where((d) => d['status'] == 'Out for Delivery').length;
     final delivered = deliveries.where((d) => d['status'] == 'Delivered').length;
     final filteredBatches = batches.where((b) =>
-      (filter == 'All' || filter == 'Batches') && matches(b, ['name', 'status', 'transport_mode'])).toList();
+      (filter == 'All' || filter == 'Batches') && matchesStatus(b, 'batch') && matches(b, ['name', 'status', 'transport_mode'])).toList();
     final filteredSales = sales.where((s) =>
-      (filter == 'All' || filter == 'Orders') && matches(s, ['order_id', 'customer_name', 'customer_phone', 'journey_label', 'order_status'])).toList();
+      (filter == 'All' || filter == 'Orders') && matchesStatus(s, 'order') && matches(s, ['order_id', 'customer_name', 'customer_phone', 'journey_label', 'order_status'])).toList();
     final filteredDeliveries = deliveries.where((d) =>
-      (filter == 'All' || filter == 'Deliveries') && matches(d, ['method', 'status', 'courier_name', 'courier_phone', 'delivery_address'])).toList();
+      (filter == 'All' || filter == 'Deliveries') && matchesStatus(d, 'delivery') && matches(d, ['method', 'status', 'courier_name', 'courier_phone', 'delivery_address'])).toList();
 
     return Scaffold(
       appBar: AppBar(title: const Text('Fulfilment Centre'),
@@ -2069,6 +2091,23 @@ class _FulfilmentCentrePageState extends State<FulfilmentCentrePage> {
                       ),
                     );
                   }).toList(),
+                ),
+              ),
+              const SizedBox(height: 10),
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: [
+                    'Any status', 'In transit', 'Awaiting payment',
+                    'Ready to dispatch', 'Out for delivery', 'Delivered', 'Returned',
+                  ].map((status) => Padding(
+                    padding: const EdgeInsets.only(right: 7),
+                    child: ChoiceChip(
+                      label: Text(status),
+                      selected: statusFilter == status,
+                      onSelected: (_) => setState(() => statusFilter = status),
+                    ),
+                  )).toList(),
                 ),
               ),
               const SizedBox(height: 10),
