@@ -1234,6 +1234,26 @@ class ApiClient {
   }
 
   // ============================================================
+  // PRIVATE ANNIE — primary-admin executive assistant
+  // ============================================================
+
+  Future<List<dynamic>> anniePrivateMessages() {
+    return _list('GET', '/v1/annie/private-chat');
+  }
+
+  Future<Map<String, dynamic>> sendAnniePrivateMessage(String content) {
+    return _map('POST', '/v1/annie/private-chat', body: {'content': content});
+  }
+
+  Future<Map<String, dynamic>> sendAnnieMemoToTeam(String content) {
+    return _map(
+      'POST',
+      '/v1/annie/private-chat/send-to-team',
+      body: {'content': content},
+    );
+  }
+
+  // ============================================================
   // TEAM CHAT
   // ============================================================
 
