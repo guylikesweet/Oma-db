@@ -1962,8 +1962,23 @@ def mobile_create_delivery():
         consolidation_type = check_consolidation(sales)
         method=str(data.get("method") or "").strip()
         if not method: raise ValueError("Delivery method is required.")
-        d=Delivery(method=method,status=Delivery.STATUS_PENDING,is_consolidated=len(sales)>1,consolidation_type=consolidation_type,delivery_address=str(data.get("delivery_address") or "").strip() or sales[0].customer_address,notes=str(data.get("notes") or "").strip() or None)
-        db.session.add(d); db.session.flush()
+        d=Delivery(
+            method=method,
+            status=Delivery.STATUS_PENDING,
+            is_consolidated=len(sales)>1,
+            consolidation_type=consolidation_type,
+            delivery_address=str(data.get("delivery_address") or "").strip() or sales[0].customer_address,
+            notes=str(data.get("notes") or "").strip() or None,
+            courier_name=str(data.get("courier_name") or "").strip() or None,
+            courier_phone=str(data.get("courier_phone") or "").strip() or None,
+        )
+        db.session.add(d)
+        db.session.flush()
+        db.session.add(DeliveryStatusEvent(
+            delivery_id=d.id, from_status=None,
+            to_status=Delivery.STATUS_PENDING, note="Delivery created",
+            changed_by_user_id=g.api_user.id,
+        ))
         for s in sales: s.delivery_id=d.id
         record_audit(
             "delivery.create",
