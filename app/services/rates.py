@@ -67,7 +67,7 @@ class RateMissingError(ValueError):
     """A rate needed for a calculation hasn't been set yet."""
 
 
-def get_air_rate_for_month(target_date):
+def get_air_rate_for_month(target_date, rate_type='normal'):
     """
     The monthly AIR rate (NGN per volumetric kg) in effect for target_date's
     month, matched by year + month like the sea rate. Falls back to the most
@@ -76,6 +76,9 @@ def get_air_rate_for_month(target_date):
     an air figure out (estimates) or refuse to go ahead (batch arrival)
     rather than quietly charge zero.
     """
+    rate_type = str(rate_type or 'normal').strip().lower()
+    if rate_type not in ('normal', 'express'):
+        raise ValueError('Air rate type must be normal or express.')
     month_start = target_date.replace(day=1)
     if month_start.month == 12:
         next_month_start = month_start.replace(year=month_start.year + 1, month=1)
@@ -84,6 +87,7 @@ def get_air_rate_for_month(target_date):
 
     exact = (
         MonthlyAirRate.query.filter(
+            MonthlyAirRate.rate_type == rate_type,
             MonthlyAirRate.month >= month_start,
             MonthlyAirRate.month < next_month_start,
         )
@@ -94,18 +98,18 @@ def get_air_rate_for_month(target_date):
         return exact.rate_per_kg
 
     prior = (
-        MonthlyAirRate.query.filter(MonthlyAirRate.month < month_start)
+        MonthlyAirRate.query.filter(MonthlyAirRate.rate_type == rate_type, MonthlyAirRate.month < month_start)
         .order_by(MonthlyAirRate.month.desc())
         .first()
     )
     return prior.rate_per_kg if prior else None
 
 
-def require_air_rate_for_month(target_date):
-    rate = get_air_rate_for_month(target_date)
+def require_air_rate_for_month(target_date, rate_type='normal'):
+    rate = get_air_rate_for_month(target_date, rate_type=rate_type)
     if rate is None:
         raise RateMissingError(
-            "No Air rate has been set yet. Add it under Rates > Monthly > Air first."
+            "No Air rate has been set yet. Add it under Rates > Monthly > Air > Normal or Express first."
         )
     return rate
 
