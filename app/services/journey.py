@@ -76,8 +76,13 @@ def _reached(sale):
     reached = {"confirmed": sale.created_at}
 
     # Stages set by hand (latest event per stage wins).
+    allowed_manual = set(manual_stages_for(sale))
     for event in sorted(sale.journey_events, key=lambda e: (e.created_at or datetime.min, e.id or 0)):
-        reached[event.stage] = event.created_at
+        # Ignore legacy events that were written before the manual/derived
+        # milestone boundary was enforced. Keep the audit rows, but never let
+        # them override facts from the batch or delivery records.
+        if event.stage in allowed_manual:
+            reached[event.stage] = event.created_at
 
     batch = sale.batch
     if not sale.is_stock_sale and batch is not None:
@@ -129,8 +134,9 @@ def journey_for(sale):
         if key in flow and at is not None:
             milestones.append((at, key))
 
+    allowed_manual = set(manual_stages_for(sale))
     for event in sale.journey_events:
-        if event.stage in flow and event.created_at is not None:
+        if event.stage in allowed_manual and event.created_at is not None:
             milestones.append((event.created_at, event.stage))
 
     current_key = "confirmed"
