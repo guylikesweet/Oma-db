@@ -15,7 +15,7 @@ from collections import defaultdict
 from sqlalchemy import or_
 
 from app import db
-from app.models import Sale, Delivery
+from app.models import Sale, Delivery, DeliveryStatusEvent
 from app.services.audit import record_audit
 
 
@@ -228,18 +228,26 @@ def update_delivery_status(delivery_id, new_status):
 
     old_status = delivery.status
     delivery.status = new_status
+    now = datetime.utcnow()
     if new_status == Delivery.STATUS_OUT_FOR_DELIVERY and not delivery.shipped_at:
-        delivery.shipped_at = datetime.utcnow()
+        delivery.shipped_at = now
     if new_status == Delivery.STATUS_DELIVERED:
-        delivery.delivered_at = datetime.utcnow()
+        delivery.delivered_at = now
         for sale in delivery.sales:
             sale.order_status = "Delivered"
     if new_status == Delivery.STATUS_RETURNED:
-        # Rejected by the customer.
-        delivery.returned_at = datetime.utcnow()
+        delivery.returned_at = now
         for sale in delivery.sales:
             if sale.order_status == "Delivered":
                 sale.order_status = "Shipped"
+    if old_status != new_status:
+        db.session.add(DeliveryStatusEvent(
+            delivery_id=delivery.id,
+            from_status=old_status,
+            to_status=new_status,
+            changed_by_user_id=None,
+            created_at=now,
+        ))
 
     record_audit(
         "delivery.status",
