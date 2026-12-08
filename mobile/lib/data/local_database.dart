@@ -17,7 +17,7 @@ class LocalDatabase {
     final path = kIsWeb ? 'oma_mobile.db' : p.join(await getDatabasesPath(), 'oma_mobile.db');
     _db = await openDatabase(
       path,
-      version: 10,
+      version: 11,
       onCreate: (database, version) => _create(database),
       onUpgrade: (database, oldVersion, newVersion) async {
         if (oldVersion < 2) {
@@ -45,6 +45,23 @@ class LocalDatabase {
           await database.execute('ALTER TABLE sale_items ADD COLUMN shipping_cost_before_discount TEXT');
           await database.execute('ALTER TABLE sale_items ADD COLUMN shipping_discount_amount TEXT');
           await database.execute('ALTER TABLE sale_items ADD COLUMN actual_shipping_cost TEXT');
+        }
+        if (oldVersion < 11) {
+          for (final statement in [
+            'ALTER TABLE batches ADD COLUMN transport_mode TEXT',
+            'ALTER TABLE batches ADD COLUMN payment_settled_at TEXT',
+            'ALTER TABLE batches ADD COLUMN sale_ids_json TEXT',
+            'ALTER TABLE batches ADD COLUMN raw_json TEXT',
+            'ALTER TABLE deliveries ADD COLUMN returned_at TEXT',
+            'ALTER TABLE deliveries ADD COLUMN courier_name TEXT',
+            'ALTER TABLE deliveries ADD COLUMN courier_phone TEXT',
+            'ALTER TABLE deliveries ADD COLUMN recipient_name TEXT',
+            'ALTER TABLE deliveries ADD COLUMN proof_reference TEXT',
+            'ALTER TABLE deliveries ADD COLUMN failure_reason TEXT',
+            'ALTER TABLE deliveries ADD COLUMN raw_json TEXT',
+          ]) {
+            try { await database.execute(statement); } catch (_) {}
+          }
         }
         if (oldVersion < 7) {
           await database.execute("ALTER TABLE products ADD COLUMN supplier_cost TEXT");
@@ -95,8 +112,8 @@ class LocalDatabase {
       last_error TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
       depends_on_operation_id TEXT, next_attempt_at TEXT, response_json TEXT)''');
     await database.execute('''CREATE TABLE sync_meta (key TEXT PRIMARY KEY, value TEXT)''');
-    await database.execute('''CREATE TABLE batches (id INTEGER PRIMARY KEY, name TEXT, status TEXT, departed_at TEXT, arrived_at TEXT, notes TEXT, created_at TEXT)''');
-    await database.execute('''CREATE TABLE deliveries (id INTEGER PRIMARY KEY, method TEXT, status TEXT, is_consolidated INTEGER DEFAULT 0, consolidation_type TEXT, delivery_address TEXT, notes TEXT, created_at TEXT, shipped_at TEXT, delivered_at TEXT, package_weight_kg TEXT, package_dimensions TEXT, remarks TEXT, sale_ids_json TEXT)''');
+    await database.execute('''CREATE TABLE batches (id INTEGER PRIMARY KEY, name TEXT, status TEXT, transport_mode TEXT, departed_at TEXT, arrived_at TEXT, payment_settled_at TEXT, notes TEXT, created_at TEXT, sale_ids_json TEXT, raw_json TEXT)''');
+    await database.execute('''CREATE TABLE deliveries (id INTEGER PRIMARY KEY, method TEXT, status TEXT, is_consolidated INTEGER DEFAULT 0, consolidation_type TEXT, delivery_address TEXT, notes TEXT, created_at TEXT, shipped_at TEXT, delivered_at TEXT, returned_at TEXT, courier_name TEXT, courier_phone TEXT, recipient_name TEXT, proof_reference TEXT, failure_reason TEXT, package_weight_kg TEXT, package_dimensions TEXT, remarks TEXT, sale_ids_json TEXT, raw_json TEXT)''');
     await database.execute('''CREATE TABLE shipping (id INTEGER PRIMARY KEY, sale_id INTEGER, courier TEXT, tracking_number TEXT, chargeable_weight_kg TEXT, total_cbm TEXT, shipping_status TEXT, shipped_at TEXT, delivered_at TEXT, notes TEXT)''');
     await _createPerformanceIndexes(database);
   }
@@ -117,6 +134,43 @@ class LocalDatabase {
 
   Future<void> setMeta(String key, String value) async {
     await (await db).insert('sync_meta', {'key': key, 'value': value}, conflictAlgorithm: ConflictAlgorithm.replace);
+  }
+
+  Future<void> cacheFulfilmentSnapshots({
+    List<dynamic> batches = const [],
+    List<dynamic> deliveries = const [],
+  }) async {
+    final database = await db;
+    await database.transaction((txn) async {
+      for (final raw in batches) {
+        if (raw is Map) await _upsertBatch(txn, Map<String, dynamic>.from(raw));
+      }
+      for (final raw in deliveries) {
+        if (raw is Map) await _upsertDelivery(txn, Map<String, dynamic>.from(raw));
+      }
+    });
+  }
+
+  Future<List<Map<String, dynamic>>> cachedBatches() async {
+    final rows = await (await db).query('batches', orderBy: 'id DESC');
+    return rows.map((row) {
+      final raw = row['raw_json']?.toString();
+      if (raw != null && raw.isNotEmpty) {
+        try { return Map<String, dynamic>.from(jsonDecode(raw) as Map); } catch (_) {}
+      }
+      return Map<String, dynamic>.from(row);
+    }).toList();
+  }
+
+  Future<List<Map<String, dynamic>>> cachedDeliveries() async {
+    final rows = await (await db).query('deliveries', orderBy: 'id DESC');
+    return rows.map((row) {
+      final raw = row['raw_json']?.toString();
+      if (raw != null && raw.isNotEmpty) {
+        try { return Map<String, dynamic>.from(jsonDecode(raw) as Map); } catch (_) {}
+      }
+      return Map<String, dynamic>.from(row);
+    }).toList();
   }
 
   Future<void> clearAllData() async {
@@ -474,8 +528,12 @@ class LocalDatabase {
 
   Future<void> _upsertBatch(Transaction txn, Map<String, dynamic> b) async {
     await txn.insert('batches', {
-      'id': b['id'], 'name': b['name'], 'status': b['status'], 'departed_at': b['departed_at'],
-      'arrived_at': b['arrived_at'], 'notes': b['notes'], 'created_at': b['created_at'],
+      'id': b['id'], 'name': b['name'], 'status': b['status'],
+      'transport_mode': b['transport_mode'], 'departed_at': b['departed_at'],
+      'arrived_at': b['arrived_at'], 'payment_settled_at': b['payment_settled_at'],
+      'notes': b['notes'], 'created_at': b['created_at'],
+      'sale_ids_json': jsonEncode(b['sale_ids'] ?? const []),
+      'raw_json': jsonEncode(b),
     }, conflictAlgorithm: ConflictAlgorithm.replace);
   }
 
@@ -484,8 +542,12 @@ class LocalDatabase {
       'id': d['id'], 'method': d['method'], 'status': d['status'], 'is_consolidated': d['is_consolidated'] == true ? 1 : 0,
       'consolidation_type': d['consolidation_type'], 'delivery_address': d['delivery_address'], 'notes': d['notes'],
       'created_at': d['created_at'], 'shipped_at': d['shipped_at'], 'delivered_at': d['delivered_at'],
+      'returned_at': d['returned_at'], 'courier_name': d['courier_name'], 'courier_phone': d['courier_phone'],
+      'recipient_name': d['recipient_name'], 'proof_reference': d['proof_reference'],
+      'failure_reason': d['failure_reason'],
       'package_weight_kg': d['package_weight_kg']?.toString(), 'package_dimensions': d['package_dimensions'],
       'remarks': d['remarks'], 'sale_ids_json': jsonEncode(d['sale_ids'] ?? const []),
+      'raw_json': jsonEncode(d),
     }, conflictAlgorithm: ConflictAlgorithm.replace);
   }
 
