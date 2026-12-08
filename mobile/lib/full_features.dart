@@ -3619,11 +3619,56 @@ class _DeliveryDetailPageState
   }
 
   Future<void> setStatus(String status) async {
+    final courierName = TextEditingController(text: delivery['courier_name']?.toString() ?? '');
+    final courierPhone = TextEditingController(text: delivery['courier_phone']?.toString() ?? '');
+    final recipientName = TextEditingController(text: delivery['recipient_name']?.toString() ?? '');
+    final proofReference = TextEditingController(text: delivery['proof_reference']?.toString() ?? '');
+    final failureReason = TextEditingController(text: delivery['failure_reason']?.toString() ?? '');
+    final needsDetails = status == 'Out for Delivery' || status == 'Delivered' || status == 'Returned';
+    Map<String, dynamic> fields = {};
+    if (needsDetails) {
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: Text(status == 'Out for Delivery'
+              ? 'Dispatch hand-off'
+              : status == 'Delivered' ? 'Delivery confirmation' : 'Return details'),
+          content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
+            if (status == 'Out for Delivery') ...[
+              TextField(controller: courierName, decoration: const InputDecoration(labelText: 'Courier / rider name')),
+              const SizedBox(height: 10),
+              TextField(controller: courierPhone, keyboardType: TextInputType.phone,
+                decoration: const InputDecoration(labelText: 'Courier phone')),
+            ],
+            if (status == 'Delivered') ...[
+              TextField(controller: recipientName, decoration: const InputDecoration(labelText: 'Received by')),
+              const SizedBox(height: 10),
+              TextField(controller: proofReference, decoration: const InputDecoration(labelText: 'Proof reference / OTP / photo reference')),
+            ],
+            if (status == 'Returned')
+              TextField(controller: failureReason, maxLines: 3,
+                decoration: const InputDecoration(labelText: 'Reason for failed delivery / return')),
+          ])),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancel')),
+            FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('Continue')),
+          ],
+        ),
+      );
+      if (ok != true) return;
+      fields = {
+        if (status == 'Out for Delivery') 'courier_name': courierName.text.trim(),
+        if (status == 'Out for Delivery') 'courier_phone': courierPhone.text.trim(),
+        if (status == 'Delivered') 'recipient_name': recipientName.text.trim(),
+        if (status == 'Delivered') 'proof_reference': proofReference.text.trim(),
+        if (status == 'Returned') 'failure_reason': failureReason.text.trim(),
+      };
+    }
     try {
       if (kIsWeb) {
-        await widget.api.updateDeliveryStatus(id, {'status': status});
+        await widget.api.updateDeliveryStatus(id, {'status': status, ...fields});
       } else {
-        await widget.repo.queueDeliveryStatus(id, status);
+        await widget.repo.queueDeliveryStatus(id, status, fields: fields);
         await widget.repo.syncOnce();
       }
       await load();
@@ -3881,6 +3926,31 @@ class _DeliveryDetailPageState
                     _dt(delivery['delivered_at']),
                   ),
                   _kv('Notes', '${delivery['notes'] ?? ''}'),
+                  _kv('Courier', '${delivery['courier_name'] ?? ''}'),
+                  _kv('Courier phone', '${delivery['courier_phone'] ?? ''}'),
+                  _kv('Received by', '${delivery['recipient_name'] ?? ''}'),
+                  _kv('Proof reference', '${delivery['proof_reference'] ?? ''}'),
+                  _kv('Return / failure reason', '${delivery['failure_reason'] ?? ''}'),
+                  _kv('Returned at', _dt(delivery['returned_at'])),
+                  const SizedBox(height: 10),
+                  const Text('Delivery history', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 15)),
+                  const SizedBox(height: 6),
+                  ...((delivery['status_history'] as List?) ?? const []).map((event) {
+                    final item = Map<String, dynamic>.from(event as Map);
+                    final from = item['from_status']?.toString() ?? 'Created';
+                    final to = item['to_status']?.toString() ?? '';
+                    return ListTile(
+                      dense: true,
+                      contentPadding: EdgeInsets.zero,
+                      leading: const Icon(Icons.history_rounded),
+                      title: Text(from + ' → ' + to, style: const TextStyle(fontWeight: FontWeight.w800)),
+                      subtitle: Text([
+                        _dt(item['changed_at']),
+                        if ((item['changed_by']?.toString() ?? '').isNotEmpty) item['changed_by'].toString(),
+                        if ((item['note']?.toString() ?? '').isNotEmpty) item['note'].toString(),
+                      ].join(' • ')),
+                    );
+                  }),
                   if (delivery['package_weight_kg'] != null)
                     _kv(
                       'Package weight',
@@ -3910,6 +3980,12 @@ class _DeliveryDetailPageState
                             ? null
                             : () => setStatus('Delivered'),
                         child: const Text('Mark delivered'),
+                      ),
+                      OutlinedButton(
+                        onPressed: status == 'Returned'
+                            ? null
+                            : () => setStatus('Returned'),
+                        child: const Text('Mark returned'),
                       ),
                     ],
                   ),
