@@ -3304,7 +3304,7 @@ def mobile_annie_private_chat_send():
     )
     is_draft = bool(memo_match)
     if is_draft:
-        instruction = re.sub(r"^that\\s+", "", memo_match.group(1).strip(), flags=re.IGNORECASE)
+        instruction = re.sub(r"^that\s+", "", memo_match.group(1).strip(), flags=re.IGNORECASE)
         if instruction:
             instruction = instruction[0].upper() + instruction[1:]
         if instruction and instruction[-1] not in ".!?":
