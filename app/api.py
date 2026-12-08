@@ -3304,11 +3304,15 @@ def mobile_annie_private_chat_send():
     )
     is_draft = bool(memo_match)
     if is_draft:
-        instruction = memo_match.group(1).strip()
+        instruction = re.sub(r"^that\\s+", "", memo_match.group(1).strip(), flags=re.IGNORECASE)
+        if instruction:
+            instruction = instruction[0].upper() + instruction[1:]
+        if instruction and instruction[-1] not in ".!?":
+            instruction += "."
         draft = (
             "TEAM MEMO\n\nDear Team,\n\n"
-            + instruction.rstrip(". ")
-            + ".\n\nPlease take note and act accordingly. "
+            + instruction
+            + "\n\nPlease take note and act accordingly. "
               "If anything is unclear, kindly seek clarification through the team chat.\n\n"
               "Thank you,\nOma Management"
         )
