@@ -196,7 +196,14 @@ class _OmaMobileAppState extends State<OmaMobileApp> with WidgetsBindingObserver
                   dark ? Brightness.light : Brightness.dark,
               systemNavigationBarDividerColor: Colors.transparent,
             ),
-            child: child ?? const SizedBox.shrink(),
+            // Android 15/16 draws Flutter behind the system status bar.
+            // Keep app content below the clock/battery area while leaving the
+            // system bar visible and styled by Oma's theme.
+            child: SafeArea(
+              top: true,
+              bottom: false,
+              child: child ?? const SizedBox.shrink(),
+            ),
           );
         },
         home: FutureBuilder<void>(
