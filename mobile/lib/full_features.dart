@@ -1992,7 +1992,8 @@ class _BatchesPageState extends State<BatchesPage> {
                   SegmentedButton<String>(
                     segments: const [
                       ButtonSegment(value: 'sea', label: Text('Sea'), icon: Icon(Icons.directions_boat)),
-                      ButtonSegment(value: 'air', label: Text('Air'), icon: Icon(Icons.flight)),
+                      ButtonSegment(value: 'air', label: Text('Normal Air'), icon: Icon(Icons.flight)),
+                      ButtonSegment(value: 'air_express', label: Text('Express Air'), icon: Icon(Icons.bolt)),
                     ],
                     selected: {mode},
                     onSelectionChanged: (value) => setDialogState(() => mode = value.first),
@@ -2467,7 +2468,7 @@ class _BatchesPageState extends State<BatchesPage> {
                           0;
 
                   final scheme = Theme.of(context).colorScheme;
-                  final isAir = batch['transport_mode'] == 'air';
+                  final isAir = batch['transport_mode'] == 'air' || batch['transport_mode'] == 'air_express';
                   final status = '${batch['status'] ?? 'Unknown status'}';
                   return Card(
                     margin: const EdgeInsets.fromLTRB(12, 5, 12, 5),
