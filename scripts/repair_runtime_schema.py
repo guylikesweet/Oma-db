@@ -39,9 +39,23 @@ REQUIRED_COLUMNS = {
     "app_settings": {
         "instagram_handle": "VARCHAR(100)",
     },
+    # Shared-space freight snapshots. These columns were added by
+    # oma20261207_sharedspace_ship, but production's Alembic revision marker
+    # advanced even though the physical columns were absent. The three
+    # fulfilment screens all load Sale/SaleItem ORM rows, so a missing column
+    # here breaks batches, order journey and deliveries together.
+    "sales": {
+        "shipping_cost_before_discount": "NUMERIC(12, 2)",
+        "shipping_discount_amount": "NUMERIC(12, 2) NOT NULL DEFAULT 0",
+    },
     "sale_items": {
         "supplier_cost": "NUMERIC(12, 2)",
         "packing_cost": "NUMERIC(12, 2)",
+        "shared_space_eligible": "BOOLEAN NOT NULL DEFAULT FALSE",
+        "shared_space_discount_percent": "NUMERIC(5, 2)",
+        "shipping_cost_before_discount": "NUMERIC(12, 2)",
+        "shipping_discount_amount": "NUMERIC(12, 2) NOT NULL DEFAULT 0",
+        "actual_shipping_cost": "NUMERIC(12, 2)",
     },
     "sale_payments": {
         "voided_at": "TIMESTAMP",
