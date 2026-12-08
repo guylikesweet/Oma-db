@@ -48,6 +48,13 @@ REQUIRED_COLUMNS = {
         "shipping_cost_before_discount": "NUMERIC(12, 2)",
         "shipping_discount_amount": "NUMERIC(12, 2) NOT NULL DEFAULT 0",
     },
+    "deliveries": {
+        "courier_name": "VARCHAR(120)",
+        "courier_phone": "VARCHAR(50)",
+        "recipient_name": "VARCHAR(255)",
+        "proof_reference": "VARCHAR(255)",
+        "failure_reason": "VARCHAR(500)",
+    },
     "sale_items": {
         "supplier_cost": "NUMERIC(12, 2)",
         "packing_cost": "NUMERIC(12, 2)",
