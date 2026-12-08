@@ -1670,6 +1670,8 @@ def mobile_sale_status(sale_id):
         if status is not None:
             status = str(status)
             if status not in {"New", "Packed", "Shipped", "Delivered", "Cancelled"}: raise ValueError("Invalid order status.")
+            if status == "Delivered":
+                raise ValueError("Mark an order delivered from its Delivery record so the recipient and delivery history are recorded.")
             if sale.order_status == "Cancelled" and status != "Cancelled":
                 raise ValueError("A cancelled sale cannot be reopened. Create a new sale instead.")
             if status == "Cancelled" and sale.order_status != "Cancelled" and sale.is_stock_sale:
