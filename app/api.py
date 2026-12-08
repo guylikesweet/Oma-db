@@ -1785,7 +1785,7 @@ def mobile_batches():
 @api_bp.route("/v1/batches/<int:batch_id>", methods=("GET",))
 @require_api_token
 def mobile_batch_detail(batch_id):
-    return jsonify(_batch_json(ShipmentBatch.query.get_or_404(batch_id)))
+    return jsonify(_batch_json(ShipmentBatch.query.options(selectinload(ShipmentBatch.sales)).get_or_404(batch_id)))
 
 
 @api_bp.route("/v1/batches", methods=("POST",))
@@ -2069,7 +2069,7 @@ def mobile_prepare_label(delivery_id):
     try:
         op,existing=_mobile_operation(data)
         if existing:return _mobile_replay(existing)
-        d=Delivery.query.get_or_404(delivery_id);weight=Decimal(str(data.get("package_weight_kg") or "0"));dims=str(data.get("package_dimensions") or "").strip()
+        d=Delivery.query.options(selectinload(Delivery.sales), selectinload(Delivery.status_events).joinedload(DeliveryStatusEvent.changed_by)).get_or_404(delivery_id);weight=Decimal(str(data.get("package_weight_kg") or "0"));dims=str(data.get("package_dimensions") or "").strip()
         if weight<=0 or not dims:raise ValueError("Package weight and dimensions are required.")
         d.package_weight_kg=weight;d.package_dimensions=dims;d.remarks=str(data.get("remarks") or "").strip() or None
         record_audit("delivery.label_update", target_type="delivery", target_id=d.id,
@@ -2083,7 +2083,7 @@ def mobile_prepare_label(delivery_id):
 @require_api_token
 def mobile_label_pdf(delivery_id):
     from app.services.labels import label_ready, generate_label_pdf
-    delivery = Delivery.query.get_or_404(delivery_id)
+    delivery = Delivery.query.options(selectinload(Delivery.sales)).get_or_404(delivery_id)
     if not label_ready(delivery):
         return jsonify({"error": "Enter package weight and dimensions before generating the label."}), 400
     pdf = generate_label_pdf(delivery)
@@ -3334,7 +3334,7 @@ def mobile_sales_report():
         try:return date.fromisoformat(v) if v else None
         except ValueError:return None
     end=parse(request.args.get('end_date')) or date.today();start=parse(request.args.get('start_date')) or end-timedelta(days=29)
-    sales=Sale.query.filter(Sale.sale_date>=start,Sale.sale_date<=end).order_by(Sale.sale_date.desc(),Sale.id.desc()).all()
+    sales=_sale_query_with_details().filter(Sale.sale_date>=start,Sale.sale_date<=end).order_by(Sale.sale_date.desc(),Sale.id.desc()).all()
     totals={'subtotal':sum((s.subtotal_amount or 0) for s in sales),'estimated_shipping':sum((s.estimated_shipping_cost or 0) for s in sales),'actual_shipping':sum((s.actual_shipping_cost or 0) for s in sales),'total':sum((s.total_amount or 0) for s in sales)}
     return jsonify({'start_date':start.isoformat(),'end_date':end.isoformat(),'totals':{k:float(v) for k,v in totals.items()},'sales':[_sale_json(s) for s in sales]})
 
