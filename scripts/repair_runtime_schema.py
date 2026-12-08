@@ -144,6 +144,14 @@ def repair() -> None:
                 """))
                 repaired.append("delivery_status_events")
 
+            if table_exists(connection, "sales"):
+                connection.execute(text("CREATE INDEX IF NOT EXISTS ix_sales_batch_id ON public.sales (batch_id)"))
+                connection.execute(text("CREATE INDEX IF NOT EXISTS ix_sales_delivery_id ON public.sales (delivery_id)"))
+            if table_exists(connection, "deliveries"):
+                connection.execute(text("CREATE INDEX IF NOT EXISTS ix_deliveries_status ON public.deliveries (status)"))
+            if table_exists(connection, "shipment_batches"):
+                connection.execute(text("CREATE INDEX IF NOT EXISTS ix_shipment_batches_status ON public.shipment_batches (status)"))
+
             # These two tables are required by current application code. The
             # normal Alembic migrations create them; this idempotent fallback
             # repairs databases whose revision marker advanced without the
