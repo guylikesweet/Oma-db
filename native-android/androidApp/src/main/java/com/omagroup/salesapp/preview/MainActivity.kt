@@ -3,6 +3,8 @@ package com.omagroup.salesapp.preview
 import android.os.Bundle
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import androidx.biometric.BiometricManager
+import androidx.biometric.BiometricPrompt
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -54,7 +56,7 @@ class MainActivity : ComponentActivity() {
         window.navigationBarColor = android.graphics.Color.rgb(245, 248, 246)
         window.decorView.systemUiVisibility =
             android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or android.view.View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
-        setContent { OmaTheme { OmaSalesNative(OmaApi(this)) } }
+        setContent { OmaTheme { OmaSalesNative(OmaApi(this), this) } }
     }
 }
 
@@ -71,13 +73,14 @@ private enum class Page(val title: String) {
 }
 
 @Composable
-private fun OmaSalesNative(api: OmaApi) {
+private fun OmaSalesNative(api: OmaApi, activity: ComponentActivity) {
     var tokenExists by remember { mutableStateOf(false) }
     var user by remember { mutableStateOf<JSONObject?>(null) }
     var page by remember { mutableStateOf(Page.HOME) }
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var notice by remember { mutableStateOf<String?>(null) }
+    var biometricAvailable by remember { mutableStateOf(api.hasBiometricCredential() && BiometricManager.from(activity).canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG) == BiometricManager.BIOMETRIC_SUCCESS) }
     val scope = rememberCoroutineScope()
 
     suspend fun <T> io(block: () -> T): T = withContext(Dispatchers.IO) { block() }
@@ -95,6 +98,28 @@ private fun OmaSalesNative(api: OmaApi) {
         }
     }
 
+    fun startBiometricLogin() {
+        val prompt = BiometricPrompt(activity, activity.mainExecutor, object : BiometricPrompt.AuthenticationCallback() {
+            override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                runTask {
+                    val response = io { api.biometricLogin() }
+                    user = response.getJSONObject("user")
+                    tokenExists = true
+                }
+            }
+            override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
+                error = errString.toString()
+            }
+        })
+        val promptInfo = BiometricPrompt.PromptInfo.Builder()
+            .setTitle("Sign in to OmaSales")
+            .setSubtitle("Confirm your identity to continue")
+            .setNegativeButtonText("Use password")
+            .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG)
+            .build()
+        prompt.authenticate(promptInfo)
+    }
+
     LaunchedEffect(Unit) {
         if (api.hasSession()) {
             runTask { refreshIdentity() }
@@ -103,11 +128,12 @@ private fun OmaSalesNative(api: OmaApi) {
 
     Surface(Modifier.fillMaxSize(), color = Canvas) {
         if (!tokenExists || user == null) {
-            LoginScreen(loading, error, onLogin = { username, password ->
+            LoginScreen(loading, error, biometricAvailable, onBiometric = { startBiometricLogin() }, onLogin = { username, password ->
                 runTask {
                     val result = io { api.login(username, password) }
                     user = result.getJSONObject("user")
                     tokenExists = true
+                    biometricAvailable = api.hasBiometricCredential() && BiometricManager.from(activity).canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG) == BiometricManager.BIOMETRIC_SUCCESS
                 }
             })
         } else {
@@ -161,7 +187,7 @@ private fun OmaSalesNative(api: OmaApi) {
 /* The API wrapper intentionally exposes no token getter to UI; session restoration
    is handled through a small authenticated profile request after decrypting storage. */
 @Composable
-private fun LoginScreen(loading: Boolean, error: String?, onLogin: (String, String) -> Unit) {
+private fun LoginScreen(loading: Boolean, error: String?, biometricAvailable: Boolean, onBiometric: () -> Unit, onLogin: (String, String) -> Unit) {
     var username by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     LazyColumn(
@@ -186,6 +212,7 @@ private fun LoginScreen(loading: Boolean, error: String?, onLogin: (String, Stri
                     Button(onClick = { onLogin(username.trim(), password) }, Modifier.fillMaxWidth().height(52.dp), enabled = !loading && username.isNotBlank() && password.isNotBlank()) {
                         if (loading) CircularProgressIndicator(Modifier.size(18.dp), color = Color.White, strokeWidth = 2.dp) else Text("Sign in")
                     }
+                    if(biometricAvailable) OutlinedButton(onClick = onBiometric, modifier = Modifier.fillMaxWidth(), enabled = !loading) { Text("Sign in with biometrics") }
                     Text("Protected staff access · Oma Group", color = Muted, fontSize = 11.sp)
                 }
             }
