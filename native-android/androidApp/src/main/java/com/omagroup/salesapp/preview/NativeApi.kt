@@ -1,0 +1,154 @@
+package com.omagroup.salesapp.preview
+
+import android.content.Context
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.Base64
+import org.json.JSONArray
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+import java.security.KeyStore
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
+
+internal object TokenVault {
+    private const val PREFS = "oma_secure_session"
+    private const val TOKEN = "access_token"
+    private const val KEY_ALIAS = "oma_sales_session_key"
+
+    private fun key(): SecretKey {
+        val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        (store.getKey(KEY_ALIAS, null) as? SecretKey)?.let { return it }
+        val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
+        generator.init(KeyGenParameterSpec.Builder(
+            KEY_ALIAS,
+            KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
+        ).setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+            .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+            .setRandomizedEncryptionRequired(true)
+            .build())
+        return generator.generateKey()
+    }
+
+    fun save(context: Context, token: String) {
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE, key())
+        val encrypted = cipher.doFinal(token.toByteArray(Charsets.UTF_8))
+        val packed = cipher.iv + encrypted
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putString(TOKEN, Base64.encodeToString(packed, Base64.NO_WRAP)).apply()
+    }
+
+    fun read(context: Context): String? = runCatching {
+        val packed = Base64.decode(
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(TOKEN, null),
+            Base64.NO_WRAP
+        )
+        require(packed.size > 12)
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, packed.copyOfRange(0, 12)))
+        String(cipher.doFinal(packed.copyOfRange(12, packed.size)), Charsets.UTF_8)
+    }.getOrNull()
+
+    fun clear(context: Context) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().clear().apply()
+    }
+}
+
+internal class OmaApi(private val context: Context) {
+    companion object { const val BASE_URL = "https://oma-db.onrender.com/api" }
+
+    private fun request(path: String, method: String = "GET", body: JSONObject? = null, auth: Boolean = true): JSONObject {
+        val connection = (URL(BASE_URL + path).openConnection() as HttpURLConnection).apply {
+            requestMethod = method
+            connectTimeout = 20_000
+            readTimeout = 30_000
+            setRequestProperty("Accept", "application/json")
+            if (auth) TokenVault.read(context)?.let { setRequestProperty("Authorization", "Bearer $it") }
+            if (body != null) {
+                doOutput = true
+                setRequestProperty("Content-Type", "application/json; charset=utf-8")
+            }
+        }
+        try {
+            if (body != null) connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+            val code = connection.responseCode
+            val stream = if (code in 200..299) connection.inputStream else connection.errorStream
+            val raw = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+            val parsed = runCatching { JSONObject(raw) }.getOrElse { JSONObject().put("message", raw) }
+            if (code !in 200..299) {
+                if (code == 401) TokenVault.clear(context)
+                throw ApiException(parsed.optString("error").ifBlank {
+                    parsed.optString("message").ifBlank { "Request failed ($code)." }
+                }, code)
+            }
+            return parsed
+        } finally { connection.disconnect() }
+    }
+
+    fun login(username: String, password: String): JSONObject =
+        request("/v1/auth/login", "POST", JSONObject().put("username", username).put("password", password), false)
+            .also { TokenVault.save(context, it.getString("token")) }
+
+    fun me() = request("/v1/auth/me")
+    fun dashboard() = request("/v1/dashboard")
+    fun products() = requestArray("/v1/products")
+    fun sales() = requestArray("/v1/sales?limit=100")
+    fun users() = requestArray("/v1/users")
+    fun settings() = request("/v1/settings")
+    fun reportSales() = request("/v1/reports/sales")
+    fun stockLog() = requestArray("/v1/stock-log")
+
+    fun createProduct(name: String, sku: String, price: Double, stock: Int): JSONObject =
+        request("/v1/products", "POST", JSONObject()
+            .put("operation_id", java.util.UUID.randomUUID().toString())
+            .put("name", name).put("sku", sku).put("selling_price", price).put("stock", stock))
+
+    fun adjustStock(productId: Int, change: Int, reason: String): JSONObject =
+        request("/v1/stock/adjust", "POST", JSONObject()
+            .put("operation_id", java.util.UUID.randomUUID().toString())
+            .put("product_id", productId).put("change_qty", change).put("reason", reason))
+
+    fun createSale(customer: String, phone: String, productId: Int, qty: Int, price: Double, paymentStatus: String): JSONObject =
+        request("/v1/sales", "POST", JSONObject()
+            .put("operation_id", java.util.UUID.randomUUID().toString())
+            .put("customer_name", customer).put("customer_phone", phone)
+            .put("payment_status", paymentStatus).put("sale_type", "preorder")
+            .put("items", JSONArray().put(JSONObject()
+                .put("product_id", productId).put("qty", qty).put("unit_price", price))))
+
+    fun createUser(username: String, password: String, role: String): JSONObject =
+        request("/v1/users", "POST", JSONObject()
+            .put("operation_id", java.util.UUID.randomUUID().toString())
+            .put("username", username).put("password", password).put("role", role))
+
+    fun logout() {
+        runCatching { request("/v1/auth/logout", "POST", JSONObject()) }
+        TokenVault.clear(context)
+    }
+
+    private fun requestArray(path: String): JSONArray {
+        // Reuse the same authenticated transport while preserving top-level array responses.
+        val connection = (URL(BASE_URL + path).openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"; connectTimeout = 20_000; readTimeout = 30_000
+            setRequestProperty("Accept", "application/json")
+            TokenVault.read(context)?.let { setRequestProperty("Authorization", "Bearer $it") }
+        }
+        try {
+            val code = connection.responseCode
+            val stream = if (code in 200..299) connection.inputStream else connection.errorStream
+            val raw = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+            if (code !in 200..299) {
+                val message = runCatching { JSONObject(raw).optString("error") }.getOrNull().orEmpty()
+                if (code == 401) TokenVault.clear(context)
+                throw ApiException(message.ifBlank { "Request failed ($code)." }, code)
+            }
+            return JSONArray(raw)
+        } finally { connection.disconnect() }
+    }
+}
+
+internal class ApiException(message: String, val statusCode: Int) : Exception(message)
