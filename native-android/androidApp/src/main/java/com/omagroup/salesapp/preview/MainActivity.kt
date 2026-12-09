@@ -43,6 +43,7 @@ import com.omagroup.salesapp.shared.SaleDraft
 import com.omagroup.salesapp.shared.SaleInputValidator
 import com.omagroup.salesapp.shared.SaleLineDraft
 import android.util.Base64
+import kotlin.math.roundToLong
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -312,7 +313,7 @@ private fun SalesPage(api: OmaApi, runTask: (String?, suspend () -> Unit) -> Uni
     var selectedProduct by remember { mutableStateOf(-1) }
     var qty by remember { mutableStateOf("1") }
     var price by remember { mutableStateOf("") }
-    var payment by remember { mutableStateOf("Pending") }
+    var payment by remember { mutableStateOf("Paid") }
     var saleType by remember { mutableStateOf("preorder") }
     var selectedSale by remember { mutableStateOf<JSONObject?>(null) }
     var selectedJourney by remember { mutableStateOf<JSONObject?>(null) }
@@ -333,7 +334,7 @@ private fun SalesPage(api: OmaApi, runTask: (String?, suspend () -> Unit) -> Uni
                     cost <= 10000 -> 150.0
                     else -> 100.0
                 }
-                price = if(cost > 0) (cost * (100 + markup) / 100).toLong().toString() else selling.toString()
+                price = if(cost > 0) (cost * (100 + markup) / 100).roundToLong().toString() else selling.toString()
             } else price = selling.toString()
         }
     }
