@@ -71,5 +71,9 @@ These remain in Milestone 2 or 3 of the agreed three-milestone plan:
 ## Baseline feature inventory observed on `main`
 The existing Flask API includes authentication/profile/users, bootstrap/sync/dashboard, products and product images, stock adjustment/log, cost calculator, sales and sale detail/journey/status, reports, settings, audit, notifications, chat and Annie, payments, shipping/rates, batches, invoices and deliveries. The full API is in `app/api.py`; business rules are distributed across `app/services/`. This checklist deliberately separates the Android scope from later payment/fulfilment/AI/offline/iOS/web milestones.
 
-## Current status at checklist creation
-The native branch currently contains a visual Compose preview and a small shared KMP validation foundation. Login is not connected to the API and the dashboard is sample-only. Therefore Milestone 1 is **in progress**, not complete.
+## Current implementation status — 2026-12-09
+The branch has progressed beyond the original visual prototype. It now includes a real authenticated API client, Android Keystore-backed encrypted session storage, live dashboard, product creation/editing and image upload, stock adjustment/history, admin landed-cost calculation, sales creation/detail/status, sales/inventory/shipping reports, editable company settings, staff administration, audit-log viewing, and shared KMP validation tests.
+
+The following exit requirements are still open: biometric prompt/login UX; product photo display and deletion; full multi-line POS/customer/retail-wholesale parity; full journey and permissions audit; report export/print; notification preferences/diagnostics; profile/avatar parity; adaptive tablet/accessibility coverage; complete automated API/Compose tests; and successful manual APK plus physical-device verification.
+
+**Milestone 1 remains IN PROGRESS.** Code has been committed to `native-android-migration`, but no successful build or device verification has been observed. The acceptance checkboxes above are intentionally not checked until their implementation and verification evidence exist.
