@@ -620,6 +620,8 @@ private fun SettingsPage(api: OmaApi, user: JSONObject, runTask: (String?, suspe
     var businessPhone by remember { mutableStateOf("") }
     var businessAddress by remember { mutableStateOf("") }
     var packingRate by remember { mutableStateOf("1115") }
+    var biometricEnabled by remember { mutableStateOf(api.hasBiometricCredential()) }
+    var biometricMaterial by remember { mutableStateOf(api.hasBiometricMaterial()) }
     var currentPassword by remember { mutableStateOf("") }
     var newPassword by remember { mutableStateOf("") }
     LaunchedEffect(Unit) {
@@ -652,6 +654,18 @@ private fun SettingsPage(api: OmaApi, user: JSONObject, runTask: (String?, suspe
                     }
                 }
             } else item { Metric("Business phone", settings!!.optString("business_phone", "Not set"), Modifier.fillMaxWidth()) }
+        }
+        if(biometricMaterial) item {
+            Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
+                Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Biometric sign-in", fontWeight = FontWeight.Bold)
+                    Text("Your device credential is encrypted with Android Keystore. Enable this only on a device you personally control.", color = Muted, fontSize = 11.sp)
+                    OutlinedButton(onClick = {
+                        biometricEnabled = !biometricEnabled
+                        api.setBiometricEnabled(biometricEnabled)
+                    }) { Text(if(biometricEnabled) "Disable biometric sign-in" else "Enable biometric sign-in") }
+                }
+            }
         }
         item {
             Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
