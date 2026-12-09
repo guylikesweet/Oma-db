@@ -22,7 +22,7 @@ This is the isolated native Android implementation track. It does not replace th
 - Server-backed landed-cost calculator using the existing rate calculation endpoint (admin-only).
 - Live sales list, multi-line preorder/stock-sale cart creation with customer address/city/state/notes, per-line variants, server-backed suggested stock pricing, unique operation IDs, order details, complete server-derived journey timeline, only server-approved manual milestones, verified-payment totals, and permitted order-status updates.
 - Sales, inventory and shipping report views; sales report supports date-range inputs and all three reports can export CSV files to Downloads.
-- Company settings view/edit for admins, staff profile/avatar upload and removal, username/password self-service, staff creation, role changes, account activation/deactivation and administrator audit-log view.
+- Company settings view/edit for admins, staff profile/avatar upload and removal, username/password self-service, staff creation, role changes, account activation/deactivation, administrator audit-log view and persisted light/dark appearance preference.
 - Shared KMP validation rules for product and sale drafts, with common unit tests.
 - Manual-only APK workflow; tests run before APK assembly. It is deliberately not triggered by pushes or pull requests.
 
@@ -36,7 +36,7 @@ Remaining parity work includes:
 - Full role-based authorization testing for all sale status and administrative operations.
 - Report print, notification preferences and complete staff profile controls. Push notification health diagnostics are available.
 - Full adaptive tablet layouts, accessibility audit, broad API contract tests and verified offline/error/retry behaviour. A Compose login-launch smoke test has been added to the manual emulator build.
-- Full app icon/splash asset integration, settings/theme preferences and release diagnostics.
+- Full app icon/splash asset integration, remaining app settings and release diagnostics.
 
 Use `docs/MILESTONE_1_ANDROID_PARITY_CHECKLIST.md` as the acceptance inventory. It remains the source of truth for the exit criteria. Milestone 1 must not be marked complete until every applicable item is implemented, tests pass, the manual APK workflow succeeds, and device verification is completed.
 
