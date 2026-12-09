@@ -72,7 +72,7 @@ private fun OmaTheme(content: @Composable () -> Unit) {
     ), content = content)
 }
 
-private data class CartLine(val productId: Int, val name: String, val quantity: Int, val unitPrice: Double)
+private data class CartLine(val productId: Int, val name: String, val quantity: Int, val unitPrice: Double, val variantNote: String)
 
 private enum class Page(val title: String) {
     HOME("Overview"), SALES("Sales"), PRODUCTS("Products"), STAFF("Staff"), REPORTS("Reports"), SETTINGS("Settings")
@@ -304,6 +304,11 @@ private fun SalesPage(api: OmaApi, runTask: (String?, suspend () -> Unit) -> Uni
     var products by remember { mutableStateOf(JSONArray()) }
     var customer by remember { mutableStateOf("") }
     var phone by remember { mutableStateOf("") }
+    var address by remember { mutableStateOf("") }
+    var city by remember { mutableStateOf("") }
+    var state by remember { mutableStateOf("") }
+    var notes by remember { mutableStateOf("") }
+    var variant by remember { mutableStateOf("") }
     var selectedProduct by remember { mutableStateOf(-1) }
     var qty by remember { mutableStateOf("1") }
     var price by remember { mutableStateOf("") }
@@ -315,6 +320,23 @@ private fun SalesPage(api: OmaApi, runTask: (String?, suspend () -> Unit) -> Uni
     var searchQuery by remember { mutableStateOf("") }
     var showCreate by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { runTask(null) { rows = withContext(Dispatchers.IO) { api.sales() }; products = withContext(Dispatchers.IO) { api.products() } } }
+    LaunchedEffect(saleType, selectedProduct) {
+        val selected = products.findProduct(selectedProduct)
+        if(selected != null) {
+            val selling = selected.optDouble("selling_price", 0.0)
+            if(saleType == "stock") {
+                val cost = selected.optDouble("cost", 0.0)
+                val savedMarkup = selected.optDouble("markup_percent", -1.0)
+                val markup = if(savedMarkup >= 0) savedMarkup else when {
+                    cost <= 0 -> 0.0
+                    cost <= 5000 -> 170.0
+                    cost <= 10000 -> 150.0
+                    else -> 100.0
+                }
+                price = if(cost > 0) (cost * (100 + markup) / 100).toLong().toString() else selling.toString()
+            } else price = selling.toString()
+        }
+    }
     val filteredSales = (0 until rows.length()).mapNotNull { rows.optJSONObject(it) }.filter { it.optString("customer_name").contains(searchQuery, true) || it.optString("order_id").contains(searchQuery, true) }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
@@ -330,6 +352,12 @@ private fun SalesPage(api: OmaApi, runTask: (String?, suspend () -> Unit) -> Uni
                     Text("Create sale", fontWeight = FontWeight.Bold, fontSize = 18.sp)
                     OutlinedTextField(customer, { customer = it }, Modifier.fillMaxWidth(), label = { Text("Customer name") }, singleLine = true)
                     OutlinedTextField(phone, { phone = it }, Modifier.fillMaxWidth(), label = { Text("Phone (optional)") }, singleLine = true)
+                    OutlinedTextField(address, { address = it }, Modifier.fillMaxWidth(), label = { Text("Delivery address") })
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(city, { city = it }, Modifier.weight(1f), label = { Text("City") }, singleLine = true)
+                        OutlinedTextField(state, { state = it }, Modifier.weight(1f), label = { Text("State (required)") }, singleLine = true)
+                    }
+                    OutlinedTextField(notes, { notes = it }, Modifier.fillMaxWidth(), label = { Text("Sale notes (optional)") })
                     var expanded by remember { mutableStateOf(false) }
                     ExposedDropdownMenuBox(expanded, { expanded = it }) {
                         OutlinedTextField(
@@ -347,6 +375,7 @@ private fun SalesPage(api: OmaApi, runTask: (String?, suspend () -> Unit) -> Uni
                             }
                         }
                     }
+                    OutlinedTextField(variant, { variant = it }, Modifier.fillMaxWidth(), label = { Text("Variant (optional, e.g. Red / Large)") }, singleLine = true)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedTextField(qty, { qty = it }, Modifier.weight(1f), label = { Text("Quantity") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true)
                         OutlinedTextField(price, { price = it }, Modifier.weight(1f), label = { Text("Unit price ₦") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true)
@@ -364,8 +393,8 @@ private fun SalesPage(api: OmaApi, runTask: (String?, suspend () -> Unit) -> Uni
                         onClick = {
                             val product = products.findProduct(selectedProduct)
                             if(product != null) {
-                                cart.add(CartLine(selectedProduct, product.optString("name"), qty.toInt(), price.toDouble()))
-                                selectedProduct = -1; qty = "1"; price = ""
+                                cart.add(CartLine(selectedProduct, product.optString("name"), qty.toInt(), price.toDouble(), variant.trim()))
+                                selectedProduct = -1; qty = "1"; price = ""; variant = ""
                             }
                         },
                         enabled = selectedProduct > 0 && (qty.toIntOrNull() ?: 0) > 0 && (price.toDoubleOrNull() ?: 0.0) > 0
@@ -374,7 +403,7 @@ private fun SalesPage(api: OmaApi, runTask: (String?, suspend () -> Unit) -> Uni
                         Text("Sale items", fontWeight = FontWeight.SemiBold)
                         cart.forEachIndexed { index, line ->
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text("${line.name} × ${line.quantity} · ${naira(line.quantity * line.unitPrice)}", Modifier.weight(1f), fontSize = 11.sp)
+                                Text("${line.name} × ${line.quantity}${if(line.variantNote.isNotBlank()) " · ${line.variantNote}" else ""} · ${naira(line.quantity * line.unitPrice)}", Modifier.weight(1f), fontSize = 11.sp)
                                 TextButton(onClick = { cart.removeAt(index) }) { Text("Remove") }
                             }
                         }
@@ -382,14 +411,14 @@ private fun SalesPage(api: OmaApi, runTask: (String?, suspend () -> Unit) -> Uni
                     }
                     Button(
                         onClick = { runTask("Sale created") {
-                            val itemPayload = JSONArray().apply { cart.forEach { line -> put(JSONObject().put("product_id", line.productId).put("qty", line.quantity).put("unit_price", line.unitPrice)) } }
-                            val result = withContext(Dispatchers.IO) { api.createSale(customer, phone, itemPayload, if(saleType == "stock") "Paid" else payment, saleType) }
+                            val itemPayload = JSONArray().apply { cart.forEach { line -> put(JSONObject().put("product_id", line.productId).put("qty", line.quantity).put("unit_price", line.unitPrice).put("variant_note", line.variantNote)) } }
+                            val result = withContext(Dispatchers.IO) { api.createSale(customer, phone, address, city, state, notes, itemPayload, if(saleType == "stock") "Paid" else payment, saleType) }
                             val refreshedRows = JSONArray().put(result)
                             for (rowIndex in 0 until rows.length()) refreshedRows.put(rows.opt(rowIndex))
                             rows = refreshedRows
-                            showCreate = false; customer = ""; phone = ""; qty = "1"; price = ""; cart.clear()
+                            showCreate = false; customer = ""; phone = ""; address = ""; city = ""; state = ""; notes = ""; qty = "1"; price = ""; cart.clear()
                         } },
-                        enabled = SaleInputValidator.validate(SaleDraft(customer, saleType, if(saleType == "stock") "Paid" else payment, cart.map { SaleLineDraft(it.productId, it.quantity, it.unitPrice) })) == null,
+                        enabled = SaleInputValidator.validate(SaleDraft(customer, saleType, if(saleType == "stock") "Paid" else payment, cart.map { SaleLineDraft(it.productId, it.quantity, it.unitPrice) }, state)) == null,
                         modifier = Modifier.fillMaxWidth()
                     ) { Text("Save sale") }
                     Text("Sales are submitted with a unique operation ID to prevent duplicate orders on retries.", color = Muted, fontSize = 10.sp)
@@ -406,6 +435,7 @@ private fun SalesPage(api: OmaApi, runTask: (String?, suspend () -> Unit) -> Uni
                         }
                         Text(detail.optString("order_id") + " · " + detail.optString("customer_name"), color = DeepGreen, fontWeight = FontWeight.Bold)
                         Text("Phone: " + detail.optString("customer_phone", "—"), color = Muted, fontSize = 12.sp)
+                        Text(detail.optString("customer_address") + " · " + detail.optString("customer_city") + " · " + detail.optString("customer_state"), color = Muted, fontSize = 11.sp)
                         Text("Subtotal: " + naira(detail.optDouble("subtotal_amount")) + " · Paid: " + naira(detail.optDouble("amount_paid")), fontSize = 12.sp)
                         Text("Balance: " + naira(detail.optDouble("product_balance")), color = Orange, fontWeight = FontWeight.Bold)
                         Text("Payment: " + detail.optString("payment_status") + " · Order: " + detail.optString("order_status"), color = Muted, fontSize = 12.sp)
