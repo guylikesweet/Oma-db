@@ -380,6 +380,7 @@ private fun SalesPage(api: OmaApi, runTask: (String?, suspend () -> Unit) -> Uni
     var qty by remember { mutableStateOf("1") }
     var price by remember { mutableStateOf("") }
     var payment by remember { mutableStateOf("Paid") }
+    var cartError by remember { mutableStateOf<String?>(null) }
     var saleType by remember { mutableStateOf("preorder") }
     var selectedSale by remember { mutableStateOf<JSONObject?>(null) }
     var selectedJourney by remember { mutableStateOf<JSONObject?>(null) }
@@ -482,12 +483,20 @@ private fun SalesPage(api: OmaApi, runTask: (String?, suspend () -> Unit) -> Uni
                         onClick = {
                             val product = products.findProduct(selectedProduct)
                             if(product != null) {
-                                cart.add(CartLine(selectedProduct, product.optString("name"), qty.toInt(), price.toDouble(), variant.trim()))
-                                selectedProduct = -1; qty = "1"; price = ""; variant = ""
+                                val requested = cart.filter { it.productId == selectedProduct }.sumOf { it.quantity } + qty.toInt()
+                                if(saleType == "stock" && requested > product.optInt("stock")) {
+                                    cartError = "Not enough stock for ${product.optString("name")} (available ${product.optInt("stock")})."
+                                } else {
+                                    cart.add(CartLine(selectedProduct, product.optString("name"), qty.toInt(), price.toDouble(), variant.trim()))
+                                    cartError = null
+                                    selectedProduct = -1; qty = "1"; price = ""; variant = ""
+                                }
                             }
                         },
-                        enabled = selectedProduct > 0 && (qty.toIntOrNull() ?: 0) > 0 && (price.toDoubleOrNull() ?: -1.0) >= 0
+                        enabled = selectedProduct > 0 && (qty.toIntOrNull() ?: 0) > 0 && (price.toDoubleOrNull() ?: -1.0) >= 0 &&
+                            (saleType != "stock" || (products.findProduct(selectedProduct)?.let { product -> cart.filter { it.productId == selectedProduct }.sumOf { it.quantity } + (qty.toIntOrNull() ?: 0) <= product.optInt("stock") } == true))
                     ) { Text("Add item to sale") }
+                    if(cartError != null) Text(cartError!!, color = MaterialTheme.colorScheme.error, fontSize = 11.sp)
                     if(cart.isNotEmpty()) {
                         Text("Sale items", fontWeight = FontWeight.SemiBold)
                         cart.forEachIndexed { index, line ->
@@ -505,9 +514,9 @@ private fun SalesPage(api: OmaApi, runTask: (String?, suspend () -> Unit) -> Uni
                             val refreshedRows = JSONArray().put(result)
                             for (rowIndex in 0 until rows.length()) refreshedRows.put(rows.opt(rowIndex))
                             rows = refreshedRows
-                            showCreate = false; customer = ""; phone = ""; address = ""; city = ""; state = ""; notes = ""; qty = "1"; price = ""; cart.clear()
+                            showCreate = false; customer = ""; phone = ""; address = ""; city = ""; state = ""; notes = ""; qty = "1"; price = ""; cart.clear(); cartError = null
                         } },
-                        enabled = SaleInputValidator.validate(SaleDraft(customer, saleType, if(saleType == "stock") "Paid" else payment, cart.map { SaleLineDraft(it.productId, it.quantity, it.unitPrice) }, state)) == null,
+                        enabled = SaleInputValidator.validate(SaleDraft(customer, saleType, if(saleType == "stock") "Paid" else payment, cart.map { SaleLineDraft(it.productId, it.quantity, it.unitPrice) }, state)) == null && (saleType != "stock" || cart.groupBy { it.productId }.all { (id, lines) -> (products.findProduct(id)?.optInt("stock") ?: 0) >= lines.sumOf { it.quantity } }),
                         modifier = Modifier.fillMaxWidth()
                     ) { Text("Save sale") }
                     Text("Sales are submitted with a unique operation ID to prevent duplicate orders on retries.", color = Muted, fontSize = 10.sp)
