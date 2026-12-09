@@ -159,6 +159,20 @@ internal class OmaApi(private val context: Context) {
     fun sales() = requestArray("/v1/sales?limit=100")
     fun users() = requestArray("/v1/users")
     fun settings() = request("/v1/settings")
+    fun profile() = request("/v1/profile")
+    fun updateProfile(username: String, photoBase64: String? = null) = request("/v1/profile", "PATCH", JSONObject().put("username", username).apply {
+        if(photoBase64 != null) put("profile_photo_base64", photoBase64)
+    })
+    fun userAvatar(id: Int): ByteArray? {
+        val connection = (URL("$BASE_URL/v1/users/$id/avatar").openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"; connectTimeout = 15_000; readTimeout = 20_000
+            TokenVault.read(context)?.let { setRequestProperty("Authorization", "Bearer $it") }
+        }
+        try {
+            if(connection.responseCode !in 200..299) return null
+            return connection.inputStream.use { it.readBytes() }
+        } finally { connection.disconnect() }
+    }
     fun reportSales(startDate: String = "", endDate: String = "") = request("/v1/reports/sales" + if(startDate.isNotBlank() && endDate.isNotBlank()) "?start_date=$startDate&end_date=$endDate" else "")
     fun reportShipping() = requestArray("/v1/reports/shipping")
     fun reportInventory() = requestArray("/v1/reports/inventory")
