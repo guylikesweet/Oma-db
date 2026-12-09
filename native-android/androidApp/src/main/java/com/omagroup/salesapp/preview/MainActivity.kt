@@ -479,6 +479,21 @@ private fun SalesPage(api: OmaApi, runTask: (String?, suspend () -> Unit) -> Uni
                                 val stateLabel = when(step.optString("state")) { "done" -> "✓"; "current" -> "●"; "final" -> "✓"; else -> "○" }
                                 Text("$stateLabel ${step.optString("label")}" + (if(step.optString("at").isNotBlank()) " · ${step.optString("at")}" else ""), color = if(step.optString("state") == "upcoming") Muted else DeepGreen, fontSize = 11.sp)
                             }
+                            val manualStages = journey.optJSONArray("manual_stages") ?: JSONArray()
+                            if(manualStages.length() > 0) {
+                                Text("Manual milestones", fontWeight = FontWeight.SemiBold, fontSize = 11.sp)
+                                Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                                    for(stageIndex in 0 until manualStages.length()) {
+                                        val stage = manualStages.optJSONObject(stageIndex) ?: JSONObject()
+                                        TextButton(onClick = { runTask("Order journey updated") {
+                                            withContext(Dispatchers.IO) { api.updateJourneyStage(detail.optInt("id"), stage.optString("key")) }
+                                            selectedJourney = withContext(Dispatchers.IO) { api.saleJourney(detail.optInt("id")) }
+                                            selectedSale = withContext(Dispatchers.IO) { api.saleDetail(detail.optInt("id")) }
+                                            rows = withContext(Dispatchers.IO) { api.sales() }
+                                        } }) { Text(stage.optString("label"), fontSize = 9.sp) }
+                                    }
+                                }
+                            }
                         }
                         Text("Update order progress", fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
                         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
