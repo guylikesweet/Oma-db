@@ -105,11 +105,11 @@ internal object TokenVault {
     }
 }
 
-internal class OmaApi(private val context: Context) {
+internal class OmaApi(private val context: Context, private val baseUrl: String = BASE_URL) {
     companion object { const val BASE_URL = OmaSalesEnvironment.API_BASE_URL }
 
     private fun request(path: String, method: String = "GET", body: JSONObject? = null, auth: Boolean = true): JSONObject {
-        val connection = (URL(BASE_URL + path).openConnection() as HttpURLConnection).apply {
+        val connection = (URL(baseUrl + path).openConnection() as HttpURLConnection).apply {
             requestMethod = method
             connectTimeout = 20_000
             readTimeout = 30_000
@@ -164,7 +164,7 @@ internal class OmaApi(private val context: Context) {
         if(photoBase64 != null) put("profile_photo_base64", photoBase64)
     })
     fun userAvatar(id: Int): ByteArray? {
-        val connection = (URL("$BASE_URL/v1/users/$id/avatar").openConnection() as HttpURLConnection).apply {
+        val connection = (URL("$baseUrl/v1/users/$id/avatar").openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"; connectTimeout = 15_000; readTimeout = 20_000
             TokenVault.read(context)?.let { setRequestProperty("Authorization", "Bearer $it") }
         }
@@ -192,7 +192,7 @@ internal class OmaApi(private val context: Context) {
 
     fun deleteProductImage(id: Int) = request("/v1/products/$id/image", "DELETE")
     fun productImage(id: Int): ByteArray? {
-        val connection = (URL("$BASE_URL/v1/products/$id/image").openConnection() as HttpURLConnection).apply {
+        val connection = (URL("$baseUrl/v1/products/$id/image").openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"; connectTimeout = 15_000; readTimeout = 20_000
             TokenVault.read(context)?.let { setRequestProperty("Authorization", "Bearer $it") }
         }
