@@ -70,6 +70,13 @@ class MainActivity : FragmentActivity() {
         setContent {
             val preferences = getSharedPreferences("oma_native_preferences", MODE_PRIVATE)
             var darkTheme by remember { mutableStateOf(preferences.getBoolean("dark_theme", false)) }
+            SideEffect {
+                val bar = if(darkTheme) android.graphics.Color.rgb(16, 23, 19) else android.graphics.Color.rgb(245, 248, 246)
+                window.statusBarColor = bar
+                window.navigationBarColor = bar
+                window.decorView.systemUiVisibility = if(darkTheme) 0 else
+                    android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or android.view.View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+            }
             OmaTheme(darkTheme) { OmaSalesNative(OmaApi(this), this, darkTheme) { enabled ->
                 darkTheme = enabled
                 preferences.edit().putBoolean("dark_theme", enabled).apply()
