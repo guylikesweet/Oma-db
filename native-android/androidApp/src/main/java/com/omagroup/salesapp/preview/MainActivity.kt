@@ -23,6 +23,11 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.omagroup.salesapp.shared.ProductDraft
+import com.omagroup.salesapp.shared.ProductInputValidator
+import com.omagroup.salesapp.shared.SaleDraft
+import com.omagroup.salesapp.shared.SaleInputValidator
+import com.omagroup.salesapp.shared.SaleLineDraft
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -290,7 +295,7 @@ private fun SalesPage(api: OmaApi, runTask: (String?, suspend () -> Unit) -> Uni
                             rows = JSONArray().put(result).also { fresh -> rows.forEach { fresh.put(it) } }
                             showCreate = false; customer = ""; phone = ""; qty = "1"; price = ""
                         } },
-                        enabled = customer.isNotBlank() && selectedProduct > 0 && (qty.toIntOrNull() ?: 0) > 0 && (price.toDoubleOrNull() ?: 0.0) > 0,
+                        enabled = SaleInputValidator.validate(SaleDraft(customer, saleType, if(saleType == "stock") "Paid" else payment, listOf(SaleLineDraft(selectedProduct, qty.toIntOrNull() ?: 0, price.toDoubleOrNull() ?: 0.0)))) == null,
                         modifier = Modifier.fillMaxWidth()
                     ) { Text("Save sale") }
                     Text("Sales are submitted with a unique operation ID to prevent duplicate orders on retries.", color = Muted, fontSize = 10.sp)
@@ -390,7 +395,7 @@ private fun ProductsPage(api: OmaApi, runTask: (String?, suspend () -> Unit) -> 
                     Button(onClick = { runTask("Product added") {
                         withContext(Dispatchers.IO) { api.createProduct(name, sku, price.toDouble(), stock.toInt()) }
                         rows = withContext(Dispatchers.IO) { api.products() }; showCreate = false; name = ""; sku = ""; price = ""; stock = "0"
-                    } }, enabled = name.isNotBlank() && (price.toDoubleOrNull() ?: -1.0) >= 0 && (stock.toIntOrNull() ?: -1) >= 0) { Text("Save product") }
+                    } }, enabled = ProductInputValidator.validate(ProductDraft(name, price.toDoubleOrNull() ?: -1.0, stock.toIntOrNull() ?: -1)) == null) { Text("Save product") }
                 }
             }
         }
