@@ -36,7 +36,7 @@ Remaining parity work includes:
 - Full role-based authorization testing for all sale status and administrative operations.
 - Report print, notification preferences and complete staff profile controls. Push notification health diagnostics are available.
 - Full adaptive tablet layouts, accessibility audit, broad API contract tests and verified offline/error/retry behaviour. A Compose login-launch smoke test has been added to the manual emulator build.
-- Full app icon/splash asset integration, remaining app settings and release diagnostics.
+- Final splash/brand asset alignment, remaining app settings and release diagnostics. A native Oma green/orange adaptive launcher icon is now included.
 
 Use `docs/MILESTONE_1_ANDROID_PARITY_CHECKLIST.md` as the acceptance inventory. It remains the source of truth for the exit criteria. Milestone 1 must not be marked complete until every applicable item is implemented, tests pass, the manual APK workflow succeeds, and device verification is completed.
 
