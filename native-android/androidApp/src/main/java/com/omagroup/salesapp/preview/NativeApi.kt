@@ -19,6 +19,7 @@ internal object TokenVault {
     private const val TOKEN = "access_token"
     private const val BIOMETRIC = "biometric_credential"
     private const val BIOMETRIC_USERNAME = "biometric_username"
+    private const val BIOMETRIC_ENABLED = "biometric_enabled"
     private const val KEY_ALIAS = "oma_sales_session_key"
 
     private fun key(): SecretKey {
@@ -58,6 +59,7 @@ internal object TokenVault {
         } else {
             editor.remove(BIOMETRIC)
             editor.remove(BIOMETRIC_USERNAME)
+            editor.putBoolean(BIOMETRIC_ENABLED, false)
         }
         editor.apply()
     }
@@ -74,6 +76,13 @@ internal object TokenVault {
 
     fun readBiometricUsername(context: Context): String? =
         decrypt(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(BIOMETRIC_USERNAME, null))
+
+    fun biometricEnabled(context: Context): Boolean =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(BIOMETRIC_ENABLED, false)
+
+    fun setBiometricEnabled(context: Context, enabled: Boolean) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(BIOMETRIC_ENABLED, enabled).apply()
+    }
 
     fun clear(context: Context) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().clear().apply()
@@ -118,7 +127,9 @@ internal class OmaApi(private val context: Context) {
             .also { TokenVault.save(context, it.getString("token"), it.optString("biometric_credential").ifBlank { null }, it.optJSONObject("user")?.optString("username")) }
 
     fun biometricUsername() = TokenVault.readBiometricUsername(context)
-    fun hasBiometricCredential() = !TokenVault.readBiometricCredential(context).isNullOrBlank() && !biometricUsername().isNullOrBlank()
+    fun hasBiometricCredential() = TokenVault.biometricEnabled(context) && hasBiometricMaterial()
+    fun hasBiometricMaterial() = !TokenVault.readBiometricCredential(context).isNullOrBlank() && !biometricUsername().isNullOrBlank()
+    fun setBiometricEnabled(enabled: Boolean) = TokenVault.setBiometricEnabled(context, enabled)
     fun biometricLogin(): JSONObject {
         val username = biometricUsername() ?: throw ApiException("Sign in with your password first.", 401)
         val credential = TokenVault.readBiometricCredential(context) ?: throw ApiException("Biometric sign-in is not set up.", 401)
