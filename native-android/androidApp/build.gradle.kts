@@ -5,13 +5,13 @@ plugins {
 
 android {
     namespace = "com.omagroup.salesapp.preview"
-    compileSdk = 36
+    compileSdk = 37
 
     defaultConfig {
         // Separate package so the native preview installs alongside production Flutter.
         applicationId = "com.omagroup.salesapp.preview"
         minSdk = 34
-        targetSdk = 36
+        targetSdk = 37
         versionCode = 1
         versionName = "0.1.0-preview"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -27,11 +27,6 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
-    kotlin {
-        compilerOptions {
-            jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17
-        }
-    }
 
     testOptions {
         unitTests.isIncludeAndroidResources = true
