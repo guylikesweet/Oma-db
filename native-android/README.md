@@ -20,7 +20,7 @@ This is the isolated native Android implementation track. It does not replace th
 - Live dashboard KPIs from `/api/v1/dashboard`; no hard-coded sample business figures.
 - Live product catalogue, product creation/editing, product photo display/upload/removal, stock adjustment and stock movement history.
 - Server-backed landed-cost calculator using the existing rate calculation endpoint (admin-only).
-- Live sales list, one-line preorder/stock-sale creation with unique operation IDs, order details, verified-payment totals, and permitted order-status updates.
+- Live sales list, multi-line preorder/stock-sale cart creation with unique operation IDs, order details, verified-payment totals, and permitted order-status updates.
 - Sales, inventory and shipping report views; sales report supports date-range inputs.
 - Company settings view/edit for admins, self-service password change, staff creation, role changes, account activation/deactivation and administrator audit-log view.
 - Shared KMP validation rules for product and sale drafts, with common unit tests.
@@ -32,7 +32,7 @@ The implementation has not been compiled or run on a physical device in this env
 
 Remaining parity work includes:
 - Product search/filtering, categories and complete product-detail presentation.
-- Multi-line POS cart, customer selection/history, discounts and parity with all current retail/wholesale pricing workflows. The current native create-sale form is a single-line entry; it must not be mistaken for full POS parity.
+- Customer selection/history, discounts and parity with all current retail/wholesale pricing workflows. The native cart supports multiple lines, but customer history and dedicated retail/wholesale pricing controls remain outstanding.
 - Full order-journey presentation and all role-aware status constraints.
 - Report export/print, notification preferences/diagnostics and complete profile/avatar controls.
 - Adaptive tablet layouts, accessibility audit, UI tests, API contract tests and verified offline/error/retry behaviour.
