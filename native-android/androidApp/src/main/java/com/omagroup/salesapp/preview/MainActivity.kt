@@ -528,6 +528,22 @@ private fun ProductsPage(api: OmaApi, user: JSONObject, runTask: (String?, suspe
     var sku by remember { mutableStateOf("") }
     var price by remember { mutableStateOf("") }
     var stock by remember { mutableStateOf("0") }
+    var supplierCost by remember { mutableStateOf("0") }
+    var landedCost by remember { mutableStateOf("0") }
+    var inboundShipping by remember { mutableStateOf("0") }
+    var markupPercent by remember { mutableStateOf("0") }
+    var lengthCm by remember { mutableStateOf("0") }
+    var widthCm by remember { mutableStateOf("0") }
+    var heightCm by remember { mutableStateOf("0") }
+    var weightKg by remember { mutableStateOf("0") }
+    var editSupplierCost by remember { mutableStateOf("") }
+    var editLandedCost by remember { mutableStateOf("") }
+    var editInboundShipping by remember { mutableStateOf("") }
+    var editMarkup by remember { mutableStateOf("") }
+    var editLength by remember { mutableStateOf("") }
+    var editWidth by remember { mutableStateOf("") }
+    var editHeight by remember { mutableStateOf("") }
+    var editWeight by remember { mutableStateOf("") }
     var adjustId by remember { mutableStateOf<Int?>(null) }
     var editId by remember { mutableStateOf<Int?>(null) }
     var editName by remember { mutableStateOf("") }
@@ -618,10 +634,31 @@ private fun ProductsPage(api: OmaApi, user: JSONObject, runTask: (String?, suspe
                     OutlinedTextField(sku, { sku = it }, Modifier.fillMaxWidth(), label = { Text("SKU (optional)") })
                     OutlinedTextField(price, { price = it }, Modifier.fillMaxWidth(), label = { Text("Selling price ₦") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
                     OutlinedTextField(stock, { stock = it }, Modifier.fillMaxWidth(), label = { Text("Opening stock") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+                    if(user.optBoolean("is_admin")) {
+                        Text("Internal costing and dimensions", fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                        OutlinedTextField(supplierCost, { supplierCost = it }, Modifier.fillMaxWidth(), label = { Text("Supplier cost ₦") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                        OutlinedTextField(landedCost, { landedCost = it }, Modifier.fillMaxWidth(), label = { Text("Landed cost ₦") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                        OutlinedTextField(inboundShipping, { inboundShipping = it }, Modifier.fillMaxWidth(), label = { Text("Inbound shipping ₦") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                        OutlinedTextField(markupPercent, { markupPercent = it }, Modifier.fillMaxWidth(), label = { Text("Markup %") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            OutlinedTextField(lengthCm, { lengthCm = it }, Modifier.weight(1f), label = { Text("L cm") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                            OutlinedTextField(widthCm, { widthCm = it }, Modifier.weight(1f), label = { Text("W cm") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                            OutlinedTextField(heightCm, { heightCm = it }, Modifier.weight(1f), label = { Text("H cm") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                        }
+                        OutlinedTextField(weightKg, { weightKg = it }, Modifier.fillMaxWidth(), label = { Text("Actual weight kg") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                    }
                     Button(onClick = { runTask("Product added") {
-                        withContext(Dispatchers.IO) { api.createProduct(name, sku, price.toDouble(), stock.toInt()) }
+                        val payload = JSONObject().put("name", name).put("sku", sku).put("selling_price", price.toDouble()).put("stock", stock.toInt())
+                        if(user.optBoolean("is_admin")) {
+                            payload.put("supplier_cost", supplierCost.toDouble()).put("cost", landedCost.toDouble())
+                                .put("inbound_shipping_cost", inboundShipping.toDouble()).put("markup_percent", markupPercent.toDouble())
+                                .put("length_cm", lengthCm.toDouble()).put("width_cm", widthCm.toDouble()).put("height_cm", heightCm.toDouble())
+                                .put("actual_weight_kg", weightKg.toDouble())
+                        }
+                        withContext(Dispatchers.IO) { api.createProduct(payload) }
                         rows = withContext(Dispatchers.IO) { api.products() }; showCreate = false; name = ""; sku = ""; price = ""; stock = "0"
-                    } }, enabled = ProductInputValidator.validate(ProductDraft(name, price.toDoubleOrNull() ?: -1.0, stock.toIntOrNull() ?: -1)) == null) { Text("Save product") }
+                    } }, enabled = ProductInputValidator.validate(ProductDraft(name, price.toDoubleOrNull() ?: -1.0, stock.toIntOrNull() ?: -1)) == null &&
+                        (!user.optBoolean("is_admin") || listOf(supplierCost, landedCost, inboundShipping, markupPercent, lengthCm, widthCm, heightCm, weightKg).all { (it.toDoubleOrNull() ?: -1.0) >= 0.0 })) { Text("Save product") }
                 }
             }
         }
@@ -638,16 +675,35 @@ private fun ProductsPage(api: OmaApi, user: JSONObject, runTask: (String?, suspe
                     Text("SKU: ${product.optString("sku", "—")} · In stock: ${product.optInt("stock")}", color = Muted, fontSize = 11.sp)
                     Row {
                         TextButton(onClick = { photoProductId = id; photoPicker.launch("image/*") }) { Text(if(product.optBoolean("has_image")) "Replace photo" else "Add photo") }
-                        TextButton(onClick = { editId = if(editId == id) null else id; editName = product.optString("name"); editSku = product.optString("sku"); editPrice = product.optDouble("selling_price").toString() }) { Text("Edit") }
+                        TextButton(onClick = { editId = if(editId == id) null else id; editName = product.optString("name"); editSku = product.optString("sku"); editPrice = product.optDouble("selling_price").toString(); editSupplierCost = product.optDouble("supplier_cost").toString(); editLandedCost = product.optDouble("cost").toString(); editInboundShipping = product.optDouble("inbound_shipping_cost").toString(); editMarkup = product.optDouble("markup_percent").toString(); editLength = product.optDouble("length_cm").toString(); editWidth = product.optDouble("width_cm").toString(); editHeight = product.optDouble("height_cm").toString(); editWeight = product.optDouble("actual_weight_kg").toString() }) { Text("Edit") }
                     }
                     if(editId == id) {
                         OutlinedTextField(editName, { editName = it }, Modifier.fillMaxWidth(), label = { Text("Product name") })
                         OutlinedTextField(editSku, { editSku = it }, Modifier.fillMaxWidth(), label = { Text("SKU") })
                         OutlinedTextField(editPrice, { editPrice = it }, Modifier.fillMaxWidth(), label = { Text("Selling price ₦") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                        if(user.optBoolean("is_admin")) {
+                            OutlinedTextField(editSupplierCost, { editSupplierCost = it }, Modifier.fillMaxWidth(), label = { Text("Supplier cost ₦") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                            OutlinedTextField(editLandedCost, { editLandedCost = it }, Modifier.fillMaxWidth(), label = { Text("Landed cost ₦") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                            OutlinedTextField(editInboundShipping, { editInboundShipping = it }, Modifier.fillMaxWidth(), label = { Text("Inbound shipping ₦") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                            OutlinedTextField(editMarkup, { editMarkup = it }, Modifier.fillMaxWidth(), label = { Text("Markup %") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                OutlinedTextField(editLength, { editLength = it }, Modifier.weight(1f), label = { Text("L cm") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                                OutlinedTextField(editWidth, { editWidth = it }, Modifier.weight(1f), label = { Text("W cm") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                                OutlinedTextField(editHeight, { editHeight = it }, Modifier.weight(1f), label = { Text("H cm") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                            }
+                            OutlinedTextField(editWeight, { editWeight = it }, Modifier.fillMaxWidth(), label = { Text("Actual weight kg") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                        }
                         Row {
                             TextButton(onClick = { editId = null }) { Text("Cancel") }
                             Button(onClick = { runTask("Product updated") {
-                                withContext(Dispatchers.IO) { api.updateProduct(id, editName, editSku, editPrice.toDouble()) }
+                                withContext(Dispatchers.IO) { api.updateProduct(id, JSONObject().put("name", editName).put("sku", editSku).put("selling_price", editPrice.toDouble()).apply {
+                                    if(user.optBoolean("is_admin")) {
+                                        put("supplier_cost", editSupplierCost.toDouble()); put("cost", editLandedCost.toDouble())
+                                        put("inbound_shipping_cost", editInboundShipping.toDouble()); put("markup_percent", editMarkup.toDouble())
+                                        put("length_cm", editLength.toDouble()); put("width_cm", editWidth.toDouble())
+                                        put("height_cm", editHeight.toDouble()); put("actual_weight_kg", editWeight.toDouble())
+                                    }
+                                }) }
                                 rows = withContext(Dispatchers.IO) { api.products() }; editId = null
                             } }, enabled = editName.isNotBlank() && (editPrice.toDoubleOrNull() ?: -1.0) >= 0) { Text("Save changes") }
                         }
