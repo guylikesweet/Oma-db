@@ -17,13 +17,13 @@ class SalesRulesTest {
     }
 
     @Test fun stockSaleMustBePaidAtCheckout() {
-        val draft = SaleDraft("Customer", "stock", "Pending", listOf(SaleLineDraft(1, 1, 250.0)))
+        val draft = SaleDraft("Customer", "stock", "Pending", listOf(SaleLineDraft(1, 1, 250.0)), "Lagos")
         assertEquals("Stock sales must be paid at checkout.", SaleInputValidator.validate(draft))
     }
 
     @Test fun rejectsEmptySaleAndAcceptsValidPreorder() {
-        assertEquals("Add at least one product.", SaleInputValidator.validate(SaleDraft("Customer", "preorder", "Pending", emptyList())))
-        assertNull(SaleInputValidator.validate(SaleDraft("Customer", "preorder", "Pending", listOf(SaleLineDraft(2, 3, 500.0)))))
+        assertEquals("Add at least one product.", SaleInputValidator.validate(SaleDraft("Customer", "preorder", "Pending", emptyList(), "Lagos")))
+        assertNull(SaleInputValidator.validate(SaleDraft("Customer", "preorder", "Pending", listOf(SaleLineDraft(2, 3, 500.0)), "Lagos")))
     }
 
     @Test fun accessPolicyKeepsAdminFeaturesRestricted() {
