@@ -103,6 +103,13 @@ internal class OmaApi(private val context: Context) {
     fun settings() = request("/v1/settings")
     fun reportSales() = request("/v1/reports/sales")
     fun stockLog() = requestArray("/v1/stock-log")
+    fun auditLog() = requestArray("/v1/audit?limit=100")
+    fun saleDetail(id: Int) = request("/v1/sales/$id")
+    fun updateSaleStatus(id: Int, status: String) = request("/v1/sales/$id/status", "POST", JSONObject().put("operation_id", java.util.UUID.randomUUID().toString()).put("status", status))
+    fun changePassword(current: String, next: String) = request("/v1/auth/change-password", "POST", JSONObject().put("current_password", current).put("new_password", next)).also { TokenVault.save(context, it.getString("token")) }
+    fun updateSettings(values: JSONObject) = request("/v1/settings", "PUT", values.put("operation_id", java.util.UUID.randomUUID().toString()))
+    fun updateUser(id: Int, values: JSONObject) = request("/v1/users/$id", "PATCH", values.put("operation_id", java.util.UUID.randomUUID().toString()))
+    fun costCalculator(values: JSONObject) = request("/v1/products/cost-calculator", "POST", values)
 
     fun createProduct(name: String, sku: String, price: Double, stock: Int): JSONObject =
         request("/v1/products", "POST", JSONObject()
