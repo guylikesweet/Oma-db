@@ -1,3 +1,5 @@
+val omaApiBaseUrl = providers.gradleProperty("omaApiBaseUrl").orNull?.takeIf { it.isNotBlank() } ?: "https://oma-db.onrender.com/api"
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.plugin.compose")
@@ -14,6 +16,7 @@ android {
         targetSdk = 37
         versionCode = 1
         versionName = "0.1.0-preview"
+        buildConfigField("String", "OMA_API_BASE_URL", "\"$omaApiBaseUrl\"")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
