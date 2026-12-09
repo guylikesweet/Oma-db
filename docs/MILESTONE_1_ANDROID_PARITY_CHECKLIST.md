@@ -28,7 +28,7 @@ Milestone 1 is complete only when all applicable items below are implemented in 
 
 ### D. Products and inventory
 - [ ] Product list/detail, search, filters, categories and product photographs.
-- [ ] Create/edit/archive/delete product where permitted.
+- [ ] Create/edit/delete product where permitted (server-side safeguards are wired; archive flow not present in the current API).
 - [ ] Product image upload/update/delete.
 - [ ] Stock adjustments, stock log/history and cost calculator.
 - [ ] Correct loading, validation and permission handling.
