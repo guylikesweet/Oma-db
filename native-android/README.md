@@ -30,7 +30,7 @@ The workflow is intentionally `workflow_dispatch` only. It has no push or pull-r
 
 For a local Android Studio build, open this directory as a Gradle project with JDK 17 or newer and Android SDK platform 36 installed.
 
-## Current preview scope
+## Current implemented preview scope
 
 - Native splash / brand introduction.
 - Sign-in visual prototype.
@@ -38,13 +38,10 @@ For a local Android Studio build, open this directory as a Gradle project with J
 - Bottom navigation for Overview, Sales, Products and More.
 - Oma green/orange visual foundation and Material 3 components.
 
-## Not yet implemented
+## Milestone 1 implementation status
 
-- Live API authentication and token storage.
-- Real dashboard data.
-- Sales, products, payments, inventory and fulfilment screens.
-- Offline database, operation queue and conflict resolution.
-- Push notifications and Annie integration.
-- SwiftUI iOS application shell.
+The current code is a visual Compose prototype only. The login fields are not connected to `/api/v1/auth/login`; the dashboard figures and activity are sample data; Sales, Products and More currently change the page title but do not yet provide the corresponding business workflows. Secure session storage, profile and staff administration, real product/inventory management, POS, reporting, and API-backed dashboard data remain to be implemented and tested.
 
-These are subsequent migration milestones. The Flutter application remains the production client until the native replacement has passed parity, financial integrity, security and device testing.
+Use `docs/MILESTONE_1_ANDROID_PARITY_CHECKLIST.md` as the required feature-by-feature acceptance list. Do not mark Milestone 1 complete until every applicable item is implemented, the manual APK workflow succeeds, and the app is verified on a real Android device. Payment, shipping/fulfilment, Annie/team chat, offline transaction sync and iPhone remain in Milestone 2; the React/Next.js web replacement remains in Milestone 3.
+
+The Flutter application remains the production client until the native replacement has passed feature parity, financial integrity, security and device testing.
