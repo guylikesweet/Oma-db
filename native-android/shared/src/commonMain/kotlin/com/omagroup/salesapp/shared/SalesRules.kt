@@ -38,7 +38,7 @@ object SaleInputValidator {
         draft.saleType == "stock" && draft.paymentStatus != "Paid" -> "Stock sales must be paid at checkout."
         draft.lines.isEmpty() -> "Add at least one product."
         draft.lines.any { it.productId <= 0 || it.quantity <= 0 } -> "Every sale line needs a product and a positive quantity."
-        draft.lines.any { !it.unitPrice.isFinite() || it.unitPrice <= 0.0 } -> "Every sale line needs a valid unit price."
+        draft.lines.any { !it.unitPrice.isFinite() || it.unitPrice < 0.0 } -> "Every sale line needs a valid unit price."
         else -> null
     }
 }
