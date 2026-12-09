@@ -174,7 +174,7 @@ private fun OmaSalesNative(api: OmaApi, activity: ComponentActivity) {
                         Page.SALES -> SalesPage(api, ::runTask)
                         Page.PRODUCTS -> ProductsPage(api, user!!, ::runTask)
                         Page.REPORTS -> ReportsPage(api, ::runTask)
-                        Page.SETTINGS -> SettingsPage(api, user!!, ::runTask, onStaff = { page = Page.STAFF })
+                        Page.SETTINGS -> SettingsPage(api, user!!, ::runTask, onStaff = { page = Page.STAFF }, onUsernameChanged = { updated -> user = JSONObject(user!!.toString()).put("username", updated) })
                         Page.STAFF -> StaffPage(api, user!!, ::runTask)
                     }
                 }
@@ -613,7 +613,7 @@ private fun ReportsPage(api: OmaApi, runTask: (String?, suspend () -> Unit) -> U
 }
 
 @Composable
-private fun SettingsPage(api: OmaApi, user: JSONObject, runTask: (String?, suspend () -> Unit) -> Unit, onStaff: () -> Unit) {
+private fun SettingsPage(api: OmaApi, user: JSONObject, runTask: (String?, suspend () -> Unit) -> Unit, onStaff: () -> Unit, onUsernameChanged: (String) -> Unit) {
     var settings by remember { mutableStateOf<JSONObject?>(null) }
     var businessName by remember { mutableStateOf("") }
     var businessPhone by remember { mutableStateOf("") }
@@ -621,6 +621,7 @@ private fun SettingsPage(api: OmaApi, user: JSONObject, runTask: (String?, suspe
     var packingRate by remember { mutableStateOf("1115") }
     var biometricEnabled by remember { mutableStateOf(api.hasBiometricCredential()) }
     var biometricMaterial by remember { mutableStateOf(api.hasBiometricMaterial()) }
+    var accountUsername by remember { mutableStateOf(user.optString("username")) }
     var currentPassword by remember { mutableStateOf("") }
     var newPassword by remember { mutableStateOf("") }
     LaunchedEffect(Unit) {
@@ -664,6 +665,18 @@ private fun SettingsPage(api: OmaApi, user: JSONObject, runTask: (String?, suspe
                         biometricEnabled = next
                         api.setBiometricEnabled(next)
                     }) { Text(if(biometricEnabled) "Disable biometric sign-in" else "Enable biometric sign-in") }
+                }
+            }
+        }
+        item {
+            Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
+                Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Account username", fontWeight = FontWeight.Bold)
+                    OutlinedTextField(accountUsername, { accountUsername = it }, Modifier.fillMaxWidth(), label = { Text("Username") }, singleLine = true)
+                    Button(onClick = { runTask("Username updated") {
+                        val result = withContext(Dispatchers.IO) { api.changeUsername(accountUsername.trim()) }
+                        onUsernameChanged(result.optString("username"))
+                    } }, enabled = accountUsername.isNotBlank() && accountUsername.trim() != user.optString("username")) { Text("Update username") }
                 }
             }
         }
