@@ -282,7 +282,8 @@ private fun Brand() {
 @Composable
 private fun DashboardPage(api: OmaApi, runTask: (String?, suspend () -> Unit) -> Unit) {
     var data by remember { mutableStateOf<JSONObject?>(null) }
-    LaunchedEffect(Unit) { runTask(null) { data = withContext(Dispatchers.IO) { api.dashboard() } } }
+    var recentSales by remember { mutableStateOf(JSONArray()) }
+    LaunchedEffect(Unit) { runTask(null) { data = withContext(Dispatchers.IO) { api.dashboard() }; recentSales = withContext(Dispatchers.IO) { api.sales() } } }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         item {
             Text("Your business, at a glance", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
@@ -345,7 +346,14 @@ private fun DashboardPage(api: OmaApi, runTask: (String?, suspend () -> Unit) ->
                 }
             }
         }
-        item { OutlinedButton(onClick = { runTask(null) { data = withContext(Dispatchers.IO) { api.dashboard() } } }) { Text("Refresh figures") } }
+        item {
+            Text("Recent sales", fontWeight = FontWeight.Bold, fontSize = 17.sp)
+            if(recentSales.length() == 0) Text("No recent sales to show.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+        }
+        items((0 until minOf(recentSales.length(), 4)).mapNotNull { recentSales.optJSONObject(it) }) { sale ->
+            Metric(sale.optString("customer_name", "Customer"), "${sale.optString("order_id")} · ${naira(sale.optDouble("subtotal_amount"))} · ${sale.optString("payment_status")}", Modifier.fillMaxWidth())
+        }
+        item { OutlinedButton(onClick = { runTask(null) { data = withContext(Dispatchers.IO) { api.dashboard() }; recentSales = withContext(Dispatchers.IO) { api.sales() } } }) { Text("Refresh figures") } }
     }
 }
 
