@@ -4,6 +4,7 @@ import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
+import com.omagroup.salesapp.shared.OmaSalesEnvironment
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
@@ -105,7 +106,7 @@ internal object TokenVault {
 }
 
 internal class OmaApi(private val context: Context) {
-    companion object { const val BASE_URL = "https://oma-db.onrender.com/api" }
+    companion object { const val BASE_URL = OmaSalesEnvironment.API_BASE_URL }
 
     private fun request(path: String, method: String = "GET", body: JSONObject? = null, auth: Boolean = true): JSONObject {
         val connection = (URL(BASE_URL + path).openConnection() as HttpURLConnection).apply {
