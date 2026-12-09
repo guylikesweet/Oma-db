@@ -1,47 +1,48 @@
 # OmaSales Native Migration — Milestone 1
 
-This project is an isolated native-mobile replacement prototype. It is intentionally separate from the production Flutter app.
+This is the isolated native Android implementation track. It does not replace the live Flutter application or modify the production database schema.
 
-## Architecture decision
+## Architecture
 
-- Android UI: Kotlin + Jetpack Compose.
-- Shared mobile domain foundation: Kotlin Multiplatform.
-- Future iOS UI: SwiftUI, consuming the shared Kotlin framework.
-- Web: remains a separate React / Next.js workstream.
-- Backend: existing Flask API and PostgreSQL database remain authoritative.
-- Hosting: existing Render deployment remains unchanged.
+- Android UI: Kotlin + Jetpack Compose / Material 3.
+- Shared business validation: Kotlin Multiplatform common code.
+- Future iPhone UI: SwiftUI consuming the shared Kotlin module.
+- Backend and source of truth: existing Flask API and PostgreSQL on Render.
+- Web replacement: React / Next.js in Milestone 3.
+- Android package: `com.omagroup.salesapp.preview`; production Flutter remains `com.omagroup.salesapp`.
+- Minimum Android version: API 34 (Android 14).
 
-The KMP shared module contains platform-neutral app metadata, navigation destinations and validation. UI is deliberately not shared: Android uses Compose and iOS will use SwiftUI.
+## Implemented in this branch
 
-## Safety and package identity
+- Real staff sign-in through `POST /api/v1/auth/login`, followed by authenticated profile/session validation.
+- Access token and returned biometric credential are encrypted with AES-GCM using an Android Keystore-managed key. Passwords are never persisted.
+- Authenticated sign-out and password change; server-side authorization remains authoritative.
+- Live dashboard KPIs from `/api/v1/dashboard`; no hard-coded sample business figures.
+- Live product catalogue, product creation/editing, product photo upload, stock adjustment and stock movement history.
+- Server-backed landed-cost calculator using the existing rate calculation endpoint (admin-only).
+- Live sales list, one-line preorder/stock-sale creation with unique operation IDs, order details, verified-payment totals, and permitted order-status updates.
+- Sales, inventory and shipping report views; sales report supports date-range inputs.
+- Company settings view/edit for admins, self-service password change, staff creation, role changes, account activation/deactivation and administrator audit-log view.
+- Shared KMP validation rules for product and sale drafts, with common unit tests.
+- Manual-only APK workflow; tests run before APK assembly. It is deliberately not triggered by pushes or pull requests.
 
-- Preview Android application ID: `com.omagroup.salesapp.preview`.
-- Production Flutter application ID remains `com.omagroup.salesapp`.
-- Minimum Android API: 34 (Android 14).
-- The preview currently uses sample-only dashboard data.
-- Login fields are visual only; this milestone does not send credentials to the production API.
-- No database writes, payment actions, or live customer records are available in this prototype.
+## Important limitations — Milestone 1 is not yet complete
 
-## Build
+The implementation has not been compiled or run on a physical device in this environment. Do not treat the features above as release-verified until the manual GitHub Actions workflow passes and the APK is installed and exercised on the user's Samsung device.
 
-The manual GitHub Actions workflow at `.github/workflows/build-oma-native-apk.yml` installs Gradle and Android SDK tools, runs unit tests, assembles a debug APK, and uploads it as an artifact.
+Remaining parity work includes:
+- BiometricPrompt opt-in and biometric-login UX (the server-issued credential is encrypted but biometric unlock is not yet wired).
+- Full product-photo display, image removal, product search/filtering and complete product-detail presentation.
+- Multi-line POS cart, customer selection/history, discounts and parity with all current retail/wholesale pricing workflows. The current native create-sale form is a single-line entry; it must not be mistaken for full POS parity.
+- Full order-journey presentation and all role-aware status constraints.
+- Report export/print, notification preferences/diagnostics and complete profile/avatar controls.
+- Adaptive tablet layouts, accessibility audit, UI tests, API contract tests and verified offline/error/retry behaviour.
+- Full app icon/splash asset integration, settings/theme preferences and release diagnostics.
 
-The workflow is intentionally `workflow_dispatch` only. It has no push or pull-request trigger.
+Use `docs/MILESTONE_1_ANDROID_PARITY_CHECKLIST.md` as the acceptance inventory. It remains the source of truth for the exit criteria. Milestone 1 must not be marked complete until every applicable item is implemented, tests pass, the manual APK workflow succeeds, and device verification is completed.
 
-For a local Android Studio build, open this directory as a Gradle project with JDK 17 or newer and Android SDK platform 36 installed.
+## Manual APK build
 
-## Current implemented preview scope
+Open GitHub Actions → **Build OmaSales Native Preview APK**. Select branch `native-android-migration` in the branch selector, then run the workflow manually. It has only a `workflow_dispatch` trigger. The artifact is named `omasales-native-preview-debug`.
 
-- Native splash / brand introduction.
-- Sign-in visual prototype.
-- Dashboard preview with clearly labelled sample data.
-- Bottom navigation for Overview, Sales, Products and More.
-- Oma green/orange visual foundation and Material 3 components.
-
-## Milestone 1 implementation status
-
-The current code is a visual Compose prototype only. The login fields are not connected to `/api/v1/auth/login`; the dashboard figures and activity are sample data; Sales, Products and More currently change the page title but do not yet provide the corresponding business workflows. Secure session storage, profile and staff administration, real product/inventory management, POS, reporting, and API-backed dashboard data remain to be implemented and tested.
-
-Use `docs/MILESTONE_1_ANDROID_PARITY_CHECKLIST.md` as the required feature-by-feature acceptance list. Do not mark Milestone 1 complete until every applicable item is implemented, the manual APK workflow succeeds, and the app is verified on a real Android device. Payment, shipping/fulfilment, Annie/team chat, offline transaction sync and iPhone remain in Milestone 2; the React/Next.js web replacement remains in Milestone 3.
-
-The Flutter application remains the production client until the native replacement has passed feature parity, financial integrity, security and device testing.
+Do not merge this branch into `main` or retire Flutter until feature parity, financial integrity, security and device verification have been approved. Milestone 2 covers payments, shipping, fulfilment, Annie/team chat, offline sync and iPhone. Milestone 3 covers the web replacement and production transition.
