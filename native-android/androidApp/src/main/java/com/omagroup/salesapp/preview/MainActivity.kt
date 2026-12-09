@@ -716,7 +716,7 @@ private fun SettingsPage(api: OmaApi, user: JSONObject, runTask: (String?, suspe
                     OutlinedTextField(newPassword, { newPassword = it }, Modifier.fillMaxWidth(), label = { Text("New password (8+ characters)") }, visualTransformation = PasswordVisualTransformation())
                     Button(onClick = { runTask("Password changed") {
                         withContext(Dispatchers.IO) { api.changePassword(currentPassword, newPassword) }
-                        currentPassword = ""; newPassword = ""
+                        currentPassword = ""; newPassword = ""; biometricMaterial = false; biometricEnabled = false
                     } }, enabled = currentPassword.isNotBlank() && newPassword.length >= 8) { Text("Update password") }
                 }
             }
