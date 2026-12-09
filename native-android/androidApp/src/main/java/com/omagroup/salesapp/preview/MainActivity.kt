@@ -284,6 +284,7 @@ private fun SalesPage(api: OmaApi, runTask: (String?, suspend () -> Unit) -> Uni
     var payment by remember { mutableStateOf("Pending") }
     var saleType by remember { mutableStateOf("preorder") }
     var selectedSale by remember { mutableStateOf<JSONObject?>(null) }
+    var selectedJourney by remember { mutableStateOf<JSONObject?>(null) }
     val cart = remember { mutableStateListOf<CartLine>() }
     var searchQuery by remember { mutableStateOf("") }
     var showCreate by remember { mutableStateOf(false) }
@@ -375,7 +376,7 @@ private fun SalesPage(api: OmaApi, runTask: (String?, suspend () -> Unit) -> Uni
                     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text("Order details", Modifier.weight(1f), fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                            TextButton(onClick = { selectedSale = null }) { Text("Close") }
+                            TextButton(onClick = { selectedSale = null; selectedJourney = null }) { Text("Close") }
                         }
                         Text(detail.optString("order_id") + " · " + detail.optString("customer_name"), color = DeepGreen, fontWeight = FontWeight.Bold)
                         Text("Phone: " + detail.optString("customer_phone", "—"), color = Muted, fontSize = 12.sp)
@@ -387,11 +388,18 @@ private fun SalesPage(api: OmaApi, runTask: (String?, suspend () -> Unit) -> Uni
                             val line = lines.optJSONObject(lineIndex) ?: JSONObject()
                             Text("Product #${line.optInt("product_id")} · Qty ${line.optInt("qty")} · ${naira(line.optDouble("unit_price"))}", fontSize = 12.sp)
                         }
+                        OutlinedButton(onClick = { runTask(null) { selectedJourney = withContext(Dispatchers.IO) { api.saleJourney(detail.optInt("id")) } } }) { Text("View order journey") }
+                        selectedJourney?.let { journey ->
+                            Text("Current stage: ${journey.optString("current_label", journey.optString("current"))}", color = Green, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                            Text(journey.optString("current_description"), color = Muted, fontSize = 11.sp)
+                            Text("Transport: ${journey.optString("batch_transport_mode", "Not assigned")}", color = Muted, fontSize = 11.sp)
+                        }
                         Text("Update order progress", fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
                         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                             listOf("New", "Packed", "Shipped", "Cancelled").forEach { status ->
                                 TextButton(onClick = { runTask("Order status updated") {
                                     selectedSale = withContext(Dispatchers.IO) { api.updateSaleStatus(detail.optInt("id"), status) }
+                                    selectedJourney = null
                                     rows = withContext(Dispatchers.IO) { api.sales() }
                                 } }) { Text(status, fontSize = 10.sp) }
                             }
