@@ -18,7 +18,7 @@ This is the isolated native Android implementation track. It does not replace th
 - Access token and returned biometric credential are encrypted with AES-GCM using an Android Keystore-managed key. Passwords are never persisted.
 - Authenticated sign-out and password change; server-side authorization remains authoritative.
 - Live dashboard KPIs from `/api/v1/dashboard`; no hard-coded sample business figures.
-- Live product catalogue, product creation/editing, product photo display/upload/removal, stock adjustment and stock movement history.
+- Live product catalogue, product creation/editing/deletion with server safeguards, admin cost/dimension management, product photo display/upload/removal, stock adjustment and stock movement history.
 - Server-backed landed-cost calculator using the existing rate calculation endpoint (admin-only).
 - Live sales list, multi-line preorder/stock-sale cart creation with customer address/city/state/notes, per-line variants, server-backed suggested stock pricing, unique operation IDs, order details, current journey stage, verified-payment totals, and permitted order-status updates.
 - Sales, inventory and shipping report views; sales report supports date-range inputs and all three reports can export CSV files to Downloads.
@@ -31,7 +31,7 @@ This is the isolated native Android implementation track. It does not replace th
 The implementation has not been compiled or run on a physical device in this environment. Do not treat the features above as release-verified until the manual GitHub Actions workflow passes and the APK is installed and exercised on the user's Samsung device.
 
 Remaining parity work includes:
-- Product categories and complete product-detail presentation; search by product name/SKU and customer/order ID is implemented.
+- Product categories and richer standalone product-detail presentation; search by product name/SKU and customer/order ID is implemented.
 - Customer selection/history, discounts and parity with all current retail/wholesale pricing workflows. The native cart supports multiple lines, but customer history and dedicated retail/wholesale pricing controls remain outstanding.
 - Full order-journey presentation and all role-aware status constraints.
 - Report print, notification preferences and complete staff profile controls. Push notification health diagnostics are available.
