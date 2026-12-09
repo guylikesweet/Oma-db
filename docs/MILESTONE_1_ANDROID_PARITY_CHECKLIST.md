@@ -22,9 +22,9 @@ Milestone 1 is complete only when all applicable items below are implemented in 
 - [ ] Enforce permissions in UI and rely on server authorization as the security boundary.
 
 ### C. Dashboard and navigation
-- [ ] Real `/api/v1/dashboard` and bootstrap data; remove sample figures from production-capable screens.
+- [ ] Real `/api/v1/dashboard` data, 30-day trend, journey counts and recent sales; remove sample figures from production-capable screens. Bootstrap/sync integration remains part of Milestone 2 offline work.
 - [ ] Sales/KPI summaries, recent activity, outstanding balances and useful shortcuts.
-- [ ] Refresh, pagination where applicable, filters, search, retry and meaningful offline/error states.
+- [ ] Refresh, search, retry and meaningful online/error states; pagination remains to be completed for long datasets. Offline queue/sync is Milestone 2.
 
 ### D. Products and inventory
 - [ ] Product list/detail, search, filters, categories and product photographs.
