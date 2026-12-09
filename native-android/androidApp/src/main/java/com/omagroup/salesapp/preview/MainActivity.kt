@@ -2,6 +2,8 @@ package com.omagroup.salesapp.preview
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -13,6 +15,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -28,6 +31,7 @@ import com.omagroup.salesapp.shared.ProductInputValidator
 import com.omagroup.salesapp.shared.SaleDraft
 import com.omagroup.salesapp.shared.SaleInputValidator
 import com.omagroup.salesapp.shared.SaleLineDraft
+import android.util.Base64
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -363,6 +367,22 @@ private fun ProductsPage(api: OmaApi, runTask: (String?, suspend () -> Unit) -> 
     var adjustId by remember { mutableStateOf<Int?>(null) }
     var change by remember { mutableStateOf("") }
     var reason by remember { mutableStateOf("Manual stock adjustment") }
+    var photoProductId by remember { mutableStateOf<Int?>(null) }
+    val context = LocalContext.current
+    val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if(uri != null && photoProductId != null) {
+            val productId = photoProductId!!
+            runTask("Product photo uploaded") {
+                val mime = context.contentResolver.getType(uri) ?: "image/jpeg"
+                require(mime in setOf("image/jpeg", "image/png", "image/webp")) { "Choose a JPG, PNG or WebP image." }
+                val bytes = withContext(Dispatchers.IO) { context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: error("Could not read selected image.") }
+                require(bytes.size <= 2 * 1024 * 1024) { "Product photo must be 2 MB or smaller." }
+                withContext(Dispatchers.IO) { api.uploadProductImage(productId, Base64.encodeToString(bytes, Base64.NO_WRAP), mime, uri.lastPathSegment ?: "product-image") }
+                rows = withContext(Dispatchers.IO) { api.products() }
+                photoProductId = null
+            }
+        }
+    }
     var showHistory by remember { mutableStateOf(false) }
     var stockHistory by remember { mutableStateOf(JSONArray()) }
     LaunchedEffect(Unit) { runTask(null) { rows = withContext(Dispatchers.IO) { api.products() } } }
@@ -410,6 +430,7 @@ private fun ProductsPage(api: OmaApi, runTask: (String?, suspend () -> Unit) -> 
                         Text("₦" + String.format("%,.0f", product.optDouble("selling_price")), color = Green, fontWeight = FontWeight.Bold)
                     }
                     Text("SKU: ${product.optString("sku", "—")} · In stock: ${product.optInt("stock")}", color = Muted, fontSize = 11.sp)
+                    TextButton(onClick = { photoProductId = id; photoPicker.launch("image/*") }) { Text(if(product.optBoolean("has_image")) "Replace product photo" else "Add product photo") }
                     if(adjustId == id) {
                         OutlinedTextField(change, { change = it }, Modifier.fillMaxWidth(), label = { Text("Change quantity (+/-)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
                         OutlinedTextField(reason, { reason = it }, Modifier.fillMaxWidth(), label = { Text("Reason") })
