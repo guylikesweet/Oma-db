@@ -338,7 +338,10 @@ private fun SalesPage(api: OmaApi, runTask: (String?, suspend () -> Unit) -> Uni
             } else price = selling.toString()
         }
     }
-    val filteredSales = (0 until rows.length()).mapNotNull { rows.optJSONObject(it) }.filter { it.optString("customer_name").contains(searchQuery, true) || it.optString("order_id").contains(searchQuery, true) }
+    val saleRecords = (0 until rows.length()).mapNotNull { rows.optJSONObject(it) }
+    val filteredSales = saleRecords.filter { it.optString("customer_name").contains(searchQuery, true) || it.optString("order_id").contains(searchQuery, true) }
+    val knownCustomers = saleRecords.filter { it.optString("customer_name").isNotBlank() }
+        .distinctBy { it.optString("customer_phone").ifBlank { it.optString("customer_name") } }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -351,6 +354,28 @@ private fun SalesPage(api: OmaApi, runTask: (String?, suspend () -> Unit) -> Uni
             Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                     Text("Create sale", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                    var customerExpanded by remember { mutableStateOf(false) }
+                    if(knownCustomers.isNotEmpty()) {
+                        ExposedDropdownMenuBox(customerExpanded, { customerExpanded = it }) {
+                            OutlinedTextField(value = "Choose an existing customer", onValueChange = {}, readOnly = true,
+                                modifier = Modifier.fillMaxWidth().menuAnchor(), label = { Text("Customer history") })
+                            ExposedDropdownMenu(customerExpanded, { customerExpanded = false }) {
+                                knownCustomers.forEach { known ->
+                                    DropdownMenuItem(
+                                        text = { Text(known.optString("customer_name") + " · " + known.optString("customer_phone")) },
+                                        onClick = {
+                                            customer = known.optString("customer_name")
+                                            phone = known.optString("customer_phone")
+                                            address = known.optString("customer_address")
+                                            city = known.optString("customer_city")
+                                            state = known.optString("customer_state")
+                                            customerExpanded = false
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                    }
                     OutlinedTextField(customer, { customer = it }, Modifier.fillMaxWidth(), label = { Text("Customer name") }, singleLine = true)
                     OutlinedTextField(phone, { phone = it }, Modifier.fillMaxWidth(), label = { Text("Phone (optional)") }, singleLine = true)
                     OutlinedTextField(address, { address = it }, Modifier.fillMaxWidth(), label = { Text("Delivery address") })
@@ -359,6 +384,8 @@ private fun SalesPage(api: OmaApi, runTask: (String?, suspend () -> Unit) -> Uni
                         OutlinedTextField(state, { state = it }, Modifier.weight(1f), label = { Text("State (required)") }, singleLine = true)
                     }
                     OutlinedTextField(notes, { notes = it }, Modifier.fillMaxWidth(), label = { Text("Sale notes (optional)") })
+                    val customerHistory = if(phone.isNotBlank()) saleRecords.filter { it.optString("customer_phone") == phone } else saleRecords.filter { it.optString("customer_name").equals(customer, true) && customer.isNotBlank() }
+                    if(customerHistory.isNotEmpty()) Text("Previous orders: " + customerHistory.take(3).joinToString(" · ") { "${it.optString("order_id")} (${naira(it.optDouble("subtotal_amount"))})" }, color = Muted, fontSize = 10.sp)
                     var expanded by remember { mutableStateOf(false) }
                     ExposedDropdownMenuBox(expanded, { expanded = it }) {
                         OutlinedTextField(
