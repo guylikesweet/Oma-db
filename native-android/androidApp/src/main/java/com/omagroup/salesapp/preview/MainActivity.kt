@@ -226,10 +226,10 @@ private fun LoginScreen(loading: Boolean, error: String?, biometricAvailable: Bo
             Brand()
             Spacer(Modifier.height(28.dp))
             Text("A clearer view\nof your business.", fontSize = 34.sp, lineHeight = 40.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-            Text("Sign in with your OmaSales staff account to access live business operations.", color = Muted, lineHeight = 22.sp)
+            Text("Sign in with your OmaSales staff account to access live business operations.", color = MaterialTheme.colorScheme.onSurfaceVariant, lineHeight = 22.sp)
         }
         item {
-            Card(shape = RoundedCornerShape(26.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
+            Card(shape = RoundedCornerShape(26.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                 Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(13.dp)) {
                     Text("Welcome back", fontSize = 21.sp, fontWeight = FontWeight.Bold)
                     OutlinedTextField(username, { username = it }, Modifier.fillMaxWidth(), label = { Text("Staff username") }, singleLine = true)
@@ -280,7 +280,7 @@ private fun DashboardPage(api: OmaApi, runTask: (String?, suspend () -> Unit) ->
     LaunchedEffect(Unit) { runTask(null) { data = withContext(Dispatchers.IO) { api.dashboard() } } }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         item {
-            Text("Your business, at a glance", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Ink)
+            Text("Your business, at a glance", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
             Text("Live figures from the OmaSales server", color = Muted, fontSize = 12.sp)
         }
         if (data == null) item { LoadingCard() } else {
