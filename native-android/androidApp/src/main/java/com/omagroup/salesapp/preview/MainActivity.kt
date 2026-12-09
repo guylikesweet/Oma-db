@@ -240,6 +240,8 @@ private fun SalesPage(api: OmaApi, runTask: (String?, suspend () -> Unit) -> Uni
     var qty by remember { mutableStateOf("1") }
     var price by remember { mutableStateOf("") }
     var payment by remember { mutableStateOf("Pending") }
+    var saleType by remember { mutableStateOf("preorder") }
+    var selectedSale by remember { mutableStateOf<JSONObject?>(null) }
     var showCreate by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { runTask(null) { rows = withContext(Dispatchers.IO) { api.sales() }; products = withContext(Dispatchers.IO) { api.products() } } }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -277,9 +279,14 @@ private fun SalesPage(api: OmaApi, runTask: (String?, suspend () -> Unit) -> Uni
                         Text("Payment", Modifier.weight(1f), color = Muted)
                         listOf("Pending", "Paid").forEach { TextButton(onClick = { payment = it }) { Text(if(payment == it) "✓ $it" else it) } }
                     }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Sale type", Modifier.weight(1f), color = Muted)
+                        listOf("preorder" to "Preorder", "stock" to "Stock sale").forEach { (key, label) -> TextButton(onClick = { saleType = key }) { Text(if(saleType == key) "✓ $label" else label) } }
+                    }
+                    if (saleType == "stock" && payment == "Pending") Text("Stock sales should be recorded as paid at checkout.", color = Orange, fontSize = 11.sp)
                     Button(
                         onClick = { runTask("Sale created") {
-                            val result = withContext(Dispatchers.IO) { api.createSale(customer, phone, selectedProduct, qty.toInt(), price.toDouble(), payment) }
+                            val result = withContext(Dispatchers.IO) { api.createSale(customer, phone, selectedProduct, qty.toInt(), price.toDouble(), if(saleType == "stock") "Paid" else payment, saleType) }
                             rows = JSONArray().put(result).also { fresh -> rows.forEach { fresh.put(it) } }
                             showCreate = false; customer = ""; phone = ""; qty = "1"; price = ""
                         } },
@@ -287,6 +294,37 @@ private fun SalesPage(api: OmaApi, runTask: (String?, suspend () -> Unit) -> Uni
                         modifier = Modifier.fillMaxWidth()
                     ) { Text("Save sale") }
                     Text("Sales are submitted with a unique operation ID to prevent duplicate orders on retries.", color = Muted, fontSize = 10.sp)
+                }
+            }
+        }
+        selectedSale?.let { detail ->
+            item {
+                Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(20.dp)) {
+                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("Order details", Modifier.weight(1f), fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                            TextButton(onClick = { selectedSale = null }) { Text("Close") }
+                        }
+                        Text(detail.optString("order_id") + " · " + detail.optString("customer_name"), color = DeepGreen, fontWeight = FontWeight.Bold)
+                        Text("Phone: " + detail.optString("customer_phone", "—"), color = Muted, fontSize = 12.sp)
+                        Text("Subtotal: " + naira(detail.optDouble("subtotal_amount")) + " · Paid: " + naira(detail.optDouble("amount_paid")), fontSize = 12.sp)
+                        Text("Balance: " + naira(detail.optDouble("product_balance")), color = Orange, fontWeight = FontWeight.Bold)
+                        Text("Payment: " + detail.optString("payment_status") + " · Order: " + detail.optString("order_status"), color = Muted, fontSize = 12.sp)
+                        val lines = detail.optJSONArray("items") ?: JSONArray()
+                        for (lineIndex in 0 until lines.length()) {
+                            val line = lines.optJSONObject(lineIndex) ?: JSONObject()
+                            Text("Product #${line.optInt("product_id")} · Qty ${line.optInt("qty")} · ${naira(line.optDouble("unit_price"))}", fontSize = 12.sp)
+                        }
+                        Text("Update order progress", fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            listOf("New", "Packed", "Shipped", "Cancelled").forEach { status ->
+                                TextButton(onClick = { runTask("Order status updated") {
+                                    selectedSale = withContext(Dispatchers.IO) { api.updateSaleStatus(detail.optInt("id"), status) }
+                                    rows = withContext(Dispatchers.IO) { api.sales() }
+                                } }) { Text(status, fontSize = 10.sp) }
+                            }
+                        }
+                    }
                 }
             }
         }
