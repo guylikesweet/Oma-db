@@ -80,7 +80,7 @@ private fun OmaSalesNative(api: OmaApi, activity: ComponentActivity) {
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var notice by remember { mutableStateOf<String?>(null) }
-    var biometricAvailable by remember { mutableStateOf(api.hasBiometricCredential() && BiometricManager.from(activity).canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG) == BiometricManager.BIOMETRIC_SUCCESS) }
+    val biometricAvailable = api.hasBiometricCredential() && BiometricManager.from(activity).canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG) == BiometricManager.BIOMETRIC_SUCCESS
     val scope = rememberCoroutineScope()
 
     suspend fun <T> io(block: () -> T): T = withContext(Dispatchers.IO) { block() }
@@ -133,7 +133,6 @@ private fun OmaSalesNative(api: OmaApi, activity: ComponentActivity) {
                     val result = io { api.login(username, password) }
                     user = result.getJSONObject("user")
                     tokenExists = true
-                    biometricAvailable = api.hasBiometricCredential() && BiometricManager.from(activity).canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG) == BiometricManager.BIOMETRIC_SUCCESS
                 }
             })
         } else {
@@ -661,8 +660,9 @@ private fun SettingsPage(api: OmaApi, user: JSONObject, runTask: (String?, suspe
                     Text("Biometric sign-in", fontWeight = FontWeight.Bold)
                     Text("Your device credential is encrypted with Android Keystore. Enable this only on a device you personally control.", color = Muted, fontSize = 11.sp)
                     OutlinedButton(onClick = {
-                        biometricEnabled = !biometricEnabled
-                        api.setBiometricEnabled(biometricEnabled)
+                        val next = !biometricEnabled
+                        biometricEnabled = next
+                        api.setBiometricEnabled(next)
                     }) { Text(if(biometricEnabled) "Disable biometric sign-in" else "Enable biometric sign-in") }
                 }
             }
