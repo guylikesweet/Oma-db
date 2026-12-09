@@ -3,76 +3,35 @@ package com.omagroup.salesapp.preview
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AccountBalanceWallet
-import androidx.compose.material.icons.rounded.ArrowForward
-import androidx.compose.material.icons.rounded.Inventory2
-import androidx.compose.material.icons.rounded.MoreHoriz
-import androidx.compose.material.icons.rounded.PointOfSale
-import androidx.compose.material.icons.rounded.ReceiptLong
-import androidx.compose.material.icons.rounded.TrendingUp
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.omagroup.salesapp.shared.AppDestination
-import com.omagroup.salesapp.shared.LoginInputValidator
-import com.omagroup.salesapp.shared.OmaSalesEnvironment
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
 
-private val OmaGreen = Color(0xFF08734A)
+private val Green = Color(0xFF08734A)
 private val DeepGreen = Color(0xFF064D35)
-private val OmaOrange = Color(0xFFF28A35)
+private val Orange = Color(0xFFF28A35)
 private val Ink = Color(0xFF18251F)
 private val Muted = Color(0xFF718078)
 private val Canvas = Color(0xFFF5F8F6)
-private val Border = Color(0xFFE6ECE8)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -80,338 +39,429 @@ class MainActivity : ComponentActivity() {
         window.statusBarColor = android.graphics.Color.rgb(245, 248, 246)
         window.navigationBarColor = android.graphics.Color.rgb(245, 248, 246)
         window.decorView.systemUiVisibility =
-            android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or
-                android.view.View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
-
-        setContent {
-            OmaTheme {
-                OmaSalesApp()
-            }
-        }
+            android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or android.view.View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+        setContent { OmaTheme { OmaSalesNative(OmaApi(this)) } }
     }
 }
 
 @Composable
 private fun OmaTheme(content: @Composable () -> Unit) {
-    MaterialTheme(
-        colorScheme = lightColorScheme(
-            primary = OmaGreen,
-            onPrimary = Color.White,
-            secondary = OmaOrange,
-            background = Canvas,
-            surface = Color.White,
-            onSurface = Ink,
-            onSurfaceVariant = Muted
-        ),
-        content = content
-    )
+    MaterialTheme(colorScheme = lightColorScheme(
+        primary = Green, onPrimary = Color.White, secondary = Orange,
+        background = Canvas, surface = Color.White, onSurface = Ink, onSurfaceVariant = Muted
+    ), content = content)
+}
+
+private enum class Page(val title: String) {
+    HOME("Overview"), SALES("Sales"), PRODUCTS("Products"), STAFF("Staff"), REPORTS("Reports"), SETTINGS("Settings")
 }
 
 @Composable
-private fun OmaSalesApp() {
-    var showSplash by remember { mutableStateOf(true) }
-    var signedInPreview by remember { mutableStateOf(false) }
-    var selectedDestination by remember { mutableStateOf(AppDestination.HOME) }
+private fun OmaSalesNative(api: OmaApi) {
+    var tokenExists by remember { mutableStateOf(false) }
+    var user by remember { mutableStateOf<JSONObject?>(null) }
+    var page by remember { mutableStateOf(Page.HOME) }
+    var loading by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var notice by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
 
-    androidx.compose.runtime.LaunchedEffect(Unit) {
-        kotlinx.coroutines.delay(850)
-        showSplash = false
+    suspend fun <T> io(block: () -> T): T = withContext(Dispatchers.IO) { block() }
+    suspend fun refreshIdentity() {
+        val profile = io { api.me() }
+        user = profile
+        tokenExists = true
+    }
+    fun runTask(success: String? = null, task: suspend () -> Unit) {
+        scope.launch {
+            loading = true; error = null; notice = null
+            try { task(); notice = success }
+            catch (e: Exception) { error = e.message ?: "Something went wrong." }
+            finally { loading = false }
+        }
     }
 
-    Surface(modifier = Modifier.fillMaxSize(), color = Canvas) {
-        AnimatedContent(
-            targetState = when {
-                showSplash -> "splash"
-                !signedInPreview -> "login"
-                else -> "home"
-            },
-            transitionSpec = { fadeIn() togetherWith fadeOut() },
-            label = "app-screen"
-        ) { screen ->
-            when (screen) {
-                "splash" -> SplashScreen()
-                "login" -> LoginScreen(onPreview = { signedInPreview = true })
-                else -> HomeScreen(
-                    selected = selectedDestination,
-                    onSelect = { selectedDestination = it },
-                    onExit = { signedInPreview = false }
-                )
+    LaunchedEffect(Unit) {
+        if (TokenVault.read((apiContext(api))) != null) {
+            runTask { refreshIdentity() }
+        }
+    }
+
+    Surface(Modifier.fillMaxSize(), color = Canvas) {
+        if (!tokenExists || user == null) {
+            LoginScreen(loading, error, onLogin = { username, password ->
+                runTask {
+                    val result = io { api.login(username, password) }
+                    user = result.getJSONObject("user")
+                    tokenExists = true
+                }
+            })
+        } else {
+            Scaffold(
+                containerColor = Canvas,
+                bottomBar = {
+                    NavigationBar(containerColor = Color.White) {
+                        listOf(Page.HOME, Page.SALES, Page.PRODUCTS, Page.REPORTS, Page.SETTINGS).forEach { item ->
+                            NavigationBarItem(
+                                selected = page == item, onClick = { page = item },
+                                icon = { Text(when(item) { Page.HOME -> "⌂"; Page.SALES -> "₦"; Page.PRODUCTS -> "▦"; Page.REPORTS -> "▤"; else -> "•••" }, fontSize = 17.sp) },
+                                label = { Text(item.title, fontSize = 10.sp) }
+                            )
+                        }
+                    }
+                }
+            ) { padding ->
+                Column(Modifier.fillMaxSize().padding(padding)) {
+                    Row(
+                        Modifier.fillMaxWidth().background(Color.White).padding(horizontal = 18.dp, vertical = 13.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text("OMA SALES", color = DeepGreen, fontWeight = FontWeight.Black, letterSpacing = 2.sp)
+                            Text("${user?.optString("username")} · ${user?.optString("role")}", color = Muted, fontSize = 11.sp)
+                        }
+                        if (loading) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
+                        TextButton(onClick = {
+                            runTask {
+                                io { api.logout() }
+                                user = null; tokenExists = false
+                            }
+                        }) { Text("Sign out", color = Green) }
+                    }
+                    if (error != null) MessageStrip(error!!, true) { error = null }
+                    if (notice != null) MessageStrip(notice!!, false) { notice = null }
+                    when(page) {
+                        Page.HOME -> DashboardPage(api, ::runTask)
+                        Page.SALES -> SalesPage(api, ::runTask)
+                        Page.PRODUCTS -> ProductsPage(api, ::runTask)
+                        Page.REPORTS -> ReportsPage(api, ::runTask)
+                        Page.SETTINGS -> SettingsPage(api, user!!, ::runTask, onStaff = { page = Page.STAFF })
+                        Page.STAFF -> StaffPage(api, user!!, ::runTask)
+                    }
+                }
             }
         }
     }
 }
 
+/* The API wrapper intentionally exposes no token getter to UI; session restoration
+   is handled through a small authenticated profile request after decrypting storage. */
 @Composable
-private fun BrandMark(modifier: Modifier = Modifier, compact: Boolean = false) {
-    Row(
-        modifier = modifier,
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(if (compact) 9.dp else 12.dp)
-    ) {
-        Box(
-            modifier = Modifier
-                .size(if (compact) 42.dp else 54.dp)
-                .clip(RoundedCornerShape(if (compact) 13.dp else 17.dp))
-                .background(Brush.linearGradient(listOf(OmaGreen, DeepGreen))),
-            contentAlignment = Alignment.Center
-        ) {
-            Text("O", color = Color.White, fontSize = if (compact) 25.sp else 32.sp, fontWeight = FontWeight.Black)
-            Box(
-                modifier = Modifier
-                    .size(9.dp)
-                    .clip(CircleShape)
-                    .background(OmaOrange)
-                    .align(Alignment.BottomEnd)
-                    .padding(2.dp)
-            )
-        }
-        Column(verticalArrangement = Arrangement.spacedBy((-2).dp)) {
-            Text("OMA", fontSize = if (compact) 20.sp else 25.sp, fontWeight = FontWeight.Black, color = DeepGreen, letterSpacing = 2.sp)
-            Text("SALES", fontSize = if (compact) 9.sp else 10.sp, fontWeight = FontWeight.Bold, color = OmaOrange, letterSpacing = 3.2.sp)
-        }
-    }
-}
-
-@Composable
-private fun SplashScreen() {
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Brush.verticalGradient(listOf(Color(0xFFF9FCFA), Color(0xFFEAF4EE)))),
-        contentAlignment = Alignment.Center
-    ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(18.dp)) {
-            BrandMark()
-            Text("Business, in better motion.", color = Muted, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-            Box(Modifier.width(42.dp).height(3.dp).clip(CircleShape).background(OmaOrange))
-        }
-        Text(
-            "A PREVIEW OF WHAT'S NEXT",
-            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 44.dp),
-            color = Muted,
-            fontSize = 9.sp,
-            letterSpacing = 2.sp,
-            fontWeight = FontWeight.Bold
-        )
-    }
-}
-
-@Composable
-private fun LoginScreen(onPreview: () -> Unit) {
+private fun LoginScreen(loading: Boolean, error: String?, onLogin: (String, String) -> Unit) {
     var username by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
-
     LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 24.dp, end = 24.dp, top = 42.dp, bottom = 34.dp),
+        Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(24.dp),
         verticalArrangement = Arrangement.spacedBy(18.dp)
     ) {
-        item { BrandMark() }
         item {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Spacer(Modifier.height(24.dp))
-                Text("A clearer view
-of your business.", fontSize = 34.sp, lineHeight = 39.sp, fontWeight = FontWeight.Bold, color = Ink)
-                Text("Your sales, products and operations — brought together in one calm workspace.", color = Muted, fontSize = 15.sp, lineHeight = 23.sp)
-            }
+            Spacer(Modifier.height(36.dp))
+            Brand()
+            Spacer(Modifier.height(28.dp))
+            Text("A clearer view\nof your business.", fontSize = 34.sp, lineHeight = 40.sp, fontWeight = FontWeight.Bold, color = Ink)
+            Text("Sign in with your OmaSales staff account to access live business operations.", color = Muted, lineHeight = 22.sp)
         }
         item {
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(26.dp),
-                colors = CardDefaults.cardColors(containerColor = Color.White),
-                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
-            ) {
-                Column(Modifier.padding(22.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Welcome back", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Ink)
-                        Box(Modifier.size(7.dp).clip(CircleShape).background(OmaOrange))
+            Card(shape = RoundedCornerShape(26.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
+                Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(13.dp)) {
+                    Text("Welcome back", fontSize = 21.sp, fontWeight = FontWeight.Bold)
+                    OutlinedTextField(username, { username = it }, Modifier.fillMaxWidth(), label = { Text("Staff username") }, singleLine = true)
+                    OutlinedTextField(password, { password = it }, Modifier.fillMaxWidth(), label = { Text("Password") }, singleLine = true, visualTransformation = PasswordVisualTransformation())
+                    if (error != null) Text(error, color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
+                    Button(onClick = { onLogin(username.trim(), password) }, Modifier.fillMaxWidth().height(52.dp), enabled = !loading && username.isNotBlank() && password.isNotBlank()) {
+                        if (loading) CircularProgressIndicator(Modifier.size(18.dp), color = Color.White, strokeWidth = 2.dp) else Text("Sign in")
                     }
-                    Text("The sign-in connection is the next integration step. This build is a visual prototype.", color = Muted, fontSize = 12.sp, lineHeight = 18.sp)
-                    OutlinedTextField(
-                        value = username,
-                        onValueChange = { username = it },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true,
-                        label = { Text("Staff username") },
-                        shape = RoundedCornerShape(15.dp)
-                    )
-                    OutlinedTextField(
-                        value = password,
-                        onValueChange = { password = it },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true,
-                        visualTransformation = PasswordVisualTransformation(),
-                        label = { Text("Password") },
-                        shape = RoundedCornerShape(15.dp)
-                    )
+                    Text("Protected staff access · Oma Group", color = Muted, fontSize = 11.sp)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Brand() {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(11.dp)) {
+        Box(Modifier.size(48.dp).background(Brush.linearGradient(listOf(Green, DeepGreen)), RoundedCornerShape(15.dp)), contentAlignment = Alignment.Center) {
+            Text("O", color = Color.White, fontSize = 29.sp, fontWeight = FontWeight.Black)
+        }
+        Column {
+            Text("OMA", fontSize = 22.sp, fontWeight = FontWeight.Black, color = DeepGreen, letterSpacing = 2.sp)
+            Text("SALES", fontSize = 10.sp, color = Orange, fontWeight = FontWeight.Bold, letterSpacing = 3.sp)
+        }
+    }
+}
+
+@Composable
+private fun DashboardPage(api: OmaApi, runTask: (String?, suspend () -> Unit) -> Unit) {
+    var data by remember { mutableStateOf<JSONObject?>(null) }
+    LaunchedEffect(Unit) { runTask(null) { data = withContext(Dispatchers.IO) { api.dashboard() } } }
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        item {
+            Text("Your business, at a glance", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Ink)
+            Text("Live figures from the OmaSales server", color = Muted, fontSize = 12.sp)
+        }
+        if (data == null) item { LoadingCard() } else {
+            item {
+                Card(colors = CardDefaults.cardColors(containerColor = DeepGreen), shape = RoundedCornerShape(24.dp)) {
+                    Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("SALES TODAY", color = Color(0xFFB8D7C6), fontSize = 10.sp, letterSpacing = 1.5.sp)
+                        Text(naira(data!!.optDouble("sales_today")), color = Color.White, fontSize = 31.sp, fontWeight = FontWeight.Bold)
+                        Text("Profit today: ${naira(data!!.optDouble("profit_today"))}", color = Color(0xFFB9F0CD), fontSize = 12.sp)
+                    }
+                }
+            }
+            item {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Metric("Pending shipments", data!!.optInt("pending_shipments").toString(), Modifier.weight(1f))
+                    Metric("Shipping owed", naira(data!!.optDouble("shipping_owed")), Modifier.weight(1f))
+                }
+            }
+            item {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Metric("Low stock items", data!!.optInt("low_stock_count").toString(), Modifier.weight(1f))
+                    Metric("Batches in transit", data!!.optInt("batches_in_transit").toString(), Modifier.weight(1f))
+                }
+            }
+            item { Metric("Sync exceptions", data!!.optInt("sync_exceptions").toString(), Modifier.fillMaxWidth()) }
+        }
+        item { OutlinedButton(onClick = { runTask(null) { data = withContext(Dispatchers.IO) { api.dashboard() } } }) { Text("Refresh figures") } }
+    }
+}
+
+@Composable
+private fun SalesPage(api: OmaApi, runTask: (String?, suspend () -> Unit) -> Unit) {
+    var rows by remember { mutableStateOf(JSONArray()) }
+    var products by remember { mutableStateOf(JSONArray()) }
+    var customer by remember { mutableStateOf("") }
+    var phone by remember { mutableStateOf("") }
+    var selectedProduct by remember { mutableStateOf(-1) }
+    var qty by remember { mutableStateOf("1") }
+    var price by remember { mutableStateOf("") }
+    var payment by remember { mutableStateOf("Pending") }
+    var showCreate by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { runTask(null) { rows = withContext(Dispatchers.IO) { api.sales() }; products = withContext(Dispatchers.IO) { api.products() } } }
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) { Text("Sales", fontSize = 25.sp, fontWeight = FontWeight.Bold); Text("Orders and recent transactions", color = Muted, fontSize = 12.sp) }
+                Button(onClick = { showCreate = !showCreate }) { Text(if(showCreate) "Close" else "New sale") }
+            }
+        }
+        if (showCreate) item {
+            Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                    Text("Create preorder sale", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                    OutlinedTextField(customer, { customer = it }, Modifier.fillMaxWidth(), label = { Text("Customer name") }, singleLine = true)
+                    OutlinedTextField(phone, { phone = it }, Modifier.fillMaxWidth(), label = { Text("Phone (optional)") }, singleLine = true)
+                    var expanded by remember { mutableStateOf(false) }
+                    ExposedDropdownMenuBox(expanded, { expanded = it }) {
+                        OutlinedTextField(
+                            value = products.findProduct(selectedProduct)?.optString("name").orEmpty(),
+                            onValueChange = {}, readOnly = true, label = { Text("Product") },
+                            modifier = Modifier.fillMaxWidth().menuAnchor()
+                        )
+                        ExposedDropdownMenu(expanded, { expanded = false }) {
+                            products.forEach { p -> DropdownMenuItem(
+                                text = { Text(p.optString("name") + " · stock " + p.optInt("stock")) },
+                                onClick = { selectedProduct = p.optInt("id"); price = p.optDouble("selling_price").toString(); expanded = false }
+                            ) }
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(qty, { qty = it }, Modifier.weight(1f), label = { Text("Quantity") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true)
+                        OutlinedTextField(price, { price = it }, Modifier.weight(1f), label = { Text("Unit price ₦") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true)
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Payment", Modifier.weight(1f), color = Muted)
+                        listOf("Pending", "Paid").forEach { TextButton(onClick = { payment = it }) { Text(if(payment == it) "✓ $it" else it) } }
+                    }
                     Button(
-                        onClick = onPreview,
-                        modifier = Modifier.fillMaxWidth().height(54.dp),
-                        shape = RoundedCornerShape(16.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = DeepGreen),
-                    ) {
-                        Text("Explore dashboard preview", fontWeight = FontWeight.Bold)
-                        Spacer(Modifier.width(8.dp))
-                        Icon(Icons.Rounded.ArrowForward, contentDescription = null, modifier = Modifier.size(18.dp))
-                    }
-                    Text("Preview only · no credentials are sent or stored", color = Muted, fontSize = 11.sp)
+                        onClick = { runTask("Sale created") {
+                            val result = withContext(Dispatchers.IO) { api.createSale(customer, phone, selectedProduct, qty.toInt(), price.toDouble(), payment) }
+                            rows = JSONArray().put(result).also { fresh -> rows.forEach { fresh.put(it) } }
+                            showCreate = false; customer = ""; phone = ""; qty = "1"; price = ""
+                        } },
+                        enabled = customer.isNotBlank() && selectedProduct > 0 && (qty.toIntOrNull() ?: 0) > 0 && (price.toDoubleOrNull() ?: 0.0) > 0,
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("Save sale") }
+                    Text("Sales are submitted with a unique operation ID to prevent duplicate orders on retries.", color = Muted, fontSize = 10.sp)
                 }
             }
         }
+        if(rows.length() == 0) item { EmptyCard("No sales returned for this account.") }
+        items(rows.length()) { index ->
+            val sale = rows.optJSONObject(index) ?: JSONObject()
+            Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(18.dp)) {
+                Column(Modifier.fillMaxWidth().padding(15.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(sale.optString("customer_name", "Customer"), Modifier.weight(1f), fontWeight = FontWeight.Bold)
+                        Text(naira(sale.optDouble("subtotal_amount")), color = Green, fontWeight = FontWeight.Bold)
+                    }
+                    Text("${sale.optString("order_id")} · ${sale.optString("sale_date")}", color = Muted, fontSize = 11.sp)
+                    Text("${sale.optString("payment_status")} · ${sale.optString("journey_label", sale.optString("order_status"))}", color = Muted, fontSize = 11.sp)
+                }
+            }
+        }
+        item { OutlinedButton(onClick = { runTask(null) { rows = withContext(Dispatchers.IO) { api.sales() } } }) { Text("Refresh sales") } }
+    }
+}
+
+@Composable
+private fun ProductsPage(api: OmaApi, runTask: (String?, suspend () -> Unit) -> Unit) {
+    var rows by remember { mutableStateOf(JSONArray()) }
+    var showCreate by remember { mutableStateOf(false) }
+    var name by remember { mutableStateOf("") }
+    var sku by remember { mutableStateOf("") }
+    var price by remember { mutableStateOf("") }
+    var stock by remember { mutableStateOf("0") }
+    var adjustId by remember { mutableStateOf<Int?>(null) }
+    var change by remember { mutableStateOf("") }
+    var reason by remember { mutableStateOf("Manual stock adjustment") }
+    LaunchedEffect(Unit) { runTask(null) { rows = withContext(Dispatchers.IO) { api.products() } } }
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Box(Modifier.size(8.dp).clip(CircleShape).background(OmaOrange))
-                Text("Designed for the way your team works.", color = DeepGreen, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) { Text("Products", fontSize = 25.sp, fontWeight = FontWeight.Bold); Text("Catalogue and inventory levels", color = Muted, fontSize = 12.sp) }
+                Button(onClick = { showCreate = !showCreate }) { Text("Add product") }
             }
         }
+        if(showCreate) item {
+            Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
+                Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text("Product name") })
+                    OutlinedTextField(sku, { sku = it }, Modifier.fillMaxWidth(), label = { Text("SKU (optional)") })
+                    OutlinedTextField(price, { price = it }, Modifier.fillMaxWidth(), label = { Text("Selling price ₦") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                    OutlinedTextField(stock, { stock = it }, Modifier.fillMaxWidth(), label = { Text("Opening stock") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+                    Button(onClick = { runTask("Product added") {
+                        withContext(Dispatchers.IO) { api.createProduct(name, sku, price.toDouble(), stock.toInt()) }
+                        rows = withContext(Dispatchers.IO) { api.products() }; showCreate = false; name = ""; sku = ""; price = ""; stock = "0"
+                    } }, enabled = name.isNotBlank() && (price.toDoubleOrNull() ?: -1.0) >= 0 && (stock.toIntOrNull() ?: -1) >= 0) { Text("Save product") }
+                }
+            }
+        }
+        if(rows.length() == 0) item { EmptyCard("No products found.") }
+        items(rows.length()) { index ->
+            val product = rows.optJSONObject(index) ?: JSONObject()
+            val id = product.optInt("id")
+            Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(18.dp)) {
+                Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(product.optString("name"), Modifier.weight(1f), fontWeight = FontWeight.Bold)
+                        Text("₦" + String.format("%,.0f", product.optDouble("selling_price")), color = Green, fontWeight = FontWeight.Bold)
+                    }
+                    Text("SKU: ${product.optString("sku", "—")} · In stock: ${product.optInt("stock")}", color = Muted, fontSize = 11.sp)
+                    if(adjustId == id) {
+                        OutlinedTextField(change, { change = it }, Modifier.fillMaxWidth(), label = { Text("Change quantity (+/-)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+                        OutlinedTextField(reason, { reason = it }, Modifier.fillMaxWidth(), label = { Text("Reason") })
+                        Row {
+                            TextButton(onClick = { adjustId = null }) { Text("Cancel") }
+                            Button(onClick = { runTask("Stock updated") {
+                                withContext(Dispatchers.IO) { api.adjustStock(id, change.toInt(), reason) }
+                                rows = withContext(Dispatchers.IO) { api.products() }; adjustId = null; change = ""
+                            } }, enabled = (change.toIntOrNull() ?: 0) != 0) { Text("Apply adjustment") }
+                        }
+                    } else TextButton(onClick = { adjustId = id; change = "" }) { Text("Adjust stock") }
+                }
+            }
+        }
+        item { OutlinedButton(onClick = { runTask(null) { rows = withContext(Dispatchers.IO) { api.products() } } }) { Text("Refresh products") } }
     }
 }
 
 @Composable
-private fun HomeScreen(
-    selected: AppDestination,
-    onSelect: (AppDestination) -> Unit,
-    onExit: () -> Unit
-) {
-    Scaffold(
-        contentWindowInsets = WindowInsets.navigationBars,
-        bottomBar = {
-            NavigationBar(containerColor = Color.White) {
-                NavigationBarItem(
-                    selected = selected == AppDestination.HOME,
-                    onClick = { onSelect(AppDestination.HOME) },
-                    icon = { Icon(Icons.Rounded.TrendingUp, contentDescription = null) },
-                    label = { Text("Overview") }
-                )
-                NavigationBarItem(
-                    selected = selected == AppDestination.SALES,
-                    onClick = { onSelect(AppDestination.SALES) },
-                    icon = { Icon(Icons.Rounded.PointOfSale, contentDescription = null) },
-                    label = { Text("Sales") }
-                )
-                NavigationBarItem(
-                    selected = selected == AppDestination.PRODUCTS,
-                    onClick = { onSelect(AppDestination.PRODUCTS) },
-                    icon = { Icon(Icons.Rounded.Inventory2, contentDescription = null) },
-                    label = { Text("Products") }
-                )
-                NavigationBarItem(
-                    selected = selected == AppDestination.MORE,
-                    onClick = { onSelect(AppDestination.MORE) },
-                    icon = { Icon(Icons.Rounded.MoreHoriz, contentDescription = null) },
-                    label = { Text("More") }
-                )
-            }
+private fun ReportsPage(api: OmaApi, runTask: (String?, suspend () -> Unit) -> Unit) {
+    var report by remember { mutableStateOf<JSONObject?>(null) }
+    LaunchedEffect(Unit) { runTask(null) { report = withContext(Dispatchers.IO) { api.reportSales() } } }
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item { Text("Sales report", fontSize = 25.sp, fontWeight = FontWeight.Bold); Text("The server's current 30-day reporting window", color = Muted, fontSize = 12.sp) }
+        if(report == null) item { LoadingCard() } else {
+            val totals = report!!.optJSONObject("totals") ?: JSONObject()
+            item { Metric("Sales subtotal", naira(totals.optDouble("subtotal")), Modifier.fillMaxWidth()) }
+            item { Metric("Estimated shipping", naira(totals.optDouble("estimated_shipping")), Modifier.fillMaxWidth()) }
+            item { Metric("Actual shipping", naira(totals.optDouble("actual_shipping")), Modifier.fillMaxWidth()) }
+            item { Metric("Total sales", naira(totals.optDouble("total")), Modifier.fillMaxWidth()) }
+            item { Text("${report!!.optJSONArray("sales")?.length() ?: 0} transactions in this reporting period", color = Muted, fontSize = 12.sp) }
         }
-    ) { insets ->
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 18.dp, bottom = insets.calculateBottomPadding() + 18.dp),
-            verticalArrangement = Arrangement.spacedBy(17.dp)
-        ) {
+        item { OutlinedButton(onClick = { runTask(null) { report = withContext(Dispatchers.IO) { api.reportSales() } } }) { Text("Refresh report") } }
+    }
+}
+
+@Composable
+private fun SettingsPage(api: OmaApi, user: JSONObject, runTask: (String?, suspend () -> Unit) -> Unit, onStaff: () -> Unit) {
+    var settings by remember { mutableStateOf<JSONObject?>(null) }
+    LaunchedEffect(Unit) { runTask(null) { settings = withContext(Dispatchers.IO) { api.settings() } } }
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item { Text("Workspace settings", fontSize = 25.sp, fontWeight = FontWeight.Bold); Text("Account and business information", color = Muted, fontSize = 12.sp) }
+        item { Metric("Signed in as", user.optString("username") + " · " + user.optString("role"), Modifier.fillMaxWidth()) }
+        if(settings != null) {
+            item { Metric("Business", settings!!.optString("business_name", "Oma Group"), Modifier.fillMaxWidth()) }
+            item { Metric("Business phone", settings!!.optString("business_phone", "Not set"), Modifier.fillMaxWidth()) }
+            item { Metric("Packing rate / kg", naira(settings!!.optDouble("shipping_rate_per_kg", 1115.0)), Modifier.fillMaxWidth()) }
+        }
+        if(user.optBoolean("is_admin")) item { Button(onClick = onStaff, modifier = Modifier.fillMaxWidth()) { Text("Manage staff accounts") } }
+        item { Text("Sensitive company settings are read-only in this first native delivery. Editing them will be enabled after role and audit verification.", color = Muted, fontSize = 11.sp) }
+    }
+}
+
+@Composable
+private fun StaffPage(api: OmaApi, user: JSONObject, runTask: (String?, suspend () -> Unit) -> Unit) {
+    var users by remember { mutableStateOf(JSONArray()) }
+    var username by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    var role by remember { mutableStateOf("staff") }
+    LaunchedEffect(Unit) { runTask(null) { users = withContext(Dispatchers.IO) { api.users() } } }
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item { Text("Staff accounts", fontSize = 25.sp, fontWeight = FontWeight.Bold) }
+        if(!user.optBoolean("is_admin")) item { EmptyCard("Admin access is required to manage staff.") } else {
             item {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-                    BrandMark(compact = true)
-                    Box(
-                        modifier = Modifier.clip(RoundedCornerShape(50)).background(Color(0xFFFFF1E5)).padding(horizontal = 11.dp, vertical = 7.dp)
-                    ) {
-                        Text("PREVIEW MODE", color = Color(0xFFB85D17), fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
+                    Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Create staff account", fontWeight = FontWeight.Bold)
+                        OutlinedTextField(username, { username = it }, Modifier.fillMaxWidth(), label = { Text("Username") })
+                        OutlinedTextField(password, { password = it }, Modifier.fillMaxWidth(), label = { Text("Temporary password (8+ characters)") })
+                        Row { TextButton(onClick = { role = "staff" }) { Text(if(role=="staff") "✓ Staff" else "Staff") }; TextButton(onClick = { role = "admin" }) { Text(if(role=="admin") "✓ Admin" else "Admin") } }
+                        Button(onClick = { runTask("Staff account created") {
+                            withContext(Dispatchers.IO) { api.createUser(username, password, role) }
+                            users = withContext(Dispatchers.IO) { api.users() }; username = ""; password = ""
+                        } }, enabled = username.isNotBlank() && password.length >= 8) { Text("Create account") }
                     }
                 }
             }
-            item {
-                Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                    Text("Good morning", color = Muted, fontSize = 13.sp)
-                    Text(destinationTitle(selected), color = Ink, fontSize = 28.sp, fontWeight = FontWeight.Bold)
-                    Text("Here’s the pulse of your business today.", color = Muted, fontSize = 13.sp)
-                }
+            items(users.length()) { i ->
+                val item = users.optJSONObject(i) ?: JSONObject()
+                Metric(item.optString("username"), item.optString("role") + if(item.optBoolean("is_active")) " · Active" else " · Inactive", Modifier.fillMaxWidth())
             }
-            item {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(25.dp),
-                    colors = CardDefaults.cardColors(containerColor = DeepGreen)
-                ) {
-                    Column(Modifier.padding(21.dp), verticalArrangement = Arrangement.spacedBy(15.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("TODAY'S SALES", color = Color(0xFFB8D7C6), fontSize = 10.sp, letterSpacing = 1.6.sp, fontWeight = FontWeight.Bold)
-                            Spacer(Modifier.weight(1f))
-                            Icon(Icons.Rounded.TrendingUp, contentDescription = null, tint = Color(0xFF9CE0B7))
-                        }
-                        Text("₦1,284,500", color = Color.White, fontSize = 31.sp, fontWeight = FontWeight.Bold)
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                            Text("+12.8%", color = Color(0xFFB9F0CD), fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                            Text("compared with yesterday", color = Color(0xFFB8D7C6), fontSize = 11.sp)
-                        }
-                    }
-                }
-            }
-            item {
-                Row(horizontalArrangement = Arrangement.spacedBy(11.dp), modifier = Modifier.fillMaxWidth()) {
-                    MetricCard("Orders", "38", "Today", Icons.Rounded.ReceiptLong, Modifier.weight(1f))
-                    MetricCard("Outstanding", "₦246k", "To collect", Icons.Rounded.AccountBalanceWallet, Modifier.weight(1f))
-                }
-            }
-            item {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Recent activity", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Ink)
-                    Spacer(Modifier.weight(1f))
-                    Text("SAMPLE DATA", fontSize = 9.sp, letterSpacing = 1.sp, color = Muted, fontWeight = FontWeight.Bold)
-                }
-            }
-            item { ActivityRow("New sale recorded", "Order #OMA-2048 · 12:42 PM", "₦84,000") }
-            item { ActivityRow("Payment received", "Customer payment · 11:18 AM", "₦35,000") }
-            item { ActivityRow("Stock updated", "Product inventory · 10:06 AM", "24 units") }
-            item {
-                Button(
-                    onClick = onExit,
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFE8EFEB), contentColor = DeepGreen),
-                    shape = RoundedCornerShape(14.dp)
-                ) { Text("Return to welcome screen") }
-            }
-        }
-    }
-}
-
-private fun destinationTitle(destination: AppDestination): String = when (destination) {
-    AppDestination.HOME -> "Business overview"
-    AppDestination.SALES -> "Sales workspace"
-    AppDestination.PRODUCTS -> "Product catalogue"
-    AppDestination.MORE -> "More tools"
-}
-
-@Composable
-private fun MetricCard(title: String, value: String, caption: String, icon: androidx.compose.ui.graphics.vector.ImageVector, modifier: Modifier = Modifier) {
-    Card(
-        modifier = modifier,
-        shape = RoundedCornerShape(21.dp),
-        colors = CardDefaults.cardColors(containerColor = Color.White),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
-    ) {
-        Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-            Icon(icon, contentDescription = null, tint = OmaGreen, modifier = Modifier.size(19.dp))
-            Text(value, fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Ink)
-            Text(title, fontSize = 12.sp, color = Ink, fontWeight = FontWeight.SemiBold)
-            Text(caption, fontSize = 10.sp, color = Muted)
         }
     }
 }
 
 @Composable
-private fun ActivityRow(title: String, detail: String, amount: String) {
-    Row(
-        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(17.dp)).background(Color.White).padding(15.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Box(Modifier.size(38.dp).clip(CircleShape).background(Color(0xFFEAF4EE)), contentAlignment = Alignment.Center) {
-            Icon(Icons.Rounded.ReceiptLong, contentDescription = null, tint = OmaGreen, modifier = Modifier.size(19.dp))
+private fun Metric(label: String, value: String, modifier: Modifier = Modifier) {
+    Card(modifier, colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(18.dp)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(label, color = Muted, fontSize = 11.sp)
+            Text(value, color = Ink, fontSize = 19.sp, fontWeight = FontWeight.Bold)
         }
-        Spacer(Modifier.width(11.dp))
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text(title, fontWeight = FontWeight.SemiBold, fontSize = 12.sp, color = Ink)
-            Text(detail, fontSize = 10.sp, color = Muted)
-        }
-        Text(amount, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = DeepGreen)
     }
 }
+
+@Composable
+private fun EmptyCard(message: String) {
+    Card(colors = CardDefaults.cardColors(containerColor = Color.White)) { Text(message, Modifier.padding(18.dp), color = Muted) }
+}
+@Composable
+private fun LoadingCard() { Box(Modifier.fillMaxWidth().padding(28.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() } }
+@Composable
+private fun MessageStrip(message: String, isError: Boolean, dismiss: () -> Unit) {
+    Row(Modifier.fillMaxWidth().background(if(isError) Color(0xFFFFE9E7) else Color(0xFFE6F4EB)).padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(message, Modifier.weight(1f), color = if(isError) Color(0xFF9B2C22) else DeepGreen, fontSize = 12.sp)
+        TextButton(onClick = dismiss) { Text("×") }
+    }
+}
+
+private fun JSONArray.findProduct(id: Int): JSONObject? {
+    for(i in 0 until length()) { val p = optJSONObject(i); if(p?.optInt("id") == id) return p }
+    return null
+}
+private fun naira(value: Double): String = "₦" + String.format("%,.0f", value)
