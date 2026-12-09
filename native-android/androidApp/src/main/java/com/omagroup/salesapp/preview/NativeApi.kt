@@ -121,6 +121,18 @@ internal class OmaApi(private val context: Context) {
     fun updateUser(id: Int, values: JSONObject) = request("/v1/users/$id", "PATCH", values.put("operation_id", java.util.UUID.randomUUID().toString()))
     fun costCalculator(values: JSONObject) = request("/v1/products/cost-calculator", "POST", values)
 
+    fun deleteProductImage(id: Int) = request("/v1/products/$id/image", "DELETE")
+    fun productImage(id: Int): ByteArray? {
+        val connection = (URL("$BASE_URL/v1/products/$id/image").openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"; connectTimeout = 15_000; readTimeout = 20_000
+            TokenVault.read(context)?.let { setRequestProperty("Authorization", "Bearer $it") }
+        }
+        try {
+            if(connection.responseCode !in 200..299) return null
+            return connection.inputStream.use { it.readBytes() }
+        } finally { connection.disconnect() }
+    }
+
     fun uploadProductImage(id: Int, imageBase64: String, mimeType: String, filename: String): JSONObject =
         request("/v1/products/$id/image", "POST", JSONObject()
             .put("image_base64", imageBase64).put("mimetype", mimeType).put("filename", filename))
