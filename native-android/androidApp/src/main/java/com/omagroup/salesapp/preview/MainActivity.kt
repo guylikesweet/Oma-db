@@ -473,6 +473,12 @@ private fun SalesPage(api: OmaApi, runTask: (String?, suspend () -> Unit) -> Uni
                             Text("Current stage: ${journey.optString("current_label", journey.optString("current"))}", color = Green, fontWeight = FontWeight.Bold, fontSize = 12.sp)
                             Text(journey.optString("current_description"), color = Muted, fontSize = 11.sp)
                             Text("Transport: ${journey.optString("batch_transport_mode", "Not assigned")}", color = Muted, fontSize = 11.sp)
+                            val journeySteps = journey.optJSONArray("steps") ?: JSONArray()
+                            for(stepIndex in 0 until journeySteps.length()) {
+                                val step = journeySteps.optJSONObject(stepIndex) ?: JSONObject()
+                                val stateLabel = when(step.optString("state")) { "done" -> "✓"; "current" -> "●"; "final" -> "✓"; else -> "○" }
+                                Text("$stateLabel ${step.optString("label")}" + (if(step.optString("at").isNotBlank()) " · ${step.optString("at")}" else ""), color = if(step.optString("state") == "upcoming") Muted else DeepGreen, fontSize = 11.sp)
+                            }
                         }
                         Text("Update order progress", fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
                         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
