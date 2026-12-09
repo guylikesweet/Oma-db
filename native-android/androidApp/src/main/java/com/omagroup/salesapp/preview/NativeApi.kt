@@ -191,13 +191,12 @@ internal class OmaApi(private val context: Context) {
             .put("operation_id", java.util.UUID.randomUUID().toString())
             .put("product_id", productId).put("change_qty", change).put("reason", reason))
 
-    fun createSale(customer: String, phone: String, productId: Int, qty: Int, price: Double, paymentStatus: String, saleType: String): JSONObject =
+    fun createSale(customer: String, phone: String, items: JSONArray, paymentStatus: String, saleType: String): JSONObject =
         request("/v1/sales", "POST", JSONObject()
             .put("operation_id", java.util.UUID.randomUUID().toString())
             .put("customer_name", customer).put("customer_phone", phone)
             .put("payment_status", paymentStatus).put("sale_type", saleType)
-            .put("items", JSONArray().put(JSONObject()
-                .put("product_id", productId).put("qty", qty).put("unit_price", price))))
+            .put("items", items))
 
     fun createUser(username: String, password: String, role: String): JSONObject =
         request("/v1/users", "POST", JSONObject()
