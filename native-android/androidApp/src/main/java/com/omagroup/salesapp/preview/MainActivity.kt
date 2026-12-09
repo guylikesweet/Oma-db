@@ -398,7 +398,7 @@ private fun SalesPage(api: OmaApi, runTask: (String?, suspend () -> Unit) -> Uni
                                 selectedProduct = -1; qty = "1"; price = ""; variant = ""
                             }
                         },
-                        enabled = selectedProduct > 0 && (qty.toIntOrNull() ?: 0) > 0 && (price.toDoubleOrNull() ?: 0.0) > 0
+                        enabled = selectedProduct > 0 && (qty.toIntOrNull() ?: 0) > 0 && (price.toDoubleOrNull() ?: -1.0) >= 0
                     ) { Text("Add item to sale") }
                     if(cart.isNotEmpty()) {
                         Text("Sale items", fontWeight = FontWeight.SemiBold)
