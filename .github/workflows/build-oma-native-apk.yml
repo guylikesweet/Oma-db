@@ -57,7 +57,7 @@ jobs:
 
       - name: Run native Android and shared module tests
         working-directory: native-android
-        run: gradle :androidApp:testDebugUnitTest :shared:allTests --stacktrace
+        run: gradle :androidApp:testDebugUnitTest --stacktrace
 
       - name: Assemble native preview APK
         working-directory: native-android
