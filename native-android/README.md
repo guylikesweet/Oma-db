@@ -32,7 +32,7 @@ The implementation has not been compiled or run on a physical device in this env
 
 Remaining parity work includes:
 - Product categories and richer standalone product-detail presentation; search by product name/SKU and customer/order ID is implemented.
-- Customer selection/history, discounts and parity with all current retail/wholesale pricing workflows. The native cart supports multiple lines, but customer history and dedicated retail/wholesale pricing controls remain outstanding.
+- A separate discount field or a dedicated retail/wholesale sale type is not exposed by the current Flask sale API; the native POS supports per-line price overrides instead.
 - Full order-journey presentation and all role-aware status constraints.
 - Report print, notification preferences and complete staff profile controls. Push notification health diagnostics are available.
 - Full adaptive tablet layouts, accessibility audit, broad API contract tests and verified offline/error/retry behaviour. A Compose login-launch smoke test has been added to the manual emulator build.
