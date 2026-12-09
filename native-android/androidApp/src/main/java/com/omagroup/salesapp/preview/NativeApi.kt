@@ -51,11 +51,15 @@ internal object TokenVault {
     }.getOrNull()
 
     fun save(context: Context, token: String, biometricCredential: String? = null, username: String? = null) {
+        val previousUsername = readBiometricUsername(context)
         val editor = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putString(TOKEN, encrypt(token))
         if (!biometricCredential.isNullOrBlank()) {
             editor.putString(BIOMETRIC, encrypt(biometricCredential))
-            if (!username.isNullOrBlank()) editor.putString(BIOMETRIC_USERNAME, encrypt(username))
+            if (!username.isNullOrBlank()) {
+                editor.putString(BIOMETRIC_USERNAME, encrypt(username))
+                if (previousUsername != username) editor.putBoolean(BIOMETRIC_ENABLED, false)
+            }
         } else {
             editor.remove(BIOMETRIC)
             editor.remove(BIOMETRIC_USERNAME)
