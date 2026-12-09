@@ -82,7 +82,7 @@ private fun OmaSalesNative(api: OmaApi) {
     }
 
     LaunchedEffect(Unit) {
-        if (TokenVault.read((apiContext(api))) != null) {
+        if (api.hasSession()) {
             runTask { refreshIdentity() }
         }
     }
@@ -229,6 +229,7 @@ private fun DashboardPage(api: OmaApi, runTask: (String?, suspend () -> Unit) ->
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SalesPage(api: OmaApi, runTask: (String?, suspend () -> Unit) -> Unit) {
     var rows by remember { mutableStateOf(JSONArray()) }
