@@ -274,10 +274,13 @@ private fun SalesPage(api: OmaApi, runTask: (String?, suspend () -> Unit) -> Uni
                             modifier = Modifier.fillMaxWidth().menuAnchor()
                         )
                         ExposedDropdownMenu(expanded, { expanded = false }) {
-                            products.forEach { p -> DropdownMenuItem(
-                                text = { Text(p.optString("name") + " · stock " + p.optInt("stock")) },
-                                onClick = { selectedProduct = p.optInt("id"); price = p.optDouble("selling_price").toString(); expanded = false }
-                            ) }
+                            for (productIndex in 0 until products.length()) {
+                                val p = products.optJSONObject(productIndex) ?: JSONObject()
+                                DropdownMenuItem(
+                                    text = { Text(p.optString("name") + " · stock " + p.optInt("stock")) },
+                                    onClick = { selectedProduct = p.optInt("id"); price = p.optDouble("selling_price").toString(); expanded = false }
+                                )
+                            }
                         }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -296,7 +299,9 @@ private fun SalesPage(api: OmaApi, runTask: (String?, suspend () -> Unit) -> Uni
                     Button(
                         onClick = { runTask("Sale created") {
                             val result = withContext(Dispatchers.IO) { api.createSale(customer, phone, selectedProduct, qty.toInt(), price.toDouble(), if(saleType == "stock") "Paid" else payment, saleType) }
-                            rows = JSONArray().put(result).also { fresh -> rows.forEach { fresh.put(it) } }
+                            val refreshedRows = JSONArray().put(result)
+                            for (rowIndex in 0 until rows.length()) refreshedRows.put(rows.opt(rowIndex))
+                            rows = refreshedRows
                             showCreate = false; customer = ""; phone = ""; qty = "1"; price = ""
                         } },
                         enabled = SaleInputValidator.validate(SaleDraft(customer, saleType, if(saleType == "stock") "Paid" else payment, listOf(SaleLineDraft(selectedProduct, qty.toIntOrNull() ?: 0, price.toDoubleOrNull() ?: 0.0)))) == null,
