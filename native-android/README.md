@@ -20,7 +20,7 @@ This is the isolated native Android implementation track. It does not replace th
 - Live dashboard KPIs from `/api/v1/dashboard`; no hard-coded sample business figures.
 - Live product catalogue, product creation/editing, product photo display/upload/removal, stock adjustment and stock movement history.
 - Server-backed landed-cost calculator using the existing rate calculation endpoint (admin-only).
-- Live sales list, multi-line preorder/stock-sale cart creation with unique operation IDs, order details, verified-payment totals, and permitted order-status updates.
+- Live sales list, multi-line preorder/stock-sale cart creation with customer address/city/state/notes, per-line variants, server-backed suggested stock pricing, unique operation IDs, order details, current journey stage, verified-payment totals, and permitted order-status updates.
 - Sales, inventory and shipping report views; sales report supports date-range inputs and all three reports can export CSV files to Downloads.
 - Company settings view/edit for admins, self-service password change, staff creation, role changes, account activation/deactivation and administrator audit-log view.
 - Shared KMP validation rules for product and sale drafts, with common unit tests.
