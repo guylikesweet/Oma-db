@@ -149,7 +149,7 @@ private fun OmaSalesNative(api: OmaApi, activity: FragmentActivity, darkTheme: B
         showSplash = false
     }
 
-    Surface(Modifier.fillMaxSize(), color = Canvas) {
+    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         if(showSplash) {
             NativeSplash()
         } else if (!tokenExists || user == null) {
@@ -162,9 +162,9 @@ private fun OmaSalesNative(api: OmaApi, activity: FragmentActivity, darkTheme: B
             })
         } else {
             Scaffold(
-                containerColor = Canvas,
+                containerColor = MaterialTheme.colorScheme.background,
                 bottomBar = {
-                    NavigationBar(containerColor = Color.White) {
+                    NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
                         listOf(Page.HOME, Page.SALES, Page.PRODUCTS, Page.REPORTS, Page.SETTINGS).forEach { item ->
                             NavigationBarItem(
                                 selected = page == item, onClick = { page = item },
@@ -178,12 +178,12 @@ private fun OmaSalesNative(api: OmaApi, activity: FragmentActivity, darkTheme: B
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
                 Column(Modifier.fillMaxWidth().widthIn(max = 760.dp).fillMaxHeight().padding(padding)) {
                     Row(
-                        Modifier.fillMaxWidth().background(Color.White).padding(horizontal = 18.dp, vertical = 13.dp),
+                        Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).padding(horizontal = 18.dp, vertical = 13.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(Modifier.weight(1f)) {
                             Text("OMA SALES", color = DeepGreen, fontWeight = FontWeight.Black, letterSpacing = 2.sp)
-                            Text("${user?.optString("username")} · ${user?.optString("role")}", color = Muted, fontSize = 11.sp)
+                            Text("${user?.optString("username")} · ${user?.optString("role")}", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
                         }
                         if (loading) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
                         TextButton(onClick = {
@@ -225,7 +225,7 @@ private fun LoginScreen(loading: Boolean, error: String?, biometricAvailable: Bo
             Spacer(Modifier.height(36.dp))
             Brand()
             Spacer(Modifier.height(28.dp))
-            Text("A clearer view\nof your business.", fontSize = 34.sp, lineHeight = 40.sp, fontWeight = FontWeight.Bold, color = Ink)
+            Text("A clearer view\nof your business.", fontSize = 34.sp, lineHeight = 40.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
             Text("Sign in with your OmaSales staff account to access live business operations.", color = Muted, lineHeight = 22.sp)
         }
         item {
