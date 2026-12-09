@@ -62,16 +62,28 @@ class MainActivity : FragmentActivity() {
         window.navigationBarColor = android.graphics.Color.rgb(245, 248, 246)
         window.decorView.systemUiVisibility =
             android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or android.view.View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
-        setContent { OmaTheme { OmaSalesNative(OmaApi(this), this) } }
+        setContent {
+            val preferences = getSharedPreferences("oma_native_preferences", MODE_PRIVATE)
+            var darkTheme by remember { mutableStateOf(preferences.getBoolean("dark_theme", false)) }
+            OmaTheme(darkTheme) { OmaSalesNative(OmaApi(this), this, darkTheme) { enabled ->
+                darkTheme = enabled
+                preferences.edit().putBoolean("dark_theme", enabled).apply()
+            } }
+        }
     }
 }
 
 @Composable
-private fun OmaTheme(content: @Composable () -> Unit) {
-    MaterialTheme(colorScheme = lightColorScheme(
+private fun OmaTheme(darkTheme: Boolean, content: @Composable () -> Unit) {
+    val scheme = if(darkTheme) darkColorScheme(
+        primary = Color(0xFF78D5A7), onPrimary = Color(0xFF003824), secondary = Color(0xFFFFB36F),
+        background = Color(0xFF101713), surface = Color(0xFF18221C), onSurface = Color(0xFFE5EEE8),
+        onSurfaceVariant = Color(0xFFB0BDB5)
+    ) else lightColorScheme(
         primary = Green, onPrimary = Color.White, secondary = Orange,
         background = Canvas, surface = Color.White, onSurface = Ink, onSurfaceVariant = Muted
-    ), content = content)
+    )
+    MaterialTheme(colorScheme = scheme, content = content)
 }
 
 private data class CartLine(val productId: Int, val name: String, val quantity: Int, val unitPrice: Double, val variantNote: String)
@@ -81,7 +93,7 @@ private enum class Page(val title: String) {
 }
 
 @Composable
-private fun OmaSalesNative(api: OmaApi, activity: FragmentActivity) {
+private fun OmaSalesNative(api: OmaApi, activity: FragmentActivity, darkTheme: Boolean, onThemeChanged: (Boolean) -> Unit) {
     var showSplash by remember { mutableStateOf(true) }
     var tokenExists by remember { mutableStateOf(false) }
     var user by remember { mutableStateOf<JSONObject?>(null) }
@@ -188,7 +200,7 @@ private fun OmaSalesNative(api: OmaApi, activity: FragmentActivity) {
                         Page.SALES -> SalesPage(api, ::runTask)
                         Page.PRODUCTS -> ProductsPage(api, user!!, ::runTask)
                         Page.REPORTS -> ReportsPage(api, ::runTask)
-                        Page.SETTINGS -> SettingsPage(api, user!!, ::runTask, onStaff = { page = Page.STAFF }, onUsernameChanged = { updated -> user = JSONObject(user!!.toString()).put("username", updated) })
+                        Page.SETTINGS -> SettingsPage(api, user!!, ::runTask, darkTheme, onThemeChanged, onStaff = { page = Page.STAFF }, onUsernameChanged = { updated -> user = JSONObject(user!!.toString()).put("username", updated) })
                         Page.STAFF -> StaffPage(api, user!!, ::runTask)
                     }
                 }
@@ -863,7 +875,7 @@ private fun ReportsPage(api: OmaApi, runTask: (String?, suspend () -> Unit) -> U
 }
 
 @Composable
-private fun SettingsPage(api: OmaApi, user: JSONObject, runTask: (String?, suspend () -> Unit) -> Unit, onStaff: () -> Unit, onUsernameChanged: (String) -> Unit) {
+private fun SettingsPage(api: OmaApi, user: JSONObject, runTask: (String?, suspend () -> Unit) -> Unit, darkTheme: Boolean, onThemeChanged: (Boolean) -> Unit, onStaff: () -> Unit, onUsernameChanged: (String) -> Unit) {
     val context = LocalContext.current
     var profile by remember { mutableStateOf<JSONObject?>(null) }
     val avatarPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
@@ -946,6 +958,17 @@ private fun SettingsPage(api: OmaApi, user: JSONObject, runTask: (String?, suspe
                         Text("Registered devices: ${info.optJSONArray("devices")?.length() ?: 0}", fontSize = 12.sp)
                         Text("Pending notifications: ${info.optInt("pending_outbox")} · Failed: ${info.optInt("failed_outbox")}", fontSize = 12.sp)
                     }
+                }
+            }
+        }
+        item {
+            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                Row(Modifier.fillMaxWidth().padding(15.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Appearance", fontWeight = FontWeight.Bold)
+                        Text(if(darkTheme) "Dark theme" else "Light theme", color = Muted, fontSize = 11.sp)
+                    }
+                    Switch(checked = darkTheme, onCheckedChange = onThemeChanged)
                 }
             }
         }
