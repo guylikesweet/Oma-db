@@ -204,6 +204,8 @@ internal class OmaApi(private val context: Context) {
         request("/v1/products/$id/image", "POST", JSONObject()
             .put("image_base64", imageBase64).put("mimetype", mimeType).put("filename", filename))
 
+    fun deleteProduct(id: Int) = request("/v1/products/$id", "DELETE", JSONObject().put("operation_id", java.util.UUID.randomUUID().toString()))
+
     fun updateProduct(id: Int, values: JSONObject): JSONObject =
         request("/v1/products/$id", "PATCH", values.put("operation_id", java.util.UUID.randomUUID().toString()))
 
