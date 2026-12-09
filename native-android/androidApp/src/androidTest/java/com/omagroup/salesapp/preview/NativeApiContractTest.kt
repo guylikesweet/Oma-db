@@ -76,8 +76,9 @@ class NativeApiContractTest {
         assertEquals("PATCH", request.method)
         assertEquals("/api/v1/users/42", request.path)
         assertEquals("Bearer admin-token", request.getHeader("Authorization"))
-        assertTrue(request.body.readUtf8().contains("\"operation_id\""))
-        assertTrue(request.body.readUtf8().contains("\"role\":\"staff\""))
+        val body = request.body.readUtf8()
+        assertTrue(body.contains("\"operation_id\""))
+        assertTrue(body.contains("\"role\":\"staff\""))
     }
 
     @Test
