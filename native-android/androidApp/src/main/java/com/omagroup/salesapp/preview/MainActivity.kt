@@ -1,10 +1,13 @@
 package com.omagroup.salesapp.preview
 
 import android.os.Bundle
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -17,6 +20,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -479,6 +484,7 @@ private fun ProductsPage(api: OmaApi, user: JSONObject, runTask: (String?, suspe
             val id = product.optInt("id")
             Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(18.dp)) {
                 Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    if(product.optBoolean("has_image")) ProductPhoto(api, id)
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(product.optString("name"), Modifier.weight(1f), fontWeight = FontWeight.Bold)
                         Text("₦" + String.format("%,.0f", product.optDouble("selling_price")), color = Green, fontWeight = FontWeight.Bold)
@@ -702,6 +708,19 @@ private fun StaffPage(api: OmaApi, user: JSONObject, runTask: (String?, suspend 
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun ProductPhoto(api: OmaApi, productId: Int) {
+    var bitmap by remember(productId) { mutableStateOf<Bitmap?>(null) }
+    LaunchedEffect(productId) {
+        bitmap = withContext(Dispatchers.IO) {
+            api.productImage(productId)?.let { bytes -> BitmapFactory.decodeByteArray(bytes, 0, bytes.size) }
+        }
+    }
+    if(bitmap != null) {
+        Image(bitmap!!.asImageBitmap(), contentDescription = "Product photograph", modifier = Modifier.fillMaxWidth().height(150.dp), contentScale = ContentScale.Crop)
     }
 }
 
