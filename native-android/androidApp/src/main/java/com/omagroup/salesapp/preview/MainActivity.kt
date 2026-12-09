@@ -374,6 +374,10 @@ private fun ProductsPage(api: OmaApi, user: JSONObject, runTask: (String?, suspe
     var price by remember { mutableStateOf("") }
     var stock by remember { mutableStateOf("0") }
     var adjustId by remember { mutableStateOf<Int?>(null) }
+    var editId by remember { mutableStateOf<Int?>(null) }
+    var editName by remember { mutableStateOf("") }
+    var editSku by remember { mutableStateOf("") }
+    var editPrice by remember { mutableStateOf("") }
     var change by remember { mutableStateOf("") }
     var reason by remember { mutableStateOf("Manual stock adjustment") }
     var photoProductId by remember { mutableStateOf<Int?>(null) }
@@ -475,7 +479,22 @@ private fun ProductsPage(api: OmaApi, user: JSONObject, runTask: (String?, suspe
                         Text("₦" + String.format("%,.0f", product.optDouble("selling_price")), color = Green, fontWeight = FontWeight.Bold)
                     }
                     Text("SKU: ${product.optString("sku", "—")} · In stock: ${product.optInt("stock")}", color = Muted, fontSize = 11.sp)
-                    TextButton(onClick = { photoProductId = id; photoPicker.launch("image/*") }) { Text(if(product.optBoolean("has_image")) "Replace product photo" else "Add product photo") }
+                    Row {
+                        TextButton(onClick = { photoProductId = id; photoPicker.launch("image/*") }) { Text(if(product.optBoolean("has_image")) "Replace photo" else "Add photo") }
+                        TextButton(onClick = { editId = if(editId == id) null else id; editName = product.optString("name"); editSku = product.optString("sku"); editPrice = product.optDouble("selling_price").toString() }) { Text("Edit") }
+                    }
+                    if(editId == id) {
+                        OutlinedTextField(editName, { editName = it }, Modifier.fillMaxWidth(), label = { Text("Product name") })
+                        OutlinedTextField(editSku, { editSku = it }, Modifier.fillMaxWidth(), label = { Text("SKU") })
+                        OutlinedTextField(editPrice, { editPrice = it }, Modifier.fillMaxWidth(), label = { Text("Selling price ₦") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                        Row {
+                            TextButton(onClick = { editId = null }) { Text("Cancel") }
+                            Button(onClick = { runTask("Product updated") {
+                                withContext(Dispatchers.IO) { api.updateProduct(id, editName, editSku, editPrice.toDouble()) }
+                                rows = withContext(Dispatchers.IO) { api.products() }; editId = null
+                            } }, enabled = editName.isNotBlank() && (editPrice.toDoubleOrNull() ?: -1.0) >= 0) { Text("Save changes") }
+                        }
+                    }
                     if(adjustId == id) {
                         OutlinedTextField(change, { change = it }, Modifier.fillMaxWidth(), label = { Text("Change quantity (+/-)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
                         OutlinedTextField(reason, { reason = it }, Modifier.fillMaxWidth(), label = { Text("Reason") })
