@@ -181,6 +181,8 @@ internal class OmaApi(private val context: Context) {
     fun notificationDiagnostic() = request("/v1/notifications/diagnostic")
     fun saleDetail(id: Int) = request("/v1/sales/$id")
     fun saleJourney(id: Int) = request("/v1/sales/$id/journey")
+    fun updateJourneyStage(id: Int, stage: String) = request("/v1/sales/journey", "POST", JSONObject()
+        .put("operation_id", java.util.UUID.randomUUID().toString()).put("sale_ids", JSONArray().put(id)).put("stage", stage))
     fun updateSaleStatus(id: Int, status: String) = request("/v1/sales/$id/status", "POST", JSONObject().put("operation_id", java.util.UUID.randomUUID().toString()).put("status", status))
     fun changePassword(current: String, next: String) = request("/v1/auth/change-password", "POST", JSONObject().put("current_password", current).put("new_password", next)).also { TokenVault.save(context, it.getString("token")) }
     fun changeUsername(next: String) = request("/v1/auth/change-username", "POST", JSONObject().put("new_username", next)).also { TokenVault.updateBiometricUsername(context, it.optString("username")) }
