@@ -22,7 +22,7 @@ This is the isolated native Android implementation track. It does not replace th
 - Server-backed landed-cost calculator using the existing rate calculation endpoint (admin-only).
 - Live sales list, multi-line preorder/stock-sale cart creation with customer address/city/state/notes, per-line variants, server-backed suggested stock pricing, unique operation IDs, order details, current journey stage, verified-payment totals, and permitted order-status updates.
 - Sales, inventory and shipping report views; sales report supports date-range inputs and all three reports can export CSV files to Downloads.
-- Company settings view/edit for admins, self-service password change, staff creation, role changes, account activation/deactivation and administrator audit-log view.
+- Company settings view/edit for admins, staff profile/avatar upload and removal, username/password self-service, staff creation, role changes, account activation/deactivation and administrator audit-log view.
 - Shared KMP validation rules for product and sale drafts, with common unit tests.
 - Manual-only APK workflow; tests run before APK assembly. It is deliberately not triggered by pushes or pull requests.
 
@@ -34,7 +34,7 @@ Remaining parity work includes:
 - Product categories and complete product-detail presentation; search by product name/SKU and customer/order ID is implemented.
 - Customer selection/history, discounts and parity with all current retail/wholesale pricing workflows. The native cart supports multiple lines, but customer history and dedicated retail/wholesale pricing controls remain outstanding.
 - Full order-journey presentation and all role-aware status constraints.
-- Report print, notification preferences and complete profile/avatar controls. Push notification health diagnostics are available.
+- Report print, notification preferences and complete staff profile controls. Push notification health diagnostics are available.
 - Full adaptive tablet layouts, accessibility audit, broad API contract tests and verified offline/error/retry behaviour. A Compose login-launch smoke test has been added to the manual emulator build.
 - Full app icon/splash asset integration, settings/theme preferences and release diagnostics.
 
