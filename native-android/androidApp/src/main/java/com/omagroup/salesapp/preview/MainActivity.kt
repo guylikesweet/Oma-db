@@ -3,6 +3,9 @@ package com.omagroup.salesapp.preview
 import android.os.Bundle
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.content.ContentValues
+import android.os.Environment
+import android.provider.MediaStore
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
 import androidx.fragment.app.FragmentActivity
@@ -590,6 +593,7 @@ private fun ProductsPage(api: OmaApi, user: JSONObject, runTask: (String?, suspe
 
 @Composable
 private fun ReportsPage(api: OmaApi, runTask: (String?, suspend () -> Unit) -> Unit) {
+    val context = LocalContext.current
     var reportType by remember { mutableStateOf("sales") }
     var salesReport by remember { mutableStateOf<JSONObject?>(null) }
     var listReport by remember { mutableStateOf(JSONArray()) }
@@ -646,7 +650,43 @@ private fun ReportsPage(api: OmaApi, runTask: (String?, suspend () -> Unit) -> U
                 }
             }
         }
-        item { OutlinedButton(onClick = { load() }) { Text("Refresh report") } }
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { load() }) { Text("Refresh report") }
+                Button(onClick = { runTask("CSV exported to Downloads/OmaSales") {
+                    val csv = if(reportType == "sales") {
+                        val rows = salesReport?.optJSONArray("sales") ?: JSONArray()
+                        buildString {
+                            appendLine("Order ID,Date,Customer,Subtotal,Paid,Balance,Payment status,Order status")
+                            for(i in 0 until rows.length()) {
+                                val sale = rows.optJSONObject(i) ?: JSONObject()
+                                appendLine(listOf(sale.optString("order_id"), sale.optString("sale_date"), sale.optString("customer_name"),
+                                    sale.optDouble("subtotal_amount"), sale.optDouble("amount_paid"), sale.optDouble("product_balance"),
+                                    sale.optString("payment_status"), sale.optString("order_status")).joinToString(",") { csvCell(it.toString()) })
+                            }
+                        }
+                    } else if(reportType == "inventory") {
+                        buildString {
+                            appendLine("Product,SKU,Stock,Selling price")
+                            for(i in 0 until listReport.length()) {
+                                val product = listReport.optJSONObject(i) ?: JSONObject()
+                                appendLine(listOf(product.optString("name"), product.optString("sku"), product.optInt("stock"), product.optDouble("selling_price")).joinToString(",") { csvCell(it.toString()) })
+                            }
+                        }
+                    } else {
+                        buildString {
+                            appendLine("Sale ID,Customer,Batch,Batch status,Estimated shipping,Actual shipping,Shipping settled")
+                            for(i in 0 until listReport.length()) {
+                                val row = listReport.optJSONObject(i) ?: JSONObject()
+                                appendLine(listOf(row.optInt("sale_id"), row.optString("customer_name"), row.optString("batch_name"), row.optString("batch_status"), row.optDouble("estimated_shipping_cost"), row.optDouble("actual_shipping_cost"), row.optBoolean("shipping_payment_settled")).joinToString(",") { csvCell(it.toString()) })
+                            }
+                        }
+                    }
+                    val filename = "omasales-${reportType}-${System.currentTimeMillis()}.csv"
+                    withContext(Dispatchers.IO) { saveCsvToDownloads(context, filename, csv) }
+                } }, enabled = if(reportType == "sales") salesReport != null else listReport.length() > 0) { Text("Export CSV") }
+            }
+        }
     }
 }
 
@@ -817,6 +857,20 @@ private fun StaffPage(api: OmaApi, user: JSONObject, runTask: (String?, suspend 
             }
         }
     }
+}
+
+private fun csvCell(value: String): String = "\"" + value.replace("\"", "\"\"") + "\""
+
+private fun saveCsvToDownloads(context: android.content.Context, filename: String, content: String) {
+    val values = ContentValues().apply {
+        put(MediaStore.MediaColumns.DISPLAY_NAME, filename)
+        put(MediaStore.MediaColumns.MIME_TYPE, "text/csv")
+        put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/OmaSales")
+    }
+    val uri = context.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+        ?: error("Could not create the CSV export.")
+    context.contentResolver.openOutputStream(uri)?.use { it.write(content.toByteArray(Charsets.UTF_8)) }
+        ?: error("Could not write the CSV export.")
 }
 
 @Composable
