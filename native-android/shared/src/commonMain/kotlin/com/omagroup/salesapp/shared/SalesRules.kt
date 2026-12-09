@@ -48,3 +48,21 @@ object OmaAccessPolicy {
     fun canManageStaff(isAdmin: Boolean): Boolean = isAdmin
     fun canSeeInternalCosts(isAdmin: Boolean): Boolean = isAdmin
 }
+
+
+object StockSalePricing {
+    fun markupPercent(cost: Double, savedMarkup: Double? = null): Double? {
+        if (!cost.isFinite() || cost <= 0.0) return null
+        if (savedMarkup != null && savedMarkup.isFinite() && savedMarkup >= 0.0) return savedMarkup
+        return when {
+            cost <= 5000.0 -> 170.0
+            cost <= 10000.0 -> 150.0
+            else -> 100.0
+        }
+    }
+
+    fun suggestedUnitPrice(cost: Double, savedMarkup: Double? = null): Double? {
+        val markup = markupPercent(cost, savedMarkup) ?: return null
+        return kotlin.math.round(cost * (100.0 + markup) / 100.0)
+    }
+}
