@@ -638,9 +638,28 @@ private fun StaffPage(api: OmaApi, user: JSONObject, runTask: (String?, suspend 
     var username by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var role by remember { mutableStateOf("staff") }
+    var showAudit by remember { mutableStateOf(false) }
+    var auditRows by remember { mutableStateOf(JSONArray()) }
     LaunchedEffect(Unit) { runTask(null) { users = withContext(Dispatchers.IO) { api.users() } } }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        item { Text("Staff accounts", fontSize = 25.sp, fontWeight = FontWeight.Bold) }
+        item {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Staff accounts", Modifier.weight(1f), fontSize = 25.sp, fontWeight = FontWeight.Bold)
+                TextButton(onClick = { showAudit = !showAudit; if(showAudit) runTask(null) { auditRows = withContext(Dispatchers.IO) { api.auditLog() } } }) { Text(if(showAudit) "Hide audit" else "Audit log") }
+            }
+        }
+        if(showAudit && user.optBoolean("is_admin")) item {
+            Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                    Text("Recent administrative activity", fontWeight = FontWeight.Bold)
+                    if(auditRows.length() == 0) Text("No audit records returned.", color = Muted, fontSize = 11.sp)
+                    for(index in 0 until minOf(auditRows.length(), 40)) {
+                        val event = auditRows.optJSONObject(index) ?: JSONObject()
+                        Text("${event.optString("created_at")} · ${event.optString("username")} · ${event.optString("action")} · ${event.optString("outcome")}", color = Ink, fontSize = 10.sp)
+                    }
+                }
+            }
+        }
         if(!user.optBoolean("is_admin")) item { EmptyCard("Admin access is required to manage staff.") } else {
             item {
                 Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
