@@ -18,6 +18,7 @@ internal object TokenVault {
     private const val PREFS = "oma_secure_session"
     private const val TOKEN = "access_token"
     private const val BIOMETRIC = "biometric_credential"
+    private const val BIOMETRIC_USERNAME = "biometric_username"
     private const val KEY_ALIAS = "oma_sales_session_key"
 
     private fun key(): SecretKey {
@@ -48,11 +49,21 @@ internal object TokenVault {
         String(cipher.doFinal(packed.copyOfRange(12, packed.size)), Charsets.UTF_8)
     }.getOrNull()
 
-    fun save(context: Context, token: String, biometricCredential: String? = null) {
+    fun save(context: Context, token: String, biometricCredential: String? = null, username: String? = null) {
         val editor = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putString(TOKEN, encrypt(token))
-        if (!biometricCredential.isNullOrBlank()) editor.putString(BIOMETRIC, encrypt(biometricCredential)) else editor.remove(BIOMETRIC)
+        if (!biometricCredential.isNullOrBlank()) {
+            editor.putString(BIOMETRIC, encrypt(biometricCredential))
+            if (!username.isNullOrBlank()) editor.putString(BIOMETRIC_USERNAME, encrypt(username))
+        } else {
+            editor.remove(BIOMETRIC)
+            editor.remove(BIOMETRIC_USERNAME)
+        }
         editor.apply()
+    }
+
+    fun updateToken(context: Context, token: String) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(TOKEN, encrypt(token)).apply()
     }
 
     fun read(context: Context): String? =
@@ -60,6 +71,9 @@ internal object TokenVault {
 
     fun readBiometricCredential(context: Context): String? =
         decrypt(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(BIOMETRIC, null))
+
+    fun readBiometricUsername(context: Context): String? =
+        decrypt(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(BIOMETRIC_USERNAME, null))
 
     fun clear(context: Context) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().clear().apply()
@@ -101,7 +115,16 @@ internal class OmaApi(private val context: Context) {
 
     fun login(username: String, password: String): JSONObject =
         request("/v1/auth/login", "POST", JSONObject().put("username", username).put("password", password), false)
-            .also { TokenVault.save(context, it.getString("token"), it.optString("biometric_credential").ifBlank { null }) }
+            .also { TokenVault.save(context, it.getString("token"), it.optString("biometric_credential").ifBlank { null }, it.optJSONObject("user")?.optString("username")) }
+
+    fun biometricUsername() = TokenVault.readBiometricUsername(context)
+    fun hasBiometricCredential() = !TokenVault.readBiometricCredential(context).isNullOrBlank() && !biometricUsername().isNullOrBlank()
+    fun biometricLogin(): JSONObject {
+        val username = biometricUsername() ?: throw ApiException("Sign in with your password first.", 401)
+        val credential = TokenVault.readBiometricCredential(context) ?: throw ApiException("Biometric sign-in is not set up.", 401)
+        return request("/v1/auth/biometric-login", "POST", JSONObject().put("username", username).put("credential", credential), false)
+            .also { TokenVault.updateToken(context, it.getString("token")) }
+    }
 
     fun me() = request("/v1/auth/me")
     fun dashboard() = request("/v1/dashboard")
