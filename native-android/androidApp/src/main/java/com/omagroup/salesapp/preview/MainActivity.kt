@@ -327,7 +327,7 @@ private fun SalesPage(api: OmaApi, runTask: (String?, suspend () -> Unit) -> Uni
         if (showCreate) item {
             Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                    Text("Create preorder sale", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                    Text("Create sale", fontWeight = FontWeight.Bold, fontSize = 18.sp)
                     OutlinedTextField(customer, { customer = it }, Modifier.fillMaxWidth(), label = { Text("Customer name") }, singleLine = true)
                     OutlinedTextField(phone, { phone = it }, Modifier.fillMaxWidth(), label = { Text("Phone (optional)") }, singleLine = true)
                     var expanded by remember { mutableStateOf(false) }
