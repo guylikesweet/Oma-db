@@ -42,8 +42,8 @@ import com.omagroup.salesapp.shared.ProductInputValidator
 import com.omagroup.salesapp.shared.SaleDraft
 import com.omagroup.salesapp.shared.SaleInputValidator
 import com.omagroup.salesapp.shared.SaleLineDraft
+import com.omagroup.salesapp.shared.StockSalePricing
 import android.util.Base64
-import kotlin.math.roundToLong
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -328,13 +328,8 @@ private fun SalesPage(api: OmaApi, runTask: (String?, suspend () -> Unit) -> Uni
             if(saleType == "stock") {
                 val cost = selected.optDouble("cost", 0.0)
                 val savedMarkup = selected.optDouble("markup_percent", -1.0)
-                val markup = if(savedMarkup >= 0) savedMarkup else when {
-                    cost <= 0 -> 0.0
-                    cost <= 5000 -> 170.0
-                    cost <= 10000 -> 150.0
-                    else -> 100.0
-                }
-                price = if(cost > 0) (cost * (100 + markup) / 100).roundToLong().toString() else selling.toString()
+                val suggested = StockSalePricing.suggestedUnitPrice(cost, savedMarkup.takeIf { it >= 0 })
+                price = suggested?.toLong()?.toString() ?: selling.toString()
             } else price = selling.toString()
         }
     }
