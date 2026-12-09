@@ -358,12 +358,26 @@ private fun ProductsPage(api: OmaApi, runTask: (String?, suspend () -> Unit) -> 
     var adjustId by remember { mutableStateOf<Int?>(null) }
     var change by remember { mutableStateOf("") }
     var reason by remember { mutableStateOf("Manual stock adjustment") }
+    var showHistory by remember { mutableStateOf(false) }
+    var stockHistory by remember { mutableStateOf(JSONArray()) }
     LaunchedEffect(Unit) { runTask(null) { rows = withContext(Dispatchers.IO) { api.products() } } }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) { Text("Products", fontSize = 25.sp, fontWeight = FontWeight.Bold); Text("Catalogue and inventory levels", color = Muted, fontSize = 12.sp) }
-                Button(onClick = { showCreate = !showCreate }) { Text("Add product") }
+                Row { TextButton(onClick = { showHistory = !showHistory; if(showHistory) runTask(null) { stockHistory = withContext(Dispatchers.IO) { api.stockLog() } } }) { Text("Stock history") }; Button(onClick = { showCreate = !showCreate }) { Text("Add product") } }
+            }
+        }
+        if(showHistory) item {
+            Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Recent stock movements", fontWeight = FontWeight.Bold)
+                    if(stockHistory.length() == 0) Text("No stock movements returned.", color = Muted, fontSize = 12.sp)
+                    for(i in 0 until minOf(stockHistory.length(), 30)) {
+                        val log = stockHistory.optJSONObject(i) ?: JSONObject()
+                        Text("Product #${log.optInt("product_id")} · ${if(log.optInt("change_qty") > 0) "+" else ""}${log.optInt("change_qty")} · ${log.optString("reason")}", fontSize = 11.sp, color = Ink)
+                    }
+                }
             }
         }
         if(showCreate) item {
@@ -510,7 +524,24 @@ private fun StaffPage(api: OmaApi, user: JSONObject, runTask: (String?, suspend 
             }
             items(users.length()) { i ->
                 val item = users.optJSONObject(i) ?: JSONObject()
-                Metric(item.optString("username"), item.optString("role") + if(item.optBoolean("is_active")) " · Active" else " · Inactive", Modifier.fillMaxWidth())
+                Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(16.dp)) {
+                    Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(item.optString("username"), fontWeight = FontWeight.Bold)
+                        Text(item.optString("role") + if(item.optBoolean("is_active")) " · Active" else " · Inactive", color = Muted, fontSize = 11.sp)
+                        if(!item.optBoolean("is_primary_admin") && item.optInt("id") != user.optInt("id")) {
+                            Row {
+                                TextButton(onClick = { runTask("Staff account updated") {
+                                    withContext(Dispatchers.IO) { api.updateUser(item.optInt("id"), JSONObject().put("is_active", !item.optBoolean("is_active"))) }
+                                    users = withContext(Dispatchers.IO) { api.users() }
+                                } }) { Text(if(item.optBoolean("is_active")) "Deactivate" else "Reactivate") }
+                                TextButton(onClick = { runTask("Staff role updated") {
+                                    withContext(Dispatchers.IO) { api.updateUser(item.optInt("id"), JSONObject().put("role", if(item.optString("role") == "admin") "staff" else "admin")) }
+                                    users = withContext(Dispatchers.IO) { api.users() }
+                                } }) { Text(if(item.optString("role") == "admin") "Make staff" else "Promote admin") }
+                            }
+                        }
+                    }
+                }
             }
         }
     }
