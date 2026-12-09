@@ -651,6 +651,7 @@ private fun ReportsPage(api: OmaApi, runTask: (String?, suspend () -> Unit) -> U
 @Composable
 private fun SettingsPage(api: OmaApi, user: JSONObject, runTask: (String?, suspend () -> Unit) -> Unit, onStaff: () -> Unit, onUsernameChanged: (String) -> Unit) {
     var settings by remember { mutableStateOf<JSONObject?>(null) }
+    var notificationInfo by remember { mutableStateOf<JSONObject?>(null) }
     var businessName by remember { mutableStateOf("") }
     var businessPhone by remember { mutableStateOf("") }
     var businessAddress by remember { mutableStateOf("") }
@@ -690,6 +691,21 @@ private fun SettingsPage(api: OmaApi, user: JSONObject, runTask: (String?, suspe
                     }
                 }
             } else item { Metric("Business phone", settings!!.optString("business_phone", "Not set"), Modifier.fillMaxWidth()) }
+        }
+        item {
+            Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
+                Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                    Text("Push notification diagnostics", fontWeight = FontWeight.Bold)
+                    Button(onClick = { runTask("Notification diagnostics refreshed") {
+                        notificationInfo = withContext(Dispatchers.IO) { api.notificationDiagnostic() }
+                    } }) { Text("Check notification health") }
+                    notificationInfo?.let { info ->
+                        Text("Firebase configured: ${if(info.optBoolean("firebase_configured")) "Yes" else "No"}", fontSize = 12.sp)
+                        Text("Registered devices: ${info.optJSONArray("devices")?.length() ?: 0}", fontSize = 12.sp)
+                        Text("Pending notifications: ${info.optInt("pending_outbox")} · Failed: ${info.optInt("failed_outbox")}", fontSize = 12.sp)
+                    }
+                }
+            }
         }
         if(biometricMaterial) item {
             Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
