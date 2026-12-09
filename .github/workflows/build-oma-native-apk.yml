@@ -67,7 +67,7 @@ jobs:
           api-level: 35
           arch: x86_64
           profile: pixel_6
-          script: gradle :androidApp:connectedDebugAndroidTest --stacktrace
+          script: cd native-android && gradle :androidApp:connectedDebugAndroidTest --stacktrace
 
       - name: Assemble native preview APK
         working-directory: native-android
