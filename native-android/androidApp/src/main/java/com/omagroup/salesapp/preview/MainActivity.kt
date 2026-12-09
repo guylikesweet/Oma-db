@@ -282,14 +282,17 @@ private fun SalesPage(api: OmaApi, runTask: (String?, suspend () -> Unit) -> Uni
     var payment by remember { mutableStateOf("Pending") }
     var saleType by remember { mutableStateOf("preorder") }
     var selectedSale by remember { mutableStateOf<JSONObject?>(null) }
+    var searchQuery by remember { mutableStateOf("") }
     var showCreate by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { runTask(null) { rows = withContext(Dispatchers.IO) { api.sales() }; products = withContext(Dispatchers.IO) { api.products() } } }
+    val filteredSales = (0 until rows.length()).mapNotNull { rows.optJSONObject(it) }.filter { it.optString("customer_name").contains(searchQuery, true) || it.optString("order_id").contains(searchQuery, true) }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) { Text("Sales", fontSize = 25.sp, fontWeight = FontWeight.Bold); Text("Orders and recent transactions", color = Muted, fontSize = 12.sp) }
                 Button(onClick = { showCreate = !showCreate }) { Text(if(showCreate) "Close" else "New sale") }
             }
+            OutlinedTextField(searchQuery, { searchQuery = it }, Modifier.fillMaxWidth(), label = { Text("Search customer or order ID") }, singleLine = true)
         }
         if (showCreate) item {
             Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
@@ -373,9 +376,8 @@ private fun SalesPage(api: OmaApi, runTask: (String?, suspend () -> Unit) -> Uni
                 }
             }
         }
-        if(rows.length() == 0) item { EmptyCard("No sales returned for this account.") }
-        items(rows.length()) { index ->
-            val sale = rows.optJSONObject(index) ?: JSONObject()
+        if(filteredSales.isEmpty()) item { EmptyCard(if(rows.length() == 0) "No sales returned for this account." else "No sales match your search.") }
+        items(filteredSales) { sale ->
             Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(18.dp)) {
                 Column(Modifier.fillMaxWidth().padding(15.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -396,6 +398,7 @@ private fun SalesPage(api: OmaApi, runTask: (String?, suspend () -> Unit) -> Uni
 private fun ProductsPage(api: OmaApi, user: JSONObject, runTask: (String?, suspend () -> Unit) -> Unit) {
     var rows by remember { mutableStateOf(JSONArray()) }
     var showCreate by remember { mutableStateOf(false) }
+    var searchQuery by remember { mutableStateOf("") }
     var showCalculator by remember { mutableStateOf(false) }
     var calcCost by remember { mutableStateOf("") }
     var calcLength by remember { mutableStateOf("") }
@@ -435,6 +438,7 @@ private fun ProductsPage(api: OmaApi, user: JSONObject, runTask: (String?, suspe
     var showHistory by remember { mutableStateOf(false) }
     var stockHistory by remember { mutableStateOf(JSONArray()) }
     LaunchedEffect(Unit) { runTask(null) { rows = withContext(Dispatchers.IO) { api.products() } } }
+    val filteredProducts = (0 until rows.length()).mapNotNull { rows.optJSONObject(it) }.filter { it.optString("name").contains(searchQuery, true) || it.optString("sku").contains(searchQuery, true) }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -445,6 +449,7 @@ private fun ProductsPage(api: OmaApi, user: JSONObject, runTask: (String?, suspe
                     Button(onClick = { showCreate = !showCreate }) { Text("Add product") }
                 }
             }
+            OutlinedTextField(searchQuery, { searchQuery = it }, Modifier.fillMaxWidth(), label = { Text("Search product name or SKU") }, singleLine = true)
         }
         if(showCalculator && user.optBoolean("is_admin")) item {
             Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
@@ -504,9 +509,8 @@ private fun ProductsPage(api: OmaApi, user: JSONObject, runTask: (String?, suspe
                 }
             }
         }
-        if(rows.length() == 0) item { EmptyCard("No products found.") }
-        items(rows.length()) { index ->
-            val product = rows.optJSONObject(index) ?: JSONObject()
+        if(filteredProducts.isEmpty()) item { EmptyCard(if(rows.length() == 0) "No products found." else "No products match your search.") }
+        items(filteredProducts) { product ->
             val id = product.optInt("id")
             Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(18.dp)) {
                 Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
