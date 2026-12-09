@@ -430,17 +430,57 @@ private fun ReportsPage(api: OmaApi, runTask: (String?, suspend () -> Unit) -> U
 @Composable
 private fun SettingsPage(api: OmaApi, user: JSONObject, runTask: (String?, suspend () -> Unit) -> Unit, onStaff: () -> Unit) {
     var settings by remember { mutableStateOf<JSONObject?>(null) }
-    LaunchedEffect(Unit) { runTask(null) { settings = withContext(Dispatchers.IO) { api.settings() } } }
+    var businessName by remember { mutableStateOf("") }
+    var businessPhone by remember { mutableStateOf("") }
+    var businessAddress by remember { mutableStateOf("") }
+    var packingRate by remember { mutableStateOf("1115") }
+    var currentPassword by remember { mutableStateOf("") }
+    var newPassword by remember { mutableStateOf("") }
+    LaunchedEffect(Unit) {
+        runTask(null) {
+            settings = withContext(Dispatchers.IO) { api.settings() }
+            businessName = settings?.optString("business_name").orEmpty()
+            businessPhone = settings?.optString("business_phone").orEmpty()
+            businessAddress = settings?.optString("business_address").orEmpty()
+            packingRate = settings?.optDouble("shipping_rate_per_kg", 1115.0)?.toString() ?: "1115"
+        }
+    }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { Text("Workspace settings", fontSize = 25.sp, fontWeight = FontWeight.Bold); Text("Account and business information", color = Muted, fontSize = 12.sp) }
         item { Metric("Signed in as", user.optString("username") + " · " + user.optString("role"), Modifier.fillMaxWidth()) }
         if(settings != null) {
-            item { Metric("Business", settings!!.optString("business_name", "Oma Group"), Modifier.fillMaxWidth()) }
-            item { Metric("Business phone", settings!!.optString("business_phone", "Not set"), Modifier.fillMaxWidth()) }
-            item { Metric("Packing rate / kg", naira(settings!!.optDouble("shipping_rate_per_kg", 1115.0)), Modifier.fillMaxWidth()) }
+            item { Metric("Current business", settings!!.optString("business_name", "Oma Group"), Modifier.fillMaxWidth()) }
+            if(user.optBoolean("is_admin")) item {
+                Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
+                    Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Company profile", fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                        OutlinedTextField(businessName, { businessName = it }, Modifier.fillMaxWidth(), label = { Text("Business name") })
+                        OutlinedTextField(businessPhone, { businessPhone = it }, Modifier.fillMaxWidth(), label = { Text("Business phone") })
+                        OutlinedTextField(businessAddress, { businessAddress = it }, Modifier.fillMaxWidth(), label = { Text("Business address") })
+                        OutlinedTextField(packingRate, { packingRate = it }, Modifier.fillMaxWidth(), label = { Text("Packing rate per kg (₦)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                        Button(onClick = { runTask("Company settings saved") {
+                            val payload = JSONObject().put("business_name", businessName).put("business_phone", businessPhone)
+                                .put("business_address", businessAddress).put("shipping_rate_per_kg", packingRate.toDouble())
+                            settings = withContext(Dispatchers.IO) { api.updateSettings(payload) }
+                        } }, enabled = businessName.isNotBlank() && (packingRate.toDoubleOrNull() ?: -1.0) >= 0) { Text("Save company settings") }
+                    }
+                }
+            } else item { Metric("Business phone", settings!!.optString("business_phone", "Not set"), Modifier.fillMaxWidth()) }
+        }
+        item {
+            Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
+                Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Change password", fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                    OutlinedTextField(currentPassword, { currentPassword = it }, Modifier.fillMaxWidth(), label = { Text("Current password") }, visualTransformation = PasswordVisualTransformation())
+                    OutlinedTextField(newPassword, { newPassword = it }, Modifier.fillMaxWidth(), label = { Text("New password (8+ characters)") }, visualTransformation = PasswordVisualTransformation())
+                    Button(onClick = { runTask("Password changed") {
+                        withContext(Dispatchers.IO) { api.changePassword(currentPassword, newPassword) }
+                        currentPassword = ""; newPassword = ""
+                    } }, enabled = currentPassword.isNotBlank() && newPassword.length >= 8) { Text("Update password") }
+                }
+            }
         }
         if(user.optBoolean("is_admin")) item { Button(onClick = onStaff, modifier = Modifier.fillMaxWidth()) { Text("Manage staff accounts") } }
-        item { Text("Sensitive company settings are read-only in this first native delivery. Editing them will be enabled after role and audit verification.", color = Muted, fontSize = 11.sp) }
     }
 }
 
