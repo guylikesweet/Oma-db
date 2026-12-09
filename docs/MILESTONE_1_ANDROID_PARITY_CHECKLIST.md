@@ -35,8 +35,8 @@ Milestone 1 is complete only when all applicable items below are implemented in 
 
 ### E. Sales and POS
 - [ ] Sales list, sale detail, customer selection and customer history.
-- [ ] Create sale with product selection, quantities, pricing, discounts and validation.
-- [ ] Retail/wholesale and preorder handling consistent with current server rules.
+- [ ] Create sale with product selection, quantities, per-line price overrides, variants and validation (there is no separate discount field in the current API).
+- [ ] Preorder and stock-sale handling consistent with current server rules; the current API has no separate retail-versus-wholesale sale type.
 - [ ] Sale status and order journey views; do not let client-side status controls override automatic shipment/delivery milestones.
 - [ ] Duplicate-submit protection and clear confirmation/error states.
 - [ ] Sales report filters and export/print actions supported by the current app.
@@ -74,6 +74,6 @@ The existing Flask API includes authentication/profile/users, bootstrap/sync/das
 ## Current implementation status — 2026-12-09
 The branch has progressed beyond the original visual prototype. It now includes a real authenticated API client, Android Keystore-backed encrypted session storage, explicit biometric opt-in and biometric-login UX, live dashboard, product creation/editing and photo display/upload/removal, stock adjustment/history, admin landed-cost calculation, multi-line sales cart with customer details/variants, detail/current journey stage/status, sales/inventory/shipping reports with CSV export, editable company settings, username/password self-service, staff profile/avatar management, staff administration, role changes, account activation/deactivation and administrator audit-log viewing, and shared KMP validation tests.
 
-The following exit requirements are still open: product categories and complete product-detail presentation; customer selection/history, discounts and dedicated retail/wholesale pricing parity; full journey timeline and permissions audit; report printing; notification preferences; full profile/avatar parity (staff photo upload/display/removal is implemented); full adaptive tablet/accessibility coverage; comprehensive API contract and Compose critical-flow tests (only a login-launch smoke test is currently added); and successful manual APK plus physical-device verification.
+The following exit requirements are still open: product categories and complete product-detail presentation; per-line discount representation beyond price overrides (no distinct discount field exists), and any future dedicated retail/wholesale pricing contract; full journey timeline and permissions audit; report printing; notification preferences; full profile/avatar parity (staff photo upload/display/removal is implemented); full adaptive tablet/accessibility coverage; comprehensive API contract and Compose critical-flow tests (only a login-launch smoke test is currently added); and successful manual APK plus physical-device verification.
 
 **Milestone 1 remains IN PROGRESS.** Code has been committed to `native-android-migration`, but no successful build or device verification has been observed. The acceptance checkboxes above are intentionally not checked until their implementation and verification evidence exist.
