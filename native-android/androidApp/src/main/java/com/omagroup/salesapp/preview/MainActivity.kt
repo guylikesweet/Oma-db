@@ -142,7 +142,7 @@ private fun OmaSalesNative(api: OmaApi) {
                     when(page) {
                         Page.HOME -> DashboardPage(api, ::runTask)
                         Page.SALES -> SalesPage(api, ::runTask)
-                        Page.PRODUCTS -> ProductsPage(api, ::runTask)
+                        Page.PRODUCTS -> ProductsPage(api, user!!, ::runTask)
                         Page.REPORTS -> ReportsPage(api, ::runTask)
                         Page.SETTINGS -> SettingsPage(api, user!!, ::runTask, onStaff = { page = Page.STAFF })
                         Page.STAFF -> StaffPage(api, user!!, ::runTask)
@@ -357,9 +357,18 @@ private fun SalesPage(api: OmaApi, runTask: (String?, suspend () -> Unit) -> Uni
 }
 
 @Composable
-private fun ProductsPage(api: OmaApi, runTask: (String?, suspend () -> Unit) -> Unit) {
+private fun ProductsPage(api: OmaApi, user: JSONObject, runTask: (String?, suspend () -> Unit) -> Unit) {
     var rows by remember { mutableStateOf(JSONArray()) }
     var showCreate by remember { mutableStateOf(false) }
+    var showCalculator by remember { mutableStateOf(false) }
+    var calcCost by remember { mutableStateOf("") }
+    var calcLength by remember { mutableStateOf("") }
+    var calcWidth by remember { mutableStateOf("") }
+    var calcHeight by remember { mutableStateOf("") }
+    var calcWeight by remember { mutableStateOf("") }
+    var calcMarkup by remember { mutableStateOf("30") }
+    var calcMode by remember { mutableStateOf("sea") }
+    var calcResult by remember { mutableStateOf<JSONObject?>(null) }
     var name by remember { mutableStateOf("") }
     var sku by remember { mutableStateOf("") }
     var price by remember { mutableStateOf("") }
@@ -390,7 +399,43 @@ private fun ProductsPage(api: OmaApi, runTask: (String?, suspend () -> Unit) -> 
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) { Text("Products", fontSize = 25.sp, fontWeight = FontWeight.Bold); Text("Catalogue and inventory levels", color = Muted, fontSize = 12.sp) }
-                Row { TextButton(onClick = { showHistory = !showHistory; if(showHistory) runTask(null) { stockHistory = withContext(Dispatchers.IO) { api.stockLog() } } }) { Text("Stock history") }; Button(onClick = { showCreate = !showCreate }) { Text("Add product") } }
+                Row { 
+                    TextButton(onClick = { showHistory = !showHistory; if(showHistory) runTask(null) { stockHistory = withContext(Dispatchers.IO) { api.stockLog() } } }) { Text("Stock history") }
+                    if(user.optBoolean("is_admin")) TextButton(onClick = { showCalculator = !showCalculator }) { Text("Cost calculator") }
+                    Button(onClick = { showCreate = !showCreate }) { Text("Add product") }
+                }
+            }
+        }
+        if(showCalculator && user.optBoolean("is_admin")) item {
+            Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
+                Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Landed-cost calculator", fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                    OutlinedTextField(calcCost, { calcCost = it }, Modifier.fillMaxWidth(), label = { Text("Supplier cost ₦") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        OutlinedTextField(calcLength, { calcLength = it }, Modifier.weight(1f), label = { Text("Length cm") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                        OutlinedTextField(calcWidth, { calcWidth = it }, Modifier.weight(1f), label = { Text("Width cm") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                        OutlinedTextField(calcHeight, { calcHeight = it }, Modifier.weight(1f), label = { Text("Height cm") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        OutlinedTextField(calcWeight, { calcWeight = it }, Modifier.weight(1f), label = { Text("Actual kg") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                        OutlinedTextField(calcMarkup, { calcMarkup = it }, Modifier.weight(1f), label = { Text("Markup %") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                    }
+                    Row { listOf("sea" to "Sea", "air" to "Normal air", "air_express" to "Express air").forEach { (key, label) -> TextButton(onClick = { calcMode = key }) { Text(if(calcMode == key) "✓ $label" else label, fontSize = 10.sp) } } }
+                    Button(onClick = { runTask("Landed cost calculated") {
+                        calcResult = withContext(Dispatchers.IO) { api.costCalculator(JSONObject()
+                            .put("cost", calcCost.toDouble()).put("length_cm", calcLength.toDoubleOrNull() ?: 0.0)
+                            .put("width_cm", calcWidth.toDoubleOrNull() ?: 0.0).put("height_cm", calcHeight.toDoubleOrNull() ?: 0.0)
+                            .put("actual_weight_kg", calcWeight.toDoubleOrNull() ?: 0.0).put("markup_percent", calcMarkup.toDoubleOrNull() ?: 0.0)
+                            .put("mode", calcMode)) }
+                    } }, enabled = (calcCost.toDoubleOrNull() ?: -1.0) >= 0 && (calcLength.toDoubleOrNull() ?: -1.0) >= 0 && (calcWidth.toDoubleOrNull() ?: -1.0) >= 0 && (calcHeight.toDoubleOrNull() ?: -1.0) >= 0 && (calcWeight.toDoubleOrNull() ?: -1.0) >= 0 && (calcMarkup.toDoubleOrNull() ?: -1.0) >= 0) { Text("Calculate landed cost") }
+                    calcResult?.let { result ->
+                        Divider()
+                        Metric("Shipping cost", naira(result.optDouble("shipping_cost")), Modifier.fillMaxWidth())
+                        Metric("Landed cost", naira(result.optDouble("landed_cost")), Modifier.fillMaxWidth())
+                        Metric("Suggested selling price", naira(result.optDouble("selling_price")), Modifier.fillMaxWidth())
+                        Text("Rate: ${naira(result.optDouble("volume_rate"))} · Packing/kg: ${naira(result.optDouble("packing_rate_per_kg"))}", color = Muted, fontSize = 10.sp)
+                    }
+                }
             }
         }
         if(showHistory) item {
