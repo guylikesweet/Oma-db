@@ -1,6 +1,7 @@
 package com.omagroup.salesapp.preview
 
 import android.os.Bundle
+import android.os.Build
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.content.ContentValues
@@ -1010,6 +1011,7 @@ private fun SettingsPage(api: OmaApi, user: JSONObject, runTask: (String?, suspe
                 }
             }
         }
+        item { Metric("App build", "${BuildConfig.VERSION_NAME} · Android API ${Build.VERSION.SDK_INT}", Modifier.fillMaxWidth()) }
         if(user.optBoolean("is_admin")) item { Button(onClick = onStaff, modifier = Modifier.fillMaxWidth()) { Text("Manage staff accounts") } }
     }
 }
