@@ -493,8 +493,7 @@ private fun SalesPage(api: OmaApi, runTask: (String?, suspend () -> Unit) -> Uni
                                 }
                             }
                         },
-                        enabled = selectedProduct > 0 && (qty.toIntOrNull() ?: 0) > 0 && (price.toDoubleOrNull() ?: -1.0) >= 0 &&
-                            (saleType != "stock" || (products.findProduct(selectedProduct)?.let { product -> cart.filter { it.productId == selectedProduct }.sumOf { it.quantity } + (qty.toIntOrNull() ?: 0) <= product.optInt("stock") } == true))
+                        enabled = selectedProduct > 0 && (qty.toIntOrNull() ?: 0) > 0 && (price.toDoubleOrNull() ?: -1.0) >= 0
                     ) { Text("Add item to sale") }
                     if(cartError != null) Text(cartError!!, color = MaterialTheme.colorScheme.error, fontSize = 11.sp)
                     if(cart.isNotEmpty()) {
