@@ -16,6 +16,12 @@ class SalesRulesTest {
         assertNull(ProductInputValidator.validate(ProductDraft("Bottle", 100.0, 5)))
     }
 
+    @Test fun saleRequiresCustomerState() {
+        assertEquals("Customer state is required.", SaleInputValidator.validate(
+            SaleDraft("Customer", "preorder", "Paid", listOf(SaleLineDraft(1, 1, 0.0)))
+        ))
+    }
+
     @Test fun stockSaleMustBePaidAtCheckout() {
         val draft = SaleDraft("Customer", "stock", "Pending", listOf(SaleLineDraft(1, 1, 250.0)), "Lagos")
         assertEquals("Stock sales must be paid at checkout.", SaleInputValidator.validate(draft))
