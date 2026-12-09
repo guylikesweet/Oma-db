@@ -5,7 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
-import androidx.activity.ComponentActivity
+import androidx.fragment.app.FragmentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.setContent
@@ -49,7 +49,7 @@ private val Ink = Color(0xFF18251F)
 private val Muted = Color(0xFF718078)
 private val Canvas = Color(0xFFF5F8F6)
 
-class MainActivity : ComponentActivity() {
+class MainActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.statusBarColor = android.graphics.Color.rgb(245, 248, 246)
@@ -73,7 +73,7 @@ private enum class Page(val title: String) {
 }
 
 @Composable
-private fun OmaSalesNative(api: OmaApi, activity: ComponentActivity) {
+private fun OmaSalesNative(api: OmaApi, activity: FragmentActivity) {
     var tokenExists by remember { mutableStateOf(false) }
     var user by remember { mutableStateOf<JSONObject?>(null) }
     var page by remember { mutableStateOf(Page.HOME) }
