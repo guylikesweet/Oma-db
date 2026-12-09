@@ -17,6 +17,7 @@ import javax.crypto.spec.GCMParameterSpec
 internal object TokenVault {
     private const val PREFS = "oma_secure_session"
     private const val TOKEN = "access_token"
+    private const val BIOMETRIC = "biometric_credential"
     private const val KEY_ALIAS = "oma_sales_session_key"
 
     private fun key(): SecretKey {
@@ -33,25 +34,32 @@ internal object TokenVault {
         return generator.generateKey()
     }
 
-    fun save(context: Context, token: String) {
+    private fun encrypt(value: String): String {
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.ENCRYPT_MODE, key())
-        val encrypted = cipher.doFinal(token.toByteArray(Charsets.UTF_8))
-        val packed = cipher.iv + encrypted
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-            .putString(TOKEN, Base64.encodeToString(packed, Base64.NO_WRAP)).apply()
+        return Base64.encodeToString(cipher.iv + cipher.doFinal(value.toByteArray(Charsets.UTF_8)), Base64.NO_WRAP)
     }
 
-    fun read(context: Context): String? = runCatching {
-        val packed = Base64.decode(
-            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(TOKEN, null),
-            Base64.NO_WRAP
-        )
+    private fun decrypt(value: String?): String? = runCatching {
+        val packed = Base64.decode(value, Base64.NO_WRAP)
         require(packed.size > 12)
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, packed.copyOfRange(0, 12)))
         String(cipher.doFinal(packed.copyOfRange(12, packed.size)), Charsets.UTF_8)
     }.getOrNull()
+
+    fun save(context: Context, token: String, biometricCredential: String? = null) {
+        val editor = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putString(TOKEN, encrypt(token))
+        if (!biometricCredential.isNullOrBlank()) editor.putString(BIOMETRIC, encrypt(biometricCredential))
+        editor.apply()
+    }
+
+    fun read(context: Context): String? =
+        decrypt(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(TOKEN, null))
+
+    fun readBiometricCredential(context: Context): String? =
+        decrypt(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(BIOMETRIC, null))
 
     fun clear(context: Context) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().clear().apply()
@@ -93,7 +101,7 @@ internal class OmaApi(private val context: Context) {
 
     fun login(username: String, password: String): JSONObject =
         request("/v1/auth/login", "POST", JSONObject().put("username", username).put("password", password), false)
-            .also { TokenVault.save(context, it.getString("token")) }
+            .also { TokenVault.save(context, it.getString("token"), it.optString("biometric_credential").ifBlank { null }) }
 
     fun me() = request("/v1/auth/me")
     fun dashboard() = request("/v1/dashboard")
