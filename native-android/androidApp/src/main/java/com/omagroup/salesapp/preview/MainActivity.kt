@@ -152,7 +152,8 @@ private fun OmaSalesNative(api: OmaApi, activity: FragmentActivity) {
                     }
                 }
             ) { padding ->
-                Column(Modifier.fillMaxSize().padding(padding)) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+                Column(Modifier.fillMaxWidth().widthIn(max = 760.dp).fillMaxHeight().padding(padding)) {
                     Row(
                         Modifier.fillMaxWidth().background(Color.White).padding(horizontal = 18.dp, vertical = 13.dp),
                         verticalAlignment = Alignment.CenterVertically
@@ -179,6 +180,7 @@ private fun OmaSalesNative(api: OmaApi, activity: FragmentActivity) {
                         Page.SETTINGS -> SettingsPage(api, user!!, ::runTask, onStaff = { page = Page.STAFF }, onUsernameChanged = { updated -> user = JSONObject(user!!.toString()).put("username", updated) })
                         Page.STAFF -> StaffPage(api, user!!, ::runTask)
                     }
+                }
                 }
             }
         }
