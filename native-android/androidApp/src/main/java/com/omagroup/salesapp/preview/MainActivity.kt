@@ -91,11 +91,6 @@ private fun OmaSalesNative(api: OmaApi, activity: FragmentActivity) {
     val scope = rememberCoroutineScope()
 
     suspend fun <T> io(block: () -> T): T = withContext(Dispatchers.IO) { block() }
-    suspend fun refreshIdentity() {
-        val profile = io { api.me() }
-        user = profile
-        tokenExists = true
-    }
     fun runTask(success: String? = null, task: suspend () -> Unit) {
         scope.launch {
             loading = true; error = null; notice = null
