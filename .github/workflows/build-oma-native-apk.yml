@@ -57,7 +57,17 @@ jobs:
 
       - name: Run native Android and shared module tests
         working-directory: native-android
-        run: gradle :androidApp:testDebugUnitTest --stacktrace
+        run: |
+          gradle :shared:allTests --stacktrace
+          gradle :androidApp:testDebugUnitTest --stacktrace
+
+      - name: Run Compose UI smoke test on Android emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          profile: pixel_6
+          script: cd native-android && gradle :androidApp:connectedDebugAndroidTest --stacktrace
 
       - name: Assemble native preview APK
         working-directory: native-android

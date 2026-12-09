@@ -1,0 +1,97 @@
+package com.omagroup.salesapp.preview
+
+import androidx.test.core.app.ApplicationProvider
+import android.content.Context
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.json.JSONObject
+
+@RunWith(AndroidJUnit4::class)
+class NativeApiContractTest {
+    private lateinit var context: Context
+    private lateinit var server: MockWebServer
+    private lateinit var api: OmaApi
+
+    @Before
+    fun setUp() {
+        context = ApplicationProvider.getApplicationContext()
+        TokenVault.clear(context)
+        server = MockWebServer()
+        server.start()
+        api = OmaApi(context, server.url("/api").toString().removeSuffix("/"))
+    }
+
+    @After
+    fun tearDown() {
+        TokenVault.clear(context)
+        server.shutdown()
+    }
+
+    @Test
+    fun authenticatedDashboardSendsBearerTokenAndParsesLivePayload() = runBlocking {
+        TokenVault.save(context, "contract-test-token")
+        server.enqueue(MockResponse().setResponseCode(200).setBody("""{"sales_today":12500,"low_stock_count":3}"""))
+
+        val result = withContext(Dispatchers.IO) { api.dashboard() }
+        val request = server.takeRequest()
+
+        assertEquals("GET", request.method)
+        assertEquals("/api/v1/dashboard", request.path)
+        assertEquals("Bearer contract-test-token", request.getHeader("Authorization"))
+        assertEquals(12500.0, result.getDouble("sales_today"), 0.0)
+        assertEquals(3, result.getInt("low_stock_count"))
+    }
+
+    @Test
+    fun expiredSessionIsRejectedAndLocalAccessTokenIsCleared() = runBlocking {
+        TokenVault.save(context, "expired-token")
+        server.enqueue(MockResponse().setResponseCode(401).setBody("""{"error":"Session expired"}"""))
+
+        val error = runCatching { withContext(Dispatchers.IO) { api.me() } }.exceptionOrNull()
+
+        assertTrue(error is ApiException)
+        assertEquals(401, (error as ApiException).statusCode)
+        assertFalse(api.hasSession())
+    }
+
+    @Test
+    fun patchRequestsCarryJsonBodiesAndOperationIds() = runBlocking {
+        TokenVault.save(context, "admin-token")
+        server.enqueue(MockResponse().setResponseCode(200).setBody("""{"ok":true}"""))
+
+        withContext(Dispatchers.IO) { api.updateUser(42, JSONObject().put("role", "staff")) }
+        val request = server.takeRequest()
+
+        assertEquals("PATCH", request.method)
+        assertEquals("/api/v1/users/42", request.path)
+        assertEquals("Bearer admin-token", request.getHeader("Authorization"))
+        val body = request.body.readUtf8()
+        assertTrue(body.contains("\"operation_id\""))
+        assertTrue(body.contains("\"role\":\"staff\""))
+    }
+
+    @Test
+    fun forbiddenAndRateLimitedResponsesRemainExplicit() = runBlocking {
+        TokenVault.save(context, "staff-token")
+        server.enqueue(MockResponse().setResponseCode(403).setBody("""{"error":"Administrator access required"}"""))
+        val forbidden = runCatching { withContext(Dispatchers.IO) { api.settings() } }.exceptionOrNull()
+        assertTrue(forbidden is ApiException)
+        assertEquals(403, (forbidden as ApiException).statusCode)
+
+        server.enqueue(MockResponse().setResponseCode(429).setBody("""{"error":"Too many requests"}"""))
+        val limited = runCatching { withContext(Dispatchers.IO) { api.dashboard() } }.exceptionOrNull()
+        assertTrue(limited is ApiException)
+        assertEquals(429, (limited as ApiException).statusCode)
+    }
+}
