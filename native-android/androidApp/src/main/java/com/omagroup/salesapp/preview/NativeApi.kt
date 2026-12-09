@@ -72,6 +72,13 @@ internal object TokenVault {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(TOKEN, encrypt(token)).apply()
     }
 
+    fun updateBiometricUsername(context: Context, username: String) {
+        if (!readBiometricCredential(context).isNullOrBlank()) {
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+                .putString(BIOMETRIC_USERNAME, encrypt(username)).apply()
+        }
+    }
+
     fun read(context: Context): String? =
         decrypt(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(TOKEN, null))
 
@@ -161,7 +168,7 @@ internal class OmaApi(private val context: Context) {
     fun saleJourney(id: Int) = request("/v1/sales/$id/journey")
     fun updateSaleStatus(id: Int, status: String) = request("/v1/sales/$id/status", "POST", JSONObject().put("operation_id", java.util.UUID.randomUUID().toString()).put("status", status))
     fun changePassword(current: String, next: String) = request("/v1/auth/change-password", "POST", JSONObject().put("current_password", current).put("new_password", next)).also { TokenVault.save(context, it.getString("token")) }
-    fun changeUsername(next: String) = request("/v1/auth/change-username", "POST", JSONObject().put("new_username", next))
+    fun changeUsername(next: String) = request("/v1/auth/change-username", "POST", JSONObject().put("new_username", next)).also { TokenVault.updateBiometricUsername(context, it.optString("username")) }
     fun updateSettings(values: JSONObject) = request("/v1/settings", "PUT", values.put("operation_id", java.util.UUID.randomUUID().toString()))
     fun updateUser(id: Int, values: JSONObject) = request("/v1/users/$id", "PATCH", values.put("operation_id", java.util.UUID.randomUUID().toString()))
     fun costCalculator(values: JSONObject) = request("/v1/products/cost-calculator", "POST", values)
