@@ -89,6 +89,8 @@ internal class OmaApi(private val context: Context) {
         } finally { connection.disconnect() }
     }
 
+    fun hasSession(): Boolean = !TokenVault.read(context).isNullOrBlank()
+
     fun login(username: String, password: String): JSONObject =
         request("/v1/auth/login", "POST", JSONObject().put("username", username).put("password", password), false)
             .also { TokenVault.save(context, it.getString("token")) }
