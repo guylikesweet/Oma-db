@@ -22,6 +22,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.Brush
@@ -1026,7 +1027,7 @@ private fun ProfilePhoto(api: OmaApi, userId: Int) {
         }
     }
     if(bitmap != null) {
-        Image(bitmap!!.asImageBitmap(), contentDescription = "Staff profile photo", modifier = Modifier.size(54.dp).background(Color(0xFFE6EFE9), RoundedCornerShape(50)), contentScale = ContentScale.Crop)
+        Image(bitmap!!.asImageBitmap(), contentDescription = "Staff profile photo", modifier = Modifier.size(54.dp).clip(RoundedCornerShape(50)), contentScale = ContentScale.Crop)
     }
 }
 
