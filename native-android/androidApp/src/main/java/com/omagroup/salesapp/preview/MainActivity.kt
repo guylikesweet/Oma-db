@@ -700,7 +700,7 @@ private fun ProductsPage(api: OmaApi, user: JSONObject, runTask: (String?, suspe
                                     }
                                 }) }
                                 rows = withContext(Dispatchers.IO) { api.products() }; editId = null
-                            } }, enabled = editName.isNotBlank() && (editPrice.toDoubleOrNull() ?: -1.0) >= 0) { Text("Save changes") }
+                            } }, enabled = editName.isNotBlank() && (editPrice.toDoubleOrNull() ?: -1.0) >= 0 && (!user.optBoolean("is_admin") || listOf(editSupplierCost, editLandedCost, editInboundShipping, editMarkup, editLength, editWidth, editHeight, editWeight).all { (it.toDoubleOrNull() ?: -1.0) >= 0.0 })) { Text("Save changes") }
                         }
                     }
                     if(adjustId == id) {
