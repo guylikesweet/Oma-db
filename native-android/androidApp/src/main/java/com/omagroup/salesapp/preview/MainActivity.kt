@@ -34,6 +34,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.omagroup.salesapp.shared.ProductDraft
@@ -79,6 +80,7 @@ private enum class Page(val title: String) {
 
 @Composable
 private fun OmaSalesNative(api: OmaApi, activity: FragmentActivity) {
+    var showSplash by remember { mutableStateOf(true) }
     var tokenExists by remember { mutableStateOf(false) }
     var user by remember { mutableStateOf<JSONObject?>(null) }
     var page by remember { mutableStateOf(Page.HOME) }
@@ -127,12 +129,21 @@ private fun OmaSalesNative(api: OmaApi, activity: FragmentActivity) {
 
     LaunchedEffect(Unit) {
         if (api.hasSession()) {
-            runTask { refreshIdentity() }
+            try {
+                user = withContext(Dispatchers.IO) { api.me() }
+                tokenExists = true
+            } catch (e: Exception) {
+                error = e.message ?: "Please sign in again."
+            }
         }
+        delay(650)
+        showSplash = false
     }
 
     Surface(Modifier.fillMaxSize(), color = Canvas) {
-        if (!tokenExists || user == null) {
+        if(showSplash) {
+            NativeSplash()
+        } else if (!tokenExists || user == null) {
             LoginScreen(loading, error, biometricAvailable, onBiometric = { startBiometricLogin() }, onLogin = { username, password ->
                 runTask {
                     val result = io { api.login(username, password) }
@@ -223,6 +234,21 @@ private fun LoginScreen(loading: Boolean, error: String?, biometricAvailable: Bo
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun NativeSplash() {
+    Box(
+        Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFFFAFCFA), Color(0xFFE8F2EC)))),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(15.dp)) {
+            Brand()
+            Text("Business, in better motion.", color = Muted, fontSize = 13.sp)
+            Box(Modifier.width(42.dp).height(3.dp).background(Orange, RoundedCornerShape(50)))
+        }
+        Text("OMA GROUP", Modifier.align(Alignment.BottomCenter).padding(bottom = 42.dp), color = Muted, fontSize = 9.sp, letterSpacing = 2.sp)
     }
 }
 
