@@ -822,6 +822,16 @@ private fun ReportsPage(api: OmaApi, runTask: (String?, suspend () -> Unit) -> U
 
 @Composable
 private fun SettingsPage(api: OmaApi, user: JSONObject, runTask: (String?, suspend () -> Unit) -> Unit, onStaff: () -> Unit, onUsernameChanged: (String) -> Unit) {
+    val context = LocalContext.current
+    var profile by remember { mutableStateOf<JSONObject?>(null) }
+    val avatarPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if(uri != null) runTask("Profile photo updated") {
+            val bytes = withContext(Dispatchers.IO) { context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: error("Could not read selected photo.") }
+            require(bytes.size <= 4 * 1024 * 1024) { "Profile photo must be 4 MB or smaller." }
+            withContext(Dispatchers.IO) { api.updateProfile(user.optString("username"), Base64.encodeToString(bytes, Base64.NO_WRAP)) }
+            profile = withContext(Dispatchers.IO) { api.profile() }
+        }
+    }
     var settings by remember { mutableStateOf<JSONObject?>(null) }
     var notificationInfo by remember { mutableStateOf<JSONObject?>(null) }
     var businessName by remember { mutableStateOf("") }
@@ -836,6 +846,7 @@ private fun SettingsPage(api: OmaApi, user: JSONObject, runTask: (String?, suspe
     LaunchedEffect(Unit) {
         runTask(null) {
             settings = withContext(Dispatchers.IO) { api.settings() }
+            profile = withContext(Dispatchers.IO) { api.profile() }
             businessName = settings?.optString("business_name").orEmpty()
             businessPhone = settings?.optString("business_phone").orEmpty()
             businessAddress = settings?.optString("business_address").orEmpty()
@@ -844,7 +855,24 @@ private fun SettingsPage(api: OmaApi, user: JSONObject, runTask: (String?, suspe
     }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { Text("Workspace settings", fontSize = 25.sp, fontWeight = FontWeight.Bold); Text("Account and business information", color = Muted, fontSize = 12.sp) }
-        item { Metric("Signed in as", user.optString("username") + " · " + user.optString("role"), Modifier.fillMaxWidth()) }
+        item {
+            Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
+                Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    if(profile?.optBoolean("has_profile_photo") == true) ProfilePhoto(api, user.optInt("id")) else Box(Modifier.size(54.dp).background(Color(0xFFE6EFE9), RoundedCornerShape(50)), contentAlignment = Alignment.Center) { Text(user.optString("username").take(1).uppercase(), color = DeepGreen, fontWeight = FontWeight.Bold) }
+                    Column(Modifier.weight(1f)) {
+                        Text(user.optString("username"), fontWeight = FontWeight.Bold)
+                        Text(user.optString("role"), color = Muted, fontSize = 11.sp)
+                        Row {
+                            TextButton(onClick = { avatarPicker.launch("image/*") }) { Text("Change photo") }
+                            if(profile?.optBoolean("has_profile_photo") == true) TextButton(onClick = { runTask("Profile photo removed") {
+                                withContext(Dispatchers.IO) { api.updateProfile(user.optString("username"), "") }
+                                profile = withContext(Dispatchers.IO) { api.profile() }
+                            } }) { Text("Remove") }
+                        }
+                    }
+                }
+            }
+        }
         if(settings != null) {
             item { Metric("Current business", settings!!.optString("business_name", "Oma Group"), Modifier.fillMaxWidth()) }
             if(user.optBoolean("is_admin")) item {
@@ -986,6 +1014,19 @@ private fun StaffPage(api: OmaApi, user: JSONObject, runTask: (String?, suspend 
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun ProfilePhoto(api: OmaApi, userId: Int) {
+    var bitmap by remember(userId) { mutableStateOf<Bitmap?>(null) }
+    LaunchedEffect(userId) {
+        bitmap = withContext(Dispatchers.IO) {
+            api.userAvatar(userId)?.let { bytes -> BitmapFactory.decodeByteArray(bytes, 0, bytes.size) }
+        }
+    }
+    if(bitmap != null) {
+        Image(bitmap!!.asImageBitmap(), contentDescription = "Staff profile photo", modifier = Modifier.size(54.dp).background(Color(0xFFE6EFE9), RoundedCornerShape(50)), contentScale = ContentScale.Crop)
     }
 }
 
