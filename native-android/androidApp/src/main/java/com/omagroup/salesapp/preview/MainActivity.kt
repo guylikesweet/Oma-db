@@ -339,6 +339,7 @@ private fun SalesPage(api: OmaApi, runTask: (String?, suspend () -> Unit) -> Uni
                     }
                     Text("${sale.optString("order_id")} · ${sale.optString("sale_date")}", color = Muted, fontSize = 11.sp)
                     Text("${sale.optString("payment_status")} · ${sale.optString("journey_label", sale.optString("order_status"))}", color = Muted, fontSize = 11.sp)
+                    TextButton(onClick = { runTask(null) { selectedSale = withContext(Dispatchers.IO) { api.saleDetail(sale.optInt("id")) } } }) { Text("View order details") }
                 }
             }
         }
