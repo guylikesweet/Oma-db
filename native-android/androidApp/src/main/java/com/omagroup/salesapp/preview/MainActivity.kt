@@ -515,19 +515,63 @@ private fun ProductsPage(api: OmaApi, user: JSONObject, runTask: (String?, suspe
 
 @Composable
 private fun ReportsPage(api: OmaApi, runTask: (String?, suspend () -> Unit) -> Unit) {
-    var report by remember { mutableStateOf<JSONObject?>(null) }
-    LaunchedEffect(Unit) { runTask(null) { report = withContext(Dispatchers.IO) { api.reportSales() } } }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        item { Text("Sales report", fontSize = 25.sp, fontWeight = FontWeight.Bold); Text("The server's current 30-day reporting window", color = Muted, fontSize = 12.sp) }
-        if(report == null) item { LoadingCard() } else {
-            val totals = report!!.optJSONObject("totals") ?: JSONObject()
-            item { Metric("Sales subtotal", naira(totals.optDouble("subtotal")), Modifier.fillMaxWidth()) }
-            item { Metric("Estimated shipping", naira(totals.optDouble("estimated_shipping")), Modifier.fillMaxWidth()) }
-            item { Metric("Actual shipping", naira(totals.optDouble("actual_shipping")), Modifier.fillMaxWidth()) }
-            item { Metric("Total sales", naira(totals.optDouble("total")), Modifier.fillMaxWidth()) }
-            item { Text("${report!!.optJSONArray("sales")?.length() ?: 0} transactions in this reporting period", color = Muted, fontSize = 12.sp) }
+    var reportType by remember { mutableStateOf("sales") }
+    var salesReport by remember { mutableStateOf<JSONObject?>(null) }
+    var listReport by remember { mutableStateOf(JSONArray()) }
+    var startDate by remember { mutableStateOf("") }
+    var endDate by remember { mutableStateOf("") }
+    fun load() {
+        runTask(null) {
+            if(reportType == "sales") {
+                salesReport = withContext(Dispatchers.IO) { api.reportSales(startDate, endDate) }
+            } else {
+                listReport = withContext(Dispatchers.IO) { if(reportType == "inventory") api.reportInventory() else api.reportShipping() }
+            }
         }
-        item { OutlinedButton(onClick = { runTask(null) { report = withContext(Dispatchers.IO) { api.reportSales() } } }) { Text("Refresh report") } }
+    }
+    LaunchedEffect(Unit) { load() }
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item {
+            Text("Business reports", fontSize = 25.sp, fontWeight = FontWeight.Bold)
+            Text("Live reporting data from the OmaSales server", color = Muted, fontSize = 12.sp)
+            Row {
+                listOf("sales" to "Sales", "inventory" to "Inventory", "shipping" to "Shipping").forEach { (key, label) ->
+                    TextButton(onClick = { reportType = key; load() }) { Text(if(reportType == key) "✓ $label" else label) }
+                }
+            }
+        }
+        if(reportType == "sales") {
+            item {
+                Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
+                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                        Text("Date range (YYYY-MM-DD)", fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                        OutlinedTextField(startDate, { startDate = it }, Modifier.fillMaxWidth(), label = { Text("Start date") }, singleLine = true)
+                        OutlinedTextField(endDate, { endDate = it }, Modifier.fillMaxWidth(), label = { Text("End date") }, singleLine = true)
+                        Text("Leave both blank to use the server's default 30-day period.", color = Muted, fontSize = 10.sp)
+                        Button(onClick = { load() }, enabled = (startDate.isBlank() && endDate.isBlank()) || (startDate.length == 10 && endDate.length == 10)) { Text("Apply date range") }
+                    }
+                }
+            }
+            if(salesReport == null) item { LoadingCard() } else {
+                val totals = salesReport!!.optJSONObject("totals") ?: JSONObject()
+                item { Metric("Sales subtotal", naira(totals.optDouble("subtotal")), Modifier.fillMaxWidth()) }
+                item { Metric("Estimated shipping", naira(totals.optDouble("estimated_shipping")), Modifier.fillMaxWidth()) }
+                item { Metric("Actual shipping", naira(totals.optDouble("actual_shipping")), Modifier.fillMaxWidth()) }
+                item { Metric("Total sales", naira(totals.optDouble("total")), Modifier.fillMaxWidth()) }
+                item { Text("${salesReport!!.optJSONArray("sales")?.length() ?: 0} transactions · ${salesReport!!.optString("start_date")} to ${salesReport!!.optString("end_date")}", color = Muted, fontSize = 12.sp) }
+            }
+        } else {
+            if(listReport.length() == 0) item { EmptyCard("No records returned for this report.") }
+            items(listReport.length()) { index ->
+                val row = listReport.optJSONObject(index) ?: JSONObject()
+                if(reportType == "inventory") {
+                    Metric(row.optString("name"), "Stock ${row.optInt("stock")} · Price ${naira(row.optDouble("selling_price"))}", Modifier.fillMaxWidth())
+                } else {
+                    Metric(row.optString("customer_name", "Sale #${row.optInt("sale_id")}"), "${row.optString("batch_name")} · Actual shipping ${naira(row.optDouble("actual_shipping_cost"))}", Modifier.fillMaxWidth())
+                }
+            }
+        }
+        item { OutlinedButton(onClick = { load() }) { Text("Refresh report") } }
     }
 }
 
