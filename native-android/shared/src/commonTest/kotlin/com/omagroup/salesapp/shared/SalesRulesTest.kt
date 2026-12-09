@@ -1,0 +1,34 @@
+package com.omagroup.salesapp.shared
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+class SalesRulesTest {
+    @Test fun rejectsInvalidProductDrafts() {
+        assertEquals("Product name is required.", ProductInputValidator.validate(ProductDraft(" ", 100.0, 0)))
+        assertEquals("Opening stock cannot be negative.", ProductInputValidator.validate(ProductDraft("Bottle", 100.0, -1)))
+    }
+
+    @Test fun acceptsValidProductDraft() {
+        assertNull(ProductInputValidator.validate(ProductDraft("Bottle", 100.0, 5)))
+    }
+
+    @Test fun stockSaleMustBePaidAtCheckout() {
+        val draft = SaleDraft("Customer", "stock", "Pending", listOf(SaleLineDraft(1, 1, 250.0)))
+        assertEquals("Stock sales must be paid at checkout.", SaleInputValidator.validate(draft))
+    }
+
+    @Test fun rejectsEmptySaleAndAcceptsValidPreorder() {
+        assertEquals("Add at least one product.", SaleInputValidator.validate(SaleDraft("Customer", "preorder", "Pending", emptyList())))
+        assertNull(SaleInputValidator.validate(SaleDraft("Customer", "preorder", "Pending", listOf(SaleLineDraft(2, 3, 500.0)))))
+    }
+
+    @Test fun accessPolicyKeepsAdminFeaturesRestricted() {
+        assertFalse(OmaAccessPolicy.canManageStaff(false))
+        assertFalse(OmaAccessPolicy.canSeeInternalCosts(false))
+        assertTrue(OmaAccessPolicy.canManageStaff(true))
+    }
+}
