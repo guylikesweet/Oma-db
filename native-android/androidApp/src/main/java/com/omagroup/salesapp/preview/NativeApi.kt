@@ -5,10 +5,10 @@ import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
 import com.omagroup.salesapp.shared.OmaSalesEnvironment
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
-import java.net.HttpURLConnection
-import java.net.URL
 import java.security.KeyStore
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
@@ -108,32 +108,62 @@ internal object TokenVault {
 internal class OmaApi(private val context: Context, private val baseUrl: String = BASE_URL) {
     companion object { const val BASE_URL = OmaSalesEnvironment.API_BASE_URL }
 
-    private fun request(path: String, method: String = "GET", body: JSONObject? = null, auth: Boolean = true): JSONObject {
-        val connection = (URL(baseUrl + path).openConnection() as HttpURLConnection).apply {
-            requestMethod = method
-            connectTimeout = 20_000
-            readTimeout = 30_000
-            setRequestProperty("Accept", "application/json")
-            if (auth) TokenVault.read(context)?.let { setRequestProperty("Authorization", "Bearer $it") }
-            if (body != null) {
-                doOutput = true
-                setRequestProperty("Content-Type", "application/json; charset=utf-8")
-            }
+    private val client = okhttp3.OkHttpClient.Builder()
+        .connectTimeout(20, java.util.concurrent.TimeUnit.SECONDS)
+        .readTimeout(30, java.util.concurrent.TimeUnit.SECONDS)
+        .writeTimeout(30, java.util.concurrent.TimeUnit.SECONDS)
+        .build()
+    private val jsonType = "application/json; charset=utf-8".toMediaType()
+
+    private fun buildRequest(path: String, method: String, body: JSONObject?, auth: Boolean): okhttp3.Request {
+        val builder = okhttp3.Request.Builder()
+            .url(baseUrl + path)
+            .header("Accept", "application/json")
+        if(auth) TokenVault.read(context)?.let { builder.header("Authorization", "Bearer $it") }
+        val requestBody = body?.toString()?.toRequestBody(jsonType)
+        when(method.uppercase()) {
+            "GET" -> builder.get()
+            "POST" -> builder.post(requestBody ?: "{}".toRequestBody(jsonType))
+            "PUT" -> builder.put(requestBody ?: "{}".toRequestBody(jsonType))
+            "PATCH" -> builder.patch(requestBody ?: "{}".toRequestBody(jsonType))
+            "DELETE" -> builder.delete(requestBody)
+            else -> builder.method(method.uppercase(), requestBody)
         }
-        try {
-            if (body != null) connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
-            val code = connection.responseCode
-            val stream = if (code in 200..299) connection.inputStream else connection.errorStream
-            val raw = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+        return builder.build()
+    }
+
+    private fun request(path: String, method: String = "GET", body: JSONObject? = null, auth: Boolean = true): JSONObject {
+        client.newCall(buildRequest(path, method, body, auth)).execute().use { response ->
+            val raw = response.body?.string().orEmpty()
             val parsed = runCatching { JSONObject(raw) }.getOrElse { JSONObject().put("message", raw) }
-            if (code !in 200..299) {
-                if (code == 401) TokenVault.clearSession(context)
+            if(!response.isSuccessful) {
+                if(response.code == 401) TokenVault.clearSession(context)
                 throw ApiException(parsed.optString("error").ifBlank {
-                    parsed.optString("message").ifBlank { "Request failed ($code)." }
-                }, code)
+                    parsed.optString("message").ifBlank { "Request failed (${response.code})." }
+                }, response.code)
             }
             return parsed
-        } finally { connection.disconnect() }
+        }
+    }
+
+    private fun requestArray(path: String): JSONArray {
+        client.newCall(buildRequest(path, "GET", null, true)).execute().use { response ->
+            val raw = response.body?.string().orEmpty()
+            if(!response.isSuccessful) {
+                val message = runCatching { JSONObject(raw).optString("error") }.getOrNull().orEmpty()
+                if(response.code == 401) TokenVault.clearSession(context)
+                throw ApiException(message.ifBlank { "Request failed (${response.code})." }, response.code)
+            }
+            return JSONArray(raw)
+        }
+    }
+
+    private fun requestBytes(path: String): ByteArray? {
+        client.newCall(buildRequest(path, "GET", null, true)).execute().use { response ->
+            if(response.code == 401) TokenVault.clearSession(context)
+            if(!response.isSuccessful) return null
+            return response.body?.bytes()
+        }
     }
 
     fun hasSession(): Boolean = !TokenVault.read(context).isNullOrBlank()
@@ -163,16 +193,7 @@ internal class OmaApi(private val context: Context, private val baseUrl: String 
     fun updateProfile(username: String, photoBase64: String? = null) = request("/v1/profile", "PATCH", JSONObject().put("username", username).apply {
         if(photoBase64 != null) put("profile_photo_base64", photoBase64)
     })
-    fun userAvatar(id: Int): ByteArray? {
-        val connection = (URL("$baseUrl/v1/users/$id/avatar").openConnection() as HttpURLConnection).apply {
-            requestMethod = "GET"; connectTimeout = 15_000; readTimeout = 20_000
-            TokenVault.read(context)?.let { setRequestProperty("Authorization", "Bearer $it") }
-        }
-        try {
-            if(connection.responseCode !in 200..299) return null
-            return connection.inputStream.use { it.readBytes() }
-        } finally { connection.disconnect() }
-    }
+    fun userAvatar(id: Int): ByteArray? = requestBytes("/v1/users/$id/avatar")
     fun reportSales(startDate: String = "", endDate: String = "") = request("/v1/reports/sales" + if(startDate.isNotBlank() && endDate.isNotBlank()) "?start_date=$startDate&end_date=$endDate" else "")
     fun reportShipping() = requestArray("/v1/reports/shipping")
     fun reportInventory() = requestArray("/v1/reports/inventory")
@@ -191,26 +212,14 @@ internal class OmaApi(private val context: Context, private val baseUrl: String 
     fun costCalculator(values: JSONObject) = request("/v1/products/cost-calculator", "POST", values)
 
     fun deleteProductImage(id: Int) = request("/v1/products/$id/image", "DELETE")
-    fun productImage(id: Int): ByteArray? {
-        val connection = (URL("$baseUrl/v1/products/$id/image").openConnection() as HttpURLConnection).apply {
-            requestMethod = "GET"; connectTimeout = 15_000; readTimeout = 20_000
-            TokenVault.read(context)?.let { setRequestProperty("Authorization", "Bearer $it") }
-        }
-        try {
-            if(connection.responseCode !in 200..299) return null
-            return connection.inputStream.use { it.readBytes() }
-        } finally { connection.disconnect() }
-    }
-
+    fun productImage(id: Int): ByteArray? = requestBytes("/v1/products/$id/image")
     fun uploadProductImage(id: Int, imageBase64: String, mimeType: String, filename: String): JSONObject =
         request("/v1/products/$id/image", "POST", JSONObject()
             .put("image_base64", imageBase64).put("mimetype", mimeType).put("filename", filename))
 
     fun deleteProduct(id: Int) = request("/v1/products/$id", "DELETE", JSONObject().put("operation_id", java.util.UUID.randomUUID().toString()))
-
     fun updateProduct(id: Int, values: JSONObject): JSONObject =
         request("/v1/products/$id", "PATCH", values.put("operation_id", java.util.UUID.randomUUID().toString()))
-
     fun createProduct(values: JSONObject): JSONObject =
         request("/v1/products", "POST", values.put("operation_id", java.util.UUID.randomUUID().toString()))
 
@@ -237,26 +246,6 @@ internal class OmaApi(private val context: Context, private val baseUrl: String 
     fun logout() {
         runCatching { request("/v1/auth/logout", "POST", JSONObject()) }
         TokenVault.clearSession(context)
-    }
-
-    private fun requestArray(path: String): JSONArray {
-        // Reuse the same authenticated transport while preserving top-level array responses.
-        val connection = (URL(BASE_URL + path).openConnection() as HttpURLConnection).apply {
-            requestMethod = "GET"; connectTimeout = 20_000; readTimeout = 30_000
-            setRequestProperty("Accept", "application/json")
-            TokenVault.read(context)?.let { setRequestProperty("Authorization", "Bearer $it") }
-        }
-        try {
-            val code = connection.responseCode
-            val stream = if (code in 200..299) connection.inputStream else connection.errorStream
-            val raw = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
-            if (code !in 200..299) {
-                val message = runCatching { JSONObject(raw).optString("error") }.getOrNull().orEmpty()
-                if (code == 401) TokenVault.clearSession(context)
-                throw ApiException(message.ifBlank { "Request failed ($code)." }, code)
-            }
-            return JSONArray(raw)
-        } finally { connection.disconnect() }
     }
 }
 
