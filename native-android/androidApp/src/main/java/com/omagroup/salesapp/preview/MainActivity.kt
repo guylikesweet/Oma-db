@@ -68,6 +68,8 @@ private fun OmaTheme(content: @Composable () -> Unit) {
     ), content = content)
 }
 
+private data class CartLine(val productId: Int, val name: String, val quantity: Int, val unitPrice: Double)
+
 private enum class Page(val title: String) {
     HOME("Overview"), SALES("Sales"), PRODUCTS("Products"), STAFF("Staff"), REPORTS("Reports"), SETTINGS("Settings")
 }
@@ -282,6 +284,7 @@ private fun SalesPage(api: OmaApi, runTask: (String?, suspend () -> Unit) -> Uni
     var payment by remember { mutableStateOf("Pending") }
     var saleType by remember { mutableStateOf("preorder") }
     var selectedSale by remember { mutableStateOf<JSONObject?>(null) }
+    val cart = remember { mutableStateListOf<CartLine>() }
     var searchQuery by remember { mutableStateOf("") }
     var showCreate by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { runTask(null) { rows = withContext(Dispatchers.IO) { api.sales() }; products = withContext(Dispatchers.IO) { api.products() } } }
@@ -330,15 +333,36 @@ private fun SalesPage(api: OmaApi, runTask: (String?, suspend () -> Unit) -> Uni
                         listOf("preorder" to "Preorder", "stock" to "Stock sale").forEach { (key, label) -> TextButton(onClick = { saleType = key }) { Text(if(saleType == key) "✓ $label" else label) } }
                     }
                     if (saleType == "stock" && payment == "Pending") Text("Stock sales should be recorded as paid at checkout.", color = Orange, fontSize = 11.sp)
+                    OutlinedButton(
+                        onClick = {
+                            val product = products.findProduct(selectedProduct)
+                            if(product != null) {
+                                cart.add(CartLine(selectedProduct, product.optString("name"), qty.toInt(), price.toDouble()))
+                                selectedProduct = -1; qty = "1"; price = ""
+                            }
+                        },
+                        enabled = selectedProduct > 0 && (qty.toIntOrNull() ?: 0) > 0 && (price.toDoubleOrNull() ?: 0.0) > 0
+                    ) { Text("Add item to sale") }
+                    if(cart.isNotEmpty()) {
+                        Text("Sale items", fontWeight = FontWeight.SemiBold)
+                        cart.forEachIndexed { index, line ->
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text("${line.name} × ${line.quantity} · ${naira(line.quantity * line.unitPrice)}", Modifier.weight(1f), fontSize = 11.sp)
+                                TextButton(onClick = { cart.removeAt(index) }) { Text("Remove") }
+                            }
+                        }
+                        Text("Subtotal: ${naira(cart.sumOf { it.quantity * it.unitPrice })}", color = Green, fontWeight = FontWeight.Bold)
+                    }
                     Button(
                         onClick = { runTask("Sale created") {
-                            val result = withContext(Dispatchers.IO) { api.createSale(customer, phone, selectedProduct, qty.toInt(), price.toDouble(), if(saleType == "stock") "Paid" else payment, saleType) }
+                            val itemPayload = JSONArray().apply { cart.forEach { line -> put(JSONObject().put("product_id", line.productId).put("qty", line.quantity).put("unit_price", line.unitPrice)) } }
+                            val result = withContext(Dispatchers.IO) { api.createSale(customer, phone, itemPayload, if(saleType == "stock") "Paid" else payment, saleType) }
                             val refreshedRows = JSONArray().put(result)
                             for (rowIndex in 0 until rows.length()) refreshedRows.put(rows.opt(rowIndex))
                             rows = refreshedRows
-                            showCreate = false; customer = ""; phone = ""; qty = "1"; price = ""
+                            showCreate = false; customer = ""; phone = ""; qty = "1"; price = ""; cart.clear()
                         } },
-                        enabled = SaleInputValidator.validate(SaleDraft(customer, saleType, if(saleType == "stock") "Paid" else payment, listOf(SaleLineDraft(selectedProduct, qty.toIntOrNull() ?: 0, price.toDoubleOrNull() ?: 0.0)))) == null,
+                        enabled = SaleInputValidator.validate(SaleDraft(customer, saleType, if(saleType == "stock") "Paid" else payment, cart.map { SaleLineDraft(it.productId, it.quantity, it.unitPrice) })) == null,
                         modifier = Modifier.fillMaxWidth()
                     ) { Text("Save sale") }
                     Text("Sales are submitted with a unique operation ID to prevent duplicate orders on retries.", color = Muted, fontSize = 10.sp)
