@@ -17,7 +17,7 @@ This is the isolated native Android implementation track. It does not replace th
 - Real staff sign-in through `POST /api/v1/auth/login`, followed by authenticated profile/session validation.
 - Access token and returned biometric credential are encrypted with AES-GCM using an Android Keystore-managed key. Passwords are never persisted.
 - Authenticated sign-out and password change; server-side authorization remains authoritative.
-- Live dashboard KPIs from `/api/v1/dashboard`; no hard-coded sample business figures.
+- Live dashboard KPIs, 30-day sales trend, journey-stage counts and recent sales from the Flask API; no hard-coded sample business figures.
 - Live product catalogue, product creation/editing/deletion with server safeguards, admin cost/dimension management, product photo display/upload/removal, stock adjustment and stock movement history.
 - Server-backed landed-cost calculator using the existing rate calculation endpoint (admin-only).
 - Live sales list, multi-line preorder/stock-sale cart creation with customer address/city/state/notes, per-line variants, server-backed suggested stock pricing, unique operation IDs, order details, complete server-derived journey timeline, only server-approved manual milestones, verified-payment totals, and permitted order-status updates.
