@@ -119,6 +119,15 @@ internal class OmaApi(private val context: Context) {
     fun updateUser(id: Int, values: JSONObject) = request("/v1/users/$id", "PATCH", values.put("operation_id", java.util.UUID.randomUUID().toString()))
     fun costCalculator(values: JSONObject) = request("/v1/products/cost-calculator", "POST", values)
 
+    fun uploadProductImage(id: Int, imageBase64: String, mimeType: String, filename: String): JSONObject =
+        request("/v1/products/$id/image", "POST", JSONObject()
+            .put("image_base64", imageBase64).put("mimetype", mimeType).put("filename", filename))
+
+    fun updateProduct(id: Int, name: String, sku: String, price: Double): JSONObject =
+        request("/v1/products/$id", "PATCH", JSONObject()
+            .put("operation_id", java.util.UUID.randomUUID().toString())
+            .put("name", name).put("sku", sku).put("selling_price", price))
+
     fun createProduct(name: String, sku: String, price: Double, stock: Int): JSONObject =
         request("/v1/products", "POST", JSONObject()
             .put("operation_id", java.util.UUID.randomUUID().toString())
