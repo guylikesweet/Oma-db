@@ -14,6 +14,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -30,6 +31,9 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -307,6 +311,39 @@ private fun DashboardPage(api: OmaApi, runTask: (String?, suspend () -> Unit) ->
                 }
             }
             item { Metric("Sync exceptions", data!!.optInt("sync_exceptions").toString(), Modifier.fillMaxWidth()) }
+            item {
+                val trend = data!!.optJSONObject("sales_last_30_days") ?: JSONObject()
+                val values = trend.optJSONArray("values") ?: JSONArray()
+                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), shape = RoundedCornerShape(20.dp)) {
+                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Sales trend · last 30 days", fontWeight = FontWeight.Bold)
+                        if(values.length() < 2) Text("Not enough sales history to plot a trend.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+                        else Canvas(Modifier.fillMaxWidth().height(130.dp)) {
+                            val maxValue = (0 until values.length()).maxOf { values.optDouble(it) }.coerceAtLeast(1.0)
+                            val path = Path()
+                            for(index in 0 until values.length()) {
+                                val x = size.width * index / (values.length() - 1).toFloat()
+                                val y = size.height - (values.optDouble(index).toFloat() / maxValue.toFloat()) * size.height
+                                if(index == 0) path.moveTo(x, y) else path.lineTo(x, y)
+                            }
+                            drawPath(path, color = Green, style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round))
+                        }
+                    }
+                }
+            }
+            item {
+                val counts = data!!.optJSONObject("journey_counts") ?: JSONObject()
+                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), shape = RoundedCornerShape(20.dp)) {
+                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                        Text("Orders by journey stage", fontWeight = FontWeight.Bold)
+                        val keys = counts.keys()
+                        while(keys.hasNext()) {
+                            val key = keys.next()
+                            Text("${key.replace('_', ' ').replaceFirstChar { it.uppercase() }} · ${counts.optInt(key)}", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+                        }
+                    }
+                }
+            }
         }
         item { OutlinedButton(onClick = { runTask(null) { data = withContext(Dispatchers.IO) { api.dashboard() } } }) { Text("Refresh figures") } }
     }
