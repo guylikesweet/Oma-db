@@ -23,7 +23,7 @@ This is the isolated native Android implementation track. It does not replace th
 - Live sales list, multi-line preorder/stock-sale cart creation with customer address/city/state/notes, per-line variants, server-backed suggested stock pricing, unique operation IDs, order details, complete server-derived journey timeline, only server-approved manual milestones, verified-payment totals, and permitted order-status updates.
 - Sales, inventory and shipping report views; sales report supports date-range inputs and all three reports can export CSV files to Downloads.
 - Company settings view/edit for admins, staff profile/avatar upload and removal, username/password self-service, staff creation, role changes, account activation/deactivation, administrator audit-log view and persisted light/dark appearance preference.
-- Shared KMP validation rules for product and sale drafts, with common unit tests.
+- Shared KMP validation and stock-sale pricing rules with common unit tests; Android API contract tests cover bearer auth, expired sessions, forbidden access and rate limiting; a Compose login-launch smoke test runs on an emulator.
 - Manual-only APK workflow; tests run before APK assembly. It is deliberately not triggered by pushes or pull requests.
 
 ## Important limitations — Milestone 1 is not yet complete
