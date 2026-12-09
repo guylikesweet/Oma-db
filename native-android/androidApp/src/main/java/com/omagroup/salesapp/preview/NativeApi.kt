@@ -84,6 +84,10 @@ internal object TokenVault {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(BIOMETRIC_ENABLED, enabled).apply()
     }
 
+    fun clearSession(context: Context) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(TOKEN).apply()
+    }
+
     fun clear(context: Context) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().clear().apply()
     }
@@ -111,7 +115,7 @@ internal class OmaApi(private val context: Context) {
             val raw = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
             val parsed = runCatching { JSONObject(raw) }.getOrElse { JSONObject().put("message", raw) }
             if (code !in 200..299) {
-                if (code == 401) TokenVault.clear(context)
+                if (code == 401) TokenVault.clearSession(context)
                 throw ApiException(parsed.optString("error").ifBlank {
                     parsed.optString("message").ifBlank { "Request failed ($code)." }
                 }, code)
@@ -201,7 +205,7 @@ internal class OmaApi(private val context: Context) {
 
     fun logout() {
         runCatching { request("/v1/auth/logout", "POST", JSONObject()) }
-        TokenVault.clear(context)
+        TokenVault.clearSession(context)
     }
 
     private fun requestArray(path: String): JSONArray {
@@ -217,7 +221,7 @@ internal class OmaApi(private val context: Context) {
             val raw = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
             if (code !in 200..299) {
                 val message = runCatching { JSONObject(raw).optString("error") }.getOrNull().orEmpty()
-                if (code == 401) TokenVault.clear(context)
+                if (code == 401) TokenVault.clearSession(context)
                 throw ApiException(message.ifBlank { "Request failed ($code)." }, code)
             }
             return JSONArray(raw)
