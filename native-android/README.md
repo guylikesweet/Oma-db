@@ -20,7 +20,7 @@ This is the isolated native Android implementation track. It does not replace th
 - Live dashboard KPIs from `/api/v1/dashboard`; no hard-coded sample business figures.
 - Live product catalogue, product creation/editing/deletion with server safeguards, admin cost/dimension management, product photo display/upload/removal, stock adjustment and stock movement history.
 - Server-backed landed-cost calculator using the existing rate calculation endpoint (admin-only).
-- Live sales list, multi-line preorder/stock-sale cart creation with customer address/city/state/notes, per-line variants, server-backed suggested stock pricing, unique operation IDs, order details, current journey stage, verified-payment totals, and permitted order-status updates.
+- Live sales list, multi-line preorder/stock-sale cart creation with customer address/city/state/notes, per-line variants, server-backed suggested stock pricing, unique operation IDs, order details, complete server-derived journey timeline, only server-approved manual milestones, verified-payment totals, and permitted order-status updates.
 - Sales, inventory and shipping report views; sales report supports date-range inputs and all three reports can export CSV files to Downloads.
 - Company settings view/edit for admins, staff profile/avatar upload and removal, username/password self-service, staff creation, role changes, account activation/deactivation and administrator audit-log view.
 - Shared KMP validation rules for product and sale drafts, with common unit tests.
@@ -33,7 +33,7 @@ The implementation has not been compiled or run on a physical device in this env
 Remaining parity work includes:
 - Product categories and richer standalone product-detail presentation; search by product name/SKU and customer/order ID is implemented.
 - A separate discount field or a dedicated retail/wholesale sale type is not exposed by the current Flask sale API; the native POS supports per-line price overrides instead.
-- Full order-journey presentation and all role-aware status constraints.
+- Full role-based authorization testing for all sale status and administrative operations.
 - Report print, notification preferences and complete staff profile controls. Push notification health diagnostics are available.
 - Full adaptive tablet layouts, accessibility audit, broad API contract tests and verified offline/error/retry behaviour. A Compose login-launch smoke test has been added to the manual emulator build.
 - Full app icon/splash asset integration, settings/theme preferences and release diagnostics.
