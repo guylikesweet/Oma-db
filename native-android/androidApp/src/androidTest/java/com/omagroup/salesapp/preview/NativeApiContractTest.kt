@@ -15,6 +15,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.json.JSONObject
 
 @RunWith(AndroidJUnit4::class)
 class NativeApiContractTest {
@@ -62,6 +63,21 @@ class NativeApiContractTest {
         assertTrue(error is ApiException)
         assertEquals(401, (error as ApiException).statusCode)
         assertFalse(api.hasSession())
+    }
+
+    @Test
+    fun patchRequestsCarryJsonBodiesAndOperationIds() = runBlocking {
+        TokenVault.save(context, "admin-token")
+        server.enqueue(MockResponse().setResponseCode(200).setBody("""{"ok":true}"""))
+
+        withContext(Dispatchers.IO) { api.updateUser(42, JSONObject().put("role", "staff")) }
+        val request = server.takeRequest()
+
+        assertEquals("PATCH", request.method)
+        assertEquals("/api/v1/users/42", request.path)
+        assertEquals("Bearer admin-token", request.getHeader("Authorization"))
+        assertTrue(request.body.readUtf8().contains("\"operation_id\""))
+        assertTrue(request.body.readUtf8().contains("\"role\":\"staff\""))
     }
 
     @Test
