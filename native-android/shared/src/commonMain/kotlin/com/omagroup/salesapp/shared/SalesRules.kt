@@ -16,7 +16,8 @@ data class SaleDraft(
     val customerName: String,
     val saleType: String,
     val paymentStatus: String,
-    val lines: List<SaleLineDraft>
+    val lines: List<SaleLineDraft>,
+    val customerState: String = ""
 )
 
 object ProductInputValidator {
@@ -31,6 +32,7 @@ object ProductInputValidator {
 object SaleInputValidator {
     fun validate(draft: SaleDraft): String? = when {
         draft.customerName.isBlank() -> "Customer name is required."
+        draft.customerState.isBlank() -> "Customer state is required."
         draft.saleType !in setOf("preorder", "stock") -> "Choose a valid sale type."
         draft.paymentStatus !in setOf("Paid", "Pending") -> "Choose a valid payment status."
         draft.saleType == "stock" && draft.paymentStatus != "Paid" -> "Stock sales must be paid at checkout."
