@@ -541,6 +541,7 @@ private fun ProductsPage(api: OmaApi, user: JSONObject, runTask: (String?, suspe
     var editHeight by remember { mutableStateOf("") }
     var editWeight by remember { mutableStateOf("") }
     var adjustId by remember { mutableStateOf<Int?>(null) }
+    var deleteId by remember { mutableStateOf<Int?>(null) }
     var editId by remember { mutableStateOf<Int?>(null) }
     var editName by remember { mutableStateOf("") }
     var editSku by remember { mutableStateOf("") }
@@ -673,6 +674,7 @@ private fun ProductsPage(api: OmaApi, user: JSONObject, runTask: (String?, suspe
                         TextButton(onClick = { photoProductId = id; photoPicker.launch("image/*") }) { Text(if(product.optBoolean("has_image")) "Replace photo" else "Add photo") }
                         TextButton(onClick = { editId = if(editId == id) null else id; editName = product.optString("name"); editSku = product.optString("sku"); editPrice = product.optDouble("selling_price").toString(); editSupplierCost = product.optDouble("supplier_cost").toString(); editLandedCost = product.optDouble("cost").toString(); editInboundShipping = product.optDouble("inbound_shipping_cost").toString(); editMarkup = product.optDouble("markup_percent").toString(); editLength = product.optDouble("length_cm").toString(); editWidth = product.optDouble("width_cm").toString(); editHeight = product.optDouble("height_cm").toString(); editWeight = product.optDouble("actual_weight_kg").toString() }) { Text("Edit") }
                     }
+                    TextButton(onClick = { deleteId = id }) { Text("Delete product", color = MaterialTheme.colorScheme.error) }
                     if(editId == id) {
                         OutlinedTextField(editName, { editName = it }, Modifier.fillMaxWidth(), label = { Text("Product name") })
                         OutlinedTextField(editSku, { editSku = it }, Modifier.fillMaxWidth(), label = { Text("SKU") })
@@ -719,6 +721,24 @@ private fun ProductsPage(api: OmaApi, user: JSONObject, runTask: (String?, suspe
             }
         }
         item { OutlinedButton(onClick = { runTask(null) { rows = withContext(Dispatchers.IO) { api.products() } } }) { Text("Refresh products") } }
+    }
+    if(deleteId != null) {
+        AlertDialog(
+            onDismissRequest = { deleteId = null },
+            title = { Text("Delete this product?") },
+            text = { Text("The server will reject deletion if this product has sales, stock history or remaining stock. This action cannot be undone.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    val targetId = deleteId!!
+                    deleteId = null
+                    runTask("Product deleted") {
+                        withContext(Dispatchers.IO) { api.deleteProduct(targetId) }
+                        rows = withContext(Dispatchers.IO) { api.products() }
+                    }
+                }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { deleteId = null }) { Text("Cancel") } }
+        )
     }
 }
 
