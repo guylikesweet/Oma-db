@@ -27,7 +27,7 @@ Milestone 1 is complete only when all applicable items below are implemented in 
 - [ ] Refresh, search, retry and meaningful online/error states. Sales history pagination is implemented against the API offset contract; offline queue/sync is Milestone 2.
 
 ### D. Products and inventory
-- [ ] Product list/detail, search, stock-state filters and product photographs. The current Product model/API has no category field or category endpoint, so category UI is not part of API-compatible parity.
+- [ ] Product list/detail, search, stock-state filters and product photographs, including thumbnails in the POS product picker. The current Product model/API has no category field or category endpoint, so category UI is not part of API-compatible parity.
 - [ ] Create/edit/delete product where permitted (server-side safeguards are wired; archive flow not present in the current API).
 - [ ] Product image upload/update/delete.
 - [ ] Stock adjustments, stock log/history and cost calculator.
@@ -82,13 +82,14 @@ The implementation branch now includes:
 - Sales, inventory and shipping reports with date range, CSV export and native print dialog.
 - Business settings, own profile/avatar update/removal, staff avatar display, staff creation/role/activation management, admin password reset, audit log and appearance settings.
 - Shared KMP validation tests; API contract tests for login/session storage, bearer auth, expired sessions, PATCH and sale idempotency payloads, validation/403/429/500/502 responses; Compose login launch and required-field tests.
-- A manual-only APK workflow and a separate automatic test-only workflow. The latter does not assemble or upload APKs.
+- A manual-only APK workflow with configurable API base URL and a separate automatic test-only workflow. Production writes remain blocked by default; the test workflow does not assemble or upload APKs.
 
 ### Remaining acceptance blockers
 1. **Build and automated test verification:** the first CI attempt failed before compilation because the Android SDK setup action invoked the removed legacy sdkmanager tools package. That action has been removed and the workflows now locate the runner's installed sdkmanager directly. A fresh validation run is in progress; its result must be inspected and any source/build failures fixed.
 2. **Manual APK build:** the APK workflow must be run manually from GitHub Actions on native-android-migration; the workflow is not automatically triggered by pushes or pull requests.
 3. **Physical-device verification:** install the preview beside Flutter on the Samsung S22 Ultra and verify launch, authentication, navigation, products, inventory, sales, reports, settings and staff permissions. This cannot be truthfully marked done without the device test.
 4. **Broader automated UI coverage and accessibility review:** login UI coverage exists, but dashboard/product/sale UI journeys and a formal accessibility pass remain open.
-5. **Backend contract limitations:** Product categories, a distinct discount field, a dedicated retail/wholesale sale-type distinction, notification preferences and a global outstanding-balance dashboard KPI are not exposed by the current Flask API/model. The native client does not invent these fields or change production schema for them.
+5. **Production data safety:** the native preview blocks all business mutations when pointed at the production API. The manual APK workflow defaults to production read-only and accepts a staging API base URL for write-flow testing.
+6. **Backend contract limitations:** Product categories, a distinct discount field, a dedicated retail/wholesale sale-type distinction, notification preferences and a global outstanding-balance dashboard KPI are not exposed by the current Flask API/model. The native client does not invent these fields or change production schema for them.
 
 **Milestone 1 remains IN PROGRESS until the CI run succeeds, the manual APK is built, and physical-device acceptance is completed.** The unchecked exit criteria above are deliberately not represented as verified.
