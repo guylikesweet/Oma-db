@@ -1960,7 +1960,7 @@ private struct OmaNewDeliveryView: View {
     private var sameBatch: Bool {
         if selectedSales.count < 2 { return true }
         let ids = Set(selectedSales.map { $0["batch_id"] as? Int ?? 0 })
-        return ids.count == 1 && ids.first != 0
+        return ids.count == 1 && (ids.first ?? 0) > 0
     }
 
     private func normalizedText(_ value: String) -> String {
@@ -1983,7 +1983,7 @@ private struct OmaNewDeliveryView: View {
     }
 
     private var canCreate: Bool {
-        !selectedSales.isEmpty && (selectedSales.count < 2 || (sameBatch && sameCustomerAttribute))
+        selectedSales.count == selected.count && !selectedSales.isEmpty && (selectedSales.count < 2 || (sameBatch && sameCustomerAttribute))
     }
 
     var body: some View {
