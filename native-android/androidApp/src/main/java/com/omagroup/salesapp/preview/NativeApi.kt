@@ -267,7 +267,7 @@ internal class OmaApi(private val context: Context, private val baseUrl: String 
         request("/v1/notifications/register-device", "POST", JSONObject()
             .put("token", token).put("platform", platform).put("notification_channel_version", channelVersion))
     fun unregisterPushDevice(token: String) =
-        write("/v1/notifications/unregister-device", "POST", JSONObject().put("token", token))
+        request("/v1/notifications/unregister-device", "POST", JSONObject().put("token", token))
     fun syncChanges(cursor: Long, limit: Int = 500) =
         request("/v1/sync?cursor=$cursor&limit=${limit.coerceIn(1, 1000)}")
     fun saleDetail(id: Int) = request("/v1/sales/$id")
@@ -477,7 +477,12 @@ internal class OmaApi(private val context: Context, private val baseUrl: String 
             .put("username", username).put("password", password).put("role", role))
 
     fun logout() {
+        val pushToken = TokenVault.readSecureValue(context, "push_fcm_token")
+        if (!pushToken.isNullOrBlank()) {
+            runCatching { unregisterPushDevice(pushToken) }
+        }
         runCatching { request("/v1/auth/logout", "POST", JSONObject()) }
+        TokenVault.saveSecureValueDurable(context, "push_fcm_token", "")
         TokenVault.clearSession(context)
     }
 }

@@ -24,6 +24,7 @@ internal object NativePushTokenRegistrar {
         } ?: return
         FirebaseMessaging.getInstance(app).token.addOnSuccessListener { token ->
             if (token.isNotBlank()) {
+                TokenVault.saveSecureValueDurable(context, "push_fcm_token", token)
                 CoroutineScope(Dispatchers.IO).launch {
                     runCatching { api.registerPushDevice(token, "android", "native-1") }
                 }
@@ -33,6 +34,7 @@ internal object NativePushTokenRegistrar {
 
     fun registerRefreshedToken(context: Context, token: String) {
         if (token.isBlank() || TokenVault.read(context).isNullOrBlank()) return
+        TokenVault.saveSecureValueDurable(context, "push_fcm_token", token)
         runCatching { OmaApi(context).registerPushDevice(token, "android", "native-1") }
     }
 
