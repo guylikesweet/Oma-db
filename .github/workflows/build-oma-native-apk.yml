@@ -46,14 +46,19 @@ jobs:
           set -euo pipefail
           test -n "$ANDROID_HOME"
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
-          sdkmanager --install "platforms;android-37" "build-tools;36.0.0"
-          yes | sdkmanager --licenses >/dev/null || true
+          SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | sort -V | tail -n 1)"
+          test -n "$SDKMANAGER"
+          SDKMANAGER_DIR="$(dirname "$SDKMANAGER")"
+          echo "$SDKMANAGER_DIR" >> "$GITHUB_PATH"
+          "$SDKMANAGER" --install "platforms;android-37" "build-tools;36.0.0"
+          yes | "$SDKMANAGER" --licenses >/dev/null || true
 
       - name: Verify toolchain
         run: |
           java -version
           gradle --version
-          sdkmanager --list_installed
+          SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | sort -V | tail -n 1)"
+          "$SDKMANAGER" --list_installed
 
       - name: Run native Android and shared module tests
         working-directory: native-android
