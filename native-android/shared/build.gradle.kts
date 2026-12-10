@@ -10,6 +10,9 @@ kotlin {
             version = release(37) { minorApiLevel = 1 }
         }
         minSdk = 34
+        withHostTest {
+            isIncludeAndroidResources = true
+        }
     }
 
     iosArm64()
