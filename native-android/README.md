@@ -18,7 +18,7 @@ This is the isolated native Android implementation track. It does not replace th
 - Access token and returned biometric credential are encrypted with AES-GCM using an Android Keystore-managed key. Passwords are never persisted.
 - Authenticated sign-out and password change; server-side authorization remains authoritative. The preview defaults to read-only when connected to the production API; all business mutations are blocked client-side unless a non-production API base URL is configured.
 - Live dashboard KPIs, 30-day sales trend, journey-stage counts and recent sales from the Flask API; no hard-coded sample business figures.
-- Live product catalogue, product creation/editing/deletion with server safeguards, admin cost/dimension management, product photo display/upload/removal, stock adjustment and stock movement history.
+- Live product catalogue, name/SKU search and stock-state filters, product creation/editing/deletion with server safeguards, admin cost/dimension management, product photo display/upload/removal, real product thumbnails in the POS picker, stock adjustment and stock movement history.
 - Server-backed landed-cost calculator using the existing rate calculation endpoint (admin-only).
 - Live paginated sales list with customer/phone/order search, multi-line preorder/stock-sale cart creation with customer address/city/state/notes, per-line variants, server-backed suggested stock pricing, stable idempotency keys retained across uncertain retries, order details, complete server-derived journey timeline, only server-approved manual milestones, verified-payment totals, and permitted order-status updates.
 - Sales, inventory and shipping report views; sales report supports date-range inputs, all three reports export CSV files to Downloads and open the native Android print dialog.
@@ -28,7 +28,7 @@ This is the isolated native Android implementation track. It does not replace th
 
 ## Important limitations — Milestone 1 is not yet complete
 
-The code has not yet passed a complete build/test run or been exercised on a physical device. Validation exposed SDK package/version mismatches; the workflow now targets Android API 37.1, which the selected Compose BOM requires, and enables the KMP Android host-test source set. A fresh validation run is pending. Do not treat the features above as release-verified until validation and the manual APK workflow pass and the APK is installed and exercised on the user's Samsung device.
+The code has not yet passed a complete build/test run or been exercised on a physical device. Validation exposed SDK package/version mismatches; the workflow now targets Android API 37.1, which the selected Compose BOM requires, and enables the KMP Android host-test source set. A fresh validation run is in progress. Do not treat the features above as release-verified until validation and the manual APK workflow pass and the APK is installed and exercised on the user's Samsung device.
 
 Remaining parity work includes:
 - Product categories cannot be implemented without changing the current backend Product model/API: neither exposes a category field or category endpoint. Product detail information is shown in catalogue cards; richer standalone product detail remains open.
