@@ -6,7 +6,9 @@ plugins {
 kotlin {
     android {
         namespace = "com.omagroup.salesapp.shared"
-        compileSdk = 36
+        compileSdk {
+            version = release(37) { minorApiLevel = 1 }
+        }
         minSdk = 34
     }
 
