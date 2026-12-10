@@ -134,6 +134,22 @@ final class OmaStore: ObservableObject {
     var username: String { user?["username"] as? String ?? "Staff" }
     var queuedSaleCount: Int { queuedSales().filter { ($0["status"] as? String) == "pending" }.count }
     var conflictedSaleCount: Int { queuedSales().filter { ($0["status"] as? String) == "conflict" }.count }
+    var offlineQueue: [[String: Any]] { queuedSales() }
+
+    func retryQueuedSale(_ operationID: String) async {
+        var rows = queuedSales()
+        for index in rows.indices where (rows[index]["operation_id"] as? String) == operationID {
+            rows[index]["status"] = "pending"
+            rows[index]["error"] = NSNull()
+        }
+        saveQueuedSales(rows)
+        await refresh()
+    }
+
+    func discardQueuedSale(_ operationID: String) {
+        let rows = queuedSales().filter { ($0["operation_id"] as? String) != operationID }
+        saveQueuedSales(rows)
+    }
 
     private var token: String? {
         SecureStore.read("session").flatMap { String(data: $0, encoding: .utf8) }
@@ -1481,6 +1497,7 @@ private struct OmaMoreView: View {
                 Section("Business workspace") {
                     NavigationLink("Reports") { OmaReportsView() }
                     NavigationLink("Stock history") { OmaStockHistoryView() }
+                    NavigationLink("Offline sales queue (\(store.offlineQueue.count))") { OmaOfflineQueueView() }
                     if store.isAdmin {
                         NavigationLink("Team and staff") { OmaStaffView() }
                         NavigationLink("Audit log") { OmaAuditView() }
@@ -1502,6 +1519,51 @@ private struct OmaMoreView: View {
                 }
             }
             .navigationTitle("More")
+        }
+    }
+}
+
+private struct OmaOfflineQueueView: View {
+    @EnvironmentObject private var store: OmaStore
+    @State private var discardID: String?
+    @State private var showDiscard = false
+    var body: some View {
+        List {
+            if store.offlineQueue.isEmpty {
+                ContentUnavailableView("No queued sales", systemImage: "checkmark.circle", description: Text("Offline sales will appear here until the server confirms them."))
+            }
+            ForEach(store.offlineQueue.indices, id: \.self) { index in
+                let entry = store.offlineQueue[index]
+                let operationID = entry["operation_id"] as? String ?? ""
+                let payload = entry["payload"] as? [String: Any] ?? [:]
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(payload["customer_name"] as? String ?? "Offline sale").font(.headline)
+                    Text("Order: \(payload["order_id"] as? String ?? operationID)")
+                        .font(.caption).foregroundStyle(.secondary)
+                    Text("Status: \((entry["status"] as? String ?? "pending").capitalized)")
+                        .font(.caption)
+                    if let error = entry["error"] as? String, !error.isEmpty {
+                        Text(error).font(.caption).foregroundStyle(.red)
+                    }
+                    HStack {
+                        Button("Retry") { Task { await store.retryQueuedSale(operationID) } }
+                        Button("Discard", role: .destructive) {
+                            discardID = operationID
+                            showDiscard = true
+                        }
+                    }
+                }
+            }
+        }
+        .navigationTitle("Offline sales queue")
+        .confirmationDialog("Discard this offline sale?", isPresented: $showDiscard, titleVisibility: .visible) {
+            Button("Discard permanently", role: .destructive) {
+                if let discardID { store.discardQueuedSale(discardID) }
+                discardID = nil
+            }
+            Button("Cancel", role: .cancel) { discardID = nil }
+        } message: {
+            Text("This removes the saved sale from this device. It cannot be recovered from the server.")
         }
     }
 }
