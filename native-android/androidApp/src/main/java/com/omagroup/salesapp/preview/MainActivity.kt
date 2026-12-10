@@ -426,22 +426,24 @@ private fun SalesPage(api: OmaApi, runTask: (String?, suspend () -> Unit) -> Uni
     val filteredSales = saleRecords.filter { it.optString("customer_name").contains(searchQuery, true) || it.optString("order_id").contains(searchQuery, true) || it.optString("customer_phone").contains(searchQuery, true) }
     val knownCustomers = saleRecords.filter { it.optString("customer_name").isNotBlank() }
         .distinctBy { it.optString("customer_phone").ifBlank { it.optString("customer_name") } }
+    val retryLocked = pendingSaleOperationId != null && !creatingSale
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) { Text("Sales", fontSize = 25.sp, fontWeight = FontWeight.Bold); Text("Orders and recent transactions", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp) }
                 Button(onClick = { showCreate = !showCreate }) { Text(if(showCreate) "Close" else "New sale") }
             }
-            OutlinedTextField(searchQuery, { searchQuery = it }, Modifier.fillMaxWidth(), label = { Text("Search customer or order ID") }, singleLine = true)
+            OutlinedTextField(searchQuery, { searchQuery = it }, Modifier.fillMaxWidth(), label = { Text("Search customer, phone or order ID") }, singleLine = true)
         }
         if (showCreate) item {
             Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                    Text("Create sale", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                    Text(if(retryLocked) "Retry pending sale" else "Create sale", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                    if(retryLocked) Text("The previous request may have reached the server. Retry this exact sale; its original request ID is retained to prevent duplicate orders.", color = MaterialTheme.colorScheme.error, fontSize = 11.sp)
                     var customerExpanded by remember { mutableStateOf(false) }
                     if(knownCustomers.isNotEmpty()) {
                         ExposedDropdownMenuBox(customerExpanded, { customerExpanded = it }) {
-                            OutlinedTextField(value = "Choose an existing customer", onValueChange = {}, readOnly = true,
+                            OutlinedTextField(value = "Choose an existing customer", onValueChange = {}, readOnly = true, enabled = !retryLocked,
                                 modifier = Modifier.fillMaxWidth().menuAnchor(), label = { Text("Customer history") })
                             ExposedDropdownMenu(customerExpanded, { customerExpanded = false }) {
                                 knownCustomers.forEach { known ->
@@ -460,21 +462,21 @@ private fun SalesPage(api: OmaApi, runTask: (String?, suspend () -> Unit) -> Uni
                             }
                         }
                     }
-                    OutlinedTextField(customer, { customer = it }, Modifier.fillMaxWidth(), label = { Text("Customer name") }, singleLine = true)
-                    OutlinedTextField(phone, { phone = it }, Modifier.fillMaxWidth(), label = { Text("Phone (optional)") }, singleLine = true)
-                    OutlinedTextField(address, { address = it }, Modifier.fillMaxWidth(), label = { Text("Delivery address") })
+                    OutlinedTextField(customer, { customer = it }, Modifier.fillMaxWidth(), label = { Text("Customer name") }, singleLine = true, enabled = !retryLocked)
+                    OutlinedTextField(phone, { phone = it }, Modifier.fillMaxWidth(), label = { Text("Phone (optional)") }, singleLine = true, enabled = !retryLocked)
+                    OutlinedTextField(address, { address = it }, Modifier.fillMaxWidth(), label = { Text("Delivery address") }, enabled = !retryLocked)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(city, { city = it }, Modifier.weight(1f), label = { Text("City") }, singleLine = true)
-                        OutlinedTextField(state, { state = it }, Modifier.weight(1f), label = { Text("State (required)") }, singleLine = true)
+                        OutlinedTextField(city, { city = it }, Modifier.weight(1f), label = { Text("City") }, singleLine = true, enabled = !retryLocked)
+                        OutlinedTextField(state, { state = it }, Modifier.weight(1f), label = { Text("State (required)") }, singleLine = true, enabled = !retryLocked)
                     }
-                    OutlinedTextField(notes, { notes = it }, Modifier.fillMaxWidth(), label = { Text("Sale notes (optional)") })
+                    OutlinedTextField(notes, { notes = it }, Modifier.fillMaxWidth(), label = { Text("Sale notes (optional)") }, enabled = !retryLocked)
                     val customerHistory = if(phone.isNotBlank()) saleRecords.filter { it.optString("customer_phone") == phone } else saleRecords.filter { it.optString("customer_name").equals(customer, true) && customer.isNotBlank() }
                     if(customerHistory.isNotEmpty()) Text("Previous orders: " + customerHistory.take(3).joinToString(" · ") { "${it.optString("order_id")} (${naira(it.optDouble("subtotal_amount"))})" }, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp)
                     var expanded by remember { mutableStateOf(false) }
                     ExposedDropdownMenuBox(expanded, { expanded = it }) {
                         OutlinedTextField(
                             value = products.findProduct(selectedProduct)?.optString("name").orEmpty(),
-                            onValueChange = {}, readOnly = true, label = { Text("Product") },
+                            onValueChange = {}, readOnly = true, enabled = !retryLocked, label = { Text("Product") },
                             modifier = Modifier.fillMaxWidth().menuAnchor()
                         )
                         ExposedDropdownMenu(expanded, { expanded = false }) {
@@ -487,18 +489,18 @@ private fun SalesPage(api: OmaApi, runTask: (String?, suspend () -> Unit) -> Uni
                             }
                         }
                     }
-                    OutlinedTextField(variant, { variant = it }, Modifier.fillMaxWidth(), label = { Text("Variant (optional, e.g. Red / Large)") }, singleLine = true)
+                    OutlinedTextField(variant, { variant = it }, Modifier.fillMaxWidth(), label = { Text("Variant (optional, e.g. Red / Large)") }, singleLine = true, enabled = !retryLocked)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(qty, { qty = it }, Modifier.weight(1f), label = { Text("Quantity") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true)
-                        OutlinedTextField(price, { price = it }, Modifier.weight(1f), label = { Text("Unit price ₦") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true)
+                        OutlinedTextField(qty, { qty = it }, Modifier.weight(1f), label = { Text("Quantity") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, enabled = !retryLocked)
+                        OutlinedTextField(price, { price = it }, Modifier.weight(1f), label = { Text("Unit price ₦") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true, enabled = !retryLocked)
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("Payment", Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        listOf("Pending", "Paid").forEach { TextButton(onClick = { payment = it }) { Text(if(payment == it) "✓ $it" else it) } }
+                        listOf("Pending", "Paid").forEach { TextButton(onClick = { payment = it }, enabled = !retryLocked) { Text(if(payment == it) "✓ $it" else it) } }
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("Sale type", Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        listOf("preorder" to "Preorder", "stock" to "Stock sale").forEach { (key, label) -> TextButton(onClick = { saleType = key }) { Text(if(saleType == key) "✓ $label" else label) } }
+                        listOf("preorder" to "Preorder", "stock" to "Stock sale").forEach { (key, label) -> TextButton(onClick = { saleType = key }, enabled = !retryLocked) { Text(if(saleType == key) "✓ $label" else label) } }
                     }
                     if (saleType == "stock" && payment == "Pending") Text("Stock sales should be recorded as paid at checkout.", color = Orange, fontSize = 11.sp)
                     OutlinedButton(
@@ -515,7 +517,7 @@ private fun SalesPage(api: OmaApi, runTask: (String?, suspend () -> Unit) -> Uni
                                 }
                             }
                         },
-                        enabled = selectedProduct > 0 && (qty.toIntOrNull() ?: 0) > 0 && (price.toDoubleOrNull() ?: -1.0) >= 0
+                        enabled = !retryLocked && selectedProduct > 0 && (qty.toIntOrNull() ?: 0) > 0 && (price.toDoubleOrNull() ?: -1.0) >= 0
                     ) { Text("Add item to sale") }
                     if(cartError != null) Text(cartError!!, color = MaterialTheme.colorScheme.error, fontSize = 11.sp)
                     if(cart.isNotEmpty()) {
@@ -523,7 +525,7 @@ private fun SalesPage(api: OmaApi, runTask: (String?, suspend () -> Unit) -> Uni
                         cart.forEachIndexed { index, line ->
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text("${line.name} × ${line.quantity}${if(line.variantNote.isNotBlank()) " · ${line.variantNote}" else ""} · ${naira(line.quantity * line.unitPrice)}", Modifier.weight(1f), fontSize = 11.sp)
-                                TextButton(onClick = { cart.removeAt(index) }) { Text("Remove") }
+                                TextButton(onClick = { cart.removeAt(index) }, enabled = !retryLocked) { Text("Remove") }
                             }
                         }
                         Text("Subtotal: ${naira(cart.sumOf { it.quantity * it.unitPrice })}", color = Green, fontWeight = FontWeight.Bold)
@@ -540,11 +542,11 @@ private fun SalesPage(api: OmaApi, runTask: (String?, suspend () -> Unit) -> Uni
                             for (rowIndex in 0 until rows.length()) refreshedRows.put(rows.opt(rowIndex))
                             rows = refreshedRows
                             showCreate = false; customer = ""; phone = ""; address = ""; city = ""; state = ""; notes = ""; qty = "1"; price = ""; cart.clear(); cartError = null; pendingSaleOperationId = null
-                            } finally { creatingSale = false }
+                            } catch(e: ApiException) { if(e.statusCode in 400..499) pendingSaleOperationId = null; throw e } finally { creatingSale = false }
                         } },
                         enabled = !creatingSale && SaleInputValidator.validate(SaleDraft(customer, saleType, if(saleType == "stock") "Paid" else payment, cart.map { SaleLineDraft(it.productId, it.quantity, it.unitPrice) }, state)) == null && (saleType != "stock" || cart.groupBy { it.productId }.all { (id, lines) -> (products.findProduct(id)?.optInt("stock") ?: 0) >= lines.sumOf { it.quantity } }),
                         modifier = Modifier.fillMaxWidth()
-                    ) { if(creatingSale) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp) else Text("Save sale") }
+                    ) { if(creatingSale) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp) else Text(if(retryLocked) "Retry sale" else "Save sale") }
                     Text("Sales are submitted with a unique operation ID to prevent duplicate orders on retries.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp)
                 }
             }
