@@ -686,6 +686,10 @@ final class OmaStore: ObservableObject {
         await refresh()
     }
 
+    func saleDetail(_ id: Int) async throws -> [String: Any] {
+        try await request("/v1/sales/\(id)") as? [String: Any] ?? [:]
+    }
+
     func batchDetail(_ id: Int) async throws -> [String: Any] {
         try await request("/v1/batches/\(id)") as? [String: Any] ?? [:]
     }
@@ -1117,7 +1121,9 @@ private struct OmaShippingView: View {
                     }
                     ForEach(store.airRates.indices, id: \.self) { index in
                         let rate = store.airRates[index]
-                        Text("\((rate["rate_type"] as? String ?? "Air").capitalized) air · ₦\(rate["rate_per_kg"] as? String ?? String(describing: rate["rate_per_kg"] ?? "—")) / kg")
+                        let rateType = rate["rate_type"] as? String ?? "normal"
+                        let rateLabel = rateType == "express" ? "Express Air" : "Normal & Sensitive Air"
+                        Text("\(rateLabel) · ₦\(rate["rate_per_kg"] as? String ?? String(describing: rate["rate_per_kg"] ?? "—")) / kg")
                     }
                     Button("Manage monthly rates") { showRates = true }.disabled(!store.writesAllowed)
                 }
@@ -1271,6 +1277,7 @@ private struct OmaBatchDetailView: View {
     @State private var batch: [String: Any] = [:]
     @State private var reminders: [[String: Any]] = []
     @State private var notices: [[String: Any]] = []
+    @State private var saleDetails: [Int: [String: Any]] = [:]
     @State private var error: String?
     var body: some View {
         NavigationStack {
@@ -1279,16 +1286,19 @@ private struct OmaBatchDetailView: View {
                 Section("Customers and shipping payments") {
                     ForEach((batch["sale_ids"] as? [Int] ?? []).indices, id: \.self) { index in
                         let saleID = (batch["sale_ids"] as? [Int] ?? [])[index]
-                        let sale = store.sales.first(where: { ($0["id"] as? Int) == saleID }) ?? [:]
+                        let sale = saleDetails[saleID] ?? store.sales.first(where: { ($0["id"] as? Int) == saleID }) ?? [:]
+                        let hasArrived = (batch["status"] as? String ?? "").localizedCaseInsensitiveContains("arrived")
                         VStack(alignment: .leading) {
                             Text(sale["order_id"] as? String ?? "Sale #\(saleID)")
                             Text(sale["customer_name"] as? String ?? "Customer").font(.caption)
-                            if sale["shipping_payment_settled"] as? Bool != true {
+                            if sale["shipping_payment_settled"] as? Bool == true {
+                                Text("Shipping payment settled").font(.caption).foregroundStyle(.green)
+                            } else if hasArrived {
                                 Button("Confirm shipping payment") {
                                     Task { do { try await store.settleShipping(saleID: saleID); await load() } catch { self.error = error.localizedDescription } }
                                 }.disabled(!store.writesAllowed)
                             } else {
-                                Text("Shipping payment settled").font(.caption).foregroundStyle(.green)
+                                Text("Shipping payment becomes available after batch arrival.").font(.caption).foregroundStyle(.secondary)
                             }
                         }
                     }
@@ -1315,6 +1325,11 @@ private struct OmaBatchDetailView: View {
             batch = try await store.batchDetail(batchID)
             reminders = try await store.batchReminders(batchID)
             notices = try await store.batchArrivalNotices(batchID)
+            var refreshedSales: [Int: [String: Any]] = [:]
+            for saleID in batch["sale_ids"] as? [Int] ?? [] {
+                if let detail = try? await store.saleDetail(saleID) { refreshedSales[saleID] = detail }
+            }
+            saleDetails = refreshedSales
         } catch { error = error.localizedDescription }
     }
 }
