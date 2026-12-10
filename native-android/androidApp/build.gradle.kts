@@ -7,13 +7,13 @@ val omaApiBaseUrl = providers.gradleProperty("omaApiBaseUrl").orNull?.takeIf { i
 
 android {
     namespace = "com.omagroup.salesapp.preview"
-    compileSdk = 37
+    compileSdk = 36
 
     defaultConfig {
         // Separate package so the native preview installs alongside production Flutter.
         applicationId = "com.omagroup.salesapp.preview"
         minSdk = 34
-        targetSdk = 37
+        targetSdk = 36
         versionCode = 1
         versionName = "0.1.0-preview"
         buildConfigField("String", "OMA_API_BASE_URL", "\"$omaApiBaseUrl\"")
