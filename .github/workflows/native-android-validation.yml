@@ -1,0 +1,79 @@
+name: Native Android validation
+
+on:
+  push:
+    branches:
+      - native-android-migration
+    paths:
+      - "native-android/**"
+      - ".github/workflows/native-android-validation.yml"
+  pull_request:
+    paths:
+      - "native-android/**"
+      - ".github/workflows/native-android-validation.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: native-android-validation-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  unit:
+    name: Shared and Android unit tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "9.8.1"
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+      - name: Install Android SDK
+        run: |
+          sdkmanager --install "platforms;android-37" "build-tools;36.0.0"
+          yes | sdkmanager --licenses >/dev/null || true
+      - name: Run shared and Android unit tests
+        working-directory: native-android
+        run: |
+          gradle :shared:allTests --stacktrace
+          gradle :androidApp:testDebugUnitTest --stacktrace
+
+  compose:
+    name: Compose and API instrumentation tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "9.8.1"
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+      - name: Install Android SDK
+        run: |
+          sdkmanager --install "platforms;android-37" "build-tools;36.0.0"
+          yes | sdkmanager --licenses >/dev/null || true
+      - name: Run emulator tests
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          profile: pixel_6
+          script: cd native-android && gradle :androidApp:connectedDebugAndroidTest --stacktrace
