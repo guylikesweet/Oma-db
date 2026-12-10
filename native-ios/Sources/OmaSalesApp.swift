@@ -1861,7 +1861,7 @@ private struct OmaBatchDetailView: View {
                 if let detail = try? await store.saleDetail(saleID) { refreshedSales[saleID] = detail }
             }
             saleDetails = refreshedSales
-        } catch { error = error.localizedDescription }
+        } catch { self.error = error.localizedDescription }
     }
 }
 
@@ -2762,7 +2762,7 @@ private struct OmaNotificationDiagnosticsView: View {
         .navigationTitle("Notification diagnostics")
         .task {
             do { diagnostics = try await store.notificationDiagnostic() }
-            catch { error = error.localizedDescription }
+            catch { self.error = error.localizedDescription }
         }
     }
 }
