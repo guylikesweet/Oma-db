@@ -1,5 +1,6 @@
 package com.omagroup.salesapp.preview
 
+import android.Manifest
 import android.os.Bundle
 import android.os.Build
 import android.graphics.Bitmap
@@ -122,11 +123,15 @@ private fun OmaSalesNative(api: OmaApi, activity: FragmentActivity, darkTheme: B
     var notice by remember { mutableStateOf<String?>(null) }
     val biometricAvailable = api.hasBiometricCredential() && BiometricManager.from(activity).canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG) == BiometricManager.BIOMETRIC_SUCCESS
     val scope = rememberCoroutineScope()
+    val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
 
     LaunchedEffect(user?.optInt("id")) {
         if (user != null) {
             NativeOfflineSyncScheduler.enqueue(activity)
             NativePushTokenRegistrar.register(activity, api)
+            if (Build.VERSION.SDK_INT >= 33 && activity.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
         }
     }
 
@@ -324,9 +329,21 @@ private fun Brand() {
 
 @Composable
 private fun DashboardPage(api: OmaApi, runTask: (String?, suspend () -> Unit) -> Unit) {
+    val context = LocalContext.current
     var data by remember { mutableStateOf<JSONObject?>(null) }
     var recentSales by remember { mutableStateOf(JSONArray()) }
-    LaunchedEffect(Unit) { runTask(null) { data = withContext(Dispatchers.IO) { api.dashboard() }; recentSales = withContext(Dispatchers.IO) { api.sales() } } }
+    LaunchedEffect(Unit) {
+        runTask(null) {
+            try {
+                data = withContext(Dispatchers.IO) { api.dashboard() }
+                recentSales = withContext(Dispatchers.IO) { api.sales() }
+            } catch (_: Exception) {
+                val cached = NativeOfflineStore.snapshot(context)
+                data = cached.optJSONObject("dashboard")
+                recentSales = cached.optJSONArray("sales") ?: JSONArray()
+            }
+        }
+    }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         item {
             Text("Your business, at a glance", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)

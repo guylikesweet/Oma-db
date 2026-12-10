@@ -87,14 +87,20 @@ internal fun TeamChatPage(
     fun stopVoiceRecordingAndSend() {
         val active = recorder ?: return
         val file = recordingFile
+        var validRecording = true
         try {
             active.stop()
         } catch (_: Exception) {
+            validRecording = false
             mediaError = "Voice note was too short. Record for at least one second."
         } finally {
             active.release()
             recorder = null
             recordingFile = null
+        }
+        if (!validRecording) {
+            file?.delete()
+            return
         }
         if (file != null && file.exists() && file.length() > 0) {
             runTask("Voice note sent") {
@@ -201,6 +207,27 @@ internal fun TeamChatPage(
             verticalArrangement = Arrangement.spacedBy(8.dp),
             reverseLayout = false
         ) {
+            if (messages.length() >= 100) {
+                item {
+                    TextButton(onClick = {
+                        runTask(null) {
+                            val oldestId = messages.optJSONObject(0)?.optInt("id") ?: return@runTask
+                            val older = withContext(Dispatchers.IO) { api.chatMessages(100, oldestId) }
+                            val merged = JSONArray()
+                            val seen = mutableSetOf<Int>()
+                            for (index in 0 until older.length()) {
+                                val item = older.optJSONObject(index) ?: continue
+                                if (seen.add(item.optInt("id"))) merged.put(item)
+                            }
+                            for (index in 0 until messages.length()) {
+                                val item = messages.optJSONObject(index) ?: continue
+                                if (seen.add(item.optInt("id"))) merged.put(item)
+                            }
+                            messages = merged
+                        }
+                    }) { Text("Load earlier messages") }
+                }
+            }
             items((0 until messages.length()).mapNotNull { messages.optJSONObject(it) }, key = { it.optInt("id") }) { message ->
                 val id = message.optInt("id")
                 val senderId = message.optInt("sender_user_id")

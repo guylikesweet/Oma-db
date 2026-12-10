@@ -164,18 +164,20 @@ internal object NativeOfflineSync {
                 retryable = true
                 message = "More change-feed pages remain. Sync will continue automatically."
             }
+            fun safeArray(block: () -> JSONArray): JSONArray = runCatching(block).getOrElse { JSONArray() }
+            fun safeObject(block: () -> JSONObject): JSONObject = runCatching(block).getOrElse { JSONObject() }
             val snapshot = JSONObject()
-                .put("products", api.products())
-                .put("sales", api.sales(limit = 100))
-                .put("batches", api.batches())
-                .put("deliveries", api.deliveries())
-                .put("ready_deliveries", api.readyDeliveries())
-                .put("delivery_suggestions", api.deliverySuggestions())
-                .put("sea_rates", api.monthlyShippingRates())
-                .put("air_rates", api.monthlyAirRates())
-                .put("dashboard", api.dashboard())
-                .put("profile", api.profile())
-                .put("settings", api.settings())
+                .put("products", safeArray { api.products() })
+                .put("sales", safeArray { api.sales(limit = 100) })
+                .put("batches", safeArray { api.batches() })
+                .put("deliveries", safeArray { api.deliveries() })
+                .put("ready_deliveries", safeArray { api.readyDeliveries() })
+                .put("delivery_suggestions", safeArray { api.deliverySuggestions() })
+                .put("sea_rates", safeArray { api.monthlyShippingRates() })
+                .put("air_rates", safeArray { api.monthlyAirRates() })
+                .put("dashboard", safeObject { api.dashboard() })
+                .put("profile", safeObject { api.profile() })
+                .put("settings", safeObject { api.settings() })
                 .put("cached_at", System.currentTimeMillis())
             NativeOfflineStore.saveSnapshot(context, snapshot)
         } catch (error: Exception) {
