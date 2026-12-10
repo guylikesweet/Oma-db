@@ -738,7 +738,7 @@ private fun ProductsPage(api: OmaApi, user: JSONObject, runTask: (String?, suspe
                 Row { 
                     TextButton(onClick = { showHistory = !showHistory; if(showHistory) runTask(null) { stockHistory = withContext(Dispatchers.IO) { api.stockLog() } } }) { Text("Stock history") }
                     if(user.optBoolean("is_admin")) TextButton(onClick = { showCalculator = !showCalculator }) { Text("Cost calculator") }
-                    Button(onClick = { showCreate = !showCreate }) { Text("Add product") }
+                    Button(onClick = { showCreate = !showCreate }, enabled = api.writesAllowed() || showCreate) { Text("Add product") }
                 }
             }
             OutlinedTextField(searchQuery, { searchQuery = it }, Modifier.fillMaxWidth(), label = { Text("Search product name or SKU") }, singleLine = true)
@@ -822,7 +822,7 @@ private fun ProductsPage(api: OmaApi, user: JSONObject, runTask: (String?, suspe
                         }
                         withContext(Dispatchers.IO) { api.createProduct(payload) }
                         rows = withContext(Dispatchers.IO) { api.products() }; showCreate = false; name = ""; sku = ""; price = ""; stock = "0"
-                    } }, enabled = ProductInputValidator.validate(ProductDraft(name, price.toDoubleOrNull() ?: -1.0, stock.toIntOrNull() ?: -1)) == null &&
+                    } }, enabled = api.writesAllowed() && ProductInputValidator.validate(ProductDraft(name, price.toDoubleOrNull() ?: -1.0, stock.toIntOrNull() ?: -1)) == null &&
                         (!user.optBoolean("is_admin") || listOf(supplierCost, landedCost, inboundShipping, markupPercent, lengthCm, widthCm, heightCm, weightKg).all { (it.toDoubleOrNull() ?: -1.0) >= 0.0 })) { Text("Save product") }
                 }
             }
@@ -839,10 +839,10 @@ private fun ProductsPage(api: OmaApi, user: JSONObject, runTask: (String?, suspe
                     }
                     Text("SKU: ${product.optString("sku", "—")} · In stock: ${product.optInt("stock")}", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
                     Row {
-                        TextButton(onClick = { photoProductId = id; photoPicker.launch("image/*") }) { Text(if(product.optBoolean("has_image")) "Replace photo" else "Add photo") }
-                        TextButton(onClick = { editId = if(editId == id) null else id; editName = product.optString("name"); editSku = product.optString("sku"); editPrice = product.optDouble("selling_price").toString(); editSupplierCost = product.optDouble("supplier_cost").toString(); editLandedCost = product.optDouble("cost").toString(); editInboundShipping = product.optDouble("inbound_shipping_cost").toString(); editMarkup = product.optDouble("markup_percent").toString(); editLength = product.optDouble("length_cm").toString(); editWidth = product.optDouble("width_cm").toString(); editHeight = product.optDouble("height_cm").toString(); editWeight = product.optDouble("actual_weight_kg").toString() }) { Text("Edit") }
+                        TextButton(onClick = { photoProductId = id; photoPicker.launch("image/*") }, enabled = api.writesAllowed()) { Text(if(product.optBoolean("has_image")) "Replace photo" else "Add photo") }
+                        TextButton(onClick = { editId = if(editId == id) null else id; editName = product.optString("name"); editSku = product.optString("sku"); editPrice = product.optDouble("selling_price").toString(); editSupplierCost = product.optDouble("supplier_cost").toString(); editLandedCost = product.optDouble("cost").toString(); editInboundShipping = product.optDouble("inbound_shipping_cost").toString(); editMarkup = product.optDouble("markup_percent").toString(); editLength = product.optDouble("length_cm").toString(); editWidth = product.optDouble("width_cm").toString(); editHeight = product.optDouble("height_cm").toString(); editWeight = product.optDouble("actual_weight_kg").toString() }, enabled = api.writesAllowed()) { Text("Edit") }
                     }
-                    TextButton(onClick = { deleteId = id }) { Text("Delete product", color = MaterialTheme.colorScheme.error) }
+                    TextButton(onClick = { deleteId = id }, enabled = api.writesAllowed()) { Text("Delete product", color = MaterialTheme.colorScheme.error) }
                     if(editId == id) {
                         OutlinedTextField(editName, { editName = it }, Modifier.fillMaxWidth(), label = { Text("Product name") })
                         OutlinedTextField(editSku, { editSku = it }, Modifier.fillMaxWidth(), label = { Text("SKU") })
@@ -871,7 +871,7 @@ private fun ProductsPage(api: OmaApi, user: JSONObject, runTask: (String?, suspe
                                     }
                                 }) }
                                 rows = withContext(Dispatchers.IO) { api.products() }; editId = null
-                            } }, enabled = editName.isNotBlank() && (editPrice.toDoubleOrNull() ?: -1.0) >= 0 && (!user.optBoolean("is_admin") || listOf(editSupplierCost, editLandedCost, editInboundShipping, editMarkup, editLength, editWidth, editHeight, editWeight).all { (it.toDoubleOrNull() ?: -1.0) >= 0.0 })) { Text("Save changes") }
+                            } }, enabled = api.writesAllowed() && editName.isNotBlank() && (editPrice.toDoubleOrNull() ?: -1.0) >= 0 && (!user.optBoolean("is_admin") || listOf(editSupplierCost, editLandedCost, editInboundShipping, editMarkup, editLength, editWidth, editHeight, editWeight).all { (it.toDoubleOrNull() ?: -1.0) >= 0.0 })) { Text("Save changes") }
                         }
                     }
                     if(adjustId == id) {
@@ -882,9 +882,9 @@ private fun ProductsPage(api: OmaApi, user: JSONObject, runTask: (String?, suspe
                             Button(onClick = { runTask("Stock updated") {
                                 withContext(Dispatchers.IO) { api.adjustStock(id, change.toInt(), reason) }
                                 rows = withContext(Dispatchers.IO) { api.products() }; adjustId = null; change = ""
-                            } }, enabled = (change.toIntOrNull() ?: 0) != 0) { Text("Apply adjustment") }
+                            } }, enabled = api.writesAllowed() && (change.toIntOrNull() ?: 0) != 0) { Text("Apply adjustment") }
                         }
-                    } else TextButton(onClick = { adjustId = id; change = "" }) { Text("Adjust stock") }
+                    } else TextButton(onClick = { adjustId = id; change = "" }, enabled = api.writesAllowed()) { Text("Adjust stock") }
                 }
             }
         }
@@ -903,7 +903,7 @@ private fun ProductsPage(api: OmaApi, user: JSONObject, runTask: (String?, suspe
                         withContext(Dispatchers.IO) { api.deleteProduct(targetId) }
                         rows = withContext(Dispatchers.IO) { api.products() }
                     }
-                }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+                }, enabled = api.writesAllowed()) { Text("Delete", color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = { TextButton(onClick = { deleteId = null }) { Text("Cancel") } }
         )
