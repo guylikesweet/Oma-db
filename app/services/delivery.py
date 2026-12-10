@@ -89,9 +89,13 @@ def find_consolidation_groups(sales=None):
     for attr in CONSOLIDATION_ATTRS:
         buckets = defaultdict(list)
         for sale in ready:
+            # Consolidated courier bags may contain sales from one shipment batch only.
+            # Stock and unbatched sales remain individual deliveries.
+            if sale.batch_id is None:
+                continue
             key = _attr_key(sale, attr)
             if key:
-                buckets[key].append(sale)
+                buckets[(sale.batch_id, key)].append(sale)
         for matched in buckets.values():
             if len(matched) > 1:
                 display = {
@@ -118,6 +122,11 @@ def check_consolidation(sales):
     """
     if len(sales) < 2:
         return None
+    batch_ids = {sale.batch_id for sale in sales}
+    if len(batch_ids) != 1 or None in batch_ids:
+        raise DeliveryValidationError(
+            "Consolidated deliveries must contain sales from the same shipment batch."
+        )
     attr = consolidation_type_for(sales)
     if attr is None:
         raise DeliveryValidationError(

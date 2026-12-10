@@ -285,6 +285,47 @@ internal class OmaApi(private val context: Context, private val baseUrl: String 
 
     fun settleShipping(saleId: Int, operationId: String) =
         write("/v1/sales/$saleId/settle-shipping", "POST", JSONObject().put("operation_id", operationId))
+
+    fun deliveries() = requestArray("/v1/deliveries")
+    fun readyDeliveries() = requestArray("/v1/deliveries/ready")
+    fun deliverySuggestions() = requestArray("/v1/deliveries/suggestions")
+
+    fun createDelivery(
+        saleIds: List<Int>, method: String, address: String, notes: String,
+        courierName: String, courierPhone: String, operationId: String
+    ): JSONObject = write("/v1/deliveries", "POST", JSONObject()
+        .put("operation_id", operationId)
+        .put("sale_ids", JSONArray().apply { saleIds.forEach { put(it) } })
+        .put("method", method)
+        .put("delivery_address", address.trim())
+        .put("notes", notes.trim())
+        .put("courier_name", courierName.trim())
+        .put("courier_phone", courierPhone.trim()))
+
+    fun updateDeliveryStatus(
+        deliveryId: Int, status: String, operationId: String,
+        courierName: String, courierPhone: String, recipientName: String,
+        proofReference: String, failureReason: String, historyNote: String
+    ): JSONObject = write("/v1/deliveries/$deliveryId/status", "POST", JSONObject()
+        .put("operation_id", operationId)
+        .put("status", status)
+        .put("courier_name", courierName.trim())
+        .put("courier_phone", courierPhone.trim())
+        .put("recipient_name", recipientName.trim())
+        .put("proof_reference", proofReference.trim())
+        .put("failure_reason", failureReason.trim())
+        .put("history_note", historyNote.trim()))
+
+    fun prepareDeliveryLabel(
+        deliveryId: Int, weightKg: String, dimensions: String, remarks: String, operationId: String
+    ): JSONObject = write("/v1/deliveries/$deliveryId/label", "POST", JSONObject()
+        .put("operation_id", operationId)
+        .put("package_weight_kg", weightKg.trim())
+        .put("package_dimensions", dimensions.trim())
+        .put("remarks", remarks.trim()))
+
+    fun deliveryLabelPdf(deliveryId: Int): ByteArray =
+        downloadBytes("/v1/deliveries/$deliveryId/label.pdf")
     fun salePayments(id: Int) = request("/v1/sales/$id/payments")
     fun recordSalePayment(id: Int, amount: String, reference: String, sessionId: String, notes: String = ""): JSONObject =
         write("/v1/sales/$id/payments", "POST", JSONObject()
