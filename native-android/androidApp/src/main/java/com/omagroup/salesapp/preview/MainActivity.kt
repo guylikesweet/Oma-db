@@ -450,7 +450,7 @@ private fun SalesPage(api: OmaApi, runTask: (String?, suspend () -> Unit) -> Uni
                     if(knownCustomers.isNotEmpty()) {
                         ExposedDropdownMenuBox(customerExpanded, { if(!saleInputLocked) customerExpanded = it }) {
                             OutlinedTextField(value = "Choose an existing customer", onValueChange = {}, readOnly = true, enabled = !saleInputLocked,
-                                modifier = Modifier.fillMaxWidth().menuAnchor(), label = { Text("Customer history") })
+                                modifier = Modifier.fillMaxWidth().menuAnchor(MenuAnchorType.PrimaryNotEditable), label = { Text("Customer history") })
                             ExposedDropdownMenu(customerExpanded, { customerExpanded = false }) {
                                 knownCustomers.forEach { known ->
                                     DropdownMenuItem(
@@ -485,7 +485,7 @@ private fun SalesPage(api: OmaApi, runTask: (String?, suspend () -> Unit) -> Uni
                         OutlinedTextField(
                             value = products.findProduct(selectedProduct)?.optString("name").orEmpty(),
                             onValueChange = {}, readOnly = true, enabled = !saleInputLocked, label = { Text("Product") },
-                            modifier = Modifier.fillMaxWidth().menuAnchor()
+                            modifier = Modifier.fillMaxWidth().menuAnchor(MenuAnchorType.PrimaryNotEditable)
                         )
                         ExposedDropdownMenu(expanded, { expanded = false }) {
                             for (productIndex in 0 until products.length()) {
