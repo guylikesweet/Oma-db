@@ -38,10 +38,17 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "9.7.0"
-      - name: Set up Android SDK for shared KMP module
-        uses: android-actions/setup-android@v3
-      - name: Install required Android SDK platform
-        run: sdkmanager --install 'platforms;android-37.1' 'build-tools;37.0.0'
+      - name: Install Android SDK packages for shared KMP module
+        run: |
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/Library/Android/sdk}}"
+          test -d "$SDK_ROOT"
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "$SDK_ROOT/platform-tools" >> "$GITHUB_PATH"
+          SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -type f -name sdkmanager | sort -V | tail -n 1)"
+          test -n "$SDKMANAGER"
+          yes | "$SDKMANAGER" --licenses >/dev/null || true
+          "$SDKMANAGER" --install 'platforms;android-37.1' 'build-tools;37.0.0'
       - name: Install XcodeGen
         run: brew install xcodegen
       - name: Install optional Firebase iOS configuration
