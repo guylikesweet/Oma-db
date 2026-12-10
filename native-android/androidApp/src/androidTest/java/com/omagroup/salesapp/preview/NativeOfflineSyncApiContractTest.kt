@@ -90,6 +90,18 @@ class NativeOfflineSyncApiContractTest {
     }
 
     @Test
+    fun offlineSyncCursorAndChangeFeedAreScopedPerStaffAccount() {
+        NativeOfflineStore.saveCursor(context, 12L, ownerUserId = 42)
+        NativeOfflineStore.saveCursor(context, 29L, ownerUserId = 43)
+        NativeOfflineStore.appendChanges(context, org.json.JSONArray().put(JSONObject().put("id", 12)), ownerUserId = 42)
+        NativeOfflineStore.appendChanges(context, org.json.JSONArray().put(JSONObject().put("id", 29)), ownerUserId = 43)
+        assertEquals(12L, NativeOfflineStore.cursor(context, 42))
+        assertEquals(29L, NativeOfflineStore.cursor(context, 43))
+        assertEquals(12, NativeOfflineStore.changes(context, 42).getJSONObject(0).getInt("id"))
+        assertEquals(29, NativeOfflineStore.changes(context, 43).getJSONObject(0).getInt("id"))
+    }
+
+    @Test
     fun pushRegistrationUsesAuthenticatedPlatformContract() {
         server.enqueue(MockResponse().setHeader("Content-Type", "application/json").setBody("""{"registered":true}"""))
         api.registerPushDevice("fcm-token-123", "android", "native-1")
