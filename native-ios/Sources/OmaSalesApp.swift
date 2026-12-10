@@ -818,6 +818,16 @@ final class OmaStore: ObservableObject {
         await refresh()
     }
 
+    func undoBatchArrival(_ id: Int) async throws {
+        guard writesAllowed && isAdmin else { throw OmaAPIError(message: "Administrator access and a staging API are required.", statusCode: 403) }
+        let operationKey = "undo-arrive-batch|\(id)"
+        _ = try await request("/v1/batches/\(id)/undo-arrival", method: "POST", body: [
+            "operation_id": pendingOperationID(for: operationKey)
+        ])
+        completeOperation(for: operationKey)
+        await refresh()
+    }
+
     func updateDelivery(_ id: Int, status: String, courierName: String = "", courierPhone: String = "", recipientName: String = "", proofReference: String = "", failureReason: String = "", historyNote: String = "") async throws {
         guard writesAllowed else { throw OmaAPIError(message: "Production is read-only in this preview.", statusCode: 403) }
         let operationKey = "delivery-status|\(id)|\(status)|\(courierName)|\(courierPhone)|\(recipientName)|\(proofReference)|\(failureReason)|\(historyNote)"
@@ -1537,10 +1547,20 @@ private struct OmaShippingView: View {
                             HStack {
                                 if let id = batch["id"] as? Int {
                                     Button("Details") { selectedBatchID = id }
+                                    let batchSaleIDs = batch["sale_ids"] as? [Int] ?? []
                                     if (batch["status"] as? String) == "In Transit" {
                                         Button("Mark arrived") {
                                             Task { do { try await store.arriveBatch(id) } catch { self.error = error.localizedDescription } }
                                         }.disabled(!store.writesAllowed || !store.isAdmin)
+                                    } else if (batch["status"] as? String) == "Arrived - Awaiting Shipping Payment" {
+                                        let canUndo = !batchSaleIDs.isEmpty && batchSaleIDs.allSatisfy { saleID in
+                                            guard let sale = store.sales.first(where: { ($0["id"] as? Int) == saleID }) else { return false }
+                                            return (sale["shipping_payment_settled"] as? Bool ?? false) == false &&
+                                                (sale["delivery_id"] as? Int ?? 0) == 0
+                                        }
+                                        Button("Undo arrival") {
+                                            Task { do { try await store.undoBatchArrival(id); error = nil } catch { self.error = error.localizedDescription } }
+                                        }.disabled(!store.writesAllowed || !store.isAdmin || !canUndo)
                                     }
                                 }
                             }
