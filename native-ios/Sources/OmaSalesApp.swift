@@ -2124,6 +2124,7 @@ private struct OmaReportsView: View {
     @State private var salesReport: [String: Any] = [:]
     @State private var shippingRows: [[String: Any]] = []
     @State private var inventoryRows: [[String: Any]] = []
+    @State private var csvURL: URL?
     @State private var error: String?
 
     var body: some View {
@@ -2152,6 +2153,7 @@ private struct OmaReportsView: View {
                     LabeledContent("Estimated shipping", value: money(totals["estimated_shipping"]))
                     LabeledContent("Actual shipping", value: money(totals["actual_shipping"]))
                     LabeledContent("Sales records", value: String((salesReport["sales"] as? [[String: Any]])?.count ?? 0))
+                    Button("Export sales CSV") { exportSalesCSV() }
                 }
             }
             Section("Other report totals") {
@@ -2161,6 +2163,39 @@ private struct OmaReportsView: View {
             if let error { Text(error).foregroundStyle(.red) }
         }
         .navigationTitle("Reports")
+        .sheet(isPresented: Binding(get: { csvURL != nil }, set: { if !$0 { csvURL = nil } })) {
+            if let csvURL {
+                ShareLink(item: csvURL) { Label("Share sales CSV", systemImage: "square.and.arrow.up") }.padding()
+            }
+        }
+    }
+
+    private func exportSalesCSV() {
+        let rows = salesReport["sales"] as? [[String: Any]] ?? []
+        let header = ["Order ID", "Customer", "Phone", "Sale date", "Total", "Paid", "Balance", "Payment status"]
+        let lines = rows.map { row in
+            [
+                row["order_id"] as? String ?? "",
+                row["customer_name"] as? String ?? "",
+                row["customer_phone"] as? String ?? "",
+                row["sale_date"] as? String ?? "",
+                String(describing: row["total_amount"] ?? ""),
+                String(describing: row["amount_paid"] ?? ""),
+                String(describing: row["balance"] ?? ""),
+                row["payment_status"] as? String ?? ""
+            ].map(csvEscape).joined(separator: ",")
+        }
+        let csv = ([header.map(csvEscape).joined(separator: ",")] + lines).joined(separator: "\n")
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("OmaSales-Sales-Report.csv")
+        do {
+            try Data(csv.utf8).write(to: url, options: .atomic)
+            csvURL = url
+            error = nil
+        } catch { self.error = error.localizedDescription }
+    }
+
+    private func csvEscape(_ value: String) -> String {
+        "\"" + value.replacingOccurrences(of: "\"", with: "\"\"") + "\""
     }
 
     private func money(_ value: Any?) -> String {
