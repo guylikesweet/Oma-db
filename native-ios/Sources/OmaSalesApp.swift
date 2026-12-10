@@ -441,7 +441,7 @@ final class OmaStore: ObservableObject {
     func loadOlderChatMessages() async {
         guard let beforeID = messages.first?["id"] as? Int else { return }
         do {
-            let older = try await request("/v1/chat/messages?limit=100&before_id=\\(beforeID)") as? [[String: Any]] ?? []
+            let older = try await request("/v1/chat/messages?limit=100&before_id=\(beforeID)") as? [[String: Any]] ?? []
             let existing = Set(messages.compactMap { $0["id"] as? Int })
             messages = older.filter { !existing.contains($0["id"] as? Int ?? -1) } + messages
             self.error = nil
