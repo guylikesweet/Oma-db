@@ -431,7 +431,10 @@ final class OmaStore: ObservableObject {
     func refreshChat() async {
         guard token != nil, user != nil else { return }
         do {
-            messages = try await request("/v1/chat/messages?limit=100") as? [[String: Any]] ?? []
+            let latest = try await request("/v1/chat/messages?limit=100") as? [[String: Any]] ?? []
+            let latestIDs = Set(latest.compactMap { $0["id"] as? Int })
+            let older = messages.filter { !latestIDs.contains($0["id"] as? Int ?? -1) }
+            messages = older + latest
             self.error = nil
         } catch {
             self.error = error.localizedDescription
