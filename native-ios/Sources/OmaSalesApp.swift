@@ -1796,7 +1796,7 @@ private struct OmaChatView: View {
                 }
                 if let replyTo {
                     HStack {
-                        Text("Replying to \\(replyTo["sender_username"] as? String ?? "team member")").font(.caption)
+                        Text("Replying to \(replyTo["sender_username"] as? String ?? "team member")").font(.caption)
                         Spacer()
                         Button("Cancel") { self.replyTo = nil }.font(.caption)
                     }.padding(.horizontal)
@@ -1907,7 +1907,7 @@ private struct OmaChatMessageRow: View {
             if let reactions = message["reactions"] as? [String: Int], !reactions.isEmpty {
                 HStack(spacing: 6) {
                     ForEach(reactions.keys.sorted(), id: \.self) { emoji in
-                        Button("\\(emoji) \\(reactions[emoji] ?? 0)") {
+                        Button("\(emoji) \(reactions[emoji] ?? 0)") {
                             guard let id = message["id"] as? Int else { return }
                             let mine = (message["my_reactions"] as? [String] ?? []).contains(emoji)
                             Task { do { try await store.reactChatMessage(id, emoji: emoji, add: !mine) } catch { self.error = error.localizedDescription } }
