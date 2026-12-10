@@ -837,7 +837,6 @@ final class OmaStore: ObservableObject {
             "package_dimensions": dimensions,
             "remarks": remarks
         ])
-        completeOperation(for: operationKey)
         guard let token else { throw OmaAPIError(message: "Sign in again to download the delivery label.", statusCode: 401) }
         var download = URLRequest(url: url(for: "/v1/deliveries/\(id)/label.pdf"))
         download.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
@@ -847,6 +846,7 @@ final class OmaStore: ObservableObject {
         }
         let destination = FileManager.default.temporaryDirectory.appendingPathComponent("OmaSales-DeliveryLabel-\(id).pdf")
         try data.write(to: destination, options: .atomic)
+        completeOperation(for: operationKey)
         return destination
     }
 
