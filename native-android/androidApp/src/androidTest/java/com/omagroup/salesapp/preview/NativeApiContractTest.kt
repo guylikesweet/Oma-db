@@ -11,6 +11,7 @@ import okhttp3.mockwebserver.MockWebServer
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -49,7 +50,7 @@ class NativeApiContractTest {
 
         assertEquals("POST", request.method)
         assertEquals("/api/v1/auth/login", request.path)
-        assertEquals(null, request.getHeader("Authorization"))
+        assertNull(request.getHeader("Authorization"))
         assertEquals("staff.one", JSONObject(request.body.readUtf8()).getString("username"))
         assertEquals(7, response.getJSONObject("user").getInt("id"))
         assertTrue(api.hasSession())
