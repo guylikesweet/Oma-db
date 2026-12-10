@@ -12,6 +12,7 @@ on:
     paths:
       - "native-ios/**"
       - "native-android/shared/**"
+      - ".github/workflows/native-ios-validation.yml"
 
 permissions:
   contents: read
@@ -45,6 +46,13 @@ jobs:
         run: sdkmanager --install 'platforms;android-37.1' 'build-tools;37.0.0'
       - name: Install XcodeGen
         run: brew install xcodegen
+      - name: Install optional Firebase iOS configuration
+        if: ${{ secrets.IOS_GOOGLE_SERVICE_INFO_BASE64 != '' }}
+        env:
+          GOOGLE_SERVICE_INFO_BASE64: ${{ secrets.IOS_GOOGLE_SERVICE_INFO_BASE64 }}
+        run: |
+          mkdir -p native-ios/Resources
+          echo "$GOOGLE_SERVICE_INFO_BASE64" | base64 --decode > native-ios/Resources/GoogleService-Info.plist
       - name: Generate Xcode project
         run: xcodegen generate --spec native-ios/project.yml --project native-ios
       - name: Build and test iOS simulator
