@@ -111,6 +111,8 @@ final class OmaStore: ObservableObject {
     @Published var settings: [String: Any] = [:]
     @Published var auditEvents: [[String: Any]] = []
     @Published var stockEvents: [[String: Any]] = []
+    @Published var notificationBatchID: Int?
+    @Published var notificationChatMessageID: Int?
     @Published var messages: [[String: Any]] = []
     @Published var error: String?
     @Published var notice: String?
@@ -805,19 +807,40 @@ struct OmaSalesApp: App {
     }
 }private struct OmaRootView: View {
     @EnvironmentObject private var store: OmaStore
+    @State private var selectedTab = "dashboard"
     var body: some View {
         Group {
             if store.user == nil {
                 OmaLoginView()
             } else {
-                TabView {
-                    OmaSalesView().tabItem { Label("Sales", systemImage: "cart") }
-                    OmaShippingView().tabItem { Label("Shipping", systemImage: "shippingbox") }
-                    OmaDeliveryView().tabItem { Label("Delivery", systemImage: "truck.box") }
-                    OmaChatView().tabItem { Label("Team chat", systemImage: "bubble.left.and.bubble.right") }
-                    OmaMoreView().tabItem { Label("More", systemImage: "ellipsis.circle") }
+                TabView(selection: $selectedTab) {
+                    OmaDashboardView().tabItem { Label("Home", systemImage: "house") }.tag("dashboard")
+                    OmaProductsView().tabItem { Label("Products", systemImage: "shippingbox") }.tag("products")
+                    OmaSalesView().tabItem { Label("Sales", systemImage: "cart") }.tag("sales")
+                    OmaShippingView().tabItem { Label("Shipping", systemImage: "shippingbox.and.arrow.backward") }.tag("shipping")
+                    OmaDeliveryView().tabItem { Label("Delivery", systemImage: "truck.box") }.tag("delivery")
+                    OmaChatView().tabItem { Label("Team chat", systemImage: "bubble.left.and.bubble.right") }.tag("chat")
+                    OmaMoreView().tabItem { Label("More", systemImage: "ellipsis.circle") }.tag("more")
                 }
                 .tint(Color(red: 0.03, green: 0.45, blue: 0.29))
+                .onReceive(NotificationCenter.default.publisher(for: .omaNotificationOpened)) { notification in
+                    let data = notification.object as? [AnyHashable: Any] ?? [:]
+                    let type = (data["type"] as? String ?? data["notification_type"] as? String ?? "").lowercased()
+                    let batchID = (data["batch_id"] as? Int) ?? Int(data["batch_id"] as? String ?? "") ??
+                        (data["shipment_batch_id"] as? Int) ?? Int(data["shipment_batch_id"] as? String ?? "")
+                    let messageID = (data["message_id"] as? Int) ?? Int(data["message_id"] as? String ?? "")
+                    if let batchID {
+                        store.notificationBatchID = batchID
+                        selectedTab = "shipping"
+                    } else if let messageID || type.contains("chat") {
+                        store.notificationChatMessageID = messageID
+                        selectedTab = "chat"
+                    } else if type.contains("delivery") {
+                        selectedTab = "delivery"
+                    } else {
+                        selectedTab = "dashboard"
+                    }
+                }
             }
         }
     }
@@ -865,6 +888,236 @@ private struct OmaLoginView: View {
             if let error = store.error { Text(error).foregroundStyle(.red).font(.caption) }
         }
         .padding(24)
+    }
+}
+
+private struct OmaDashboardView: View {
+    @EnvironmentObject private var store: OmaStore
+    private var salesTotal: Double {
+        store.sales.reduce(0) { $0 + (($1["total_amount"] as? NSNumber)?.doubleValue ?? 0) }
+    }
+    private var paidCount: Int {
+        store.sales.filter { ($0["payment_status"] as? String ?? "").lowercased() == "paid" }.count
+    }
+    private var inTransitCount: Int {
+        store.batches.filter { ($0["status"] as? String ?? "").localizedCaseInsensitiveContains("transit") }.count
+    }
+    private var openDeliveries: Int {
+        store.deliveries.filter { !($0["status"] as? String ?? "").localizedCaseInsensitiveContains("delivered") }.count
+    }
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
+                    OmaMetricCard(title: "Recent sales", value: String(store.sales.count), symbol: "cart")
+                    OmaMetricCard(title: "Sales value loaded", value: money(salesTotal), symbol: "nairasign.circle")
+                    OmaMetricCard(title: "Fully paid", value: String(paidCount), symbol: "checkmark.circle")
+                    OmaMetricCard(title: "Products", value: String(store.products.count), symbol: "shippingbox")
+                    OmaMetricCard(title: "In-transit batches", value: String(inTransitCount), symbol: "airplane")
+                    OmaMetricCard(title: "Open deliveries", value: String(openDeliveries), symbol: "truck.box")
+                }
+                .padding()
+                if store.offlineMode {
+                    Label("Showing protected offline data for this staff account", systemImage: "wifi.slash")
+                        .font(.caption).foregroundStyle(.secondary).padding(.horizontal)
+                }
+            }
+            .navigationTitle("OmaSales")
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button { Task { await store.refresh() } } label: { Image(systemName: "arrow.clockwise") }
+                }
+            }
+            .refreshable { await store.refresh() }
+        }
+    }
+    private func money(_ value: Double) -> String {
+        "₦" + NumberFormatter.localizedString(from: NSNumber(value: value), number: .decimal)
+    }
+}
+
+private struct OmaMetricCard: View {
+    let title: String
+    let value: String
+    let symbol: String
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Image(systemName: symbol).font(.title2).foregroundStyle(Color(red: 0.03, green: 0.45, blue: 0.29))
+            Text(value).font(.title2.bold()).lineLimit(1).minimumScaleFactor(0.7)
+            Text(title).font(.caption).foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity, minHeight: 105, alignment: .leading)
+        .padding()
+        .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 16))
+    }
+}
+
+private struct OmaProductsView: View {
+    @EnvironmentObject private var store: OmaStore
+    @State private var showNewProduct = false
+    @State private var selectedProduct: [String: Any]?
+    @State private var error: String?
+    var body: some View {
+        NavigationStack {
+            List {
+                if let error { Text(error).foregroundStyle(.red) }
+                ForEach(store.products.indices, id: \.self) { index in
+                    OmaProductRow(product: store.products[index]) {
+                        selectedProduct = store.products[index]
+                    }
+                }
+            }
+            .navigationTitle("Products")
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button { showNewProduct = true } label: { Image(systemName: "plus") }
+                        .disabled(!store.writesAllowed)
+                }
+            }
+            .refreshable { await store.refresh() }
+            .sheet(isPresented: $showNewProduct) { OmaNewProductView() }
+            .sheet(isPresented: Binding(get: { selectedProduct != nil }, set: { if !$0 { selectedProduct = nil } })) {
+                if let selectedProduct { OmaStockAdjustmentView(product: selectedProduct) }
+            }
+        }
+    }
+}
+
+private struct OmaProductRow: View {
+    @EnvironmentObject private var store: OmaStore
+    let product: [String: Any]
+    let onAdjust: () -> Void
+    @State private var imageData: Data?
+    var body: some View {
+        HStack(spacing: 12) {
+            Group {
+                if let imageData, let image = UIImage(data: imageData) {
+                    Image(uiImage: image).resizable().scaledToFill()
+                } else {
+                    Image(systemName: "shippingbox").resizable().scaledToFit().padding(12)
+                        .foregroundStyle(.secondary).background(.quaternary)
+                }
+            }
+            .frame(width: 62, height: 62).clipShape(RoundedRectangle(cornerRadius: 10))
+            VStack(alignment: .leading, spacing: 4) {
+                Text(product["name"] as? String ?? "Product").font(.headline)
+                Text("SKU: \(product["sku"] as? String ?? "—")").font(.caption).foregroundStyle(.secondary)
+                Text("Stock: \(product["stock"] as? Int ?? 0) · ₦\(product["selling_price"] as? String ?? String(describing: product["selling_price"] ?? "—"))")
+                    .font(.caption)
+                if store.isAdmin, let cost = product["cost"] {
+                    Text("Internal cost: ₦\(String(describing: cost))").font(.caption2).foregroundStyle(.secondary)
+                }
+                Button("Adjust stock") { onAdjust() }.font(.caption).disabled(!store.writesAllowed)
+            }
+            Spacer()
+        }
+        .padding(.vertical, 4)
+        .task(id: product["id"] as? Int) {
+            guard product["has_image"] as? Bool == true, let id = product["id"] as? Int else { return }
+            imageData = try? await store.productImageData(id)
+        }
+    }
+}
+
+private struct OmaNewProductView: View {
+    @EnvironmentObject private var store: OmaStore
+    @Environment(\.dismiss) private var dismiss
+    @State private var name = ""
+    @State private var sku = ""
+    @State private var sellingPrice = ""
+    @State private var cost = ""
+    @State private var stock = "0"
+    @State private var photoSelection: PhotosPickerItem?
+    @State private var photoData: Data?
+    @State private var error: String?
+    @State private var busy = false
+    var body: some View {
+        NavigationStack {
+            Form {
+                TextField("Product name", text: $name)
+                TextField("SKU (optional)", text: $sku)
+                TextField("Selling price", text: $sellingPrice).keyboardType(.decimalPad)
+                if store.isAdmin {
+                    TextField("Internal cost (admin only)", text: $cost).keyboardType(.decimalPad)
+                }
+                TextField("Opening stock", text: $stock).keyboardType(.numberPad)
+                PhotosPicker(selection: $photoSelection, matching: .images) { Label("Product photo (optional)", systemImage: "photo") }
+                if let photoData, let image = UIImage(data: photoData) {
+                    Image(uiImage: image).resizable().scaledToFit().frame(maxHeight: 150)
+                }
+                if let error { Text(error).foregroundStyle(.red) }
+                Button(busy ? "Saving…" : "Create product") {
+                    Task {
+                        busy = true
+                        defer { busy = false }
+                        guard let price = Double(sellingPrice), price > 0,
+                              let stockValue = Int(stock), stockValue >= 0 else {
+                            error = "Enter a valid selling price and non-negative stock quantity."
+                            return
+                        }
+                        var values: [String: Any] = ["name": name, "sku": sku, "selling_price": price, "stock": stockValue]
+                        if store.isAdmin, let costValue = Double(cost) { values["cost"] = costValue }
+                        do {
+                            let product = try await store.createProduct(values: values)
+                            if let photoData, let id = product["id"] as? Int {
+                                try await store.uploadProductImage(id, data: photoData, filename: "product-photo.jpg")
+                            }
+                            dismiss()
+                        } catch { self.error = error.localizedDescription }
+                    }
+                }
+                .disabled(!store.writesAllowed || busy || name.trimmingCharacters(in: .whitespaces).isEmpty || sellingPrice.isEmpty)
+            }
+            .navigationTitle("New product")
+            .toolbar { ToolbarItem(placement: .topBarLeading) { Button("Cancel") { dismiss() } } }
+            .onChange(of: photoSelection) { _, selection in
+                guard let selection else { return }
+                Task {
+                    do {
+                        guard let data = try await selection.loadTransferable(type: Data.self),
+                              let image = UIImage(data: data),
+                              let jpeg = image.jpegData(compressionQuality: 0.75) else {
+                            throw OmaAPIError(message: "The selected product photo could not be read.", statusCode: 400)
+                        }
+                        guard jpeg.count <= 2 * 1024 * 1024 else { throw OmaAPIError(message: "Product photo must be 2 MB or smaller.", statusCode: 413) }
+                        photoData = jpeg
+                    } catch { self.error = error.localizedDescription }
+                }
+            }
+        }
+    }
+}
+
+private struct OmaStockAdjustmentView: View {
+    @EnvironmentObject private var store: OmaStore
+    @Environment(\.dismiss) private var dismiss
+    let product: [String: Any]
+    @State private var change = ""
+    @State private var reason = ""
+    @State private var error: String?
+    var body: some View {
+        NavigationStack {
+            Form {
+                Text(product["name"] as? String ?? "Product")
+                Text("Current stock: \(product["stock"] as? Int ?? 0)")
+                TextField("Change quantity (+ or -)", text: $change).keyboardType(.numbersAndPunctuation)
+                TextField("Reason", text: $reason, axis: .vertical)
+                if let error { Text(error).foregroundStyle(.red) }
+                Button("Save stock adjustment") {
+                    Task {
+                        guard let delta = Int(change), delta != 0, !reason.trimmingCharacters(in: .whitespaces).isEmpty,
+                              let id = product["id"] as? Int else {
+                            error = "Enter a non-zero quantity change and a reason."
+                            return
+                        }
+                        do { try await store.adjustStock(productID: id, change: delta, reason: reason); dismiss() }
+                        catch { self.error = error.localizedDescription }
+                    }
+                }.disabled(!store.writesAllowed)
+            }
+            .navigationTitle("Adjust stock")
+            .toolbar { ToolbarItem(placement: .topBarLeading) { Button("Cancel") { dismiss() } } }
+        }
     }
 }
 
