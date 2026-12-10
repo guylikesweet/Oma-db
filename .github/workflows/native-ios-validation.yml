@@ -18,7 +18,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: native-ios-validation
+  group: native-ios-validation-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
