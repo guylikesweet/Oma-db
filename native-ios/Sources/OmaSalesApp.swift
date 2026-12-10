@@ -69,6 +69,11 @@ final class OmaStore: ObservableObject {
     @Published var deliverySuggestions: [[String: Any]] = []
     @Published var seaRates: [[String: Any]] = []
     @Published var airRates: [[String: Any]] = []
+    @Published var users: [[String: Any]] = []
+    @Published var profile: [String: Any] = [:]
+    @Published var settings: [String: Any] = [:]
+    @Published var auditEvents: [[String: Any]] = []
+    @Published var stockEvents: [[String: Any]] = []
     @Published var messages: [[String: Any]] = []
     @Published var error: String?
     @Published var notice: String?
@@ -231,10 +236,17 @@ final class OmaStore: ObservableObject {
             do { deliverySuggestions = try await request("/v1/deliveries/suggestions") as? [[String: Any]] ?? [] } catch { deliverySuggestions = [] }
             do { seaRates = try await request("/v1/monthly-shipping-rates") as? [[String: Any]] ?? [] } catch { seaRates = [] }
             do { airRates = try await request("/v1/monthly-air-rates") as? [[String: Any]] ?? [] } catch { airRates = [] }
+            do { profile = try await request("/v1/profile") as? [String: Any] ?? [:] } catch { profile = [:] }
+            do { settings = try await request("/v1/settings") as? [String: Any] ?? [:] } catch { settings = [:] }
+            if isAdmin {
+                do { users = try await request("/v1/users") as? [[String: Any]] ?? [] } catch { users = [] }
+                do { auditEvents = try await request("/v1/audit?limit=100") as? [[String: Any]] ?? [] } catch { auditEvents = [] }
+            }
+            do { stockEvents = try await request("/v1/stock-log") as? [[String: Any]] ?? [] } catch { stockEvents = [] }
             messages = try await request("/v1/chat/messages?limit=100") as? [[String: Any]] ?? []
             writeProtectedCache([
                 "sales": sales, "products": products, "batches": batches,
-                "deliveries": deliveries, "ready_deliveries": readyDeliveries, "delivery_suggestions": deliverySuggestions, "sea_rates": seaRates, "air_rates": airRates, "messages": messages, "cached_at": Date().timeIntervalSince1970
+                "deliveries": deliveries, "ready_deliveries": readyDeliveries, "delivery_suggestions": deliverySuggestions, "sea_rates": seaRates, "air_rates": airRates, "profile": profile, "settings": settings, "users": users, "audit_events": auditEvents, "stock_events": stockEvents, "messages": messages, "cached_at": Date().timeIntervalSince1970
             ], filename: "snapshot.json")
             offlineMode = false
             error = nil
@@ -251,6 +263,11 @@ final class OmaStore: ObservableObject {
                 deliverySuggestions = cached["delivery_suggestions"] as? [[String: Any]] ?? []
                 seaRates = cached["sea_rates"] as? [[String: Any]] ?? []
                 airRates = cached["air_rates"] as? [[String: Any]] ?? []
+                profile = cached["profile"] as? [String: Any] ?? [:]
+                settings = cached["settings"] as? [String: Any] ?? [:]
+                users = cached["users"] as? [[String: Any]] ?? []
+                auditEvents = cached["audit_events"] as? [[String: Any]] ?? []
+                stockEvents = cached["stock_events"] as? [[String: Any]] ?? []
                 messages = cached["messages"] as? [[String: Any]] ?? []
                 offlineMode = true
             }
@@ -421,6 +438,70 @@ final class OmaStore: ObservableObject {
             }
         }
         saveQueuedSales(remaining)
+    }
+
+    func updateProfile(username: String, photoBase64: String? = nil) async throws {
+        guard writesAllowed else { throw OmaAPIError(message: "Production is read-only in this preview.", statusCode: 403) }
+        var body: [String: Any] = ["username": username]
+        if let photoBase64 { body["profile_photo_base64"] = photoBase64 }
+        _ = try await request("/v1/profile", method: "PATCH", body: body)
+        await refresh()
+    }
+
+    func changePassword(current: String, next: String) async throws {
+        guard writesAllowed else { throw OmaAPIError(message: "Production is read-only in this preview.", statusCode: 403) }
+        let result = try await request("/v1/auth/change-password", method: "POST", body: [
+            "current_password": current, "new_password": next
+        ]) as? [String: Any] ?? [:]
+        if let newToken = result["token"] as? String {
+            try SecureStore.save(Data(newToken.utf8), account: "session")
+        }
+    }
+
+    func updateSettings(_ values: [String: Any]) async throws {
+        guard writesAllowed && isAdmin else { throw OmaAPIError(message: "Administrator access and a staging API are required.", statusCode: 403) }
+        var body = values
+        body["operation_id"] = UUID().uuidString
+        _ = try await request("/v1/settings", method: "PUT", body: body)
+        await refresh()
+    }
+
+    func createUser(username: String, password: String, role: String) async throws {
+        guard writesAllowed && isAdmin else { throw OmaAPIError(message: "Administrator access and a staging API are required.", statusCode: 403) }
+        _ = try await request("/v1/users", method: "POST", body: [
+            "operation_id": UUID().uuidString, "username": username, "password": password, "role": role
+        ])
+        await refresh()
+    }
+
+    func updateUser(_ id: Int, values: [String: Any]) async throws {
+        guard writesAllowed && isAdmin else { throw OmaAPIError(message: "Administrator access and a staging API are required.", statusCode: 403) }
+        var body = values
+        body["operation_id"] = UUID().uuidString
+        _ = try await request("/v1/users/\(id)", method: "PATCH", body: body)
+        await refresh()
+    }
+
+    func deleteUser(_ id: Int) async throws {
+        guard writesAllowed && isAdmin else { throw OmaAPIError(message: "Administrator access and a staging API are required.", statusCode: 403) }
+        _ = try await request("/v1/users/\(id)", method: "DELETE")
+        await refresh()
+    }
+
+    func salesReport(startDate: String, endDate: String) async throws -> [String: Any] {
+        try await request("/v1/reports/sales?start_date=\(startDate)&end_date=\(endDate)") as? [String: Any] ?? [:]
+    }
+
+    func shippingReport() async throws -> [[String: Any]] {
+        try await request("/v1/reports/shipping") as? [[String: Any]] ?? []
+    }
+
+    func inventoryReport() async throws -> [[String: Any]] {
+        try await request("/v1/reports/inventory") as? [[String: Any]] ?? []
+    }
+
+    func notificationDiagnostic() async throws -> [String: Any] {
+        try await request("/v1/notifications/diagnostic") as? [String: Any] ?? [:]
     }
 
     func createBatch(name: String, transportMode: String, notes: String, saleIDs: [Int], discounts: [String: Any]) async throws {
