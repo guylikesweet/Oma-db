@@ -1,0 +1,79 @@
+package com.omagroup.salesapp.preview
+
+import android.content.Context
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
+import org.junit.After
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class MainActivityAuthenticatedNavigationTest {
+    private val context: Context = ApplicationProvider.getApplicationContext()
+    private val server = MockWebServer()
+
+    init {
+        server.start()
+        enqueueAuthenticatedScreenFixtures()
+        TokenVault.clear(context)
+        TokenVault.save(context, "ui-navigation-token")
+        OmaApiProvider.testFactory = { appContext ->
+            OmaApi(appContext, server.url("/api").toString().removeSuffix("/"))
+        }
+    }
+
+    @get:Rule
+    val composeRule = createAndroidComposeRule<MainActivity>()
+
+    private fun enqueue(body: String, code: Int = 200) {
+        server.enqueue(MockResponse().setResponseCode(code).setHeader("Content-Type", "application/json").setBody(body))
+    }
+
+    private fun enqueueAuthenticatedScreenFixtures() {
+        enqueue("""{"id":7,"username":"ui.admin","role":"admin","is_admin":true,"is_active":true}""")
+        enqueue("""{"sales_today":12500,"profit_today":3200,"pending_shipments":2,"shipping_owed":4500,"low_stock_count":1,"batches_in_transit":3,"sync_exceptions":0,"sales_last_30_days":{"values":[1000,2500,3000]},"journey_counts":{"new":2,"packed":1}}""")
+        enqueue("""[{"id":91,"order_id":"TEST-ORDER-001","customer_name":"Ada Customer","customer_phone":"08000000000","subtotal_amount":12500,"payment_status":"Paid","sale_date":"2026-12-10","journey_label":"New"}]""")
+        enqueue("""[{"id":11,"name":"Test product","sku":"SKU-11","stock":4,"selling_price":2500,"has_image":false}]""")
+        enqueue("""[{"id":11,"name":"Test product","sku":"SKU-11","stock":4,"selling_price":2500,"has_image":false}]""")
+        enqueue("""[{"id":91,"order_id":"TEST-ORDER-001","customer_name":"Ada Customer","customer_phone":"08000000000","subtotal_amount":12500,"payment_status":"Paid","sale_date":"2026-12-10","journey_label":"New"}]""")
+        enqueue("""[{"id":11,"name":"Test product","sku":"SKU-11","stock":4,"selling_price":2500,"has_image":false}]""")
+        enqueue("""{"totals":{"subtotal":12500,"estimated_shipping":0,"actual_shipping":0,"total":12500},"sales":[],"start_date":"2026-11-10","end_date":"2026-12-10"}""")
+    }
+
+    @After
+    fun tearDown() {
+        OmaApiProvider.testFactory = null
+        TokenVault.clear(context)
+        server.shutdown()
+    }
+
+    @Test
+    fun authenticatedStaffCanOpenDashboardProductsSalesAndReports() {
+        composeRule.waitUntil(timeoutMillis = 20_000) {
+            composeRule.onNodeWithText("Your business, at a glance").fetchSemanticsNodeOrNull() != null
+        }
+        composeRule.onNodeWithText("SALES TODAY").assertIsDisplayed()
+        composeRule.onNodeWithText("₦12,500").assertIsDisplayed()
+
+        composeRule.onNodeWithText("Products").performClick()
+        composeRule.onNodeWithText("Catalogue and inventory levels").assertIsDisplayed()
+        composeRule.onNodeWithText("Test product").assertIsDisplayed()
+        composeRule.onNodeWithText("SKU: SKU-11 · In stock: 4").assertIsDisplayed()
+
+        composeRule.onNodeWithText("Sales").performClick()
+        composeRule.onNodeWithText("Orders and recent transactions").assertIsDisplayed()
+        composeRule.onNodeWithText("TEST-ORDER-001 · 2026-12-10").assertIsDisplayed()
+
+        composeRule.onNodeWithText("Reports").performClick()
+        composeRule.onNodeWithText("Business reports").assertIsDisplayed()
+        composeRule.onNodeWithText("Sales subtotal").assertIsDisplayed()
+    }
+}
