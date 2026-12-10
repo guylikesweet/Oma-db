@@ -14,6 +14,7 @@ import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
+import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 
 /**
@@ -35,17 +36,46 @@ internal class NativeAnnieEngine private constructor(context: Context) {
     @Volatile private var pauseRequested = false
     @Volatile private var modelLoaded = false
 
+    private val modelDirectory: File
+        get() = File(appContext.filesDir, "annie")
+
     private val modelFile: File
-        get() = File(File(appContext.filesDir, "annie"), MODEL_FILE_NAME)
+        get() = File(modelDirectory, MODEL_FILE_NAME)
+
+    private val checksumFile: File
+        get() = File(modelDirectory, "$MODEL_FILE_NAME.sha256")
+
+    private fun validateAndMark(file: File): Boolean {
+        if (!file.exists() || file.length() < MINIMUM_MODEL_BYTES) return false
+        val validHeader = file.inputStream().use { input ->
+            val header = ByteArray(4)
+            input.read(header) == 4 && header.contentEquals(byteArrayOf(0x47, 0x47, 0x55, 0x46))
+        }
+        if (!validHeader) return false
+        val expected = MODEL_SHA256
+        val alreadyVerified = file == modelFile && checksumFile.exists() &&
+            runCatching { checksumFile.readText().trim() }.getOrNull() == expected
+        if (alreadyVerified) return true
+        val digest = MessageDigest.getInstance("SHA-256")
+        file.inputStream().buffered(1024 * 1024).use { input ->
+            val buffer = ByteArray(1024 * 1024)
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                digest.update(buffer, 0, count)
+            }
+        }
+        val actual = digest.digest().joinToString("") { byte -> "%02x".format(byte.toInt() and 0xff) }
+        if (!actual.equals(expected, ignoreCase = true)) return false
+        if (file == modelFile) {
+            checksumFile.parentFile?.mkdirs()
+            checksumFile.writeText(expected)
+        }
+        return true
+    }
 
     suspend fun isModelDownloaded(): Boolean = withContext(Dispatchers.IO) {
-        val file = modelFile
-        if (!file.exists() || file.length() < MINIMUM_MODEL_BYTES) return@withContext false
-        file.inputStream().use { input ->
-            val header = ByteArray(4)
-            if (input.read(header) != 4) return@withContext false
-            header.contentEquals(byteArrayOf(0x47, 0x47, 0x55, 0x46))
-        }
+        validateAndMark(modelFile)
     }
 
     suspend fun partialDownloadBytes(): Long = withContext(Dispatchers.IO) {
@@ -58,17 +88,22 @@ internal class NativeAnnieEngine private constructor(context: Context) {
         onStatus: (String) -> Unit
     ) = withContext(Dispatchers.IO) {
         pauseRequested = false
-        modelFile.parentFile?.mkdirs()
-        val partial = File(modelFile.parentFile, "$MODEL_FILE_NAME.part")
+        modelDirectory.mkdirs()
+        val partial = File(modelDirectory, "$MODEL_FILE_NAME.part")
 
         while (!pauseRequested) {
-            var existing = if (partial.exists()) partial.length() else 0L
-            if (existing >= EXPECTED_MODEL_BYTES) {
-                partial.delete()
-                existing = 0L
+            val existing = if (partial.exists()) partial.length() else 0L
+            if (existing >= MINIMUM_MODEL_BYTES && validateAndMark(partial)) {
+                if (modelFile.exists()) modelFile.delete()
+                if (!partial.renameTo(modelFile)) throw IOException("Could not finalize the verified Annie model.")
+                checksumFile.writeText(MODEL_SHA256)
+                onProgress(1, 1)
+                onStatus("Annie AI is ready on this device.")
+                return@withContext
             }
+
             onProgress(existing, EXPECTED_MODEL_BYTES)
-            onStatus(if (existing > 0) "Resuming from ${existing / (1024 * 1024)} MB…" else "Connecting to model host…")
+            onStatus(if (existing > 0) "Resuming from \${existing / (1024 * 1024)} MB…" else "Connecting to model host…")
 
             val request = Request.Builder()
                 .url(MODEL_URL)
@@ -81,11 +116,23 @@ internal class NativeAnnieEngine private constructor(context: Context) {
 
             try {
                 call.execute().use { response ->
+                    if (response.code == 416) {
+                        if (existing >= MINIMUM_MODEL_BYTES && validateAndMark(partial)) {
+                            if (modelFile.exists()) modelFile.delete()
+                            if (!partial.renameTo(modelFile)) throw IOException("Could not finalize the verified Annie model.")
+                            checksumFile.writeText(MODEL_SHA256)
+                            onProgress(1, 1)
+                            onStatus("Annie AI is ready on this device.")
+                            return@withContext
+                        }
+                        partial.delete()
+                        continue
+                    }
                     if (response.code != 200 && response.code != 206) {
                         if (response.code >= 500 || response.code == 429) {
-                            throw IOException("Model host temporarily returned HTTP ${response.code}.")
+                            throw IOException("Model host temporarily returned HTTP \${response.code}.")
                         }
-                        throw IllegalStateException("Model download failed (HTTP ${response.code}).")
+                        throw IllegalStateException("Model download failed (HTTP \${response.code}).")
                     }
                     val append = existing > 0 && response.code == 206
                     val startBytes = if (append) existing else 0L
@@ -112,19 +159,19 @@ internal class NativeAnnieEngine private constructor(context: Context) {
                         }
                     }
                     if (pauseRequested) return@withContext
-                    if (partial.length() < total || partial.length() < MINIMUM_MODEL_BYTES) {
+                    if ((rangeTotal != null || contentLength != null) && partial.length() < total) {
                         throw IOException("The download was interrupted. Saved progress will be resumed.")
                     }
-                    val validHeader = partial.inputStream().use { input ->
-                        val header = ByteArray(4)
-                        input.read(header) == 4 && header.contentEquals(byteArrayOf(0x47, 0x47, 0x55, 0x46))
+                    if (partial.length() < MINIMUM_MODEL_BYTES) {
+                        throw IOException("The download is incomplete. Saved progress will be resumed.")
                     }
-                    if (!validHeader) {
+                    if (!validateAndMark(partial)) {
                         partial.delete()
-                        throw IllegalStateException("The downloaded file is not a valid GGUF model. The partial file was cleared.")
+                        throw IllegalStateException("Annie's model failed its SHA-256 integrity check. The incomplete or altered download was cleared.")
                     }
                     if (modelFile.exists()) modelFile.delete()
-                    if (!partial.renameTo(modelFile)) throw IOException("Could not finalize the downloaded model.")
+                    if (!partial.renameTo(modelFile)) throw IOException("Could not finalize the verified Annie model.")
+                    checksumFile.writeText(MODEL_SHA256)
                     onProgress(1, 1)
                     onStatus("Annie AI is ready on this device.")
                     return@withContext
@@ -194,10 +241,11 @@ internal class NativeAnnieEngine private constructor(context: Context) {
         }
 
     companion object {
-        private const val MODEL_URL = "https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/9217f5d/qwen2.5-0.5b-instruct-q4_k_m.gguf"
+        private const val MODEL_URL = "https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/df5bf01389a39c743ab467d734bf501681e041c5/qwen2.5-0.5b-instruct-q4_k_m.gguf"
         private const val MODEL_FILE_NAME = "qwen2.5-0.5b-instruct-q4_k_m.gguf"
         private const val MINIMUM_MODEL_BYTES = 400L * 1024L * 1024L
-        private const val EXPECTED_MODEL_BYTES = 491L * 1024L * 1024L
+        private const val EXPECTED_MODEL_BYTES = 491_000_000L
+        private const val MODEL_SHA256 = "74a4da8c9fdbcd15bd1f6d01d621410d31c6fc00986f5eb687824e7b93d7a9db"
 
         @Volatile private var instance: NativeAnnieEngine? = null
 
