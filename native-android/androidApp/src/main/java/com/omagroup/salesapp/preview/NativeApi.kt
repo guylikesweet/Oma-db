@@ -230,9 +230,10 @@ internal class OmaApi(private val context: Context, private val baseUrl: String 
 
     fun createSale(
         customer: String, phone: String, address: String, city: String, state: String, notes: String,
-        items: JSONArray, paymentStatus: String, saleType: String
+        items: JSONArray, paymentStatus: String, saleType: String,
+        operationId: String = java.util.UUID.randomUUID().toString()
     ): JSONObject = request("/v1/sales", "POST", JSONObject()
-        .put("operation_id", java.util.UUID.randomUUID().toString())
+        .put("operation_id", operationId)
         .put("customer_name", customer).put("customer_phone", phone)
         .put("customer_address", address).put("customer_city", city).put("customer_state", state)
         .put("notes", notes).put("payment_status", paymentStatus).put("sale_type", saleType)
