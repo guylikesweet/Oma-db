@@ -144,7 +144,7 @@ internal fun ShippingPage(
             Column(Modifier.fillMaxWidth().padding(15.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Monthly freight rates", fontWeight = FontWeight.Bold, fontSize = 16.sp)
                 Text(
-                    "The server applies the rate for the batch's arrival month and calculates final shipping cost. Packing is charged separately by actual weight.",
+                    "The server applies the rate for the batch's arrival month and calculates final shipping cost. Packing is charged separately by actual weight (₦1,115/kg fallback).",
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontSize = 11.sp
                 )
@@ -420,6 +420,12 @@ internal fun ShippingPage(
                     }
                     Text("${status} · ${shippingModeLabel(batch.optString("transport_mode"))}", fontSize = 11.sp)
                     Text("Manifest contains ${batchSales.size} sale(s). Contents are locked; later sales cannot be added.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp)
+                    val batchMode = batch.optString("transport_mode")
+                    val requiredAirRateType = if (batchMode == "air_express") "express" else "normal"
+                    val hasArrivalRate = batchMode == "sea" || latestAirRate(airRates, requiredAirRateType) != null
+                    if (inTransit && isAdmin && !hasArrivalRate) {
+                        Text("No Air rate is configured for this batch mode. Add an Air rate before marking the batch arrived.", color = MaterialTheme.colorScheme.error, fontSize = 11.sp)
+                    }
                     if (inTransit && isAdmin) {
                         Button(
                             onClick = {
@@ -437,7 +443,7 @@ internal fun ShippingPage(
                                     }
                                 }
                             },
-                            enabled = api.writesAllowed(),
+                            enabled = api.writesAllowed() && hasArrivalRate,
                             modifier = Modifier.fillMaxWidth()
                         ) { Text("Mark batch arrived") }
                     }

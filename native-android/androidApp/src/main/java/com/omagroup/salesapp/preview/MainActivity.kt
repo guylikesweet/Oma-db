@@ -106,7 +106,7 @@ private fun OmaTheme(darkTheme: Boolean, content: @Composable () -> Unit) {
 private data class CartLine(val productId: Int, val name: String, val quantity: Int, val unitPrice: Double, val variantNote: String)
 
 private enum class Page(val title: String) {
-    HOME("Overview"), SALES("Sales"), PRODUCTS("Products"), SHIPPING("Shipping"), STAFF("Staff"), REPORTS("Reports"), SETTINGS("Settings")
+    HOME("Overview"), SALES("Sales"), PRODUCTS("Products"), OPERATIONS("Operations"), STAFF("Staff"), REPORTS("Reports"), SETTINGS("Settings")
 }
 
 @Composable
@@ -184,11 +184,11 @@ private fun OmaSalesNative(api: OmaApi, activity: FragmentActivity, darkTheme: B
                     containerColor = MaterialTheme.colorScheme.background,
                     bottomBar = {
                         if(!wideLayout) NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
-                            listOf(Page.HOME, Page.SALES, Page.PRODUCTS, Page.SHIPPING, Page.REPORTS, Page.SETTINGS).forEach { item ->
+                            listOf(Page.HOME, Page.SALES, Page.PRODUCTS, Page.OPERATIONS, Page.REPORTS, Page.SETTINGS).forEach { item ->
                                 NavigationBarItem(
                                     modifier = Modifier.testTag("nav_${item.name.lowercase()}"),
                                     selected = page == item, onClick = { page = item },
-                                    icon = { Text(when(item) { Page.HOME -> "⌂"; Page.SALES -> "₦"; Page.PRODUCTS -> "▦"; Page.SHIPPING -> "↗"; Page.REPORTS -> "▤"; else -> "•••" }, fontSize = 17.sp) },
+                                    icon = { Text(when(item) { Page.HOME -> "⌂"; Page.SALES -> "₦"; Page.PRODUCTS -> "▦"; Page.OPERATIONS -> "↗"; Page.REPORTS -> "▤"; else -> "•••" }, fontSize = 17.sp) },
                                     label = { Text(item.title, fontSize = 10.sp) }
                                 )
                             }
@@ -197,11 +197,11 @@ private fun OmaSalesNative(api: OmaApi, activity: FragmentActivity, darkTheme: B
                 ) { padding ->
                     Row(Modifier.fillMaxSize().padding(padding)) {
                         if(wideLayout) NavigationRail(containerColor = MaterialTheme.colorScheme.surface) {
-                            listOf(Page.HOME, Page.SALES, Page.PRODUCTS, Page.SHIPPING, Page.REPORTS, Page.SETTINGS).forEach { item ->
+                            listOf(Page.HOME, Page.SALES, Page.PRODUCTS, Page.OPERATIONS, Page.REPORTS, Page.SETTINGS).forEach { item ->
                                 NavigationRailItem(
                                     modifier = Modifier.testTag("nav_${item.name.lowercase()}"),
                                     selected = page == item, onClick = { page = item },
-                                    icon = { Text(when(item) { Page.HOME -> "⌂"; Page.SALES -> "₦"; Page.PRODUCTS -> "▦"; Page.SHIPPING -> "↗"; Page.REPORTS -> "▤"; else -> "•••" }, fontSize = 17.sp) },
+                                    icon = { Text(when(item) { Page.HOME -> "⌂"; Page.SALES -> "₦"; Page.PRODUCTS -> "▦"; Page.OPERATIONS -> "↗"; Page.REPORTS -> "▤"; else -> "•••" }, fontSize = 17.sp) },
                                     label = { Text(item.title, fontSize = 10.sp) }
                                 )
                             }
@@ -235,7 +235,7 @@ private fun OmaSalesNative(api: OmaApi, activity: FragmentActivity, darkTheme: B
                                     Page.HOME -> DashboardPage(api, ::runTask)
                                     Page.SALES -> SalesPage(api, user!!, ::runTask)
                                     Page.PRODUCTS -> ProductsPage(api, user!!, ::runTask)
-                                    Page.SHIPPING -> ShippingPage(api, user!!, ::runTask)
+                                    Page.OPERATIONS -> OperationsPage(api, user!!, ::runTask)
                                     Page.REPORTS -> ReportsPage(api, ::runTask)
                                     Page.SETTINGS -> SettingsPage(api, user!!, ::runTask, darkTheme, onThemeChanged, onStaff = { page = Page.STAFF }, onUsernameChanged = { updated -> user = JSONObject(user!!.toString()).put("username", updated) })
                                     Page.STAFF -> StaffPage(api, user!!, ::runTask)
