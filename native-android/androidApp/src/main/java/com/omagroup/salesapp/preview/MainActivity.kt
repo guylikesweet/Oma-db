@@ -86,7 +86,14 @@ class MainActivity : FragmentActivity() {
         setContent {
             val preferences = getSharedPreferences("oma_native_preferences", MODE_PRIVATE)
             val api = remember { OmaApiProvider.create(this@MainActivity) }
-            LaunchedEffect(api) { if (api.hasSession()) { NativeOfflineSyncScheduler.enqueue(this@MainActivity); NativePushTokenRegistrar.register(this@MainActivity, api) } }
+            LaunchedEffect(api) {
+                // Instrumentation injects a deterministic API fixture. Do not start
+                // background sync or Firebase registration during UI contract tests.
+                if (OmaApiProvider.testFactory == null && api.hasSession()) {
+                    NativeOfflineSyncScheduler.enqueue(this@MainActivity)
+                    NativePushTokenRegistrar.register(this@MainActivity, api)
+                }
+            }
             var darkTheme by remember { mutableStateOf(preferences.getBoolean("dark_theme", false)) }
             SideEffect {
                 val bar = if(darkTheme) android.graphics.Color.rgb(16, 23, 19) else android.graphics.Color.rgb(245, 248, 246)
@@ -147,7 +154,7 @@ private fun OmaSalesNative(api: OmaApi, activity: FragmentActivity, darkTheme: B
     val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
 
     LaunchedEffect(user?.optInt("id")) {
-        if (user != null) {
+        if (user != null && OmaApiProvider.testFactory == null) {
             NativeOfflineSyncScheduler.enqueue(activity)
             NativePushTokenRegistrar.register(activity, api)
             if (Build.VERSION.SDK_INT >= 33 && activity.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
