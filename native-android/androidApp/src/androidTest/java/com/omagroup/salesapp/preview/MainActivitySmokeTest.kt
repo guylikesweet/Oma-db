@@ -1,6 +1,6 @@
 package com.omagroup.salesapp.preview
 
-import androidx.compose.ui.test.assertExists
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.performTextInput
@@ -30,8 +30,8 @@ class MainActivitySmokeTest {
     @Test
     fun unauthenticatedLaunchShowsRealStaffLogin() {
         composeRule.waitUntil(timeoutMillis = 5_000) { composeRule.onAllNodesWithText("Welcome back").fetchSemanticsNodes().isNotEmpty() }
-        composeRule.onNodeWithText("Welcome back").assertExists()
-        composeRule.onNodeWithText("Staff username").assertExists()
-        composeRule.onNodeWithText("Sign in").assertExists()
+        composeRule.onNodeWithText("Welcome back").assertIsDisplayed()
+        composeRule.onNodeWithText("Staff username").assertIsDisplayed()
+        composeRule.onNodeWithText("Sign in").assertIsDisplayed()
     }
 }
