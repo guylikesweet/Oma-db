@@ -783,6 +783,17 @@ final class OmaAppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationC
     ) {
         completionHandler([.banner, .sound, .badge])
     }
+
+    func userNotificationCenter(
+        _ center: UNUserNotificationCenter,
+        didReceive response: UNNotificationResponse,
+        withCompletionHandler completionHandler: @escaping () -> Void
+    ) {
+        let raw = response.notification.request.content.userInfo
+        let payload = (raw["data"] as? [AnyHashable: Any]) ?? raw
+        NotificationCenter.default.post(name: .omaNotificationOpened, object: payload)
+        completionHandler()
+    }
 }
 
 @main
@@ -1070,6 +1081,11 @@ private struct OmaNewProductView: View {
             }
             .navigationTitle("New product")
             .toolbar { ToolbarItem(placement: .topBarLeading) { Button("Cancel") { dismiss() } } }
+            .onChange(of: store.notificationChatMessageID) { _, newValue in
+                guard newValue != nil else { return }
+                Task { await store.refresh() }
+                store.notificationChatMessageID = nil
+            }
             .onChange(of: photoSelection) { _, selection in
                 guard let selection else { return }
                 Task {
@@ -1431,6 +1447,11 @@ private struct OmaShippingView: View {
             .sheet(isPresented: $showRates) { OmaRatesView() }
             .sheet(isPresented: Binding(get: { selectedBatchID != nil }, set: { if !$0 { selectedBatchID = nil } })) {
                 if let selectedBatchID { OmaBatchDetailView(batchID: selectedBatchID) }
+            }
+            .onChange(of: store.notificationBatchID) { _, newValue in
+                guard let newValue else { return }
+                selectedBatchID = newValue
+                store.notificationBatchID = nil
             }
         }
     }
