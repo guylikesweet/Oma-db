@@ -36,10 +36,10 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "9.8.1"
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-      - name: Install Android SDK
+      - name: Install Android SDK packages using runner SDK tools
         run: |
+          test -n "$ANDROID_HOME"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
           sdkmanager --install "platforms;android-37" "build-tools;36.0.0"
           yes | sdkmanager --licenses >/dev/null || true
       - name: Run shared and Android unit tests
