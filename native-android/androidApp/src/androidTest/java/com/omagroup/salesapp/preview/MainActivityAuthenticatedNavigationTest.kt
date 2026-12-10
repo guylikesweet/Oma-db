@@ -24,11 +24,15 @@ class MainActivityAuthenticatedNavigationTest {
 
     init {
         server.start()
+        // Resolve the MockWebServer base URL on the instrumentation thread.
+        // Calling server.url() inside MainActivity's UI-thread factory causes
+        // Android StrictMode to throw NetworkOnMainThreadException on some emulators.
+        val apiBaseUrl = server.url("/api").toString().removeSuffix("/")
         enqueueAuthenticatedScreenFixtures()
         TokenVault.clear(context)
         TokenVault.save(context, "ui-navigation-token")
         OmaApiProvider.testFactory = { appContext ->
-            OmaApi(appContext, server.url("/api").toString().removeSuffix("/"))
+            OmaApi(appContext, apiBaseUrl)
         }
     }
 
