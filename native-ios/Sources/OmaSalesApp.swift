@@ -1817,33 +1817,88 @@ private struct OmaDeliveryView: View {
     @State private var showCreate = false
     @State private var recipient = ""
     @State private var proof = ""
+    @State private var courierName = ""
+    @State private var courierPhone = ""
+    @State private var failureReason = ""
+    @State private var historyNote = ""
+    @State private var packageWeight = ""
+    @State private var packageDimensions = ""
+    @State private var labelRemarks = ""
+    @State private var deliveryLabelURL: URL?
+
     var body: some View {
         NavigationStack {
             List {
                 if let error { Text(error).foregroundStyle(.red) }
-                Section("Delivery updates") {
-                    TextField("Recipient name", text: $recipient)
-                    TextField("Proof reference", text: $proof)
-                }
                 Section("Delivery tracking") {
+                    if store.deliveries.isEmpty {
+                        Text("No delivery records yet.").foregroundStyle(.secondary)
+                    }
                     ForEach(store.deliveries.indices, id: \.self) { index in
                         let delivery = store.deliveries[index]
-                        VStack(alignment: .leading, spacing: 5) {
-                            Text("Delivery #\(delivery["id"] as? Int ?? 0)").font(.headline)
+                        let id = delivery["id"] as? Int ?? 0
+                        let currentStatus = delivery["status"] as? String ?? "Pending"
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text("Delivery #\(id)").font(.headline)
                             Text(delivery["delivery_address"] as? String ?? "Customer delivery")
-                            Text(delivery["status"] as? String ?? "Pending").font(.caption).foregroundStyle(.secondary)
-                            if let id = delivery["id"] as? Int {
-                                if (delivery["status"] as? String) == "Pending" {
-                                    Button("Mark out for delivery") {
-                                        Task { do { try await store.updateDelivery(id, status: "Out for Delivery") } catch { self.error = error.localizedDescription } }
-                                    }.disabled(!store.writesAllowed)
-                                } else if (delivery["status"] as? String) == "Out for Delivery" {
-                                    Button("Confirm delivered") {
-                                        Task { do { try await store.updateDelivery(id, status: "Delivered", recipientName: recipient, proofReference: proof, historyNote: "Delivery confirmed from iPhone") } catch { self.error = error.localizedDescription } }
-                                    }.disabled(!store.writesAllowed || recipient.isEmpty || proof.isEmpty)
+                            Text("\(currentStatus) · \(delivery["method"] as? String ?? "Courier")")
+                                .font(.caption).foregroundStyle(.secondary)
+                            if let events = delivery["status_history"] as? [[String: Any]], !events.isEmpty {
+                                DisclosureGroup("Status history (\(events.count))") {
+                                    ForEach(events.indices, id: \.self) { eventIndex in
+                                        let event = events[eventIndex]
+                                        VStack(alignment: .leading, spacing: 2) {
+                                            Text("\(event["from_status"] as? String ?? "Created") → \(event["to_status"] as? String ?? "Updated")")
+                                                .font(.caption.bold())
+                                            Text("\(event["note"] as? String ?? "") · \(event["changed_by"] as? String ?? "") · \(event["changed_at"] as? String ?? "")")
+                                                .font(.caption2).foregroundStyle(.secondary)
+                                        }
+                                    }
                                 }
                             }
+                            Group {
+                                TextField("Courier name", text: $courierName)
+                                TextField("Courier phone", text: $courierPhone).keyboardType(.phonePad)
+                                TextField("Recipient name (for delivered)", text: $recipient)
+                                TextField("Proof / tracking reference", text: $proof)
+                                TextField("Return / failure reason", text: $failureReason, axis: .vertical)
+                                TextField("History note (optional)", text: $historyNote, axis: .vertical)
+                            }
+                            .textInputAutocapitalization(.sentences)
+                            if currentStatus != "Pending" {
+                                Button("Set status: Pending") { update(id, status: "Pending") }
+                                    .disabled(!store.writesAllowed)
+                            }
+                            if currentStatus != "Out for Delivery" {
+                                Button("Set status: Out for Delivery") { update(id, status: "Out for Delivery") }
+                                    .disabled(!store.writesAllowed || courierName.trimmingCharacters(in: .whitespaces).isEmpty || courierPhone.trimmingCharacters(in: .whitespaces).isEmpty)
+                            }
+                            if currentStatus != "Delivered" {
+                                Button("Set status: Delivered") { update(id, status: "Delivered") }
+                                    .disabled(!store.writesAllowed || recipient.trimmingCharacters(in: .whitespaces).isEmpty || proof.trimmingCharacters(in: .whitespaces).isEmpty)
+                            }
+                            if currentStatus != "Returned" {
+                                Button("Set status: Returned", role: .destructive) { update(id, status: "Returned") }
+                                    .disabled(!store.writesAllowed || failureReason.trimmingCharacters(in: .whitespaces).isEmpty)
+                            }
+                            Divider()
+                            Text("Server-generated delivery label").font(.subheadline.bold())
+                            TextField("Package weight (kg)", text: $packageWeight).keyboardType(.decimalPad)
+                            TextField("Package dimensions (L × W × H)", text: $packageDimensions)
+                            TextField("Label remarks (optional)", text: $labelRemarks, axis: .vertical)
+                            Button("Prepare and share delivery label PDF") {
+                                Task {
+                                    do {
+                                        deliveryLabelURL = try await store.prepareDeliveryLabel(
+                                            id, weightKg: packageWeight, dimensions: packageDimensions, remarks: labelRemarks
+                                        )
+                                        error = nil
+                                    } catch { self.error = error.localizedDescription }
+                                }
+                            }
+                            .disabled(!store.writesAllowed || (Double(packageWeight) ?? 0) <= 0 || packageDimensions.trimmingCharacters(in: .whitespaces).isEmpty)
                         }
+                        .padding(.vertical, 6)
                     }
                 }
             }
@@ -1851,6 +1906,33 @@ private struct OmaDeliveryView: View {
             .toolbar { ToolbarItem(placement: .topBarTrailing) { Button { showCreate = true } label: { Image(systemName: "plus") }.disabled(!store.writesAllowed) } }
             .refreshable { await store.refresh() }
             .sheet(isPresented: $showCreate) { OmaNewDeliveryView() }
+            .sheet(isPresented: Binding(get: { deliveryLabelURL != nil }, set: { if !$0 { deliveryLabelURL = nil } })) {
+                if let deliveryLabelURL {
+                    VStack(spacing: 14) {
+                        ShareLink(item: deliveryLabelURL) {
+                            Label("Share server-generated delivery label", systemImage: "square.and.arrow.up")
+                        }
+                        Button("Print delivery label") {
+                            let printer = UIPrintInteractionController.shared
+                            printer.printingItem = deliveryLabelURL
+                            printer.present(animated: true, completionHandler: nil)
+                        }
+                    }.padding()
+                }
+            }
+        }
+    }
+
+    private func update(_ id: Int, status: String) {
+        Task {
+            do {
+                try await store.updateDelivery(
+                    id, status: status, courierName: courierName, courierPhone: courierPhone,
+                    recipientName: recipient, proofReference: proof, failureReason: failureReason,
+                    historyNote: historyNote
+                )
+                error = nil
+            } catch { self.error = error.localizedDescription }
         }
     }
 }
