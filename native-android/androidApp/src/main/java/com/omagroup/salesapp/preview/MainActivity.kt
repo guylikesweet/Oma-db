@@ -487,7 +487,7 @@ private fun SalesPage(api: OmaApi, runTask: (String?, suspend () -> Unit) -> Uni
                                 val p = products.optJSONObject(productIndex) ?: JSONObject()
                                 DropdownMenuItem(
                                     text = { Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                                        ProductThumbnail(api, p.optInt("id"))
+                                        ProductThumbnail(api, p.optInt("id"), p.optBoolean("has_image"))
                                         Column { Text(p.optString("name")); Text("Stock " + p.optInt("stock") + " · " + naira(p.optDouble("selling_price")), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp) }
                                     } },
                                     onClick = { if(!saleInputLocked) { selectedProduct = p.optInt("id"); price = p.optDouble("selling_price").toString(); expanded = false } }
@@ -1337,12 +1337,12 @@ private fun saveCsvToDownloads(context: android.content.Context, filename: Strin
 }
 
 @Composable
-private fun ProductThumbnail(api: OmaApi, productId: Int) {
+private fun ProductThumbnail(api: OmaApi, productId: Int, hasImage: Boolean) {
     var bitmap by remember(productId) { mutableStateOf<Bitmap?>(null) }
-    LaunchedEffect(productId) {
-        bitmap = withContext(Dispatchers.IO) {
+    LaunchedEffect(productId, hasImage) {
+        bitmap = if(hasImage) withContext(Dispatchers.IO) {
             api.productImage(productId)?.let { bytes -> BitmapFactory.decodeByteArray(bytes, 0, bytes.size) }
-        }
+        } else null
     }
     if(bitmap != null) {
         Image(bitmap!!.asImageBitmap(), contentDescription = "Product thumbnail",
