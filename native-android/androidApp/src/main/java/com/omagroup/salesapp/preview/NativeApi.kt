@@ -131,7 +131,11 @@ internal class OmaApi(private val context: Context, private val baseUrl: String 
     }
 
     fun writesAllowed(): Boolean {
-        return baseUrl.trimEnd('/') != PRODUCTION_API_BASE_URL || BuildConfig.OMA_ALLOW_PRODUCTION_WRITES
+        val uri = runCatching { URI(baseUrl) }.getOrNull() ?: return false
+        if(uri.scheme !in setOf("http", "https") || uri.host.isNullOrBlank()) return false
+        val isProductionHost = uri.host.equals("oma-db.onrender.com", ignoreCase = true)
+        val isProductionApiPath = uri.path.trimEnd('/').equals("/api", ignoreCase = true)
+        return !(isProductionHost && isProductionApiPath) || BuildConfig.OMA_ALLOW_PRODUCTION_WRITES
     }
 
     private fun write(path: String, method: String, body: JSONObject): JSONObject {
