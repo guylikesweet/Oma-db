@@ -1460,12 +1460,16 @@ private struct OmaPaymentLedgerView: View {
     var body: some View {
         NavigationStack {
             List {
+                let payments = currentLedger["payments"] as? [[String: Any]] ?? []
+                let activeStages = payments.filter { $0["voided_at"] == nil }.count
                 LabeledContent("Total", value: "₦\(Int((currentLedger["total"] as? Double) ?? 0))")
                 LabeledContent("Paid", value: "₦\(Int((currentLedger["amount_paid"] as? Double) ?? 0))")
                 LabeledContent("Outstanding", value: "₦\(Int((currentLedger["outstanding"] as? Double) ?? 0))")
+                LabeledContent("Minimum first payment", value: "₦\(Int((currentLedger["minimum_first_payment"] as? Double) ?? 0))")
+                LabeledContent("Active payment stages", value: "\(activeStages) of 3")
                 Section("Verified payments") {
                     if store.isAdmin {
-                        TextField("Reason to void payment", text: $voidReason)
+                        TextField("Correction reason (10–500 characters)", text: $voidReason)
                     }
                     ForEach(((currentLedger["payments"] as? [[String: Any]]) ?? []).indices, id: \.self) { index in
                         let payment = (currentLedger["payments"] as? [[String: Any]])?[index] ?? [:]
@@ -1491,7 +1495,7 @@ private struct OmaPaymentLedgerView: View {
                                         } catch { self.error = error.localizedDescription }
                                     }
                                 }
-                                .disabled(!store.writesAllowed || voidReason.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                                .disabled(!store.writesAllowed || !(10...500).contains(voidReason.trimmingCharacters(in: .whitespacesAndNewlines).count))
                             }
                         }
                     }
