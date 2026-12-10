@@ -7,6 +7,7 @@ val omaApiBaseUrl = providers.gradleProperty("omaApiBaseUrl").orNull?.takeIf { i
 val allowProductionWrites = providers.gradleProperty("omaAllowProductionWrites").orNull?.toBooleanStrictOrNull() ?: false
 
 android {
+    ndkVersion = "27.0.12077973"
     namespace = "com.omagroup.salesapp.preview"
     compileSdk {
         version = release(37) { minorApiLevel = 1 }
@@ -22,6 +23,8 @@ android {
         buildConfigField("String", "OMA_API_BASE_URL", "\"$omaApiBaseUrl\"")
         buildConfigField("boolean", "OMA_ALLOW_PRODUCTION_WRITES", allowProductionWrites.toString())
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        ndk { abiFilters.addAll(listOf("arm64-v8a", "x86_64")) }
+        externalNativeBuild { cmake { cppFlags += listOf("-std=c++17") } }
     }
 
     buildFeatures {
@@ -34,6 +37,13 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
+
+    externalNativeBuild {
+        cmake {
+            path = file("src/main/cpp/CMakeLists.txt")
+            version = "3.22.1"
+        }
+    }
 
     testOptions {
         unitTests.isIncludeAndroidResources = true
