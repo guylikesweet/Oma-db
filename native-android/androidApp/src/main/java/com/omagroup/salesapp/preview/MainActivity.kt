@@ -251,7 +251,7 @@ private fun LoginScreen(loading: Boolean, error: String?, biometricAvailable: Bo
                         if (loading) CircularProgressIndicator(Modifier.size(18.dp), color = Color.White, strokeWidth = 2.dp) else Text("Sign in")
                     }
                     if(biometricAvailable) OutlinedButton(onClick = onBiometric, modifier = Modifier.fillMaxWidth(), enabled = !loading) { Text("Sign in with biometrics") }
-                    Text("Protected staff access · Oma Group", color = Muted, fontSize = 11.sp)
+                    Text("Protected staff access · Oma Group", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
                 }
             }
         }
@@ -381,6 +381,8 @@ private fun SalesPage(api: OmaApi, runTask: (String?, suspend () -> Unit) -> Uni
     var price by remember { mutableStateOf("") }
     var payment by remember { mutableStateOf("Paid") }
     var cartError by remember { mutableStateOf<String?>(null) }
+    var creatingSale by remember { mutableStateOf(false) }
+    var pendingSaleOperationId by remember { mutableStateOf<String?>(null) }
     var saleType by remember { mutableStateOf("preorder") }
     var selectedSale by remember { mutableStateOf<JSONObject?>(null) }
     var selectedJourney by remember { mutableStateOf<JSONObject?>(null) }
@@ -413,7 +415,7 @@ private fun SalesPage(api: OmaApi, runTask: (String?, suspend () -> Unit) -> Uni
             OutlinedTextField(searchQuery, { searchQuery = it }, Modifier.fillMaxWidth(), label = { Text("Search customer or order ID") }, singleLine = true)
         }
         if (showCreate) item {
-            Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
+            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                     Text("Create sale", fontWeight = FontWeight.Bold, fontSize = 18.sp)
                     var customerExpanded by remember { mutableStateOf(false) }
@@ -507,17 +509,22 @@ private fun SalesPage(api: OmaApi, runTask: (String?, suspend () -> Unit) -> Uni
                         Text("Subtotal: ${naira(cart.sumOf { it.quantity * it.unitPrice })}", color = Green, fontWeight = FontWeight.Bold)
                     }
                     Button(
-                        onClick = { runTask("Sale created") {
+                        onClick = {
+                            if(pendingSaleOperationId == null) pendingSaleOperationId = java.util.UUID.randomUUID().toString()
+                            creatingSale = true
+                            runTask("Sale created") {
+                            try {
                             val itemPayload = JSONArray().apply { cart.forEach { line -> put(JSONObject().put("product_id", line.productId).put("qty", line.quantity).put("unit_price", line.unitPrice).put("variant_note", line.variantNote)) } }
-                            val result = withContext(Dispatchers.IO) { api.createSale(customer, phone, address, city, state, notes, itemPayload, if(saleType == "stock") "Paid" else payment, saleType) }
+                            val result = withContext(Dispatchers.IO) { api.createSale(customer, phone, address, city, state, notes, itemPayload, if(saleType == "stock") "Paid" else payment, saleType, pendingSaleOperationId!!)  }
                             val refreshedRows = JSONArray().put(result)
                             for (rowIndex in 0 until rows.length()) refreshedRows.put(rows.opt(rowIndex))
                             rows = refreshedRows
-                            showCreate = false; customer = ""; phone = ""; address = ""; city = ""; state = ""; notes = ""; qty = "1"; price = ""; cart.clear(); cartError = null
+                            showCreate = false; customer = ""; phone = ""; address = ""; city = ""; state = ""; notes = ""; qty = "1"; price = ""; cart.clear(); cartError = null; pendingSaleOperationId = null
+                            } finally { creatingSale = false }
                         } },
-                        enabled = SaleInputValidator.validate(SaleDraft(customer, saleType, if(saleType == "stock") "Paid" else payment, cart.map { SaleLineDraft(it.productId, it.quantity, it.unitPrice) }, state)) == null && (saleType != "stock" || cart.groupBy { it.productId }.all { (id, lines) -> (products.findProduct(id)?.optInt("stock") ?: 0) >= lines.sumOf { it.quantity } }),
+                        enabled = !creatingSale && SaleInputValidator.validate(SaleDraft(customer, saleType, if(saleType == "stock") "Paid" else payment, cart.map { SaleLineDraft(it.productId, it.quantity, it.unitPrice) }, state)) == null && (saleType != "stock" || cart.groupBy { it.productId }.all { (id, lines) -> (products.findProduct(id)?.optInt("stock") ?: 0) >= lines.sumOf { it.quantity } }),
                         modifier = Modifier.fillMaxWidth()
-                    ) { Text("Save sale") }
+                    ) { if(creatingSale) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp) else Text("Save sale") }
                     Text("Sales are submitted with a unique operation ID to prevent duplicate orders on retries.", color = Muted, fontSize = 10.sp)
                 }
             }
@@ -713,7 +720,7 @@ private fun ProductsPage(api: OmaApi, user: JSONObject, runTask: (String?, suspe
                     if(stockHistory.length() == 0) Text("No stock movements returned.", color = Muted, fontSize = 12.sp)
                     for(i in 0 until minOf(stockHistory.length(), 30)) {
                         val log = stockHistory.optJSONObject(i) ?: JSONObject()
-                        Text("Product #${log.optInt("product_id")} · ${if(log.optInt("change_qty") > 0) "+" else ""}${log.optInt("change_qty")} · ${log.optString("reason")}", fontSize = 11.sp, color = Ink)
+                        Text("Product #${log.optInt("product_id")} · ${if(log.optInt("change_qty") > 0) "+" else ""}${log.optInt("change_qty")} · ${log.optString("reason")}", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface)
                     }
                 }
             }
