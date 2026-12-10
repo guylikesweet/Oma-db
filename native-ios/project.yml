@@ -13,6 +13,9 @@ packages:
     from: 11.0.0
 targets:
   OmaSales:
+    scheme:
+      testTargets:
+        - OmaSalesTests
     type: application
     platform: iOS
     sources:
@@ -53,6 +56,5 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.omagroup.salesapp.iospreview.tests
         GENERATE_INFOPLIST_FILE: YES
-        TEST_TARGET_NAME: OmaSales
         FRAMEWORK_SEARCH_PATHS: "$(inherited) $(SRCROOT)/../native-android/shared/build/bin/iosSimulatorArm64/debugFramework"
         OTHER_LDFLAGS: "$(inherited) -framework OmaSalesShared"
