@@ -1,0 +1,50 @@
+name: OmaSales
+options:
+  deploymentTarget:
+    iOS: "17.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    IPHONEOS_DEPLOYMENT_TARGET: "17.0"
+targets:
+  OmaSales:
+    type: application
+    platform: iOS
+    sources:
+      - path: Sources
+    info:
+      path: Info.plist
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.omagroup.salesapp.iospreview
+        PRODUCT_NAME: OmaSales
+        TARGETED_DEVICE_FAMILY: "1,2"
+        GENERATE_INFOPLIST_FILE: NO
+        FRAMEWORK_SEARCH_PATHS: "$(inherited) $(SRCROOT)/../native-android/shared/build/bin/iosSimulatorArm64/debugFramework"
+        OTHER_LDFLAGS: "$(inherited) -framework OmaSalesShared"
+        CODE_SIGN_STYLE: Automatic
+    dependencies:
+      - framework: ../native-android/shared/build/bin/iosSimulatorArm64/debugFramework/OmaSalesShared.framework
+        embed: false
+    preBuildScripts:
+      - name: Build shared Kotlin framework
+        script: |
+          cd "$SRCROOT/../native-android"
+          gradle :shared:linkDebugFrameworkIosSimulatorArm64
+  OmaSalesTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: Tests
+    dependencies:
+      - target: OmaSales
+      - framework: ../native-android/shared/build/bin/iosSimulatorArm64/debugFramework/OmaSalesShared.framework
+        embed: false
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.omagroup.salesapp.iospreview.tests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: OmaSales
+        FRAMEWORK_SEARCH_PATHS: "$(inherited) $(SRCROOT)/../native-android/shared/build/bin/iosSimulatorArm64/debugFramework"
+        OTHER_LDFLAGS: "$(inherited) -framework OmaSalesShared"

@@ -123,6 +123,13 @@ private fun OmaSalesNative(api: OmaApi, activity: FragmentActivity, darkTheme: B
     val biometricAvailable = api.hasBiometricCredential() && BiometricManager.from(activity).canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG) == BiometricManager.BIOMETRIC_SUCCESS
     val scope = rememberCoroutineScope()
 
+    LaunchedEffect(user?.optInt("id")) {
+        if (user != null) {
+            NativeOfflineSyncScheduler.enqueue(activity)
+            NativePushTokenRegistrar.register(activity, api)
+        }
+    }
+
     suspend fun <T> io(block: () -> T): T = withContext(Dispatchers.IO) { block() }
     fun runTask(success: String? = null, task: suspend () -> Unit) {
         scope.launch {
