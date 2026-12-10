@@ -3,6 +3,8 @@ package com.omagroup.salesapp.preview
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.media.AudioAttributes
+import android.net.Uri
 import android.content.Context
 import android.content.Intent
 import android.os.Build
@@ -64,7 +66,7 @@ internal class OmaFirebaseMessagingService : FirebaseMessagingService() {
         val body = data["body"] ?: message.notification?.body
             ?: data["message_content"] ?: "You have a new business update."
         val sound = data["sound"] ?: "scanner_beep"
-        val channelId = "oma_$sound"
+        val channelId = "oma_${sound}_v2"
         val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
             manager.getNotificationChannel(channelId) == null
@@ -79,6 +81,18 @@ internal class OmaFirebaseMessagingService : FirebaseMessagingService() {
                 },
                 NotificationManager.IMPORTANCE_HIGH
             )
+            val soundResource = when (sound) {
+                "ship_horn" -> R.raw.ship_horn
+                "airport_arrival" -> R.raw.airport_arrival
+                "chat_message" -> R.raw.chat_message
+                else -> R.raw.scanner_beep
+            }
+            val soundUri = Uri.parse("android.resource://$packageName/$soundResource")
+            val audioAttributes = AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                .build()
+            channel.setSound(soundUri, audioAttributes)
             manager.createNotificationChannel(channel)
         }
         val intent = Intent(this, MainActivity::class.java).apply {
