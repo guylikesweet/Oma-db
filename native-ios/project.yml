@@ -7,6 +7,10 @@ settings:
   base:
     SWIFT_VERSION: "5.0"
     IPHONEOS_DEPLOYMENT_TARGET: "17.0"
+packages:
+  Firebase:
+    url: https://github.com/firebase/firebase-ios-sdk
+    from: 11.0.0
 targets:
   OmaSales:
     type: application
@@ -25,6 +29,8 @@ targets:
         OTHER_LDFLAGS: "$(inherited) -framework OmaSalesShared"
         CODE_SIGN_STYLE: Automatic
     dependencies:
+      - package: Firebase
+        product: FirebaseMessaging
       - framework: ../native-android/shared/build/bin/iosSimulatorArm64/debugFramework/OmaSalesShared.framework
         embed: false
     preBuildScripts:

@@ -3,6 +3,10 @@ import Foundation
 import Security
 import CoreFoundation
 import Combine
+import UIKit
+import UserNotifications
+import FirebaseCore
+import FirebaseMessaging
 import PhotosUI
 import AVFoundation
 import OmaSalesShared
@@ -222,6 +226,9 @@ final class OmaStore: ObservableObject {
             ], filename: "snapshot.json")
             offlineMode = false
             error = nil
+            if let pushToken = UserDefaults.standard.string(forKey: "oma_fcm_token") {
+                await registerPushToken(pushToken)
+            }
         } catch {
             if let cached = readProtectedCache("snapshot.json") as? [String: Any] {
                 sales = cached["sales"] as? [[String: Any]] ?? []
@@ -238,6 +245,13 @@ final class OmaStore: ObservableObject {
             offlineMode = true
             self.error = error.localizedDescription
         }
+    }
+
+    func registerPushToken(_ token: String) async {
+        guard writesAllowed, !token.isEmpty else { return }
+        _ = try? await request("/v1/notifications/register-device", method: "POST", body: [
+            "token": token, "platform": "ios", "notification_channel_version": "native-ios-1"
+        ])
     }
 
     func sendChat(_ content: String, photo: Data? = nil, audio: Data? = nil, filename: String? = nil, mimeType: String? = nil) async throws {
@@ -454,14 +468,61 @@ final class OmaStore: ObservableObject {
     }
 }
 
+extension Notification.Name {
+    static let omaFCMToken = Notification.Name("omaFCMToken")
+}
+
+final class OmaAppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate, MessagingDelegate {
+    func application(
+        _ application: UIApplication,
+        didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
+    ) -> Bool {
+        guard Bundle.main.url(forResource: "GoogleService-Info", withExtension: "plist") != nil else {
+            return true
+        }
+        FirebaseApp.configure()
+        Messaging.messaging().delegate = self
+        UNUserNotificationCenter.current().delegate = self
+        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { granted, _ in
+            guard granted else { return }
+            DispatchQueue.main.async { application.registerForRemoteNotifications() }
+        }
+        return true
+    }
+
+    func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
+        Messaging.messaging().apnsToken = deviceToken
+    }
+
+    func messaging(_ messaging: Messaging, didReceiveRegistrationToken fcmToken: String?) {
+        guard let fcmToken, !fcmToken.isEmpty else { return }
+        UserDefaults.standard.set(fcmToken, forKey: "oma_fcm_token")
+        NotificationCenter.default.post(name: .omaFCMToken, object: fcmToken)
+    }
+
+    func userNotificationCenter(
+        _ center: UNUserNotificationCenter,
+        willPresent notification: UNNotification,
+        withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
+    ) {
+        completionHandler([.banner, .sound, .badge])
+    }
+}
+
 @main
 struct OmaSalesApp: App {
+    @UIApplicationDelegateAdaptor(OmaAppDelegate.self) private var appDelegate
     @StateObject private var store = OmaStore()
     var body: some Scene {
         WindowGroup {
             OmaRootView()
                 .environmentObject(store)
                 .task { await store.restoreSession() }
+                .onReceive(NotificationCenter.default.publisher(for: .omaFCMToken)) { notification in
+                    if let token = notification.object as? String {
+                        Task { await store.registerPushToken(token) }
+                    }
+                }
         }
     }
 }
