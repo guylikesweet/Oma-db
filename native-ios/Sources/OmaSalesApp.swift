@@ -2061,13 +2061,19 @@ private struct OmaOfflineQueueView: View {
                 let payload = entry["payload"] as? [String: Any] ?? [:]
                 let canRetry = (entry["owner_user_id"] as? Int) == (store.user?["id"] as? Int)
                 VStack(alignment: .leading, spacing: 5) {
-                    Text(payload["customer_name"] as? String ?? "Offline sale").font(.headline)
-                    Text("Order: \(payload["order_id"] as? String ?? operationID)")
-                        .font(.caption).foregroundStyle(.secondary)
-                    Text("Status: \((entry["status"] as? String ?? "pending").capitalized)")
-                        .font(.caption)
-                    if let error = entry["error"] as? String, !error.isEmpty {
-                        Text(error).font(.caption).foregroundStyle(.red)
+                    if canRetry {
+                        Text(payload["customer_name"] as? String ?? "Offline sale").font(.headline)
+                        Text("Order: \(payload["order_id"] as? String ?? operationID)")
+                            .font(.caption).foregroundStyle(.secondary)
+                        Text("Status: \((entry["status"] as? String ?? "pending").capitalized)")
+                            .font(.caption)
+                        if let error = entry["error"] as? String, !error.isEmpty {
+                            Text(error).font(.caption).foregroundStyle(.red)
+                        }
+                    } else {
+                        Text("Saved sale from another staff account").font(.headline)
+                        Text("Its customer and order details are hidden while you are signed in to a different account.")
+                            .font(.caption).foregroundStyle(.secondary)
                     }
                     HStack {
                         if canRetry {
