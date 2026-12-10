@@ -80,6 +80,16 @@ class NativeOfflineSyncApiContractTest {
     }
 
     @Test
+    fun offlineSnapshotIsVisibleOnlyToTheStaffAccountThatCreatedIt() {
+        NativeOfflineStore.saveSnapshot(
+            context,
+            JSONObject().put("owner_user_id", 42).put("sales", org.json.JSONArray().put(JSONObject().put("id", 1)))
+        )
+        assertEquals(1, NativeOfflineStore.snapshot(context, 42).getJSONArray("sales").length())
+        assertEquals(0, NativeOfflineStore.snapshot(context, 43).length())
+    }
+
+    @Test
     fun pushRegistrationUsesAuthenticatedPlatformContract() {
         server.enqueue(MockResponse().setHeader("Content-Type", "application/json").setBody("""{"registered":true}"""))
         api.registerPushDevice("fcm-token-123", "android", "native-1")
