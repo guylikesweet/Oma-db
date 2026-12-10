@@ -7,6 +7,10 @@ import android.graphics.BitmapFactory
 import android.content.ContentValues
 import android.os.Environment
 import android.provider.MediaStore
+import android.print.PrintManager
+import android.print.PrintAttributes
+import android.webkit.WebView
+import android.webkit.WebViewClient
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
 import androidx.fragment.app.FragmentActivity
@@ -919,6 +923,10 @@ private fun ReportsPage(api: OmaApi, runTask: (String?, suspend () -> Unit) -> U
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = { load() }) { Text("Refresh report") }
+                OutlinedButton(
+                    onClick = { printReport(context, "OmaSales ${reportType.replaceFirstChar { it.uppercase() }} report", buildReportHtml(reportType, salesReport, listReport)) },
+                    enabled = if(reportType == "sales") salesReport != null else listReport.length() > 0
+                ) { Text("Print") }
                 Button(onClick = { runTask("CSV exported to Downloads/OmaSales") {
                     val csv = if(reportType == "sales") {
                         val rows = salesReport?.optJSONArray("sales") ?: JSONArray()
@@ -1176,6 +1184,78 @@ private fun ProfilePhoto(api: OmaApi, userId: Int) {
     if(bitmap != null) {
         Image(bitmap!!.asImageBitmap(), contentDescription = "Staff profile photo", modifier = Modifier.size(54.dp).clip(RoundedCornerShape(50)), contentScale = ContentScale.Crop)
     }
+}
+
+
+private fun htmlEscape(value: String): String = value
+    .replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+    .replace("\"", "&quot;").replace("'", "&#39;")
+
+private fun buildReportHtml(type: String, salesReport: JSONObject?, rows: JSONArray): String {
+    val title = "OmaSales ${type.replaceFirstChar { it.uppercase() }} Report"
+    val headings: List<String>
+    val body = StringBuilder()
+    if(type == "sales") {
+        val sales = salesReport?.optJSONArray("sales") ?: JSONArray()
+        headings = listOf("Order", "Date", "Customer", "Subtotal", "Paid", "Balance", "Payment", "Order status")
+        for(i in 0 until sales.length()) {
+            val sale = sales.optJSONObject(i) ?: JSONObject()
+            val cells = listOf(sale.optString("order_id"), sale.optString("sale_date"), sale.optString("customer_name"),
+                naira(sale.optDouble("subtotal_amount")), naira(sale.optDouble("amount_paid")),
+                naira(sale.optDouble("product_balance")), sale.optString("payment_status"), sale.optString("order_status"))
+            body.append("<tr>").append(cells.joinToString("") { "<td>${htmlEscape(it)}</td>" }).append("</tr>")
+        }
+    } else if(type == "inventory") {
+        headings = listOf("Product", "SKU", "Stock", "Selling price")
+        for(i in 0 until rows.length()) {
+            val p = rows.optJSONObject(i) ?: JSONObject()
+            val cells = listOf(p.optString("name"), p.optString("sku"), p.optInt("stock").toString(), naira(p.optDouble("selling_price")))
+            body.append("<tr>").append(cells.joinToString("") { "<td>${htmlEscape(it)}</td>" }).append("</tr>")
+        }
+    } else {
+        headings = listOf("Sale", "Customer", "Batch", "Batch status", "Estimated shipping", "Actual shipping", "Settled")
+        for(i in 0 until rows.length()) {
+            val item = rows.optJSONObject(i) ?: JSONObject()
+            val cells = listOf(item.optInt("sale_id").toString(), item.optString("customer_name"), item.optString("batch_name"),
+                item.optString("batch_status"), naira(item.optDouble("estimated_shipping_cost")),
+                naira(item.optDouble("actual_shipping_cost")), if(item.optBoolean("shipping_payment_settled")) "Yes" else "No")
+            body.append("<tr>").append(cells.joinToString("") { "<td>${htmlEscape(it)}</td>" }).append("</tr>")
+        }
+    }
+    val range = if(type == "sales" && salesReport != null) "<p>${htmlEscape(salesReport.optString("start_date"))} to ${htmlEscape(salesReport.optString("end_date"))}</p>" else ""
+    return """
+        <!doctype html><html><head><meta charset="utf-8"><style>
+        body{font-family:Arial,sans-serif;color:#18251f;padding:24px}
+        h1{color:#08734a;font-size:22px}p{color:#58665f;font-size:12px}
+        table{border-collapse:collapse;width:100%;font-size:10px}
+        th{background:#08734a;color:#fff;text-align:left}
+        th,td{border:1px solid #d9e2dc;padding:7px;vertical-align:top}
+        tr:nth-child(even){background:#f3f7f4}
+        </style></head><body><h1>${htmlEscape(title)}</h1>${range}
+        <table><thead><tr>${headings.joinToString("") { "<th>${htmlEscape(it)}</th>" }}</tr></thead>
+        <tbody>${body}</tbody></table></body></html>
+    """.trimIndent()
+}
+
+private fun printReport(context: android.content.Context, title: String, html: String) {
+    val manager = context.getSystemService(android.content.Context.PRINT_SERVICE) as PrintManager
+    val webView = WebView(context)
+    webView.settings.javaScriptEnabled = false
+    webView.webViewClient = object : WebViewClient() {
+        override fun onPageFinished(view: WebView, url: String?) {
+            val adapter = view.createPrintDocumentAdapter(title)
+            manager.print(
+                title,
+                adapter,
+                PrintAttributes.Builder()
+                    .setMediaSize(PrintAttributes.MediaSize.ISO_A4)
+                    .setResolution(PrintAttributes.Resolution("omasales_print", "OmaSales print", 300, 300))
+                    .setMinMargins(PrintAttributes.Margins.NO_MARGINS)
+                    .build()
+            )
+        }
+    }
+    webView.loadDataWithBaseURL(null, html, "text/html", "UTF-8", null)
 }
 
 private fun csvCell(value: String): String = "\"" + value.replace("\"", "\"\"") + "\""
