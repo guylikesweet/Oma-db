@@ -1569,7 +1569,8 @@ private struct OmaShippingView: View {
                         let batch = store.batches[index]
                         VStack(alignment: .leading, spacing: 6) {
                             Text(batch["name"] as? String ?? "Shipment").font(.headline)
-                            Text(batch["transport_mode"] as? String ?? "Transport")
+                            let mode = batch["transport_mode"] as? String ?? "sea"
+                            Text(mode == "air_express" ? "Express Air" : (mode == "air" ? "Normal & Sensitive Air" : "Sea"))
                             Text(batch["status"] as? String ?? "Status").font(.caption).foregroundStyle(.secondary)
                             HStack {
                                 if let id = batch["id"] as? Int {
