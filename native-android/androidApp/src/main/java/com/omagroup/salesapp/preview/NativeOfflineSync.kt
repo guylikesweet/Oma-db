@@ -212,21 +212,24 @@ internal object NativeOfflineSync {
                 retryable = true
                 message = "More change-feed pages remain. Sync will continue automatically."
             }
-            fun safeArray(block: () -> JSONArray): JSONArray = runCatching(block).getOrElse { JSONArray() }
-            fun safeObject(block: () -> JSONObject): JSONObject = runCatching(block).getOrElse { JSONObject() }
+            val previousSnapshot = NativeOfflineStore.snapshot(context, currentUserId)
+            fun safeArray(key: String, block: () -> JSONArray): JSONArray =
+                runCatching(block).getOrElse { previousSnapshot.optJSONArray(key) ?: JSONArray() }
+            fun safeObject(key: String, block: () -> JSONObject): JSONObject =
+                runCatching(block).getOrElse { previousSnapshot.optJSONObject(key) ?: JSONObject() }
             val snapshot = JSONObject()
                 .put("owner_user_id", currentUserId)
-                .put("products", safeArray { api.products() })
-                .put("sales", safeArray { api.sales(limit = 100) })
-                .put("batches", safeArray { api.batches() })
-                .put("deliveries", safeArray { api.deliveries() })
-                .put("ready_deliveries", safeArray { api.readyDeliveries() })
-                .put("delivery_suggestions", safeArray { api.deliverySuggestions() })
-                .put("sea_rates", safeArray { api.monthlyShippingRates() })
-                .put("air_rates", safeArray { api.monthlyAirRates() })
-                .put("dashboard", safeObject { api.dashboard() })
-                .put("profile", safeObject { api.profile() })
-                .put("settings", safeObject { api.settings() })
+                .put("products", safeArray("products") { api.products() })
+                .put("sales", safeArray("sales") { api.sales(limit = 100) })
+                .put("batches", safeArray("batches") { api.batches() })
+                .put("deliveries", safeArray("deliveries") { api.deliveries() })
+                .put("ready_deliveries", safeArray("ready_deliveries") { api.readyDeliveries() })
+                .put("delivery_suggestions", safeArray("delivery_suggestions") { api.deliverySuggestions() })
+                .put("sea_rates", safeArray("sea_rates") { api.monthlyShippingRates() })
+                .put("air_rates", safeArray("air_rates") { api.monthlyAirRates() })
+                .put("dashboard", safeObject("dashboard") { api.dashboard() })
+                .put("profile", safeObject("profile") { api.profile() })
+                .put("settings", safeObject("settings") { api.settings() })
                 .put("cached_at", System.currentTimeMillis())
             NativeOfflineStore.saveSnapshot(context, snapshot)
         } catch (error: Exception) {
