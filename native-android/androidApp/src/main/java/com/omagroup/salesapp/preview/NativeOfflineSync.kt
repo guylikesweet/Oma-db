@@ -214,9 +214,17 @@ internal object NativeOfflineSync {
             }
             val previousSnapshot = NativeOfflineStore.snapshot(context, currentUserId)
             fun safeArray(key: String, block: () -> JSONArray): JSONArray =
-                runCatching(block).getOrElse { previousSnapshot.optJSONArray(key) ?: JSONArray() }
+                runCatching(block).getOrElse {
+                    retryable = true
+                    if (message == "Sync completed.") message = "Some business data could not be refreshed; the previous cached data was kept."
+                    previousSnapshot.optJSONArray(key) ?: JSONArray()
+                }
             fun safeObject(key: String, block: () -> JSONObject): JSONObject =
-                runCatching(block).getOrElse { previousSnapshot.optJSONObject(key) ?: JSONObject() }
+                runCatching(block).getOrElse {
+                    retryable = true
+                    if (message == "Sync completed.") message = "Some business data could not be refreshed; the previous cached data was kept."
+                    previousSnapshot.optJSONObject(key) ?: JSONObject()
+                }
             val snapshot = JSONObject()
                 .put("owner_user_id", currentUserId)
                 .put("products", safeArray("products") { api.products() })
