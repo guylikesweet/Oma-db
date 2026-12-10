@@ -489,6 +489,9 @@ final class OmaAppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationC
         _ application: UIApplication,
         didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
     ) -> Bool {
+        #if targetEnvironment(simulator)
+        return true
+        #else
         guard Bundle.main.url(forResource: "GoogleService-Info", withExtension: "plist") != nil else {
             return true
         }
@@ -500,6 +503,7 @@ final class OmaAppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationC
             DispatchQueue.main.async { application.registerForRemoteNotifications() }
         }
         return true
+        #endif
     }
 
     func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
