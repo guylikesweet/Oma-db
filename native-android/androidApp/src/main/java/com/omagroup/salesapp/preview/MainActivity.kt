@@ -173,49 +173,63 @@ private fun OmaSalesNative(api: OmaApi, activity: FragmentActivity, darkTheme: B
                 }
             })
         } else {
-            Scaffold(
-                containerColor = MaterialTheme.colorScheme.background,
-                bottomBar = {
-                    NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
-                        listOf(Page.HOME, Page.SALES, Page.PRODUCTS, Page.REPORTS, Page.SETTINGS).forEach { item ->
-                            NavigationBarItem(
-                                selected = page == item, onClick = { page = item },
-                                icon = { Text(when(item) { Page.HOME -> "⌂"; Page.SALES -> "₦"; Page.PRODUCTS -> "▦"; Page.REPORTS -> "▤"; else -> "•••" }, fontSize = 17.sp) },
-                                label = { Text(item.title, fontSize = 10.sp) }
-                            )
-                        }
-                    }
-                }
-            ) { padding ->
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-                Column(Modifier.fillMaxWidth().widthIn(max = 760.dp).fillMaxHeight().padding(padding)) {
-                    Row(
-                        Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).padding(horizontal = 18.dp, vertical = 13.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(Modifier.weight(1f)) {
-                            Text("OMA SALES", color = DeepGreen, fontWeight = FontWeight.Black, letterSpacing = 2.sp)
-                            Text("${user?.optString("username")} · ${user?.optString("role")}", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
-                        }
-                        if (loading) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
-                        TextButton(onClick = {
-                            runTask {
-                                io { api.logout() }
-                                user = null; tokenExists = false
+            BoxWithConstraints(Modifier.fillMaxSize()) {
+                val wideLayout = maxWidth >= 840.dp
+                Scaffold(
+                    containerColor = MaterialTheme.colorScheme.background,
+                    bottomBar = {
+                        if(!wideLayout) NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
+                            listOf(Page.HOME, Page.SALES, Page.PRODUCTS, Page.REPORTS, Page.SETTINGS).forEach { item ->
+                                NavigationBarItem(
+                                    selected = page == item, onClick = { page = item },
+                                    icon = { Text(when(item) { Page.HOME -> "⌂"; Page.SALES -> "₦"; Page.PRODUCTS -> "▦"; Page.REPORTS -> "▤"; else -> "•••" }, fontSize = 17.sp) },
+                                    label = { Text(item.title, fontSize = 10.sp) }
+                                )
                             }
-                        }) { Text("Sign out", color = Green) }
+                        }
                     }
-                    if (error != null) MessageStrip(error!!, true) { error = null }
-                    if (notice != null) MessageStrip(notice!!, false) { notice = null }
-                    when(page) {
-                        Page.HOME -> DashboardPage(api, ::runTask)
-                        Page.SALES -> SalesPage(api, ::runTask)
-                        Page.PRODUCTS -> ProductsPage(api, user!!, ::runTask)
-                        Page.REPORTS -> ReportsPage(api, ::runTask)
-                        Page.SETTINGS -> SettingsPage(api, user!!, ::runTask, darkTheme, onThemeChanged, onStaff = { page = Page.STAFF }, onUsernameChanged = { updated -> user = JSONObject(user!!.toString()).put("username", updated) })
-                        Page.STAFF -> StaffPage(api, user!!, ::runTask)
+                ) { padding ->
+                    Row(Modifier.fillMaxSize().padding(padding)) {
+                        if(wideLayout) NavigationRail(containerColor = MaterialTheme.colorScheme.surface) {
+                            listOf(Page.HOME, Page.SALES, Page.PRODUCTS, Page.REPORTS, Page.SETTINGS).forEach { item ->
+                                NavigationRailItem(
+                                    selected = page == item, onClick = { page = item },
+                                    icon = { Text(when(item) { Page.HOME -> "⌂"; Page.SALES -> "₦"; Page.PRODUCTS -> "▦"; Page.REPORTS -> "▤"; else -> "•••" }, fontSize = 17.sp) },
+                                    label = { Text(item.title, fontSize = 10.sp) }
+                                )
+                            }
+                        }
+                        Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.TopCenter) {
+                            Column(Modifier.fillMaxWidth().widthIn(max = 760.dp).fillMaxHeight()) {
+                                Row(
+                                    Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).padding(horizontal = 18.dp, vertical = 13.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text("OMA SALES", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Black, letterSpacing = 2.sp)
+                                        Text("${user?.optString("username")} · ${user?.optString("role")}", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+                                    }
+                                    if (loading) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
+                                    TextButton(onClick = {
+                                        runTask {
+                                            io { api.logout() }
+                                            user = null; tokenExists = false
+                                        }
+                                    }) { Text("Sign out", color = MaterialTheme.colorScheme.primary) }
+                                }
+                                if (error != null) MessageStrip(error!!, true) { error = null }
+                                if (notice != null) MessageStrip(notice!!, false) { notice = null }
+                                when(page) {
+                                    Page.HOME -> DashboardPage(api, ::runTask)
+                                    Page.SALES -> SalesPage(api, ::runTask)
+                                    Page.PRODUCTS -> ProductsPage(api, user!!, ::runTask)
+                                    Page.REPORTS -> ReportsPage(api, ::runTask)
+                                    Page.SETTINGS -> SettingsPage(api, user!!, ::runTask, darkTheme, onThemeChanged, onStaff = { page = Page.STAFF }, onUsernameChanged = { updated -> user = JSONObject(user!!.toString()).put("username", updated) })
+                                    Page.STAFF -> StaffPage(api, user!!, ::runTask)
+                                }
+                            }
+                        }
                     }
-                }
                 }
             }
         }
