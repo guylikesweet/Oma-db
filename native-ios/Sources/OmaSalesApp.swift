@@ -428,6 +428,15 @@ final class OmaStore: ObservableObject {
         return resolved
     }
 
+    func refreshChat() async {
+        guard token != nil, user != nil else { return }
+        do {
+            messages = try await request("/v1/chat/messages?limit=100") as? [[String: Any]] ?? []
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
     func sendChat(_ content: String, photo: Data? = nil, audio: Data? = nil, filename: String? = nil, mimeType: String? = nil, replyToID: Int? = nil) async throws {
         guard writesAllowed else { throw OmaAPIError(message: "Production is read-only in this preview.", statusCode: 403) }
         var body: [String: Any] = [
@@ -1861,15 +1870,15 @@ private struct OmaChatView: View {
             .navigationTitle("Team chat")
             .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Refresh") { Task { await store.refresh() } } } }
             .task {
-                await store.refresh()
+                await store.refreshChat()
                 while !Task.isCancelled {
                     try? await Task.sleep(for: .seconds(5))
-                    if !Task.isCancelled { await store.refresh() }
+                    if !Task.isCancelled { await store.refreshChat() }
                 }
             }
             .onChange(of: store.notificationChatMessageID) { _, newValue in
                 guard newValue != nil else { return }
-                Task { await store.refresh() }
+                Task { await store.refreshChat() }
                 store.notificationChatMessageID = nil
             }
             .onChange(of: photoSelection) { _, selection in
