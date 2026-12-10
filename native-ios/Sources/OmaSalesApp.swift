@@ -93,13 +93,23 @@ final class OmaStore: ObservableObject {
         SecureStore.read("session").flatMap { String(data: $0, encoding: .utf8) }
     }
 
+    private func url(for path: String) -> URL {
+        var components = URLComponents(url: baseURL, resolvingAgainstBaseURL: false)!
+        let pieces = path.split(separator: "?", maxSplits: 1, omittingEmptySubsequences: false)
+        let basePath = components.path.hasSuffix("/") ? String(components.path.dropLast()) : components.path
+        let relativePath = String(pieces[0]).trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        components.path = basePath + "/" + relativePath
+        components.query = pieces.count > 1 ? String(pieces[1]) : nil
+        return components.url!
+    }
+
     private func request(
         _ path: String,
         method: String = "GET",
         body: [String: Any]? = nil,
         authenticated: Bool = true
     ) async throws -> Any {
-        var request = URLRequest(url: baseURL.appending(path: path))
+        var request = URLRequest(url: url(for: path))
         request.httpMethod = method
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         if authenticated, let token {
@@ -278,7 +288,7 @@ final class OmaStore: ObservableObject {
 
     func receiptPDF(saleID: Int) async throws -> URL {
         guard let token else { throw OmaAPIError(message: "Sign in again to download a receipt.", statusCode: 401) }
-        var request = URLRequest(url: baseURL.appending(path: "/v1/sales/\(saleID)/receipt.pdf"))
+        var request = URLRequest(url: url(for: "/v1/sales/\(saleID)/receipt.pdf"))
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         let (data, response) = try await URLSession.shared.data(for: request)
         guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
