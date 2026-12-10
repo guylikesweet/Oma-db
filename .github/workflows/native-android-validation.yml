@@ -40,8 +40,12 @@ jobs:
         run: |
           test -n "$ANDROID_HOME"
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
-          sdkmanager --install "platforms;android-37" "build-tools;36.0.0"
-          yes | sdkmanager --licenses >/dev/null || true
+          SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | sort -V | tail -n 1)"
+          test -n "$SDKMANAGER"
+          SDKMANAGER_DIR="$(dirname "$SDKMANAGER")"
+          echo "$SDKMANAGER_DIR" >> "$GITHUB_PATH"
+          "$SDKMANAGER" --install "platforms;android-37" "build-tools;36.0.0"
+          yes | "$SDKMANAGER" --licenses >/dev/null || true
       - name: Run shared and Android unit tests
         working-directory: native-android
         run: |
@@ -68,8 +72,12 @@ jobs:
         run: |
           test -n "$ANDROID_HOME"
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
-          sdkmanager --install "platforms;android-37" "build-tools;36.0.0"
-          yes | sdkmanager --licenses >/dev/null || true
+          SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | sort -V | tail -n 1)"
+          test -n "$SDKMANAGER"
+          SDKMANAGER_DIR="$(dirname "$SDKMANAGER")"
+          echo "$SDKMANAGER_DIR" >> "$GITHUB_PATH"
+          "$SDKMANAGER" --install "platforms;android-37" "build-tools;36.0.0"
+          yes | "$SDKMANAGER" --licenses >/dev/null || true
       - name: Run emulator tests
         uses: reactivecircus/android-emulator-runner@v2
         with:
