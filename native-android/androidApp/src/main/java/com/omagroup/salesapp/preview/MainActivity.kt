@@ -427,6 +427,7 @@ private fun SalesPage(api: OmaApi, runTask: (String?, suspend () -> Unit) -> Uni
     val knownCustomers = saleRecords.filter { it.optString("customer_name").isNotBlank() }
         .distinctBy { it.optString("customer_phone").ifBlank { it.optString("customer_name") } }
     val retryLocked = pendingSaleOperationId != null && !creatingSale
+    val saleInputLocked = pendingSaleOperationId != null
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -442,8 +443,8 @@ private fun SalesPage(api: OmaApi, runTask: (String?, suspend () -> Unit) -> Uni
                     if(retryLocked) Text("The previous request may have reached the server. Retry this exact sale; its original request ID is retained to prevent duplicate orders.", color = MaterialTheme.colorScheme.error, fontSize = 11.sp)
                     var customerExpanded by remember { mutableStateOf(false) }
                     if(knownCustomers.isNotEmpty()) {
-                        ExposedDropdownMenuBox(customerExpanded, { customerExpanded = it }) {
-                            OutlinedTextField(value = "Choose an existing customer", onValueChange = {}, readOnly = true, enabled = !retryLocked,
+                        ExposedDropdownMenuBox(customerExpanded, { if(!saleInputLocked) customerExpanded = it }) {
+                            OutlinedTextField(value = "Choose an existing customer", onValueChange = {}, readOnly = true, enabled = !saleInputLocked,
                                 modifier = Modifier.fillMaxWidth().menuAnchor(), label = { Text("Customer history") })
                             ExposedDropdownMenu(customerExpanded, { customerExpanded = false }) {
                                 knownCustomers.forEach { known ->
@@ -456,7 +457,7 @@ private fun SalesPage(api: OmaApi, runTask: (String?, suspend () -> Unit) -> Uni
                                             city = known.optString("customer_city")
                                             state = known.optString("customer_state")
                                             customerExpanded = false
-                                        }
+                                        } }
                                     )
                                 }
                             }
@@ -473,7 +474,7 @@ private fun SalesPage(api: OmaApi, runTask: (String?, suspend () -> Unit) -> Uni
                     val customerHistory = if(phone.isNotBlank()) saleRecords.filter { it.optString("customer_phone") == phone } else saleRecords.filter { it.optString("customer_name").equals(customer, true) && customer.isNotBlank() }
                     if(customerHistory.isNotEmpty()) Text("Previous orders: " + customerHistory.take(3).joinToString(" · ") { "${it.optString("order_id")} (${naira(it.optDouble("subtotal_amount"))})" }, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp)
                     var expanded by remember { mutableStateOf(false) }
-                    ExposedDropdownMenuBox(expanded, { expanded = it }) {
+                    ExposedDropdownMenuBox(expanded, { if(!saleInputLocked) expanded = it }) {
                         OutlinedTextField(
                             value = products.findProduct(selectedProduct)?.optString("name").orEmpty(),
                             onValueChange = {}, readOnly = true, enabled = !retryLocked, label = { Text("Product") },
@@ -484,7 +485,7 @@ private fun SalesPage(api: OmaApi, runTask: (String?, suspend () -> Unit) -> Uni
                                 val p = products.optJSONObject(productIndex) ?: JSONObject()
                                 DropdownMenuItem(
                                     text = { Text(p.optString("name") + " · stock " + p.optInt("stock")) },
-                                    onClick = { selectedProduct = p.optInt("id"); price = p.optDouble("selling_price").toString(); expanded = false }
+                                    onClick = { if(!saleInputLocked) { selectedProduct = p.optInt("id"); price = p.optDouble("selling_price").toString(); expanded = false } }
                                 )
                             }
                         }
@@ -517,7 +518,7 @@ private fun SalesPage(api: OmaApi, runTask: (String?, suspend () -> Unit) -> Uni
                                 }
                             }
                         },
-                        enabled = !retryLocked && selectedProduct > 0 && (qty.toIntOrNull() ?: 0) > 0 && (price.toDoubleOrNull() ?: -1.0) >= 0
+                        enabled = !saleInputLocked && selectedProduct > 0 && (qty.toIntOrNull() ?: 0) > 0 && (price.toDoubleOrNull() ?: -1.0) >= 0
                     ) { Text("Add item to sale") }
                     if(cartError != null) Text(cartError!!, color = MaterialTheme.colorScheme.error, fontSize = 11.sp)
                     if(cart.isNotEmpty()) {
