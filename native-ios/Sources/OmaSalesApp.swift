@@ -451,19 +451,19 @@ final class OmaStore: ObservableObject {
 
     func updateChatMessage(_ messageID: Int, content: String) async throws {
         guard writesAllowed else { throw OmaAPIError(message: "Production is read-only in this preview.", statusCode: 403) }
-        _ = try await request("/v1/chat/messages/\\(messageID)", method: "PATCH", body: ["content": content.trimmingCharacters(in: .whitespacesAndNewlines)])
+        _ = try await request("/v1/chat/messages/\(messageID)", method: "PATCH", body: ["content": content.trimmingCharacters(in: .whitespacesAndNewlines)])
         await refresh()
     }
 
     func deleteChatMessage(_ messageID: Int) async throws {
         guard writesAllowed else { throw OmaAPIError(message: "Production is read-only in this preview.", statusCode: 403) }
-        _ = try await request("/v1/chat/messages/\\(messageID)", method: "DELETE", body: [:])
+        _ = try await request("/v1/chat/messages/\(messageID)", method: "DELETE", body: [:])
         await refresh()
     }
 
     func reactChatMessage(_ messageID: Int, emoji: String, add: Bool = true) async throws {
         guard writesAllowed else { throw OmaAPIError(message: "Production is read-only in this preview.", statusCode: 403) }
-        _ = try await request("/v1/chat/messages/\\(messageID)/react", method: add ? "POST" : "DELETE", body: ["emoji": emoji])
+        _ = try await request("/v1/chat/messages/\(messageID)/react", method: add ? "POST" : "DELETE", body: ["emoji": emoji])
         await refresh()
     }
 
