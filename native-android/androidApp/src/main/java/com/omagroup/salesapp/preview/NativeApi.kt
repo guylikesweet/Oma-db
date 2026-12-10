@@ -229,6 +229,17 @@ internal class OmaApi(private val context: Context, private val baseUrl: String 
     fun auditLog() = requestArray("/v1/audit?limit=100")
     fun notificationDiagnostic() = request("/v1/notifications/diagnostic")
     fun saleDetail(id: Int) = request("/v1/sales/$id")
+    fun salePayments(id: Int) = request("/v1/sales/$id/payments")
+    fun recordSalePayment(id: Int, amount: String, reference: String, sessionId: String, notes: String = ""): JSONObject =
+        write("/v1/sales/$id/payments", "POST", JSONObject()
+            .put("amount", amount.trim())
+            .put("transaction_reference", reference.trim())
+            .put("session_id", sessionId.trim().ifBlank { JSONObject.NULL })
+            .put("notes", notes.trim())
+            .put("verification_confirmed", true))
+
+    fun voidSalePayment(saleId: Int, paymentId: Int, reason: String): JSONObject =
+        write("/v1/sales/$saleId/payments/$paymentId/void", "POST", JSONObject().put("reason", reason.trim()))
     fun saleJourney(id: Int) = request("/v1/sales/$id/journey")
     fun updateJourneyStage(id: Int, stage: String) = write("/v1/sales/journey", "POST", JSONObject()
         .put("operation_id", java.util.UUID.randomUUID().toString()).put("sale_ids", JSONArray().put(id)).put("stage", stage))
