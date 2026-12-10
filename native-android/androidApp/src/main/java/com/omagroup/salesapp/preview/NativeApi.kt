@@ -130,6 +130,18 @@ internal class OmaApi(private val context: Context, private val baseUrl: String 
         return builder.build()
     }
 
+    fun writesAllowed(): Boolean {
+        val productionBase = "https://oma-db.onrender.com/api"
+        return baseUrl.trimEnd('/') != productionBase || BuildConfig.OMA_ALLOW_PRODUCTION_WRITES
+    }
+
+    private fun write(path: String, method: String, body: JSONObject): JSONObject {
+        if(!writesAllowed()) {
+            throw ApiException("This preview is connected to production in read-only mode. Configure a staging API before testing changes.", 403)
+        }
+        return request(path, method, body)
+    }
+
     private fun request(path: String, method: String = "GET", body: JSONObject? = null, auth: Boolean = true): JSONObject {
         client.newCall(buildRequest(path, method, body, auth)).execute().use { response ->
             val raw = response.body?.string().orEmpty()
@@ -188,7 +200,7 @@ internal class OmaApi(private val context: Context, private val baseUrl: String 
     fun users() = requestArray("/v1/users")
     fun settings() = request("/v1/settings")
     fun profile() = request("/v1/profile")
-    fun updateProfile(username: String, photoBase64: String? = null) = request("/v1/profile", "PATCH", JSONObject().put("username", username).apply {
+    fun updateProfile(username: String, photoBase64: String? = null) = write("/v1/profile", "PATCH", JSONObject().put("username", username).apply {
         if(photoBase64 != null) put("profile_photo_base64", photoBase64)
     })
     fun userAvatar(id: Int): ByteArray? = requestBytes("/v1/users/$id/avatar")
@@ -200,29 +212,29 @@ internal class OmaApi(private val context: Context, private val baseUrl: String 
     fun notificationDiagnostic() = request("/v1/notifications/diagnostic")
     fun saleDetail(id: Int) = request("/v1/sales/$id")
     fun saleJourney(id: Int) = request("/v1/sales/$id/journey")
-    fun updateJourneyStage(id: Int, stage: String) = request("/v1/sales/journey", "POST", JSONObject()
+    fun updateJourneyStage(id: Int, stage: String) = write("/v1/sales/journey", "POST", JSONObject()
         .put("operation_id", java.util.UUID.randomUUID().toString()).put("sale_ids", JSONArray().put(id)).put("stage", stage))
-    fun updateSaleStatus(id: Int, status: String) = request("/v1/sales/$id/status", "POST", JSONObject().put("operation_id", java.util.UUID.randomUUID().toString()).put("status", status))
-    fun changePassword(current: String, next: String) = request("/v1/auth/change-password", "POST", JSONObject().put("current_password", current).put("new_password", next)).also { TokenVault.save(context, it.getString("token")) }
-    fun changeUsername(next: String) = request("/v1/auth/change-username", "POST", JSONObject().put("new_username", next)).also { TokenVault.updateBiometricUsername(context, it.optString("username")) }
-    fun updateSettings(values: JSONObject) = request("/v1/settings", "PUT", values.put("operation_id", java.util.UUID.randomUUID().toString()))
-    fun updateUser(id: Int, values: JSONObject) = request("/v1/users/$id", "PATCH", values.put("operation_id", java.util.UUID.randomUUID().toString()))
+    fun updateSaleStatus(id: Int, status: String) = write("/v1/sales/$id/status", "POST", JSONObject().put("operation_id", java.util.UUID.randomUUID().toString()).put("status", status))
+    fun changePassword(current: String, next: String) = write("/v1/auth/change-password", "POST", JSONObject().put("current_password", current).put("new_password", next)).also { TokenVault.save(context, it.getString("token")) }
+    fun changeUsername(next: String) = write("/v1/auth/change-username", "POST", JSONObject().put("new_username", next)).also { TokenVault.updateBiometricUsername(context, it.optString("username")) }
+    fun updateSettings(values: JSONObject) = write("/v1/settings", "PUT", values.put("operation_id", java.util.UUID.randomUUID().toString()))
+    fun updateUser(id: Int, values: JSONObject) = write("/v1/users/$id", "PATCH", values.put("operation_id", java.util.UUID.randomUUID().toString()))
     fun costCalculator(values: JSONObject) = request("/v1/products/cost-calculator", "POST", values)
 
-    fun deleteProductImage(id: Int) = request("/v1/products/$id/image", "DELETE")
+    fun deleteProductImage(id: Int) = write("/v1/products/$id/image", "DELETE", JSONObject())
     fun productImage(id: Int): ByteArray? = requestBytes("/v1/products/$id/image")
     fun uploadProductImage(id: Int, imageBase64: String, mimeType: String, filename: String): JSONObject =
-        request("/v1/products/$id/image", "POST", JSONObject()
+        write("/v1/products/$id/image", "POST", JSONObject()
             .put("image_base64", imageBase64).put("mimetype", mimeType).put("filename", filename))
 
-    fun deleteProduct(id: Int) = request("/v1/products/$id", "DELETE", JSONObject().put("operation_id", java.util.UUID.randomUUID().toString()))
+    fun deleteProduct(id: Int) = write("/v1/products/$id", "DELETE", JSONObject().put("operation_id", java.util.UUID.randomUUID().toString()))
     fun updateProduct(id: Int, values: JSONObject): JSONObject =
-        request("/v1/products/$id", "PATCH", values.put("operation_id", java.util.UUID.randomUUID().toString()))
+        write("/v1/products/$id", "PATCH", values.put("operation_id", java.util.UUID.randomUUID().toString()))
     fun createProduct(values: JSONObject): JSONObject =
-        request("/v1/products", "POST", values.put("operation_id", java.util.UUID.randomUUID().toString()))
+        write("/v1/products", "POST", values.put("operation_id", java.util.UUID.randomUUID().toString()))
 
     fun adjustStock(productId: Int, change: Int, reason: String): JSONObject =
-        request("/v1/stock/adjust", "POST", JSONObject()
+        write("/v1/stock/adjust", "POST", JSONObject()
             .put("operation_id", java.util.UUID.randomUUID().toString())
             .put("product_id", productId).put("change_qty", change).put("reason", reason))
 
@@ -230,7 +242,7 @@ internal class OmaApi(private val context: Context, private val baseUrl: String 
         customer: String, phone: String, address: String, city: String, state: String, notes: String,
         items: JSONArray, paymentStatus: String, saleType: String,
         operationId: String = java.util.UUID.randomUUID().toString()
-    ): JSONObject = request("/v1/sales", "POST", JSONObject()
+    ): JSONObject = write("/v1/sales", "POST", JSONObject()
         .put("operation_id", operationId)
         .put("customer_name", customer).put("customer_phone", phone)
         .put("customer_address", address).put("customer_city", city).put("customer_state", state)
@@ -238,7 +250,7 @@ internal class OmaApi(private val context: Context, private val baseUrl: String 
         .put("items", items))
 
     fun createUser(username: String, password: String, role: String): JSONObject =
-        request("/v1/users", "POST", JSONObject()
+        write("/v1/users", "POST", JSONObject()
             .put("operation_id", java.util.UUID.randomUUID().toString())
             .put("username", username).put("password", password).put("role", role))
 
