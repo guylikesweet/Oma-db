@@ -950,7 +950,9 @@ struct OmaSalesApp: App {
                 }
         }
     }
-}private struct OmaRootView: View {
+}
+
+private struct OmaRootView: View {
     @EnvironmentObject private var store: OmaStore
     @State private var selectedTab = "dashboard"
     var body: some View {
