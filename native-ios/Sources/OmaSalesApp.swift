@@ -882,8 +882,15 @@ private struct OmaSalesView: View {
                 if let error { Text(error).foregroundStyle(.red) }
                 ForEach(store.sales.indices, id: \.self) { index in
                     let sale = store.sales[index]
+                    let orderID = sale["order_id"] as? String ?? "Order"
                     VStack(alignment: .leading, spacing: 5) {
-                        Text(sale["order_id"] as? String ?? "Order").font(.headline)
+                        HStack {
+                            Text(orderID).font(.headline)
+                            Spacer()
+                            Button { UIPasteboard.general.string = orderID } label: {
+                                Image(systemName: "doc.on.doc").font(.caption)
+                            }
+                        }
                         Text(sale["customer_name"] as? String ?? "Customer")
                         HStack {
                             Text("₦\(Int((sale["total_amount"] as? Double) ?? (sale["subtotal_amount"] as? Double ?? 0)))")
@@ -924,8 +931,14 @@ private struct OmaSalesView: View {
             .sheet(isPresented: $showNewSale) { OmaNewSaleView() }
             .sheet(isPresented: Binding(get: { receiptURL != nil }, set: { if !$0 { receiptURL = nil } })) {
                 if let receiptURL {
-                    ShareLink(item: receiptURL) { Label("Share server-generated receipt", systemImage: "square.and.arrow.up") }
-                        .padding()
+                    VStack(spacing: 12) {
+                        ShareLink(item: receiptURL) { Label("Share server-generated receipt", systemImage: "square.and.arrow.up") }
+                        Button("Print receipt") {
+                            let printer = UIPrintInteractionController.shared
+                            printer.printingItem = receiptURL
+                            printer.present(animated: true, completionHandler: nil)
+                        }
+                    }.padding()
                 }
             }
             .sheet(isPresented: Binding(get: { selectedSaleID != nil }, set: { if !$0 { selectedSaleID = nil; ledger = nil } })) {
@@ -1096,8 +1109,14 @@ private struct OmaPaymentLedgerView: View {
             .navigationTitle("Payment ledger")
             .sheet(isPresented: Binding(get: { paymentReceiptURL != nil }, set: { if !$0 { paymentReceiptURL = nil } })) {
                 if let paymentReceiptURL {
-                    ShareLink(item: paymentReceiptURL) { Label("Share server-generated payment receipt", systemImage: "square.and.arrow.up") }
-                        .padding()
+                    VStack(spacing: 12) {
+                        ShareLink(item: paymentReceiptURL) { Label("Share server-generated payment receipt", systemImage: "square.and.arrow.up") }
+                        Button("Print payment receipt") {
+                            let printer = UIPrintInteractionController.shared
+                            printer.printingItem = paymentReceiptURL
+                            printer.present(animated: true, completionHandler: nil)
+                        }
+                    }.padding()
                 }
             }
         }
