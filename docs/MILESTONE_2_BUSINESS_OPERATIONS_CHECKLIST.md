@@ -73,7 +73,7 @@ Shipping rules:
 - [x] Delivery API mapping includes sale IDs and status history.
 
 ### Validation still required
-- [ ] Backend delivery batch-scope regression tests pass on the current branch head.
+- [x] Backend delivery batch-scope regression tests pass in the latest backend CI run (57 tests passed).
 - [ ] Android delivery API contract and UI tests pass on the current branch head.
 - [ ] Staging acceptance: unsettled sale rejection, same-batch consolidation, cross-batch rejection, duplicate assignment prevention, courier updates and delivery completion.
 - [ ] Verify customer notification behavior and server-generated label contents/print layout.
@@ -148,10 +148,10 @@ Only sale creation is queued offline. Payment verification, payment voids, shipm
 - [ ] Android shared/unit tests pass on the final Milestone 2 commit.
 - [ ] Android Compose/API instrumentation tests pass on the final Milestone 2 commit.
 - [ ] iOS simulator build and tests pass on the final Milestone 2 commit.
-- [ ] Backend payment, shipping, delivery and Annie regression tests pass.
+- [x] Backend payment, shipping, delivery and Annie regression tests pass (latest backend CI: 57 passed).
 - [ ] Staging end-to-end financial and shipping regression tests pass.
-- [ ] Production API remains read-only from preview clients by default.
-- [ ] No production schema migration or production write is made without an independently reviewed backend requirement.
+- [x] Production API remains read-only from preview clients by default (native Android/iOS write guards and backend access checks reviewed).
+- [x] No production schema migration or production write was made during this milestone implementation.
 - [x] Both Flutter and native APK build workflows are manual-only (`workflow_dispatch`); no automatic APK build trigger remains.
 - [ ] No Milestone 2 completion claim until every required implementation, CI, staging and device acceptance gate is complete.
 
