@@ -451,33 +451,35 @@ private fun SalesPage(api: OmaApi, runTask: (String?, suspend () -> Unit) -> Uni
                                     DropdownMenuItem(
                                         text = { Text(known.optString("customer_name") + " · " + known.optString("customer_phone")) },
                                         onClick = {
+                                            if(!saleInputLocked) {
                                             customer = known.optString("customer_name")
                                             phone = known.optString("customer_phone")
                                             address = known.optString("customer_address")
                                             city = known.optString("customer_city")
                                             state = known.optString("customer_state")
                                             customerExpanded = false
-                                        } }
+                                            }
+                                        }
                                     )
                                 }
                             }
                         }
                     }
-                    OutlinedTextField(customer, { customer = it }, Modifier.fillMaxWidth(), label = { Text("Customer name") }, singleLine = true, enabled = !retryLocked)
-                    OutlinedTextField(phone, { phone = it }, Modifier.fillMaxWidth(), label = { Text("Phone (optional)") }, singleLine = true, enabled = !retryLocked)
-                    OutlinedTextField(address, { address = it }, Modifier.fillMaxWidth(), label = { Text("Delivery address") }, enabled = !retryLocked)
+                    OutlinedTextField(customer, { customer = it }, Modifier.fillMaxWidth(), label = { Text("Customer name") }, singleLine = true, enabled = !saleInputLocked)
+                    OutlinedTextField(phone, { phone = it }, Modifier.fillMaxWidth(), label = { Text("Phone (optional)") }, singleLine = true, enabled = !saleInputLocked)
+                    OutlinedTextField(address, { address = it }, Modifier.fillMaxWidth(), label = { Text("Delivery address") }, enabled = !saleInputLocked)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(city, { city = it }, Modifier.weight(1f), label = { Text("City") }, singleLine = true, enabled = !retryLocked)
-                        OutlinedTextField(state, { state = it }, Modifier.weight(1f), label = { Text("State (required)") }, singleLine = true, enabled = !retryLocked)
+                        OutlinedTextField(city, { city = it }, Modifier.weight(1f), label = { Text("City") }, singleLine = true, enabled = !saleInputLocked)
+                        OutlinedTextField(state, { state = it }, Modifier.weight(1f), label = { Text("State (required)") }, singleLine = true, enabled = !saleInputLocked)
                     }
-                    OutlinedTextField(notes, { notes = it }, Modifier.fillMaxWidth(), label = { Text("Sale notes (optional)") }, enabled = !retryLocked)
+                    OutlinedTextField(notes, { notes = it }, Modifier.fillMaxWidth(), label = { Text("Sale notes (optional)") }, enabled = !saleInputLocked)
                     val customerHistory = if(phone.isNotBlank()) saleRecords.filter { it.optString("customer_phone") == phone } else saleRecords.filter { it.optString("customer_name").equals(customer, true) && customer.isNotBlank() }
                     if(customerHistory.isNotEmpty()) Text("Previous orders: " + customerHistory.take(3).joinToString(" · ") { "${it.optString("order_id")} (${naira(it.optDouble("subtotal_amount"))})" }, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp)
                     var expanded by remember { mutableStateOf(false) }
                     ExposedDropdownMenuBox(expanded, { if(!saleInputLocked) expanded = it }) {
                         OutlinedTextField(
                             value = products.findProduct(selectedProduct)?.optString("name").orEmpty(),
-                            onValueChange = {}, readOnly = true, enabled = !retryLocked, label = { Text("Product") },
+                            onValueChange = {}, readOnly = true, enabled = !saleInputLocked, label = { Text("Product") },
                             modifier = Modifier.fillMaxWidth().menuAnchor()
                         )
                         ExposedDropdownMenu(expanded, { expanded = false }) {
@@ -490,18 +492,18 @@ private fun SalesPage(api: OmaApi, runTask: (String?, suspend () -> Unit) -> Uni
                             }
                         }
                     }
-                    OutlinedTextField(variant, { variant = it }, Modifier.fillMaxWidth(), label = { Text("Variant (optional, e.g. Red / Large)") }, singleLine = true, enabled = !retryLocked)
+                    OutlinedTextField(variant, { variant = it }, Modifier.fillMaxWidth(), label = { Text("Variant (optional, e.g. Red / Large)") }, singleLine = true, enabled = !saleInputLocked)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(qty, { qty = it }, Modifier.weight(1f), label = { Text("Quantity") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, enabled = !retryLocked)
-                        OutlinedTextField(price, { price = it }, Modifier.weight(1f), label = { Text("Unit price ₦") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true, enabled = !retryLocked)
+                        OutlinedTextField(qty, { qty = it }, Modifier.weight(1f), label = { Text("Quantity") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, enabled = !saleInputLocked)
+                        OutlinedTextField(price, { price = it }, Modifier.weight(1f), label = { Text("Unit price ₦") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true, enabled = !saleInputLocked)
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("Payment", Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        listOf("Pending", "Paid").forEach { TextButton(onClick = { payment = it }, enabled = !retryLocked) { Text(if(payment == it) "✓ $it" else it) } }
+                        listOf("Pending", "Paid").forEach { TextButton(onClick = { payment = it }, enabled = !saleInputLocked) { Text(if(payment == it) "✓ $it" else it) } }
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("Sale type", Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        listOf("preorder" to "Preorder", "stock" to "Stock sale").forEach { (key, label) -> TextButton(onClick = { saleType = key }, enabled = !retryLocked) { Text(if(saleType == key) "✓ $label" else label) } }
+                        listOf("preorder" to "Preorder", "stock" to "Stock sale").forEach { (key, label) -> TextButton(onClick = { saleType = key }, enabled = !saleInputLocked) { Text(if(saleType == key) "✓ $label" else label) } }
                     }
                     if (saleType == "stock" && payment == "Pending") Text("Stock sales should be recorded as paid at checkout.", color = Orange, fontSize = 11.sp)
                     OutlinedButton(
@@ -526,7 +528,7 @@ private fun SalesPage(api: OmaApi, runTask: (String?, suspend () -> Unit) -> Uni
                         cart.forEachIndexed { index, line ->
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text("${line.name} × ${line.quantity}${if(line.variantNote.isNotBlank()) " · ${line.variantNote}" else ""} · ${naira(line.quantity * line.unitPrice)}", Modifier.weight(1f), fontSize = 11.sp)
-                                TextButton(onClick = { cart.removeAt(index) }, enabled = !retryLocked) { Text("Remove") }
+                                TextButton(onClick = { cart.removeAt(index) }, enabled = !saleInputLocked) { Text("Remove") }
                             }
                         }
                         Text("Subtotal: ${naira(cart.sumOf { it.quantity * it.unitPrice })}", color = Green, fontWeight = FontWeight.Bold)
