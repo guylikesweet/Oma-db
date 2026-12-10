@@ -579,7 +579,7 @@ private fun latestAirRate(rates: JSONArray, type: String): JSONObject? {
 }
 
 private fun latestSeaRateLabel(rates: JSONArray): String {
-    val row = rates.optJSONObject(0) ?: return "Not set"
+    val row = rates.optJSONObject(0) ?: return "System default ₦600,000.00 per CBM"
     return "${shippingNaira(row.optDouble("rate_per_cbm"))} per CBM · ${row.optString("month")}"
 }
 

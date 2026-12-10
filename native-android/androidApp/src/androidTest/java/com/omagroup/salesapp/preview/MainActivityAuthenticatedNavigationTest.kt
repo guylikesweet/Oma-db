@@ -50,6 +50,13 @@ class MainActivityAuthenticatedNavigationTest {
         enqueue("""[{"id":91,"order_id":"TEST-ORDER-001","customer_name":"Ada Customer","customer_phone":"08000000000","subtotal_amount":12500,"payment_status":"Paid","sale_date":"2026-12-10","journey_label":"New"}]""")
         enqueue("""[{"id":11,"name":"Test product","sku":"SKU-11","stock":4,"selling_price":2500,"has_image":false}]""")
         enqueue("""{"totals":{"subtotal":12500,"estimated_shipping":0,"actual_shipping":0,"total":12500},"sales":[],"start_date":"2026-11-10","end_date":"2026-12-10"}""")
+        enqueue("[]") // operations: sales
+        enqueue("[]") // operations: batches
+        enqueue("[]") // operations: monthly sea rates
+        enqueue("[]") // operations: monthly air rates
+        enqueue("[]") // deliveries: ready sales
+        enqueue("[]") // deliveries: consolidation suggestions
+        enqueue("[]") // deliveries: existing deliveries
     }
 
     @After
@@ -79,5 +86,10 @@ class MainActivityAuthenticatedNavigationTest {
         composeRule.onNodeWithTag("nav_reports").performClick()
         composeRule.onNodeWithText("Business reports").assertIsDisplayed()
         composeRule.onNodeWithText("Sales subtotal").assertIsDisplayed()
+
+        composeRule.onNodeWithTag("nav_operations").performClick()
+        composeRule.onNodeWithText("Shipping operations").assertIsDisplayed()
+        composeRule.onNodeWithText("Deliveries").performClick()
+        composeRule.onNodeWithText("Fulfilment & delivery").assertIsDisplayed()
     }
 }

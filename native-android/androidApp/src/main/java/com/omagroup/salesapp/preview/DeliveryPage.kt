@@ -236,7 +236,7 @@ internal fun DeliveryPage(
                 Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Text("Delivery #$id · ${delivery.optString("status")}", fontWeight = FontWeight.Bold, fontSize = 13.sp)
                     Text("${delivery.optString("method")} · ${delivery.optString("courier_name")}", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
-                    Text("Orders: ${(delivery.optJSONArray("sales") ?: JSONArray()).length()}", fontSize = 10.sp)
+                    Text("Orders: ${(delivery.optJSONArray("sale_ids") ?: JSONArray()).length()}", fontSize = 10.sp)
                     TextButton(onClick = {
                         selectedDelivery = delivery
                         statusCourierName = delivery.optString("courier_name")
@@ -266,7 +266,7 @@ internal fun DeliveryPage(
                         TextButton(onClick = { selectedDelivery = null }) { Text("Close") }
                     }
                     Text("Status history", fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
-                    val events = delivery.optJSONArray("status_events") ?: JSONArray()
+                    val events = delivery.optJSONArray("status_history") ?: JSONArray()
                     for (index in 0 until events.length()) {
                         val event = events.optJSONObject(index) ?: continue
                         Text(
@@ -274,7 +274,7 @@ internal fun DeliveryPage(
                             fontWeight = FontWeight.SemiBold,
                             fontSize = 11.sp
                         )
-                        Text("${event.optString("note")} · ${event.optString("changed_by")} · ${event.optString("created_at")}", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp)
+                        Text("${event.optString("note")} · ${event.optString("changed_by")} · ${event.optString("changed_at")}", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp)
                     }
 
                     Text("Update status", fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
