@@ -3,7 +3,7 @@
 This is the first SwiftUI iPhone client for the isolated native migration. It talks to the existing Flask API and uses the shared Kotlin Multiplatform framework for cross-platform rules. It does not replace the Flutter production app.
 
 ## Build
-Install Xcode and XcodeGen, then run xcodegen generate --spec native-ios/project.yml --project native-ios. Then run xcodebuild test -project native-ios/OmaSales.xcodeproj -scheme OmaSales -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO.
+Install Xcode and XcodeGen, then run xcodegen generate --spec native-ios/project.yml --project native-ios. Then run xcodebuild test -project native-ios/OmaSales.xcodeproj -scheme OmaSales -destination 'platform=iOS Simulator,name=iPhone 16 Pro' CODE_SIGNING_ALLOWED=NO.
 
 The Xcode build phase compiles OmaSalesShared from native-android/shared for the iOS Simulator.
 
