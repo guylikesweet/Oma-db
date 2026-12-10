@@ -84,7 +84,9 @@ internal class OmaFirebaseMessagingService : FirebaseMessagingService() {
         val intent = Intent(this, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
             putExtra("oma_notification_type", data["type"])
-            putExtra("oma_notification_id", data["chat_message_id"] ?: data["batch_id"])
+            putExtra("oma_batch_id", data["batch_id"]?.toIntOrNull() ?: -1)
+            putExtra("oma_message_id", data["chat_message_id"]?.toIntOrNull() ?: -1)
+            putExtra("oma_delivery_id", data["delivery_id"]?.toIntOrNull() ?: -1)
         }
         val pendingIntent = PendingIntent.getActivity(
             this,
