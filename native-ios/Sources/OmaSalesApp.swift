@@ -133,12 +133,14 @@ final class OmaStore: ObservableObject {
     }
     var username: String { user?["username"] as? String ?? "Staff" }
     var queuedSaleCount: Int { queuedSales().filter { ($0["status"] as? String) == "pending" }.count }
-    var conflictedSaleCount: Int { queuedSales().filter { ($0["status"] as? String) == "conflict" }.count }
+    var conflictedSaleCount: Int { queuedSales().filter { ($0["status"] as? String) == "conflict" || ($0["status"] as? String) == "account_mismatch" }.count }
     var offlineQueue: [[String: Any]] { queuedSales() }
 
     func retryQueuedSale(_ operationID: String) async {
+        guard let currentUserID = user?["id"] as? Int else { return }
         var rows = queuedSales()
         for index in rows.indices where (rows[index]["operation_id"] as? String) == operationID {
+            guard (rows[index]["owner_user_id"] as? Int) == currentUserID else { return }
             rows[index]["status"] = "pending"
             rows[index]["error"] = NSNull()
         }
@@ -464,7 +466,7 @@ final class OmaStore: ObservableObject {
             return false
         } catch let apiError as OmaAPIError {
             if apiError.statusCode < 500 && apiError.statusCode != 408 && apiError.statusCode != 429 { throw apiError }
-            queueSale(payload)
+            try queueSale(payload)
             return true
         } catch {
             queueSale(payload)
@@ -478,23 +480,25 @@ final class OmaStore: ObservableObject {
         return rows
     }
 
-    private func queueSale(_ payload: [String: Any]) {
+    private func queueSale(_ payload: [String: Any]) throws {
+        guard let ownerUserID = user?["id"] as? Int, ownerUserID > 0 else {
+            throw OmaAPIError(message: "Sign in again before saving an offline sale. The staff account could not be verified.", statusCode: 401)
+        }
         var rows = queuedSales()
         let operationID = payload["operation_id"] as? String ?? UUID().uuidString
         guard !rows.contains(where: { ($0["operation_id"] as? String) == operationID }) else { return }
         let queuedPayload = payload.merging(["offline_origin": true]) { _, new in new }
         var entry: [String: Any] = [
             "operation_id": operationID,
+            "owner_user_id": ownerUserID,
             "payload": queuedPayload,
             "status": "pending",
             "queued_at": Date().timeIntervalSince1970
         ]
         entry["error"] = NSNull()
         rows.append(entry)
-        if let data = try? JSONSerialization.data(withJSONObject: rows) {
-            try? SecureStore.save(data, account: "offline-sales")
-        }
-        notice = "Sale saved securely. It will sync when the phone reconnects."
+        saveQueuedSales(rows)
+        notice = "Sale saved securely for this staff account. It will sync when the phone reconnects."
     }
 
     private func saveQueuedSales(_ rows: [[String: Any]]) {
@@ -506,13 +510,31 @@ final class OmaStore: ObservableObject {
     func syncQueuedSales() async {
         guard writesAllowed else { return }
         let rows = queuedSales()
+        let currentUserID = user?["id"] as? Int ?? 0
         var remaining: [[String: Any]] = []
-        for (index, entry) in rows.enumerated() {
+        for (index, originalEntry) in rows.enumerated() {
+            var entry = originalEntry
             if (entry["status"] as? String) == "conflict" {
                 remaining.append(entry)
                 continue
             }
-            guard let payload = entry["payload"] as? [String: Any] else { continue }
+            let ownerUserID = entry["owner_user_id"] as? Int ?? 0
+            if currentUserID <= 0 || ownerUserID != currentUserID {
+                entry["status"] = "account_mismatch"
+                entry["error"] = "This sale belongs to another staff account. Sign in as the original account to sync it."
+                remaining.append(entry)
+                continue
+            }
+            if (entry["status"] as? String) == "account_mismatch" {
+                entry["status"] = "pending"
+                entry["error"] = NSNull()
+            }
+            guard let payload = entry["payload"] as? [String: Any] else {
+                entry["status"] = "conflict"
+                entry["error"] = "Queued sale payload is missing."
+                remaining.append(entry)
+                continue
+            }
             do {
                 _ = try await request("/v1/sales", method: "POST", body: payload)
             } catch let apiError as OmaAPIError {
@@ -1539,6 +1561,7 @@ private struct OmaOfflineQueueView: View {
                 let entry = store.offlineQueue[index]
                 let operationID = entry["operation_id"] as? String ?? ""
                 let payload = entry["payload"] as? [String: Any] ?? [:]
+                let canRetry = (entry["owner_user_id"] as? Int) == (store.user?["id"] as? Int)
                 VStack(alignment: .leading, spacing: 5) {
                     Text(payload["customer_name"] as? String ?? "Offline sale").font(.headline)
                     Text("Order: \(payload["order_id"] as? String ?? operationID)")
@@ -1549,7 +1572,11 @@ private struct OmaOfflineQueueView: View {
                         Text(error).font(.caption).foregroundStyle(.red)
                     }
                     HStack {
-                        Button("Retry") { Task { await store.retryQueuedSale(operationID) } }
+                        if canRetry {
+                            Button("Retry") { Task { await store.retryQueuedSale(operationID) } }
+                        } else {
+                            Text("Sign in as the original staff account to sync").font(.caption2).foregroundStyle(.secondary)
+                        }
                         Button("Discard", role: .destructive) {
                             discardID = operationID
                             showDiscard = true
