@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - native-android-migration
+      - milestone-2-business-operations
     paths:
       - "native-android/**"
       - ".github/workflows/native-android-validation.yml"
