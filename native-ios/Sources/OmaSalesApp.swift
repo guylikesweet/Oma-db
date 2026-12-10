@@ -828,6 +828,28 @@ final class OmaStore: ObservableObject {
         await refresh()
     }
 
+    func prepareDeliveryLabel(_ id: Int, weightKg: String, dimensions: String, remarks: String) async throws -> URL {
+        guard writesAllowed else { throw OmaAPIError(message: "Production is read-only in this preview.", statusCode: 403) }
+        let operationKey = "delivery-label|\(id)|\(weightKg)|\(dimensions)|\(remarks)"
+        _ = try await request("/v1/deliveries/\(id)/label", method: "POST", body: [
+            "operation_id": pendingOperationID(for: operationKey),
+            "package_weight_kg": weightKg,
+            "package_dimensions": dimensions,
+            "remarks": remarks
+        ])
+        completeOperation(for: operationKey)
+        guard let token else { throw OmaAPIError(message: "Sign in again to download the delivery label.", statusCode: 401) }
+        var download = URLRequest(url: url(for: "/v1/deliveries/\(id)/label.pdf"))
+        download.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        let (data, response) = try await URLSession.shared.data(for: download)
+        guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
+            throw OmaAPIError(message: "The server could not generate this delivery label.", statusCode: (response as? HTTPURLResponse)?.statusCode ?? 502)
+        }
+        let destination = FileManager.default.temporaryDirectory.appendingPathComponent("OmaSales-DeliveryLabel-\(id).pdf")
+        try data.write(to: destination, options: .atomic)
+        return destination
+    }
+
     func updateDelivery(_ id: Int, status: String, courierName: String = "", courierPhone: String = "", recipientName: String = "", proofReference: String = "", failureReason: String = "", historyNote: String = "") async throws {
         guard writesAllowed else { throw OmaAPIError(message: "Production is read-only in this preview.", statusCode: 403) }
         let operationKey = "delivery-status|\(id)|\(status)|\(courierName)|\(courierPhone)|\(recipientName)|\(proofReference)|\(failureReason)|\(historyNote)"
