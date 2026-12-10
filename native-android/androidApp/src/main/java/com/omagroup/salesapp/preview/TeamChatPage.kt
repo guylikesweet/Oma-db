@@ -1,5 +1,14 @@
 package com.omagroup.salesapp.preview
 
+import android.Manifest
+import android.media.MediaRecorder
+import android.net.Uri
+import android.util.Base64
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.DisposableEffect
+import java.io.File
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -48,6 +57,97 @@ internal fun TeamChatPage(
     var editingText by remember { mutableStateOf("") }
     var loadError by remember { mutableStateOf<String?>(null) }
     var loading by remember { mutableStateOf(true) }
+
+    var recorder by remember { mutableStateOf<MediaRecorder?>(null) }
+    var recordingFile by remember { mutableStateOf<File?>(null) }
+    var mediaError by remember { mutableStateOf<String?>(null) }
+
+    fun startVoiceRecording() {
+        try {
+            val file = File(context.cacheDir, "oma-chat-${UUID.randomUUID()}.m4a")
+            val active = MediaRecorder(context)
+            active.setAudioSource(MediaRecorder.AudioSource.MIC)
+            active.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
+            active.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
+            active.setAudioEncodingBitRate(96000)
+            active.setAudioSamplingRate(44100)
+            active.setOutputFile(file.absolutePath)
+            active.prepare()
+            active.start()
+            recorder = active
+            recordingFile = file
+            mediaError = null
+        } catch (error: Exception) {
+            recorder?.release()
+            recorder = null
+            mediaError = error.message ?: "Microphone could not start."
+        }
+    }
+
+    fun stopVoiceRecordingAndSend() {
+        val active = recorder ?: return
+        val file = recordingFile
+        try {
+            active.stop()
+        } catch (_: Exception) {
+            mediaError = "Voice note was too short. Record for at least one second."
+        } finally {
+            active.release()
+            recorder = null
+            recordingFile = null
+        }
+        if (file != null && file.exists() && file.length() > 0) {
+            runTask("Voice note sent") {
+                try {
+                    val bytes = withContext(Dispatchers.IO) { file.readBytes() }
+                    if (bytes.size > 8 * 1024 * 1024) throw IllegalArgumentException("Voice recording exceeds the 8 MB limit.")
+                    withContext(Dispatchers.IO) {
+                        api.sendChatMessage(
+                            draft.trim(), UUID.randomUUID().toString(),
+                            audioBase64 = Base64.encodeToString(bytes, Base64.NO_WRAP),
+                            audioFilename = file.name,
+                            audioMimeType = "audio/mp4"
+                        )
+                    }
+                    draft = ""
+                    refresh()
+                    mediaError = null
+                } finally {
+                    file.delete()
+                }
+            }
+        }
+    }
+
+    val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
+        if (uri != null) {
+            runTask("Photo sent") {
+                val bytes = withContext(Dispatchers.IO) {
+                    context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                        ?: throw IllegalArgumentException("Could not read the selected photo.")
+                }
+                if (bytes.size > 12 * 1024 * 1024) throw IllegalArgumentException("Photo exceeds the 12 MB upload limit.")
+                withContext(Dispatchers.IO) {
+                    api.sendChatMessage(
+                        draft.trim(), UUID.randomUUID().toString(),
+                        attachmentBase64 = Base64.encodeToString(bytes, Base64.NO_WRAP),
+                        attachmentFilename = "chat-photo.jpg"
+                    )
+                }
+                draft = ""
+                refresh()
+            }
+        }
+    }
+
+    val microphonePermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) startVoiceRecording() else mediaError = "Microphone permission is needed to record a voice note."
+    }
+
+    DisposableEffect(Unit) {
+        onDispose { runCatching { recorder?.stop() }; recorder?.release(); recorder = null }
+    }
+
 
     suspend fun refresh() {
         try {
@@ -136,6 +236,12 @@ internal fun TeamChatPage(
                             fontSize = 13.sp,
                             color = MaterialTheme.colorScheme.onSurface
                         )
+                        if (!deleted && message.optString("attachment_url").isNotBlank()) {
+                            ChatPhotoPreview(api, id)
+                        }
+                        if (!deleted && message.optBoolean("has_audio")) {
+                            ChatAudioPlayer(api, id, message.optString("audio_filename").ifBlank { null })
+                        }
                         val reactions = message.optJSONObject("reactions") ?: JSONObject()
                         val mine = message.optJSONArray("my_reactions") ?: JSONArray()
                         Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -206,6 +312,26 @@ internal fun TeamChatPage(
                 TextButton(onClick = { replyTo = null }) { Text("Cancel") }
             }
         }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            TextButton(onClick = { photoPicker.launch("image/*") }, enabled = canWrite && recorder == null) {
+                Text("Attach photo")
+            }
+            TextButton(
+                onClick = {
+                    if (recorder == null) {
+                        if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                            startVoiceRecording()
+                        } else {
+                            microphonePermission.launch(Manifest.permission.RECORD_AUDIO)
+                        }
+                    } else {
+                        stopVoiceRecordingAndSend()
+                    }
+                },
+                enabled = canWrite
+            ) { Text(if (recorder == null) "Record voice" else "Stop & send voice") }
+        }
+        mediaError?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 10.sp) }
         OutlinedTextField(
             value = draft,
             onValueChange = { draft = it },
@@ -214,7 +340,7 @@ internal fun TeamChatPage(
             maxLines = 4,
             enabled = canWrite,
             label = { Text("Message the team") },
-            supportingText = { Text("Use @Annie to ask a business question.") }
+            supportingText = { Text("Use @Annie for business questions. Photos and voice notes can be sent above.") }
         )
         Button(
             onClick = {
