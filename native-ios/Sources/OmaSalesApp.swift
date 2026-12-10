@@ -1765,6 +1765,7 @@ private struct OmaBatchDetailView: View {
     @State private var reminders: [[String: Any]] = []
     @State private var notices: [[String: Any]] = []
     @State private var saleDetails: [Int: [String: Any]] = [:]
+    @State private var shippingPaymentConfirmed = Set<Int>()
     @State private var error: String?
     var body: some View {
         NavigationStack {
@@ -1781,9 +1782,20 @@ private struct OmaBatchDetailView: View {
                             if sale["shipping_payment_settled"] as? Bool == true {
                                 Text("Shipping payment settled").font(.caption).foregroundStyle(.green)
                             } else if hasArrived {
+                                Text("Shipping amount: ₦\(Int((sale["actual_shipping_cost"] as? Double) ?? 0))").font(.caption)
+                                Toggle("I confirmed this customer's shipping payment was received", isOn: Binding(
+                                    get: { shippingPaymentConfirmed.contains(saleID) },
+                                    set: { if $0 { shippingPaymentConfirmed.insert(saleID) } else { shippingPaymentConfirmed.remove(saleID) } }
+                                ))
                                 Button("Confirm shipping payment") {
-                                    Task { do { try await store.settleShipping(saleID: saleID); await load() } catch { self.error = error.localizedDescription } }
-                                }.disabled(!store.writesAllowed)
+                                    Task {
+                                        do {
+                                            try await store.settleShipping(saleID: saleID)
+                                            shippingPaymentConfirmed.remove(saleID)
+                                            await load()
+                                        } catch { self.error = error.localizedDescription }
+                                    }
+                                }.disabled(!store.writesAllowed || !shippingPaymentConfirmed.contains(saleID))
                             } else {
                                 Text("Shipping payment becomes available after batch arrival.").font(.caption).foregroundStyle(.secondary)
                             }
