@@ -81,7 +81,7 @@ class MainActivity : FragmentActivity() {
                 window.decorView.systemUiVisibility = if(darkTheme) 0 else
                     android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or android.view.View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
             }
-            OmaTheme(darkTheme) { OmaSalesNative(OmaApi(this), this, darkTheme) { enabled ->
+            OmaTheme(darkTheme) { OmaSalesNative(OmaApiProvider.create(this), this, darkTheme) { enabled ->
                 darkTheme = enabled
                 preferences.edit().putBoolean("dark_theme", enabled).apply()
             } }
