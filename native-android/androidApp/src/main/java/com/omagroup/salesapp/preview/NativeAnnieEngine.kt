@@ -197,7 +197,7 @@ internal class NativeAnnieEngine private constructor(context: Context) {
             val input = source.optJSONArray(key) ?: return JSONArray()
             val output = JSONArray()
             for (index in 0 until minOf(input.length(), limit)) {
-                input.opt(index)?.let(output::put)
+                if (input.opt(index) != null) output.put(input.opt(index))
             }
             return output
         }
