@@ -386,6 +386,8 @@ private fun DashboardPage(api: OmaApi, runTask: (String?, suspend () -> Unit) ->
 @Composable
 private fun SalesPage(api: OmaApi, runTask: (String?, suspend () -> Unit) -> Unit) {
     var rows by remember { mutableStateOf(JSONArray()) }
+    var hasMoreSales by remember { mutableStateOf(false) }
+    var loadingMoreSales by remember { mutableStateOf(false) }
     var products by remember { mutableStateOf(JSONArray()) }
     var customer by remember { mutableStateOf("") }
     var phone by remember { mutableStateOf("") }
@@ -407,7 +409,7 @@ private fun SalesPage(api: OmaApi, runTask: (String?, suspend () -> Unit) -> Uni
     val cart = remember { mutableStateListOf<CartLine>() }
     var searchQuery by remember { mutableStateOf("") }
     var showCreate by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { runTask(null) { rows = withContext(Dispatchers.IO) { api.sales() }; products = withContext(Dispatchers.IO) { api.products() } } }
+    LaunchedEffect(Unit) { runTask(null) { rows = withContext(Dispatchers.IO) { api.sales() }; hasMoreSales = rows.length() == 100; products = withContext(Dispatchers.IO) { api.products() } } }
     LaunchedEffect(saleType, selectedProduct) {
         val selected = products.findProduct(selectedProduct)
         if(selected != null) {
@@ -421,7 +423,7 @@ private fun SalesPage(api: OmaApi, runTask: (String?, suspend () -> Unit) -> Uni
         }
     }
     val saleRecords = (0 until rows.length()).mapNotNull { rows.optJSONObject(it) }
-    val filteredSales = saleRecords.filter { it.optString("customer_name").contains(searchQuery, true) || it.optString("order_id").contains(searchQuery, true) }
+    val filteredSales = saleRecords.filter { it.optString("customer_name").contains(searchQuery, true) || it.optString("order_id").contains(searchQuery, true) || it.optString("customer_phone").contains(searchQuery, true) }
     val knownCustomers = saleRecords.filter { it.optString("customer_name").isNotBlank() }
         .distinctBy { it.optString("customer_phone").ifBlank { it.optString("customer_name") } }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -621,7 +623,28 @@ private fun SalesPage(api: OmaApi, runTask: (String?, suspend () -> Unit) -> Uni
                 }
             }
         }
-        item { OutlinedButton(onClick = { runTask(null) { rows = withContext(Dispatchers.IO) { api.sales() } } }) { Text("Refresh sales") } }
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { runTask(null) { rows = withContext(Dispatchers.IO) { api.sales() }; hasMoreSales = rows.length() == 100 } }) { Text("Refresh sales") }
+                if(hasMoreSales) OutlinedButton(enabled = !loadingMoreSales, onClick = {
+                    loadingMoreSales = true
+                    runTask(null) {
+                        try {
+                            val next = withContext(Dispatchers.IO) { api.sales(offset = rows.length()) }
+                            val known = (0 until rows.length()).mapNotNull { rows.optJSONObject(it)?.optInt("id") }.toSet()
+                            val merged = JSONArray()
+                            for(i in 0 until rows.length()) merged.put(rows.opt(i))
+                            for(i in 0 until next.length()) {
+                                val sale = next.optJSONObject(i) ?: continue
+                                if(sale.optInt("id") !in known) merged.put(sale)
+                            }
+                            rows = merged
+                            hasMoreSales = next.length() == 100
+                        } finally { loadingMoreSales = false }
+                    }
+                }) { Text(if(loadingMoreSales) "Loading…" else "Load more") }
+            }
+        }
     }
 }
 
