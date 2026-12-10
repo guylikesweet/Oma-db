@@ -31,6 +31,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -185,6 +186,7 @@ private fun OmaSalesNative(api: OmaApi, activity: FragmentActivity, darkTheme: B
                         if(!wideLayout) NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
                             listOf(Page.HOME, Page.SALES, Page.PRODUCTS, Page.REPORTS, Page.SETTINGS).forEach { item ->
                                 NavigationBarItem(
+                                    modifier = Modifier.testTag("nav_${item.name.lowercase()}"),
                                     selected = page == item, onClick = { page = item },
                                     icon = { Text(when(item) { Page.HOME -> "⌂"; Page.SALES -> "₦"; Page.PRODUCTS -> "▦"; Page.REPORTS -> "▤"; else -> "•••" }, fontSize = 17.sp) },
                                     label = { Text(item.title, fontSize = 10.sp) }
@@ -197,6 +199,7 @@ private fun OmaSalesNative(api: OmaApi, activity: FragmentActivity, darkTheme: B
                         if(wideLayout) NavigationRail(containerColor = MaterialTheme.colorScheme.surface) {
                             listOf(Page.HOME, Page.SALES, Page.PRODUCTS, Page.REPORTS, Page.SETTINGS).forEach { item ->
                                 NavigationRailItem(
+                                    modifier = Modifier.testTag("nav_${item.name.lowercase()}"),
                                     selected = page == item, onClick = { page = item },
                                     icon = { Text(when(item) { Page.HOME -> "⌂"; Page.SALES -> "₦"; Page.PRODUCTS -> "▦"; Page.REPORTS -> "▤"; else -> "•••" }, fontSize = 17.sp) },
                                     label = { Text(item.title, fontSize = 10.sp) }
