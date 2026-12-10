@@ -1390,20 +1390,357 @@ private struct OmaMoreView: View {
     var body: some View {
         NavigationStack {
             List {
-                LabeledContent("Signed in as", value: store.username)
-                LabeledContent("Role", value: store.isAdmin ? "Administrator" : "Staff")
-                LabeledContent("Shared rules", value: SharedNativeRules.shared.versionLabel())
-                LabeledContent("Production writes", value: store.writesAllowed ? "Enabled for staging" : "Disabled")
-                LabeledContent("Connection", value: store.offlineMode ? "Offline cache" : "Online")
-                LabeledContent("Cached change events", value: String(store.cachedChangeCount))
-                LabeledContent("Pending offline sales", value: String(store.queuedSaleCount))
-                LabeledContent("Offline conflicts", value: String(store.conflictedSaleCount))
-                if let notice = store.notice { Text(notice).foregroundStyle(.green) }
-                if let error = store.error { Text(error).foregroundStyle(.red) }
-                Button("Refresh business data") { Task { await store.refresh() } }
-                Button("Sign out", role: .destructive) { store.logout() }
+                Section("Account") {
+                    LabeledContent("Signed in as", value: store.username)
+                    LabeledContent("Role", value: store.isAdmin ? "Administrator" : "Staff")
+                    NavigationLink("Profile and password") { OmaProfileView() }
+                }
+                Section("Business workspace") {
+                    NavigationLink("Reports") { OmaReportsView() }
+                    NavigationLink("Stock history") { OmaStockHistoryView() }
+                    if store.isAdmin {
+                        NavigationLink("Team and staff") { OmaStaffView() }
+                        NavigationLink("Audit log") { OmaAuditView() }
+                        NavigationLink("Business settings") { OmaSettingsView() }
+                        NavigationLink("Notification diagnostics") { OmaNotificationDiagnosticsView() }
+                    }
+                }
+                Section("App status") {
+                    LabeledContent("Shared rules", value: SharedNativeRules.shared.versionLabel())
+                    LabeledContent("Production writes", value: store.writesAllowed ? "Enabled for staging" : "Disabled")
+                    LabeledContent("Connection", value: store.offlineMode ? "Offline cache" : "Online")
+                    LabeledContent("Cached change events", value: String(store.cachedChangeCount))
+                    LabeledContent("Pending offline sales", value: String(store.queuedSaleCount))
+                    LabeledContent("Offline conflicts", value: String(store.conflictedSaleCount))
+                    if let notice = store.notice { Text(notice).foregroundStyle(.green) }
+                    if let error = store.error { Text(error).foregroundStyle(.red) }
+                    Button("Refresh business data") { Task { await store.refresh() } }
+                    Button("Sign out", role: .destructive) { store.logout() }
+                }
             }
             .navigationTitle("More")
         }
     }
 }
+
+private struct OmaProfileView: View {
+    @EnvironmentObject private var store: OmaStore
+    @State private var username = ""
+    @State private var currentPassword = ""
+    @State private var newPassword = ""
+    @State private var confirmPassword = ""
+    @State private var photoSelection: PhotosPickerItem?
+    @State private var error: String?
+    @State private var notice: String?
+
+    var body: some View {
+        Form {
+            Section("Profile") {
+                TextField("Username", text: $username)
+                PhotosPicker(selection: $photoSelection, matching: .images) {
+                    Label("Change profile photo", systemImage: "person.crop.circle")
+                }
+                Button("Save profile") {
+                    Task {
+                        do {
+                            try await store.updateProfile(username: username)
+                            notice = "Profile updated."
+                            error = nil
+                        } catch { self.error = error.localizedDescription }
+                    }
+                }.disabled(!store.writesAllowed || username.trimmingCharacters(in: .whitespaces).isEmpty)
+            }
+            Section("Change password") {
+                SecureField("Current password", text: $currentPassword)
+                SecureField("New password (8+ characters)", text: $newPassword)
+                SecureField("Confirm new password", text: $confirmPassword)
+                Button("Change password") {
+                    Task {
+                        guard newPassword.count >= 8 else { error = "New password must contain at least 8 characters."; return }
+                        guard newPassword == confirmPassword else { error = "The new passwords do not match."; return }
+                        do {
+                            try await store.changePassword(current: currentPassword, next: newPassword)
+                            currentPassword = ""; newPassword = ""; confirmPassword = ""
+                            notice = "Password changed. Your current session was refreshed."
+                            error = nil
+                        } catch { self.error = error.localizedDescription }
+                    }
+                }.disabled(!store.writesAllowed || currentPassword.isEmpty || newPassword.isEmpty || confirmPassword.isEmpty)
+            }
+            if let notice { Text(notice).foregroundStyle(.green) }
+            if let error { Text(error).foregroundStyle(.red) }
+        }
+        .navigationTitle("Profile")
+        .task { username = store.profile["username"] as? String ?? store.username }
+        .onChange(of: photoSelection) { _, selection in
+            guard let selection else { return }
+            Task {
+                do {
+                    guard let data = try await selection.loadTransferable(type: Data.self),
+                          let image = UIImage(data: data),
+                          let jpeg = image.jpegData(compressionQuality: 0.72) else {
+                        throw OmaAPIError(message: "The selected photo could not be read.", statusCode: 400)
+                    }
+                    guard jpeg.count <= 4 * 1024 * 1024 else { throw OmaAPIError(message: "Profile photo exceeds the 4 MB upload limit.", statusCode: 413) }
+                    try await store.updateProfile(username: username, photoBase64: jpeg.base64EncodedString())
+                    notice = "Profile photo updated."
+                    photoSelection = nil
+                } catch { self.error = error.localizedDescription }
+            }
+        }
+    }
+}
+
+private struct OmaStaffView: View {
+    @EnvironmentObject private var store: OmaStore
+    @State private var showCreate = false
+    @State private var error: String?
+    var body: some View {
+        List {
+            if let error { Text(error).foregroundStyle(.red) }
+            ForEach(store.users.indices, id: \.self) { index in
+                let staff = store.users[index]
+                let id = staff["id"] as? Int ?? 0
+                let isPrimary = staff["is_primary_admin"] as? Bool ?? false
+                let isSelf = id == (store.user?["id"] as? Int ?? -1)
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(staff["username"] as? String ?? "Staff").font(.headline)
+                    Text("\((staff["role"] as? String ?? "staff").capitalized) · \((staff["is_active"] as? Bool ?? false) ? "Active" : "Inactive")")
+                        .font(.caption).foregroundStyle(.secondary)
+                    if !isPrimary && !isSelf {
+                        Menu("Manage account") {
+                            Button("Make administrator") { update(id, ["role": "admin"]) }
+                            Button("Set as staff") { update(id, ["role": "staff"]) }
+                            Button((staff["is_active"] as? Bool ?? false) ? "Deactivate" : "Activate") {
+                                update(id, ["is_active": !(staff["is_active"] as? Bool ?? false)])
+                            }
+                            Button("Delete user", role: .destructive) {
+                                Task { do { try await store.deleteUser(id) } catch { self.error = error.localizedDescription } }
+                            }
+                        }
+                    } else if isSelf {
+                        Text("Your own role cannot be changed here.").font(.caption2).foregroundStyle(.secondary)
+                    } else {
+                        Text("Primary administrator account").font(.caption2).foregroundStyle(.secondary)
+                    }
+                }
+            }
+        }
+        .navigationTitle("Team and staff")
+        .toolbar { ToolbarItem(placement: .topBarTrailing) { Button { showCreate = true } label: { Image(systemName: "plus") }.disabled(!store.writesAllowed) } }
+        .sheet(isPresented: $showCreate) { OmaNewStaffView() }
+        .refreshable { await store.refresh() }
+    }
+
+    private func update(_ id: Int, _ values: [String: Any]) {
+        Task {
+            do { try await store.updateUser(id, values: values) }
+            catch { self.error = error.localizedDescription }
+        }
+    }
+}
+
+private struct OmaNewStaffView: View {
+    @EnvironmentObject private var store: OmaStore
+    @Environment(\.dismiss) private var dismiss
+    @State private var username = ""
+    @State private var password = ""
+    @State private var role = "staff"
+    @State private var error: String?
+    @State private var busy = false
+    var body: some View {
+        NavigationStack {
+            Form {
+                TextField("Username", text: $username)
+                SecureField("Temporary password (8+ characters)", text: $password)
+                Picker("Role", selection: $role) {
+                    Text("Staff").tag("staff")
+                    Text("Administrator").tag("admin")
+                }
+                if let error { Text(error).foregroundStyle(.red) }
+                Button(busy ? "Creating…" : "Create account") {
+                    Task {
+                        busy = true
+                        defer { busy = false }
+                        do {
+                            try await store.createUser(username: username, password: password, role: role)
+                            dismiss()
+                        } catch { self.error = error.localizedDescription }
+                    }
+                }
+                .disabled(!store.writesAllowed || busy || username.trimmingCharacters(in: .whitespaces).isEmpty || password.count < 8)
+            }
+            .navigationTitle("New staff account")
+            .toolbar { ToolbarItem(placement: .topBarLeading) { Button("Cancel") { dismiss() } } }
+        }
+    }
+}
+
+private struct OmaAuditView: View {
+    @EnvironmentObject private var store: OmaStore
+    var body: some View {
+        List(store.auditEvents.indices, id: \.self) { index in
+            let item = store.auditEvents[index]
+            VStack(alignment: .leading, spacing: 4) {
+                Text(item["action"] as? String ?? "Audit event").font(.headline)
+                Text("\(item["username"] as? String ?? "User") · \(item["target_type"] as? String ?? "Record") #\(item["target_id"] as? Int ?? 0)")
+                    .font(.caption).foregroundStyle(.secondary)
+                Text(item["created_at"] as? String ?? "").font(.caption2).foregroundStyle(.secondary)
+            }
+        }
+        .navigationTitle("Audit log")
+        .refreshable { await store.refresh() }
+    }
+}
+
+private struct OmaReportsView: View {
+    @EnvironmentObject private var store: OmaStore
+    @State private var startDate = Calendar.current.date(byAdding: .day, value: -29, to: Date()) ?? Date()
+    @State private var endDate = Date()
+    @State private var salesReport: [String: Any] = [:]
+    @State private var shippingRows: [[String: Any]] = []
+    @State private var inventoryRows: [[String: Any]] = []
+    @State private var error: String?
+
+    var body: some View {
+        Form {
+            Section("Reporting period") {
+                DatePicker("From", selection: $startDate, displayedComponents: .date)
+                DatePicker("To", selection: $endDate, displayedComponents: .date)
+                Button("Generate reports") {
+                    Task {
+                        do {
+                            let formatter = DateFormatter()
+                            formatter.locale = Locale(identifier: "en_US_POSIX")
+                            formatter.dateFormat = "yyyy-MM-dd"
+                            salesReport = try await store.salesReport(startDate: formatter.string(from: startDate), endDate: formatter.string(from: endDate))
+                            shippingRows = try await store.shippingReport()
+                            inventoryRows = try await store.inventoryReport()
+                            error = nil
+                        } catch { self.error = error.localizedDescription }
+                    }
+                }
+            }
+            if let totals = salesReport["totals"] as? [String: Any] {
+                Section("Sales summary") {
+                    LabeledContent("Sales total", value: money(totals["total"]))
+                    LabeledContent("Subtotal", value: money(totals["subtotal"]))
+                    LabeledContent("Estimated shipping", value: money(totals["estimated_shipping"]))
+                    LabeledContent("Actual shipping", value: money(totals["actual_shipping"]))
+                    LabeledContent("Sales records", value: String((salesReport["sales"] as? [[String: Any]])?.count ?? 0))
+                }
+            }
+            Section("Other report totals") {
+                LabeledContent("Shipping records", value: String(shippingRows.count))
+                LabeledContent("Inventory products", value: String(inventoryRows.count))
+            }
+            if let error { Text(error).foregroundStyle(.red) }
+        }
+        .navigationTitle("Reports")
+    }
+
+    private func money(_ value: Any?) -> String {
+        let number = (value as? NSNumber)?.doubleValue ?? 0
+        return "₦" + NumberFormatter.localizedString(from: NSNumber(value: number), number: .decimal)
+    }
+}
+
+private struct OmaSettingsView: View {
+    @EnvironmentObject private var store: OmaStore
+    @State private var businessName = ""
+    @State private var businessPhone = ""
+    @State private var address = ""
+    @State private var bankName = ""
+    @State private var accountNumber = ""
+    @State private var accountName = ""
+    @State private var instagram = ""
+    @State private var error: String?
+    @State private var notice: String?
+    var body: some View {
+        Form {
+            Section("Business") {
+                TextField("Business name", text: $businessName)
+                TextField("Business phone", text: $businessPhone)
+                TextField("Business address", text: $address, axis: .vertical)
+                TextField("Instagram handle", text: $instagram)
+            }
+            Section("Bank details") {
+                TextField("Bank name", text: $bankName)
+                TextField("Account number", text: $accountNumber).keyboardType(.numberPad)
+                TextField("Account name", text: $accountName)
+            }
+            Button("Save business settings") {
+                Task {
+                    do {
+                        try await store.updateSettings([
+                            "business_name": businessName,
+                            "business_phone": businessPhone,
+                            "business_address": address,
+                            "instagram_handle": instagram,
+                            "bank_name": bankName,
+                            "bank_account_number": accountNumber,
+                            "bank_account_name": accountName
+                        ])
+                        notice = "Settings saved."
+                        error = nil
+                    } catch { self.error = error.localizedDescription }
+                }
+            }.disabled(!store.writesAllowed)
+            if let notice { Text(notice).foregroundStyle(.green) }
+            if let error { Text(error).foregroundStyle(.red) }
+        }
+        .navigationTitle("Business settings")
+        .task {
+            businessName = store.settings["business_name"] as? String ?? ""
+            businessPhone = store.settings["business_phone"] as? String ?? ""
+            address = store.settings["business_address"] as? String ?? ""
+            instagram = store.settings["instagram_handle"] as? String ?? ""
+            bankName = store.settings["bank_name"] as? String ?? ""
+            accountNumber = store.settings["bank_account_number"] as? String ?? ""
+            accountName = store.settings["bank_account_name"] as? String ?? ""
+        }
+    }
+}
+
+private struct OmaStockHistoryView: View {
+    @EnvironmentObject private var store: OmaStore
+    var body: some View {
+        List(store.stockEvents.indices, id: \.self) { index in
+            let item = store.stockEvents[index]
+            VStack(alignment: .leading, spacing: 4) {
+                Text(item["product_name"] as? String ?? "Stock adjustment").font(.headline)
+                Text("\(item["change_qty"] as? Int ?? 0) · \(item["reason"] as? String ?? "No reason")")
+                    .font(.caption).foregroundStyle(.secondary)
+                Text(item["created_at"] as? String ?? "").font(.caption2).foregroundStyle(.secondary)
+            }
+        }
+        .navigationTitle("Stock history")
+        .refreshable { await store.refresh() }
+    }
+}
+
+private struct OmaNotificationDiagnosticsView: View {
+    @EnvironmentObject private var store: OmaStore
+    @State private var diagnostics: [String: Any] = [:]
+    @State private var error: String?
+    var body: some View {
+        List {
+            ForEach(diagnostics.keys.sorted(), id: \.self) { key in
+                LabeledContent(key, value: String(describing: diagnostics[key] ?? ""))
+            }
+            if let error { Text(error).foregroundStyle(.red) }
+            Button("Refresh diagnostics") {
+                Task {
+                    do { diagnostics = try await store.notificationDiagnostic(); error = nil }
+                    catch { self.error = error.localizedDescription }
+                }
+            }
+        }
+        .navigationTitle("Notification diagnostics")
+        .task {
+            do { diagnostics = try await store.notificationDiagnostic() }
+            catch { error = error.localizedDescription }
+        }
+    }
+}
+
