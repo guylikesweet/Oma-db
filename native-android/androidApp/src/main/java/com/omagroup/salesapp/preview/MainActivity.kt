@@ -246,7 +246,7 @@ private fun OmaSalesNative(api: OmaApi, activity: FragmentActivity, darkTheme: B
                                 if (error != null) MessageStrip(error!!, true) { error = null }
                                 if (notice != null) MessageStrip(notice!!, false) { notice = null }
                                 when(page) {
-                                    Page.HOME -> DashboardPage(api, ::runTask)
+                                    Page.HOME -> DashboardPage(api, user!!, ::runTask)
                                     Page.SALES -> SalesPage(api, user!!, ::runTask)
                                     Page.PRODUCTS -> ProductsPage(api, user!!, ::runTask)
                                     Page.OPERATIONS -> OperationsPage(api, user!!, ::runTask)
@@ -328,7 +328,7 @@ private fun Brand() {
 }
 
 @Composable
-private fun DashboardPage(api: OmaApi, runTask: (String?, suspend () -> Unit) -> Unit) {
+private fun DashboardPage(api: OmaApi, user: JSONObject, runTask: (String?, suspend () -> Unit) -> Unit) {
     val context = LocalContext.current
     var data by remember { mutableStateOf<JSONObject?>(null) }
     var recentSales by remember { mutableStateOf(JSONArray()) }
@@ -338,7 +338,7 @@ private fun DashboardPage(api: OmaApi, runTask: (String?, suspend () -> Unit) ->
                 data = withContext(Dispatchers.IO) { api.dashboard() }
                 recentSales = withContext(Dispatchers.IO) { api.sales() }
             } catch (_: Exception) {
-                val cached = NativeOfflineStore.snapshot(context)
+                val cached = NativeOfflineStore.snapshot(context, user.optInt("id"))
                 data = cached.optJSONObject("dashboard")
                 recentSales = cached.optJSONArray("sales") ?: JSONArray()
             }
@@ -453,7 +453,7 @@ private fun SalesPage(api: OmaApi, currentUser: JSONObject, runTask: (String?, s
                 hasMoreSales = rows.length() == 100
                 products = withContext(Dispatchers.IO) { api.products() }
             } catch (_: Exception) {
-                val cached = NativeOfflineStore.snapshot(context)
+                val cached = NativeOfflineStore.snapshot(context, currentUser.optInt("id"))
                 rows = cached.optJSONArray("sales") ?: JSONArray()
                 products = cached.optJSONArray("products") ?: JSONArray()
                 hasMoreSales = false
@@ -813,7 +813,7 @@ private fun ProductsPage(api: OmaApi, user: JSONObject, runTask: (String?, suspe
             try {
                 rows = withContext(Dispatchers.IO) { api.products() }
             } catch (_: Exception) {
-                rows = NativeOfflineStore.snapshot(context).optJSONArray("products") ?: JSONArray()
+                rows = NativeOfflineStore.snapshot(context, user.optInt("id")).optJSONArray("products") ?: JSONArray()
             }
         }
     }

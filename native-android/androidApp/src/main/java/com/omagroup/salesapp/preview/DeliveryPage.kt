@@ -79,7 +79,7 @@ internal fun DeliveryPage(
             suggestions = withContext(Dispatchers.IO) { api.deliverySuggestions() }
             deliveries = withContext(Dispatchers.IO) { api.deliveries() }
         } catch (_: Exception) {
-            val cached = NativeOfflineStore.snapshot(context)
+            val cached = NativeOfflineStore.snapshot(context, user.optInt("id"))
             readySales = cached.optJSONArray("ready_deliveries") ?: JSONArray()
             suggestions = cached.optJSONArray("delivery_suggestions") ?: JSONArray()
             deliveries = cached.optJSONArray("deliveries") ?: JSONArray()

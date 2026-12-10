@@ -70,9 +70,12 @@ internal object NativeOfflineStore {
         TokenVault.saveSecureValueDurable(context, LAST_SYNC_KEY, System.currentTimeMillis().toString())
     }
 
-    fun snapshot(context: Context): JSONObject =
-        runCatching { JSONObject(TokenVault.readSecureValue(context, SNAPSHOT_KEY) ?: "{}") }
+    fun snapshot(context: Context, ownerUserId: Int): JSONObject {
+        if (ownerUserId <= 0) return JSONObject()
+        val snapshot = runCatching { JSONObject(TokenVault.readSecureValue(context, SNAPSHOT_KEY) ?: "{}") }
             .getOrElse { JSONObject() }
+        return if (snapshot.optInt("owner_user_id", 0) == ownerUserId) snapshot else JSONObject()
+    }
 
     fun lastSync(context: Context): Long =
         TokenVault.readSecureValue(context, LAST_SYNC_KEY)?.toLongOrNull() ?: 0L
@@ -205,6 +208,7 @@ internal object NativeOfflineSync {
             fun safeArray(block: () -> JSONArray): JSONArray = runCatching(block).getOrElse { JSONArray() }
             fun safeObject(block: () -> JSONObject): JSONObject = runCatching(block).getOrElse { JSONObject() }
             val snapshot = JSONObject()
+                .put("owner_user_id", currentUserId)
                 .put("products", safeArray { api.products() })
                 .put("sales", safeArray { api.sales(limit = 100) })
                 .put("batches", safeArray { api.batches() })

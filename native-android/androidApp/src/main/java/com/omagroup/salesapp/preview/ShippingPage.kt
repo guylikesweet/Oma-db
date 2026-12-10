@@ -81,7 +81,7 @@ internal fun ShippingPage(
             seaRates = withContext(Dispatchers.IO) { api.monthlyShippingRates() }
             airRates = withContext(Dispatchers.IO) { api.monthlyAirRates() }
         } catch (_: Exception) {
-            val cached = NativeOfflineStore.snapshot(context)
+            val cached = NativeOfflineStore.snapshot(context, user.optInt("id"))
             sales = cached.optJSONArray("sales") ?: JSONArray()
             batches = cached.optJSONArray("batches") ?: JSONArray()
             seaRates = cached.optJSONArray("sea_rates") ?: JSONArray()
