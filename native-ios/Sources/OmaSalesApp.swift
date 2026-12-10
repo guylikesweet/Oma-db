@@ -61,6 +61,10 @@ final class OmaStore: ObservableObject {
     @Published var products: [[String: Any]] = []
     @Published var batches: [[String: Any]] = []
     @Published var deliveries: [[String: Any]] = []
+    @Published var readyDeliveries: [[String: Any]] = []
+    @Published var deliverySuggestions: [[String: Any]] = []
+    @Published var seaRates: [[String: Any]] = []
+    @Published var airRates: [[String: Any]] = []
     @Published var messages: [[String: Any]] = []
     @Published var error: String?
     @Published var notice: String?
@@ -207,10 +211,14 @@ final class OmaStore: ObservableObject {
             products = try await request("/v1/products") as? [[String: Any]] ?? []
             batches = try await request("/v1/batches") as? [[String: Any]] ?? []
             deliveries = try await request("/v1/deliveries") as? [[String: Any]] ?? []
+            readyDeliveries = try await request("/v1/deliveries/ready") as? [[String: Any]] ?? []
+            deliverySuggestions = try await request("/v1/deliveries/suggestions") as? [[String: Any]] ?? []
+            seaRates = try await request("/v1/monthly-shipping-rates") as? [[String: Any]] ?? []
+            airRates = try await request("/v1/monthly-air-rates") as? [[String: Any]] ?? []
             messages = try await request("/v1/chat/messages?limit=100") as? [[String: Any]] ?? []
             writeProtectedCache([
                 "sales": sales, "products": products, "batches": batches,
-                "deliveries": deliveries, "messages": messages, "cached_at": Date().timeIntervalSince1970
+                "deliveries": deliveries, "ready_deliveries": readyDeliveries, "delivery_suggestions": deliverySuggestions, "sea_rates": seaRates, "air_rates": airRates, "messages": messages, "cached_at": Date().timeIntervalSince1970
             ], filename: "snapshot.json")
             offlineMode = false
             error = nil
@@ -220,6 +228,10 @@ final class OmaStore: ObservableObject {
                 products = cached["products"] as? [[String: Any]] ?? []
                 batches = cached["batches"] as? [[String: Any]] ?? []
                 deliveries = cached["deliveries"] as? [[String: Any]] ?? []
+                readyDeliveries = cached["ready_deliveries"] as? [[String: Any]] ?? []
+                deliverySuggestions = cached["delivery_suggestions"] as? [[String: Any]] ?? []
+                seaRates = cached["sea_rates"] as? [[String: Any]] ?? []
+                airRates = cached["air_rates"] as? [[String: Any]] ?? []
                 messages = cached["messages"] as? [[String: Any]] ?? []
                 offlineMode = true
             }
@@ -346,23 +358,84 @@ final class OmaStore: ObservableObject {
         saveQueuedSales(remaining)
     }
 
+    func createBatch(name: String, transportMode: String, notes: String, saleIDs: [Int], discounts: [String: Any]) async throws {
+        guard writesAllowed else { throw OmaAPIError(message: "Production is read-only in this preview.", statusCode: 403) }
+        _ = try await request("/v1/batches", method: "POST", body: [
+            "operation_id": UUID().uuidString,
+            "name": name,
+            "transport_mode": transportMode,
+            "notes": notes,
+            "sale_ids": saleIDs,
+            "shared_space_discounts": discounts
+        ])
+        await refresh()
+    }
+
+    func createSeaRate(_ rate: String) async throws {
+        guard writesAllowed else { throw OmaAPIError(message: "Production is read-only in this preview.", statusCode: 403) }
+        _ = try await request("/v1/monthly-shipping-rates", method: "POST", body: [
+            "operation_id": UUID().uuidString, "rate_per_cbm": rate
+        ])
+        await refresh()
+    }
+
+    func createAirRate(type: String, rate: String) async throws {
+        guard writesAllowed else { throw OmaAPIError(message: "Production is read-only in this preview.", statusCode: 403) }
+        _ = try await request("/v1/monthly-air-rates", method: "POST", body: [
+            "operation_id": UUID().uuidString, "rate_type": type, "rate_per_kg": rate
+        ])
+        await refresh()
+    }
+
+    func settleShipping(saleID: Int) async throws {
+        guard writesAllowed else { throw OmaAPIError(message: "Production is read-only in this preview.", statusCode: 403) }
+        _ = try await request("/v1/sales/\(saleID)/settle-shipping", method: "POST", body: ["operation_id": UUID().uuidString])
+        await refresh()
+    }
+
+    func batchDetail(_ id: Int) async throws -> [String: Any] {
+        try await request("/v1/batches/\(id)") as? [String: Any] ?? [:]
+    }
+
+    func batchReminders(_ id: Int) async throws -> [[String: Any]] {
+        try await request("/v1/batches/\(id)/payment-reminders") as? [[String: Any]] ?? []
+    }
+
+    func batchArrivalNotices(_ id: Int) async throws -> [[String: Any]] {
+        try await request("/v1/batches/\(id)/arrival-notices") as? [[String: Any]] ?? []
+    }
+
+    func createDelivery(saleIDs: [Int], method: String, address: String, notes: String, courierName: String, courierPhone: String) async throws {
+        guard writesAllowed else { throw OmaAPIError(message: "Production is read-only in this preview.", statusCode: 403) }
+        _ = try await request("/v1/deliveries", method: "POST", body: [
+            "operation_id": UUID().uuidString,
+            "sale_ids": saleIDs,
+            "method": method,
+            "delivery_address": address,
+            "notes": notes,
+            "courier_name": courierName,
+            "courier_phone": courierPhone
+        ])
+        await refresh()
+    }
+
     func arriveBatch(_ id: Int) async throws {
         guard writesAllowed && isAdmin else { throw OmaAPIError(message: "Administrator access and a staging API are required.", statusCode: 403) }
         _ = try await request("/v1/batches/\(id)/arrive", method: "POST", body: ["operation_id": UUID().uuidString])
         await refresh()
     }
 
-    func updateDelivery(_ id: Int, status: String) async throws {
+    func updateDelivery(_ id: Int, status: String, courierName: String = "", courierPhone: String = "", recipientName: String = "", proofReference: String = "", failureReason: String = "", historyNote: String = "") async throws {
         guard writesAllowed else { throw OmaAPIError(message: "Production is read-only in this preview.", statusCode: 403) }
         _ = try await request("/v1/deliveries/\(id)/status", method: "POST", body: [
             "operation_id": UUID().uuidString,
             "status": status,
-            "courier_name": "",
-            "courier_phone": "",
-            "recipient_name": "",
-            "proof_reference": "",
-            "failure_reason": "",
-            "history_note": "Updated from OmaSales iPhone preview"
+            "courier_name": courierName,
+            "courier_phone": courierPhone,
+            "recipient_name": recipientName,
+            "proof_reference": proofReference,
+            "failure_reason": failureReason,
+            "history_note": historyNote
         ])
         await refresh()
     }
