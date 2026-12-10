@@ -90,6 +90,8 @@ Shipping rules:
 - [x] Model download uses HTTP Range resume, private app storage, minimum-size/header checks and SHA-256 validation.
 - [x] Native JNI/llama.cpp build integration and a runtime library smoke test are present.
 - [x] Chat API contract tests are present.
+- [x] iPhone @Annie messages use Oma's deterministic server-side business rules; this path does not call a paid external model provider or web search.
+- [ ] The downloadable GGUF on-device inference runtime is currently Android-only; iPhone uses the server-side deterministic Annie path, not local GGUF inference.
 
 ### Validation still required
 - [ ] Verify actual model download/resume/checksum with the pinned model artifact on a real Android device and a weak/interrupted network.
