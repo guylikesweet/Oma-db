@@ -1,5 +1,6 @@
 import SwiftUI
 import Foundation
+import CryptoKit
 import Security
 import CoreFoundation
 import LocalAuthentication
@@ -134,6 +135,26 @@ final class OmaStore: ObservableObject {
         return baseURL.host != "oma-db.onrender.com" || enabled
     }
     var username: String { user?["username"] as? String ?? "Staff" }
+
+    private func operationKeychainAccount(for key: String) -> String {
+        let ownerID = user?["id"] as? Int ?? 0
+        let digest = SHA256.hash(data: Data(key.utf8)).map { String(format: "%02x", $0) }.joined()
+        return "pending_operation_\(ownerID)_\(digest)"
+    }
+
+    private func pendingOperationID(for key: String) -> String {
+        let account = operationKeychainAccount(for: key)
+        if let saved = SecureStore.read(account), let value = String(data: saved, encoding: .utf8), !value.isEmpty {
+            return value
+        }
+        let value = UUID().uuidString
+        try? SecureStore.save(Data(value.utf8), account: account)
+        return value
+    }
+
+    private func completeOperation(for key: String) {
+        SecureStore.remove(operationKeychainAccount(for: key))
+    }
     var queuedSaleCount: Int { queuedSales().filter { ($0["status"] as? String) == "pending" }.count }
     var conflictedSaleCount: Int { queuedSales().filter { ($0["status"] as? String) == "conflict" || ($0["status"] as? String) == "account_mismatch" }.count }
     var offlineQueue: [[String: Any]] { queuedSales() }
