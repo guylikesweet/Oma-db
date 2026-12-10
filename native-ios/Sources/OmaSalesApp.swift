@@ -1081,11 +1081,6 @@ private struct OmaNewProductView: View {
             }
             .navigationTitle("New product")
             .toolbar { ToolbarItem(placement: .topBarLeading) { Button("Cancel") { dismiss() } } }
-            .onChange(of: store.notificationChatMessageID) { _, newValue in
-                guard newValue != nil else { return }
-                Task { await store.refresh() }
-                store.notificationChatMessageID = nil
-            }
             .onChange(of: photoSelection) { _, selection in
                 guard let selection else { return }
                 Task {
@@ -1803,6 +1798,11 @@ private struct OmaChatView: View {
             }
             .navigationTitle("Team chat")
             .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Refresh") { Task { await store.refresh() } } } } }
+            .onChange(of: store.notificationChatMessageID) { _, newValue in
+                guard newValue != nil else { return }
+                Task { await store.refresh() }
+                store.notificationChatMessageID = nil
+            }
             .onChange(of: photoSelection) { _, selection in
                 guard let selection else { return }
                 Task {
