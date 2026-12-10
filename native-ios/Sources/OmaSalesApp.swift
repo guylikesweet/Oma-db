@@ -1951,15 +1951,17 @@ private struct OmaChatMessageRow: View {
         .padding(.vertical, 4)
         .contextMenu {
             Button("Reply", systemImage: "arrowshape.turn.up.left", action: onReply)
-            Button("👍") { toggleReaction("👍") }
-            Button("❤️") { toggleReaction("❤️") }
-            Button("😂") { toggleReaction("😂") }
-            if (message["sender_user_id"] as? Int) == (store.user?["id"] as? Int) && store.writesAllowed {
-                Button("Edit", systemImage: "pencil") {
-                    editedContent = message["content"] as? String ?? ""
-                    showEdit = true
+            if store.writesAllowed {
+                Button("👍") { toggleReaction("👍") }
+                Button("❤️") { toggleReaction("❤️") }
+                Button("😂") { toggleReaction("😂") }
+                if (message["sender_user_id"] as? Int) == (store.user?["id"] as? Int) {
+                    Button("Edit", systemImage: "pencil") {
+                        editedContent = message["content"] as? String ?? ""
+                        showEdit = true
+                    }
+                    Button("Delete", systemImage: "trash", role: .destructive) { showDelete = true }
                 }
-                Button("Delete", systemImage: "trash", role: .destructive) { showDelete = true }
             }
         }
         .alert("Edit message", isPresented: $showEdit) {
