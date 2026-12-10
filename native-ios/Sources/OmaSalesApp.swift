@@ -1213,40 +1213,14 @@ private struct OmaNewProductView: View {
     @State private var photoData: Data?
     @State private var error: String?
     @State private var busy = false
+
     var body: some View {
         NavigationStack {
             Form {
-                TextField("Product name", text: $name)
-                TextField("SKU (optional)", text: $sku)
-                TextField("Selling price", text: $sellingPrice).keyboardType(.decimalPad)
-                if store.isAdmin {
-                    TextField("Internal cost (admin only)", text: $cost).keyboardType(.decimalPad)
-                }
-                TextField("Opening stock", text: $stock).keyboardType(.numberPad)
-                PhotosPicker(selection: $photoSelection, matching: .images) { Label("Product photo (optional)", systemImage: "photo") }
-                if let photoData, let image = UIImage(data: photoData) {
-                    Image(uiImage: image).resizable().scaledToFit().frame(maxHeight: 150)
-                }
+                productFields
                 if let error { Text(error).foregroundStyle(.red) }
                 Button(busy ? "Saving…" : "Create product") {
-                    Task {
-                        busy = true
-                        defer { busy = false }
-                        guard let price = Double(sellingPrice), price > 0,
-                              let stockValue = Int(stock), stockValue >= 0 else {
-                            error = "Enter a valid selling price and non-negative stock quantity."
-                            return
-                        }
-                        var values: [String: Any] = ["name": name, "sku": sku, "selling_price": price, "stock": stockValue]
-                        if store.isAdmin, let costValue = Double(cost) { values["cost"] = costValue }
-                        do {
-                            let product = try await store.createProduct(values: values)
-                            if let photoData, let id = product["id"] as? Int {
-                                try await store.uploadProductImage(id, data: photoData, filename: "product-photo.jpg")
-                            }
-                            dismiss()
-                        } catch { self.error = error.localizedDescription }
-                    }
+                    Task { await saveProduct() }
                 }
                 .disabled(!store.writesAllowed || busy || name.trimmingCharacters(in: .whitespaces).isEmpty || sellingPrice.isEmpty)
             }
@@ -1254,22 +1228,74 @@ private struct OmaNewProductView: View {
             .toolbar { ToolbarItem(placement: .topBarLeading) { Button("Cancel") { dismiss() } } }
             .onChange(of: photoSelection) { _, selection in
                 guard let selection else { return }
-                Task {
-                    do {
-                        guard let data = try await selection.loadTransferable(type: Data.self),
-                              let image = UIImage(data: data),
-                              let jpeg = image.jpegData(compressionQuality: 0.75) else {
-                            throw OmaAPIError(message: "The selected product photo could not be read.", statusCode: 400)
-                        }
-                        guard jpeg.count <= 2 * 1024 * 1024 else { throw OmaAPIError(message: "Product photo must be 2 MB or smaller.", statusCode: 413) }
-                        photoData = jpeg
-                    } catch { self.error = error.localizedDescription }
-                }
+                Task { await loadPhoto(selection) }
             }
         }
     }
-}
 
+    @ViewBuilder
+    private var productFields: some View {
+        TextField("Product name", text: $name)
+        TextField("SKU (optional)", text: $sku)
+        TextField("Selling price", text: $sellingPrice).keyboardType(.decimalPad)
+        if store.isAdmin {
+            TextField("Internal cost (admin only)", text: $cost).keyboardType(.decimalPad)
+        }
+        TextField("Opening stock", text: $stock).keyboardType(.numberPad)
+        PhotosPicker(selection: $photoSelection, matching: .images) {
+            Label("Product photo (optional)", systemImage: "photo")
+        }
+        if let photoData, let image = UIImage(data: photoData) {
+            Image(uiImage: image).resizable().scaledToFit().frame(maxHeight: 150)
+        }
+    }
+
+    @MainActor
+    private func saveProduct() async {
+        busy = true
+        defer { busy = false }
+        guard let price = Double(sellingPrice), price > 0,
+              let stockValue = Int(stock), stockValue >= 0 else {
+            error = "Enter a valid selling price and non-negative stock quantity."
+            return
+        }
+        var values: [String: Any] = [
+            "name": name,
+            "sku": sku,
+            "selling_price": price,
+            "stock": stockValue
+        ]
+        if store.isAdmin, let costValue = Double(cost) {
+            values["cost"] = costValue
+        }
+        do {
+            let product = try await store.createProduct(values: values)
+            if let photoData, let id = product["id"] as? Int {
+                try await store.uploadProductImage(id, data: photoData, filename: "product-photo.jpg")
+            }
+            dismiss()
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
+    @MainActor
+    private func loadPhoto(_ selection: PhotosPickerItem) async {
+        do {
+            guard let data = try await selection.loadTransferable(type: Data.self),
+                  let image = UIImage(data: data),
+                  let jpeg = image.jpegData(compressionQuality: 0.75) else {
+                throw OmaAPIError(message: "The selected product photo could not be read.", statusCode: 400)
+            }
+            guard jpeg.count <= 2 * 1024 * 1024 else {
+                throw OmaAPIError(message: "Product photo must be 2 MB or smaller.", statusCode: 413)
+            }
+            photoData = jpeg
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+}
 private struct OmaStockAdjustmentView: View {
     @EnvironmentObject private var store: OmaStore
     @Environment(\.dismiss) private var dismiss
