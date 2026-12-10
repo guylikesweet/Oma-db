@@ -5,6 +5,10 @@ plugins {
 
 val omaApiBaseUrl = providers.gradleProperty("omaApiBaseUrl").orNull?.takeIf { it.isNotBlank() } ?: "https://oma-db.onrender.com/api"
 val allowProductionWrites = providers.gradleProperty("omaAllowProductionWrites").orNull?.toBooleanStrictOrNull() ?: false
+val fcmApiKey = providers.environmentVariable("FCM_API_KEY").orElse("").get()
+val fcmAppId = providers.environmentVariable("FCM_APP_ID").orElse("").get()
+val fcmSenderId = providers.environmentVariable("FCM_MESSAGING_SENDER_ID").orElse("").get()
+val fcmProjectId = providers.environmentVariable("FCM_PROJECT_ID").orElse("").get()
 
 android {
     ndkVersion = "27.0.12077973"
@@ -22,6 +26,10 @@ android {
         versionName = "0.1.0-preview"
         buildConfigField("String", "OMA_API_BASE_URL", "\"$omaApiBaseUrl\"")
         buildConfigField("boolean", "OMA_ALLOW_PRODUCTION_WRITES", allowProductionWrites.toString())
+        buildConfigField("String", "FCM_API_KEY", "\"$fcmApiKey\"")
+        buildConfigField("String", "FCM_APP_ID", "\"$fcmAppId\"")
+        buildConfigField("String", "FCM_MESSAGING_SENDER_ID", "\"$fcmSenderId\"")
+        buildConfigField("String", "FCM_PROJECT_ID", "\"$fcmProjectId\"")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk { abiFilters.addAll(listOf("arm64-v8a", "x86_64")) }
         externalNativeBuild { cmake { cppFlags += listOf("-std=c++17") } }
@@ -68,6 +76,8 @@ dependencies {
     implementation("androidx.compose.material:material-icons-extended")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.11.1")
     implementation("androidx.work:work-runtime-ktx:2.10.1")
+    implementation("androidx.core:core-ktx:1.17.0")
+    implementation("com.google.firebase:firebase-messaging:24.1.0")
 
     debugImplementation("androidx.compose.ui:ui-tooling")
     debugImplementation("androidx.compose.ui:ui-test-manifest")
