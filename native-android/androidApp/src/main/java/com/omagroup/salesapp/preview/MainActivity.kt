@@ -841,7 +841,6 @@ private fun ProductsPage(api: OmaApi, user: JSONObject, runTask: (String?, suspe
     var change by remember { mutableStateOf("") }
     var reason by remember { mutableStateOf("Manual stock adjustment") }
     var photoProductId by remember { mutableStateOf<Int?>(null) }
-    val context = LocalContext.current
     val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if(uri != null && photoProductId != null) {
             val productId = photoProductId!!
