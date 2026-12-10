@@ -147,6 +147,20 @@ class NativeApiContractTest {
     }
 
     @Test
+    fun validationErrorsPreserveServerMessage() = runBlocking {
+        TokenVault.save(context, "staff-token")
+        server.enqueue(MockResponse().setResponseCode(400).setBody("""{"error":"Customer state is required."}"""))
+
+        val error = runCatching {
+            withContext(Dispatchers.IO) { api.createUser("", "password123", "staff") }
+        }.exceptionOrNull()
+
+        assertTrue(error is ApiException)
+        assertEquals(400, (error as ApiException).statusCode)
+        assertEquals("Customer state is required.", error.message)
+    }
+
+    @Test
     fun forbiddenAndRateLimitedResponsesRemainExplicit() = runBlocking {
         TokenVault.save(context, "staff-token")
         server.enqueue(MockResponse().setResponseCode(403).setBody("""{"error":"Administrator access required"}"""))
