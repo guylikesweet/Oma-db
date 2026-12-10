@@ -266,10 +266,10 @@ private fun NativeSplash() {
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(15.dp)) {
             Brand()
-            Text("Business, in better motion.", color = Muted, fontSize = 13.sp)
+            Text("Business, in better motion.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
             Box(Modifier.width(42.dp).height(3.dp).background(Orange, RoundedCornerShape(50)))
         }
-        Text("OMA GROUP", Modifier.align(Alignment.BottomCenter).padding(bottom = 42.dp), color = Muted, fontSize = 9.sp, letterSpacing = 2.sp)
+        Text("OMA GROUP", Modifier.align(Alignment.BottomCenter).padding(bottom = 42.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 9.sp, letterSpacing = 2.sp)
     }
 }
 
@@ -294,7 +294,7 @@ private fun DashboardPage(api: OmaApi, runTask: (String?, suspend () -> Unit) ->
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         item {
             Text("Your business, at a glance", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-            Text("Live figures from the OmaSales server", color = Muted, fontSize = 12.sp)
+            Text("Live figures from the OmaSales server", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
         }
         if (data == null) item { LoadingCard() } else {
             item {
@@ -409,7 +409,7 @@ private fun SalesPage(api: OmaApi, runTask: (String?, suspend () -> Unit) -> Uni
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) { Text("Sales", fontSize = 25.sp, fontWeight = FontWeight.Bold); Text("Orders and recent transactions", color = Muted, fontSize = 12.sp) }
+                Column(Modifier.weight(1f)) { Text("Sales", fontSize = 25.sp, fontWeight = FontWeight.Bold); Text("Orders and recent transactions", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp) }
                 Button(onClick = { showCreate = !showCreate }) { Text(if(showCreate) "Close" else "New sale") }
             }
             OutlinedTextField(searchQuery, { searchQuery = it }, Modifier.fillMaxWidth(), label = { Text("Search customer or order ID") }, singleLine = true)
@@ -449,7 +449,7 @@ private fun SalesPage(api: OmaApi, runTask: (String?, suspend () -> Unit) -> Uni
                     }
                     OutlinedTextField(notes, { notes = it }, Modifier.fillMaxWidth(), label = { Text("Sale notes (optional)") })
                     val customerHistory = if(phone.isNotBlank()) saleRecords.filter { it.optString("customer_phone") == phone } else saleRecords.filter { it.optString("customer_name").equals(customer, true) && customer.isNotBlank() }
-                    if(customerHistory.isNotEmpty()) Text("Previous orders: " + customerHistory.take(3).joinToString(" · ") { "${it.optString("order_id")} (${naira(it.optDouble("subtotal_amount"))})" }, color = Muted, fontSize = 10.sp)
+                    if(customerHistory.isNotEmpty()) Text("Previous orders: " + customerHistory.take(3).joinToString(" · ") { "${it.optString("order_id")} (${naira(it.optDouble("subtotal_amount"))})" }, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp)
                     var expanded by remember { mutableStateOf(false) }
                     ExposedDropdownMenuBox(expanded, { expanded = it }) {
                         OutlinedTextField(
@@ -473,11 +473,11 @@ private fun SalesPage(api: OmaApi, runTask: (String?, suspend () -> Unit) -> Uni
                         OutlinedTextField(price, { price = it }, Modifier.weight(1f), label = { Text("Unit price ₦") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true)
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Payment", Modifier.weight(1f), color = Muted)
+                        Text("Payment", Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant)
                         listOf("Pending", "Paid").forEach { TextButton(onClick = { payment = it }) { Text(if(payment == it) "✓ $it" else it) } }
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Sale type", Modifier.weight(1f), color = Muted)
+                        Text("Sale type", Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant)
                         listOf("preorder" to "Preorder", "stock" to "Stock sale").forEach { (key, label) -> TextButton(onClick = { saleType = key }) { Text(if(saleType == key) "✓ $label" else label) } }
                     }
                     if (saleType == "stock" && payment == "Pending") Text("Stock sales should be recorded as paid at checkout.", color = Orange, fontSize = 11.sp)
@@ -525,24 +525,24 @@ private fun SalesPage(api: OmaApi, runTask: (String?, suspend () -> Unit) -> Uni
                         enabled = !creatingSale && SaleInputValidator.validate(SaleDraft(customer, saleType, if(saleType == "stock") "Paid" else payment, cart.map { SaleLineDraft(it.productId, it.quantity, it.unitPrice) }, state)) == null && (saleType != "stock" || cart.groupBy { it.productId }.all { (id, lines) -> (products.findProduct(id)?.optInt("stock") ?: 0) >= lines.sumOf { it.quantity } }),
                         modifier = Modifier.fillMaxWidth()
                     ) { if(creatingSale) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp) else Text("Save sale") }
-                    Text("Sales are submitted with a unique operation ID to prevent duplicate orders on retries.", color = Muted, fontSize = 10.sp)
+                    Text("Sales are submitted with a unique operation ID to prevent duplicate orders on retries.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp)
                 }
             }
         }
         selectedSale?.let { detail ->
             item {
-                Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(20.dp)) {
+                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), shape = RoundedCornerShape(20.dp)) {
                     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text("Order details", Modifier.weight(1f), fontWeight = FontWeight.Bold, fontSize = 18.sp)
                             TextButton(onClick = { selectedSale = null; selectedJourney = null }) { Text("Close") }
                         }
-                        Text(detail.optString("order_id") + " · " + detail.optString("customer_name"), color = DeepGreen, fontWeight = FontWeight.Bold)
-                        Text("Phone: " + detail.optString("customer_phone", "—"), color = Muted, fontSize = 12.sp)
-                        Text(detail.optString("customer_address") + " · " + detail.optString("customer_city") + " · " + detail.optString("customer_state"), color = Muted, fontSize = 11.sp)
+                        Text(detail.optString("order_id") + " · " + detail.optString("customer_name"), color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                        Text("Phone: " + detail.optString("customer_phone", "—"), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+                        Text(detail.optString("customer_address") + " · " + detail.optString("customer_city") + " · " + detail.optString("customer_state"), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
                         Text("Subtotal: " + naira(detail.optDouble("subtotal_amount")) + " · Paid: " + naira(detail.optDouble("amount_paid")), fontSize = 12.sp)
                         Text("Balance: " + naira(detail.optDouble("product_balance")), color = Orange, fontWeight = FontWeight.Bold)
-                        Text("Payment: " + detail.optString("payment_status") + " · Order: " + detail.optString("order_status"), color = Muted, fontSize = 12.sp)
+                        Text("Payment: " + detail.optString("payment_status") + " · Order: " + detail.optString("order_status"), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
                         val lines = detail.optJSONArray("items") ?: JSONArray()
                         for (lineIndex in 0 until lines.length()) {
                             val line = lines.optJSONObject(lineIndex) ?: JSONObject()
@@ -551,8 +551,8 @@ private fun SalesPage(api: OmaApi, runTask: (String?, suspend () -> Unit) -> Uni
                         OutlinedButton(onClick = { runTask(null) { selectedJourney = withContext(Dispatchers.IO) { api.saleJourney(detail.optInt("id")) } } }) { Text("View order journey") }
                         selectedJourney?.let { journey ->
                             Text("Current stage: ${journey.optString("current_label", journey.optString("current"))}", color = Green, fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                            Text(journey.optString("current_description"), color = Muted, fontSize = 11.sp)
-                            Text("Transport: ${journey.optString("batch_transport_mode", "Not assigned")}", color = Muted, fontSize = 11.sp)
+                            Text(journey.optString("current_description"), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+                            Text("Transport: ${journey.optString("batch_transport_mode", "Not assigned")}", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
                             val journeySteps = journey.optJSONArray("steps") ?: JSONArray()
                             for(stepIndex in 0 until journeySteps.length()) {
                                 val step = journeySteps.optJSONObject(stepIndex) ?: JSONObject()
@@ -591,14 +591,14 @@ private fun SalesPage(api: OmaApi, runTask: (String?, suspend () -> Unit) -> Uni
         }
         if(filteredSales.isEmpty()) item { EmptyCard(if(rows.length() == 0) "No sales returned for this account." else "No sales match your search.") }
         items(filteredSales) { sale ->
-            Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(18.dp)) {
+            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), shape = RoundedCornerShape(18.dp)) {
                 Column(Modifier.fillMaxWidth().padding(15.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(sale.optString("customer_name", "Customer"), Modifier.weight(1f), fontWeight = FontWeight.Bold)
                         Text(naira(sale.optDouble("subtotal_amount")), color = Green, fontWeight = FontWeight.Bold)
                     }
-                    Text("${sale.optString("order_id")} · ${sale.optString("sale_date")}", color = Muted, fontSize = 11.sp)
-                    Text("${sale.optString("payment_status")} · ${sale.optString("journey_label", sale.optString("order_status"))}", color = Muted, fontSize = 11.sp)
+                    Text("${sale.optString("order_id")} · ${sale.optString("sale_date")}", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+                    Text("${sale.optString("payment_status")} · ${sale.optString("journey_label", sale.optString("order_status"))}", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
                     TextButton(onClick = { runTask(null) { selectedSale = withContext(Dispatchers.IO) { api.saleDetail(sale.optInt("id")) } } }) { Text("View order details") }
                 }
             }
@@ -672,7 +672,7 @@ private fun ProductsPage(api: OmaApi, user: JSONObject, runTask: (String?, suspe
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) { Text("Products", fontSize = 25.sp, fontWeight = FontWeight.Bold); Text("Catalogue and inventory levels", color = Muted, fontSize = 12.sp) }
+                Column(Modifier.weight(1f)) { Text("Products", fontSize = 25.sp, fontWeight = FontWeight.Bold); Text("Catalogue and inventory levels", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp) }
                 Row { 
                     TextButton(onClick = { showHistory = !showHistory; if(showHistory) runTask(null) { stockHistory = withContext(Dispatchers.IO) { api.stockLog() } } }) { Text("Stock history") }
                     if(user.optBoolean("is_admin")) TextButton(onClick = { showCalculator = !showCalculator }) { Text("Cost calculator") }
@@ -682,7 +682,7 @@ private fun ProductsPage(api: OmaApi, user: JSONObject, runTask: (String?, suspe
             OutlinedTextField(searchQuery, { searchQuery = it }, Modifier.fillMaxWidth(), label = { Text("Search product name or SKU") }, singleLine = true)
         }
         if(showCalculator && user.optBoolean("is_admin")) item {
-            Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
+            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                 Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Landed-cost calculator", fontWeight = FontWeight.Bold, fontSize = 17.sp)
                     OutlinedTextField(calcCost, { calcCost = it }, Modifier.fillMaxWidth(), label = { Text("Supplier cost ₦") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
@@ -708,16 +708,16 @@ private fun ProductsPage(api: OmaApi, user: JSONObject, runTask: (String?, suspe
                         Metric("Shipping cost", naira(result.optDouble("shipping_cost")), Modifier.fillMaxWidth())
                         Metric("Landed cost", naira(result.optDouble("landed_cost")), Modifier.fillMaxWidth())
                         Metric("Suggested selling price", naira(result.optDouble("selling_price")), Modifier.fillMaxWidth())
-                        Text("Rate: ${naira(result.optDouble("volume_rate"))} · Packing/kg: ${naira(result.optDouble("packing_rate_per_kg"))}", color = Muted, fontSize = 10.sp)
+                        Text("Rate: ${naira(result.optDouble("volume_rate"))} · Packing/kg: ${naira(result.optDouble("packing_rate_per_kg"))}", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp)
                     }
                 }
             }
         }
         if(showHistory) item {
-            Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
+            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("Recent stock movements", fontWeight = FontWeight.Bold)
-                    if(stockHistory.length() == 0) Text("No stock movements returned.", color = Muted, fontSize = 12.sp)
+                    if(stockHistory.length() == 0) Text("No stock movements returned.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
                     for(i in 0 until minOf(stockHistory.length(), 30)) {
                         val log = stockHistory.optJSONObject(i) ?: JSONObject()
                         Text("Product #${log.optInt("product_id")} · ${if(log.optInt("change_qty") > 0) "+" else ""}${log.optInt("change_qty")} · ${log.optString("reason")}", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface)
@@ -726,7 +726,7 @@ private fun ProductsPage(api: OmaApi, user: JSONObject, runTask: (String?, suspe
             }
         }
         if(showCreate) item {
-            Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
+            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                 Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text("Product name") })
                     OutlinedTextField(sku, { sku = it }, Modifier.fillMaxWidth(), label = { Text("SKU (optional)") })
@@ -763,14 +763,14 @@ private fun ProductsPage(api: OmaApi, user: JSONObject, runTask: (String?, suspe
         if(filteredProducts.isEmpty()) item { EmptyCard(if(rows.length() == 0) "No products found." else "No products match your search.") }
         items(filteredProducts) { product ->
             val id = product.optInt("id")
-            Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(18.dp)) {
+            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), shape = RoundedCornerShape(18.dp)) {
                 Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     if(product.optBoolean("has_image")) ProductPhoto(api, id)
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(product.optString("name"), Modifier.weight(1f), fontWeight = FontWeight.Bold)
                         Text("₦" + String.format("%,.0f", product.optDouble("selling_price")), color = Green, fontWeight = FontWeight.Bold)
                     }
-                    Text("SKU: ${product.optString("sku", "—")} · In stock: ${product.optInt("stock")}", color = Muted, fontSize = 11.sp)
+                    Text("SKU: ${product.optString("sku", "—")} · In stock: ${product.optInt("stock")}", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
                     Row {
                         TextButton(onClick = { photoProductId = id; photoPicker.launch("image/*") }) { Text(if(product.optBoolean("has_image")) "Replace photo" else "Add photo") }
                         TextButton(onClick = { editId = if(editId == id) null else id; editName = product.optString("name"); editSku = product.optString("sku"); editPrice = product.optDouble("selling_price").toString(); editSupplierCost = product.optDouble("supplier_cost").toString(); editLandedCost = product.optDouble("cost").toString(); editInboundShipping = product.optDouble("inbound_shipping_cost").toString(); editMarkup = product.optDouble("markup_percent").toString(); editLength = product.optDouble("length_cm").toString(); editWidth = product.optDouble("width_cm").toString(); editHeight = product.optDouble("height_cm").toString(); editWeight = product.optDouble("actual_weight_kg").toString() }) { Text("Edit") }
@@ -864,7 +864,7 @@ private fun ReportsPage(api: OmaApi, runTask: (String?, suspend () -> Unit) -> U
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
             Text("Business reports", fontSize = 25.sp, fontWeight = FontWeight.Bold)
-            Text("Live reporting data from the OmaSales server", color = Muted, fontSize = 12.sp)
+            Text("Live reporting data from the OmaSales server", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
             Row {
                 listOf("sales" to "Sales", "inventory" to "Inventory", "shipping" to "Shipping").forEach { (key, label) ->
                     TextButton(onClick = { reportType = key; load() }) { Text(if(reportType == key) "✓ $label" else label) }
@@ -873,12 +873,12 @@ private fun ReportsPage(api: OmaApi, runTask: (String?, suspend () -> Unit) -> U
         }
         if(reportType == "sales") {
             item {
-                Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
+                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                     Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                         Text("Date range (YYYY-MM-DD)", fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
                         OutlinedTextField(startDate, { startDate = it }, Modifier.fillMaxWidth(), label = { Text("Start date") }, singleLine = true)
                         OutlinedTextField(endDate, { endDate = it }, Modifier.fillMaxWidth(), label = { Text("End date") }, singleLine = true)
-                        Text("Leave both blank to use the server's default 30-day period.", color = Muted, fontSize = 10.sp)
+                        Text("Leave both blank to use the server's default 30-day period.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp)
                         Button(onClick = { load() }, enabled = (startDate.isBlank() && endDate.isBlank()) || (startDate.length == 10 && endDate.length == 10)) { Text("Apply date range") }
                     }
                 }
@@ -889,7 +889,7 @@ private fun ReportsPage(api: OmaApi, runTask: (String?, suspend () -> Unit) -> U
                 item { Metric("Estimated shipping", naira(totals.optDouble("estimated_shipping")), Modifier.fillMaxWidth()) }
                 item { Metric("Actual shipping", naira(totals.optDouble("actual_shipping")), Modifier.fillMaxWidth()) }
                 item { Metric("Total sales", naira(totals.optDouble("total")), Modifier.fillMaxWidth()) }
-                item { Text("${salesReport!!.optJSONArray("sales")?.length() ?: 0} transactions · ${salesReport!!.optString("start_date")} to ${salesReport!!.optString("end_date")}", color = Muted, fontSize = 12.sp) }
+                item { Text("${salesReport!!.optJSONArray("sales")?.length() ?: 0} transactions · ${salesReport!!.optString("start_date")} to ${salesReport!!.optString("end_date")}", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp) }
             }
         } else {
             if(listReport.length() == 0) item { EmptyCard("No records returned for this report.") }
@@ -976,14 +976,14 @@ private fun SettingsPage(api: OmaApi, user: JSONObject, runTask: (String?, suspe
         }
     }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        item { Text("Workspace settings", fontSize = 25.sp, fontWeight = FontWeight.Bold); Text("Account and business information", color = Muted, fontSize = 12.sp) }
+        item { Text("Workspace settings", fontSize = 25.sp, fontWeight = FontWeight.Bold); Text("Account and business information", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp) }
         item {
-            Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
+            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                 Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     if(profile?.optBoolean("has_profile_photo") == true) ProfilePhoto(api, user.optInt("id")) else Box(Modifier.size(54.dp).background(Color(0xFFE6EFE9), RoundedCornerShape(50)), contentAlignment = Alignment.Center) { Text(user.optString("username").take(1).uppercase(), color = DeepGreen, fontWeight = FontWeight.Bold) }
                     Column(Modifier.weight(1f)) {
                         Text(user.optString("username"), fontWeight = FontWeight.Bold)
-                        Text(user.optString("role"), color = Muted, fontSize = 11.sp)
+                        Text(user.optString("role"), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
                         Row {
                             TextButton(onClick = { avatarPicker.launch("image/*") }) { Text("Change photo") }
                             if(profile?.optBoolean("has_profile_photo") == true) TextButton(onClick = { runTask("Profile photo removed") {
@@ -998,7 +998,7 @@ private fun SettingsPage(api: OmaApi, user: JSONObject, runTask: (String?, suspe
         if(settings != null) {
             item { Metric("Current business", settings!!.optString("business_name", "Oma Group"), Modifier.fillMaxWidth()) }
             if(user.optBoolean("is_admin")) item {
-                Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
+                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                     Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("Company profile", fontWeight = FontWeight.Bold, fontSize = 17.sp)
                         OutlinedTextField(businessName, { businessName = it }, Modifier.fillMaxWidth(), label = { Text("Business name") })
@@ -1015,7 +1015,7 @@ private fun SettingsPage(api: OmaApi, user: JSONObject, runTask: (String?, suspe
             } else item { Metric("Business phone", settings!!.optString("business_phone", "Not set"), Modifier.fillMaxWidth()) }
         }
         item {
-            Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
+            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                 Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                     Text("Push notification diagnostics", fontWeight = FontWeight.Bold)
                     Button(onClick = { runTask("Notification diagnostics refreshed") {
@@ -1034,17 +1034,17 @@ private fun SettingsPage(api: OmaApi, user: JSONObject, runTask: (String?, suspe
                 Row(Modifier.fillMaxWidth().padding(15.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text("Appearance", fontWeight = FontWeight.Bold)
-                        Text(if(darkTheme) "Dark theme" else "Light theme", color = Muted, fontSize = 11.sp)
+                        Text(if(darkTheme) "Dark theme" else "Light theme", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
                     }
                     Switch(checked = darkTheme, onCheckedChange = onThemeChanged)
                 }
             }
         }
         if(biometricMaterial) item {
-            Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
+            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                 Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("Biometric sign-in", fontWeight = FontWeight.Bold)
-                    Text("Your device credential is encrypted with Android Keystore. Enable this only on a device you personally control.", color = Muted, fontSize = 11.sp)
+                    Text("Your device credential is encrypted with Android Keystore. Enable this only on a device you personally control.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
                     OutlinedButton(onClick = {
                         val next = !biometricEnabled
                         biometricEnabled = next
@@ -1054,7 +1054,7 @@ private fun SettingsPage(api: OmaApi, user: JSONObject, runTask: (String?, suspe
             }
         }
         item {
-            Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
+            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                 Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Account username", fontWeight = FontWeight.Bold)
                     OutlinedTextField(accountUsername, { accountUsername = it }, Modifier.fillMaxWidth(), label = { Text("Username") }, singleLine = true)
@@ -1066,7 +1066,7 @@ private fun SettingsPage(api: OmaApi, user: JSONObject, runTask: (String?, suspe
             }
         }
         item {
-            Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
+            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                 Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Change password", fontWeight = FontWeight.Bold, fontSize = 17.sp)
                     OutlinedTextField(currentPassword, { currentPassword = it }, Modifier.fillMaxWidth(), label = { Text("Current password") }, visualTransformation = PasswordVisualTransformation())
@@ -1100,20 +1100,20 @@ private fun StaffPage(api: OmaApi, user: JSONObject, runTask: (String?, suspend 
             }
         }
         if(showAudit && user.optBoolean("is_admin")) item {
-            Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
+            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                     Text("Recent administrative activity", fontWeight = FontWeight.Bold)
-                    if(auditRows.length() == 0) Text("No audit records returned.", color = Muted, fontSize = 11.sp)
+                    if(auditRows.length() == 0) Text("No audit records returned.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
                     for(index in 0 until minOf(auditRows.length(), 40)) {
                         val event = auditRows.optJSONObject(index) ?: JSONObject()
-                        Text("${event.optString("created_at")} · ${event.optString("username")} · ${event.optString("action")} · ${event.optString("outcome")}", color = Ink, fontSize = 10.sp)
+                        Text("${event.optString("created_at")} · ${event.optString("username")} · ${event.optString("action")} · ${event.optString("outcome")}", color = MaterialTheme.colorScheme.onSurface, fontSize = 10.sp)
                     }
                 }
             }
         }
         if(!user.optBoolean("is_admin")) item { EmptyCard("Admin access is required to manage staff.") } else {
             item {
-                Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
+                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                     Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("Create staff account", fontWeight = FontWeight.Bold)
                         OutlinedTextField(username, { username = it }, Modifier.fillMaxWidth(), label = { Text("Username") })
@@ -1128,10 +1128,10 @@ private fun StaffPage(api: OmaApi, user: JSONObject, runTask: (String?, suspend 
             }
             items(users.length()) { i ->
                 val item = users.optJSONObject(i) ?: JSONObject()
-                Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(16.dp)) {
+                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), shape = RoundedCornerShape(16.dp)) {
                     Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(item.optString("username"), fontWeight = FontWeight.Bold)
-                        Text(item.optString("role") + if(item.optBoolean("is_active")) " · Active" else " · Inactive", color = Muted, fontSize = 11.sp)
+                        Text(item.optString("role") + if(item.optBoolean("is_active")) " · Active" else " · Inactive", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
                         if(!item.optBoolean("is_primary_admin") && item.optInt("id") != user.optInt("id")) {
                             Row {
                                 TextButton(onClick = { runTask("Staff account updated") {
@@ -1193,17 +1193,17 @@ private fun ProductPhoto(api: OmaApi, productId: Int) {
 
 @Composable
 private fun Metric(label: String, value: String, modifier: Modifier = Modifier) {
-    Card(modifier, colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(18.dp)) {
+    Card(modifier, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), shape = RoundedCornerShape(18.dp)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(label, color = Muted, fontSize = 11.sp)
-            Text(value, color = Ink, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+            Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+            Text(value, color = MaterialTheme.colorScheme.onSurface, fontSize = 19.sp, fontWeight = FontWeight.Bold)
         }
     }
 }
 
 @Composable
 private fun EmptyCard(message: String) {
-    Card(colors = CardDefaults.cardColors(containerColor = Color.White)) { Text(message, Modifier.padding(18.dp), color = Muted) }
+    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) { Text(message, Modifier.padding(18.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
 }
 @Composable
 private fun LoadingCard() { Box(Modifier.fillMaxWidth().padding(28.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() } }
