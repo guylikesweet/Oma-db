@@ -73,10 +73,14 @@ jobs:
 
       - name: Run Compose UI smoke test on Android emulator
         uses: reactivecircus/android-emulator-runner@v2
+        env:
+          ANDROID_I_WANT_MY_TCG: "yes"
         with:
           api-level: 35
           arch: x86_64
           profile: pixel_6
+          emulator-boot-timeout: 900
+          disable-linux-hw-accel: true
           script: cd native-android && gradle :androidApp:connectedDebugAndroidTest -PomaApiBaseUrl="${{ inputs.api_base_url }}" --stacktrace
 
       - name: Assemble native preview APK
