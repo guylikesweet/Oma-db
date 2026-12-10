@@ -131,8 +131,7 @@ internal class OmaApi(private val context: Context, private val baseUrl: String 
     }
 
     fun writesAllowed(): Boolean {
-        val productionBase = "https://oma-db.onrender.com/api"
-        return baseUrl.trimEnd('/') != productionBase || BuildConfig.OMA_ALLOW_PRODUCTION_WRITES
+        return baseUrl.trimEnd('/') != PRODUCTION_API_BASE_URL || BuildConfig.OMA_ALLOW_PRODUCTION_WRITES
     }
 
     private fun write(path: String, method: String, body: JSONObject): JSONObject {
