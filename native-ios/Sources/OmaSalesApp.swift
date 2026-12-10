@@ -1804,12 +1804,22 @@ private struct OmaBatchDetailView: View {
                 }
                 Section("Shipping reminders") {
                     ForEach(reminders.indices, id: \.self) { index in
-                        Text(reminders[index]["message"] as? String ?? "Reminder record")
+                        let message = reminders[index]["message"] as? String ?? "Reminder record"
+                        HStack {
+                            Text(message)
+                            Spacer()
+                            ShareLink(item: message) { Image(systemName: "square.and.arrow.up") }
+                        }
                     }
                 }
                 Section("Arrival notices") {
                     ForEach(notices.indices, id: \.self) { index in
-                        Text(notices[index]["message"] as? String ?? "Arrival notice")
+                        let message = notices[index]["message"] as? String ?? "Arrival notice"
+                        HStack {
+                            Text(message)
+                            Spacer()
+                            ShareLink(item: message) { Image(systemName: "square.and.arrow.up") }
+                        }
                     }
                 }
                 if let error { Text(error).foregroundStyle(.red) }
