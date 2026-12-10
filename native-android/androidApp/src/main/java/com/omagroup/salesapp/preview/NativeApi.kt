@@ -100,6 +100,18 @@ internal object TokenVault {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(TOKEN).apply()
     }
 
+    fun saveSecureValue(context: Context, key: String, value: String) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putString("secure_$key", encrypt(value)).apply()
+    }
+
+    fun readSecureValue(context: Context, key: String): String? =
+        decrypt(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("secure_$key", null))
+
+    fun removeSecureValue(context: Context, key: String) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove("secure_$key").apply()
+    }
+
     fun clear(context: Context) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().clear().apply()
     }
@@ -326,6 +338,62 @@ internal class OmaApi(private val context: Context, private val baseUrl: String 
 
     fun deliveryLabelPdf(deliveryId: Int): ByteArray =
         downloadBytes("/v1/deliveries/$deliveryId/label.pdf")
+
+    fun chatMessages(limit: Int = 100, beforeId: Int? = null): JSONArray {
+        val safeLimit = limit.coerceIn(1, 200)
+        val cursor = beforeId?.let { "&before_id=$it" }.orEmpty()
+        return requestArray("/v1/chat/messages?limit=$safeLimit$cursor")
+    }
+
+    fun sendChatMessage(
+        message: String,
+        clientOperationId: String,
+        localAnnie: Boolean = false,
+        replyToId: Int? = null,
+        attachmentBase64: String? = null,
+        attachmentFilename: String? = null,
+        audioBase64: String? = null,
+        audioFilename: String? = null,
+        audioMimeType: String? = null
+    ): JSONObject {
+        val body = JSONObject()
+            .put("content", message.trim())
+            .put("client_operation_id", clientOperationId)
+            .put("local_annie", localAnnie)
+        if (replyToId != null) body.put("reply_to_id", replyToId)
+        if (!attachmentBase64.isNullOrBlank()) body.put("attachment_base64", attachmentBase64)
+        if (!attachmentFilename.isNullOrBlank()) body.put("attachment_filename", attachmentFilename)
+        if (!audioBase64.isNullOrBlank()) body.put("audio_base64", audioBase64)
+        if (!audioFilename.isNullOrBlank()) body.put("audio_filename", audioFilename)
+        if (!audioMimeType.isNullOrBlank()) body.put("audio_mimetype", audioMimeType)
+        return write("/v1/chat/messages", "POST", body)
+    }
+
+    fun updateChatMessage(messageId: Int, content: String): JSONObject =
+        write("/v1/chat/messages/$messageId", "PATCH", JSONObject().put("content", content.trim()))
+
+    fun deleteChatMessage(messageId: Int): JSONObject =
+        write("/v1/chat/messages/$messageId", "DELETE", JSONObject())
+
+    fun reactChatMessage(messageId: Int, emoji: String, add: Boolean = true): JSONObject =
+        write("/v1/chat/messages/$messageId/react", if (add) "POST" else "DELETE", JSONObject().put("emoji", emoji))
+
+    fun chatAttachmentBytes(messageId: Int): ByteArray =
+        downloadBytes("/v1/chat/messages/$messageId/attachment")
+
+    fun chatAudioBytes(messageId: Int): ByteArray =
+        downloadBytes("/v1/chat/messages/$messageId/audio")
+
+    fun annieBusinessContext(question: String): JSONObject =
+        write("/v1/annie/context", "POST", JSONObject().put("question", question.trim()))
+
+    fun fallbackAnnieAnswer(questionMessageId: Int): JSONObject =
+        write("/v1/annie/fallback", "POST", JSONObject().put("question_message_id", questionMessageId))
+
+    fun saveLocalAnnieReply(questionMessageId: Int, content: String): JSONObject =
+        write("/v1/annie/local-reply", "POST", JSONObject()
+            .put("question_message_id", questionMessageId)
+            .put("content", content.trim()))
     fun salePayments(id: Int) = request("/v1/sales/$id/payments")
     fun recordSalePayment(id: Int, amount: String, reference: String, sessionId: String, notes: String = ""): JSONObject =
         write("/v1/sales/$id/payments", "POST", JSONObject()
