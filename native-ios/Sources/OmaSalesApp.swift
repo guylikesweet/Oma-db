@@ -266,6 +266,32 @@ final class OmaStore: ObservableObject {
         ])
     }
 
+    func chatAttachmentData(messageID: Int) async throws -> Data {
+        guard let token else { throw OmaAPIError(message: "Sign in again to view this attachment.", statusCode: 401) }
+        var request = URLRequest(url: url(for: "/v1/chat/messages/\(messageID)/attachment"))
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        let (data, response) = try await URLSession.shared.data(for: request)
+        guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
+            throw OmaAPIError(message: "This photo has expired or is unavailable.", statusCode: (response as? HTTPURLResponse)?.statusCode ?? 502)
+        }
+        return data
+    }
+
+    func chatAudioURL(messageID: Int) async throws -> URL {
+        let result = try await request("/v1/chat/messages/\(messageID)/audio-token") as? [String: Any] ?? [:]
+        guard let raw = result["url"] as? String,
+              let returned = URLComponents(string: raw) else {
+            throw OmaAPIError(message: "The voice note link is unavailable.", statusCode: 502)
+        }
+        var components = URLComponents(url: baseURL, resolvingAgainstBaseURL: false)!
+        components.path = returned.path
+        components.query = returned.query
+        guard let resolved = components.url else {
+            throw OmaAPIError(message: "The voice note link is invalid.", statusCode: 502)
+        }
+        return resolved
+    }
+
     func sendChat(_ content: String, photo: Data? = nil, audio: Data? = nil, filename: String? = nil, mimeType: String? = nil) async throws {
         guard writesAllowed else { throw OmaAPIError(message: "Production is read-only in this preview.", statusCode: 403) }
         var body: [String: Any] = [
@@ -1162,17 +1188,7 @@ private struct OmaChatView: View {
             VStack {
                 List {
                     ForEach(store.messages.indices, id: \.self) { index in
-                        let message = store.messages[index]
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(message["sender_username"] as? String ?? "Team member").font(.caption.bold())
-                            Text(message["content"] as? String ?? "")
-                            if message["attachment_url"] as? String != nil {
-                                Label("Photo attachment", systemImage: "photo").font(.caption).foregroundStyle(.secondary)
-                            }
-                            if message["has_audio"] as? Bool == true {
-                                Label("Voice note", systemImage: "waveform").font(.caption).foregroundStyle(.secondary)
-                            }
-                        }
+                        OmaChatMessageRow(message: store.messages[index])
                     }
                 }
                 HStack {
@@ -1216,6 +1232,7 @@ private struct OmaChatView: View {
                             } catch { self.error = error.localizedDescription }
                         }
                     }
+                    .disabled(!store.writesAllowed)
                     TextField("Message the team or @Annie", text: $draft, axis: .vertical)
                         .textFieldStyle(.roundedBorder)
                     Button("Send") {
@@ -1231,7 +1248,7 @@ private struct OmaChatView: View {
                 if let error { Text(error).foregroundStyle(.red).font(.caption) }
             }
             .navigationTitle("Team chat")
-            .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Refresh") { Task { await store.refresh() } } } }
+            .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Refresh") { Task { await store.refresh() } } }
             .onChange(of: photoSelection) { _, selection in
                 guard let selection else { return }
                 Task {
@@ -1245,6 +1262,45 @@ private struct OmaChatView: View {
                 }
             }
         }
+    }
+}
+
+private struct OmaChatMessageRow: View {
+    @EnvironmentObject private var store: OmaStore
+    let message: [String: Any]
+    @State private var photoData: Data?
+    @State private var audioPlayer: AVPlayer?
+    @State private var error: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Text(message["sender_username"] as? String ?? "Team member").font(.caption.bold())
+            Text(message["content"] as? String ?? "")
+            if message["attachment_url"] as? String != nil, let id = message["id"] as? Int {
+                Button("Load photo") {
+                    Task {
+                        do { photoData = try await store.chatAttachmentData(messageID: id) }
+                        catch { self.error = error.localizedDescription }
+                    }
+                }.font(.caption)
+                if let photoData, let image = UIImage(data: photoData) {
+                    Image(uiImage: image).resizable().scaledToFit().frame(maxHeight: 220)
+                }
+            }
+            if message["has_audio"] as? Bool == true, let id = message["id"] as? Int {
+                Button("Play voice note") {
+                    Task {
+                        do {
+                            let url = try await store.chatAudioURL(messageID: id)
+                            audioPlayer = AVPlayer(url: url)
+                            audioPlayer?.play()
+                        } catch { self.error = error.localizedDescription }
+                    }
+                }.font(.caption)
+            }
+            if let error { Text(error).foregroundStyle(.red).font(.caption2) }
+        }
+        .padding(.vertical, 4)
     }
 }
 
