@@ -260,6 +260,19 @@ final class OmaStore: ObservableObject {
         await refresh()
     }
 
+    func receiptPDF(saleID: Int) async throws -> URL {
+        guard let token else { throw OmaAPIError(message: "Sign in again to download a receipt.", statusCode: 401) }
+        var request = URLRequest(url: baseURL.appending(path: "/v1/sales/\(saleID)/receipt.pdf"))
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        let (data, response) = try await URLSession.shared.data(for: request)
+        guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
+            throw OmaAPIError(message: "The server could not generate this receipt.", statusCode: (response as? HTTPURLResponse)?.statusCode ?? 502)
+        }
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("OmaSales-Receipt-\(saleID).pdf")
+        try data.write(to: url, options: .atomic)
+        return url
+    }
+
     func paymentLedger(saleID: Int) async throws -> [String: Any] {
         try await request("/v1/sales/\(saleID)/payments") as? [String: Any] ?? [:]
     }
@@ -520,6 +533,7 @@ private struct OmaSalesView: View {
     @State private var showNewSale = false
     @State private var selectedSaleID: Int?
     @State private var ledger: [String: Any]?
+    @State private var receiptURL: URL?
     @State private var error: String?
     var body: some View {
         NavigationStack {
@@ -536,12 +550,20 @@ private struct OmaSalesView: View {
                             Text(sale["payment_status"] as? String ?? "Pending").foregroundStyle(.secondary)
                         }.font(.caption)
                         if let id = sale["id"] as? Int {
-                            Button("Payment history") {
+                            HStack {
+                                Button("Payment history") {
                                 Task {
                                     do { ledger = try await store.paymentLedger(saleID: id); selectedSaleID = id }
                                     catch { self.error = error.localizedDescription }
                                 }
-                            }.font(.caption)
+                                }.font(.caption)
+                                Button("Receipt") {
+                                    Task {
+                                        do { receiptURL = try await store.receiptPDF(saleID: id) }
+                                        catch { self.error = error.localizedDescription }
+                                    }
+                                }.font(.caption)
+                            }
                         }
                     }
                     .padding(.vertical, 4)
@@ -556,6 +578,12 @@ private struct OmaSalesView: View {
             }
             .refreshable { await store.refresh() }
             .sheet(isPresented: $showNewSale) { OmaNewSaleView() }
+            .sheet(isPresented: Binding(get: { receiptURL != nil }, set: { if !$0 { receiptURL = nil } })) {
+                if let receiptURL {
+                    ShareLink(item: receiptURL) { Label("Share server-generated receipt", systemImage: "square.and.arrow.up") }
+                        .padding()
+                }
+            }
             .sheet(isPresented: Binding(get: { selectedSaleID != nil }, set: { if !$0 { selectedSaleID = nil; ledger = nil } })) {
                 OmaPaymentLedgerView(saleID: selectedSaleID ?? 0, ledger: ledger ?? [:])
             }
