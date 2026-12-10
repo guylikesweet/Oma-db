@@ -718,7 +718,7 @@ private fun ProductsPage(api: OmaApi, user: JSONObject, runTask: (String?, suspe
     val filteredProducts = (0 until rows.length()).mapNotNull { rows.optJSONObject(it) }.filter { product ->
         (product.optString("name").contains(searchQuery, true) || product.optString("sku").contains(searchQuery, true)) && when(stockFilter) {
             "in_stock" -> product.optInt("stock") > 0
-            "low_stock" -> product.optInt("stock") in 1..5
+            "low_stock" -> product.optInt("stock") in 1..4
             "out_of_stock" -> product.optInt("stock") <= 0
             else -> true
         }
