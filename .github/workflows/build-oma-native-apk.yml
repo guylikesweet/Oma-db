@@ -10,6 +10,11 @@ on:
         type: choice
         options:
           - debug
+      api_base_url:
+        description: API base URL (production is read-only; use staging for write-flow tests)
+        required: true
+        default: https://oma-db.onrender.com/api
+        type: string
 
 permissions:
   contents: read
@@ -64,7 +69,7 @@ jobs:
         working-directory: native-android
         run: |
           gradle :shared:allTests --stacktrace
-          gradle :androidApp:testDebugUnitTest --stacktrace
+          gradle :androidApp:testDebugUnitTest -PomaApiBaseUrl="${{ inputs.api_base_url }}" --stacktrace
 
       - name: Run Compose UI smoke test on Android emulator
         uses: reactivecircus/android-emulator-runner@v2
@@ -72,11 +77,11 @@ jobs:
           api-level: 35
           arch: x86_64
           profile: pixel_6
-          script: cd native-android && gradle :androidApp:connectedDebugAndroidTest --stacktrace
+          script: cd native-android && gradle :androidApp:connectedDebugAndroidTest -PomaApiBaseUrl="${{ inputs.api_base_url }}" --stacktrace
 
       - name: Assemble native preview APK
         working-directory: native-android
-        run: gradle :androidApp:assembleDebug --stacktrace
+        run: gradle :androidApp:assembleDebug -PomaApiBaseUrl="${{ inputs.api_base_url }}" --stacktrace
 
       - name: Verify APK exists
         run: test -s native-android/androidApp/build/outputs/apk/debug/androidApp-debug.apk
