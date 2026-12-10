@@ -3,6 +3,8 @@ import Foundation
 import Security
 import CoreFoundation
 import Combine
+import PhotosUI
+import AVFoundation
 import OmaSalesShared
 
 private struct OmaAPIError: Error, LocalizedError {
@@ -62,6 +64,8 @@ final class OmaStore: ObservableObject {
     @Published var messages: [[String: Any]] = []
     @Published var error: String?
     @Published var notice: String?
+    @Published var offlineMode = false
+    @Published var cachedChangeCount = 0
 
     private let baseURL: URL = {
         let raw = ProcessInfo.processInfo.environment["OMA_API_BASE_URL"] ?? "https://oma-db.onrender.com/api"
@@ -145,27 +149,101 @@ final class OmaStore: ObservableObject {
         messages = []
     }
 
+    private var cacheDirectory: URL {
+        let root = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        return root.appendingPathComponent("OmaSales", isDirectory: true)
+    }
+
+    private func writeProtectedCache(_ object: Any, filename: String) {
+        do {
+            try FileManager.default.createDirectory(at: cacheDirectory, withIntermediateDirectories: true)
+            let data = try JSONSerialization.data(withJSONObject: object)
+            let url = cacheDirectory.appendingPathComponent(filename)
+            try data.write(to: url, options: .atomic)
+            try FileManager.default.setAttributes([.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication], ofItemAtPath: url.path)
+        } catch {
+            self.error = "Could not save the protected offline cache: " + error.localizedDescription
+        }
+    }
+
+    private func readProtectedCache(_ filename: String) -> Any? {
+        let url = cacheDirectory.appendingPathComponent(filename)
+        guard let data = try? Data(contentsOf: url) else { return nil }
+        return try? JSONSerialization.jsonObject(with: data)
+    }
+
+    private func pullChangeFeed() async {
+        let cursorURL = cacheDirectory.appendingPathComponent("sync-cursor.txt")
+        let cursor = (try? String(contentsOf: cursorURL, encoding: .utf8)).flatMap(Int64.init) ?? 0
+        var next = cursor
+        var allChanges = (readProtectedCache("changes.json") as? [[String: Any]]) ?? []
+        var hasMore = true
+        var pages = 0
+        while hasMore && pages < 20 {
+            do {
+                let page = try await request("/v1/sync?cursor=\(next)&limit=500") as? [String: Any] ?? [:]
+                let changes = page["changes"] as? [[String: Any]] ?? []
+                allChanges.append(contentsOf: changes)
+                if allChanges.count > 2000 { allChanges = Array(allChanges.suffix(2000)) }
+                next = page["next_cursor"] as? Int64 ?? (page["next_cursor"] as? Int).map(Int64.init) ?? next
+                hasMore = page["has_more"] as? Bool ?? false
+                pages += 1
+            } catch {
+                break
+            }
+        }
+        writeProtectedCache(allChanges, filename: "changes.json")
+        cachedChangeCount = allChanges.count
+        try? FileManager.default.createDirectory(at: cacheDirectory, withIntermediateDirectories: true)
+        try? Data(String(next).utf8).write(to: cursorURL, options: .atomic)
+        try? FileManager.default.setAttributes([.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication], ofItemAtPath: cursorURL.path)
+    }
+
     func refresh() async {
         await syncQueuedSales()
         do {
+            await pullChangeFeed()
             sales = try await request("/v1/sales?limit=100&offset=0") as? [[String: Any]] ?? []
             products = try await request("/v1/products") as? [[String: Any]] ?? []
             batches = try await request("/v1/batches") as? [[String: Any]] ?? []
             deliveries = try await request("/v1/deliveries") as? [[String: Any]] ?? []
             messages = try await request("/v1/chat/messages?limit=100") as? [[String: Any]] ?? []
+            writeProtectedCache([
+                "sales": sales, "products": products, "batches": batches,
+                "deliveries": deliveries, "messages": messages, "cached_at": Date().timeIntervalSince1970
+            ], filename: "snapshot.json")
+            offlineMode = false
             error = nil
         } catch {
+            if let cached = readProtectedCache("snapshot.json") as? [String: Any] {
+                sales = cached["sales"] as? [[String: Any]] ?? []
+                products = cached["products"] as? [[String: Any]] ?? []
+                batches = cached["batches"] as? [[String: Any]] ?? []
+                deliveries = cached["deliveries"] as? [[String: Any]] ?? []
+                messages = cached["messages"] as? [[String: Any]] ?? []
+                offlineMode = true
+            }
             self.error = error.localizedDescription
         }
     }
 
-    func sendChat(_ content: String) async throws {
+    func sendChat(_ content: String, photo: Data? = nil, audio: Data? = nil, filename: String? = nil, mimeType: String? = nil) async throws {
         guard writesAllowed else { throw OmaAPIError(message: "Production is read-only in this preview.", statusCode: 403) }
-        _ = try await request("/v1/chat/messages", method: "POST", body: [
+        var body: [String: Any] = [
             "content": content,
             "client_operation_id": UUID().uuidString,
             "local_annie": false
-        ])
+        ]
+        if let photo {
+            body["attachment_base64"] = photo.base64EncodedString()
+            body["attachment_filename"] = filename ?? "chat-photo.jpg"
+        }
+        if let audio {
+            body["audio_base64"] = audio.base64EncodedString()
+            body["audio_filename"] = filename ?? "voice-note.m4a"
+            body["audio_mimetype"] = mimeType ?? "audio/mp4"
+        }
+        _ = try await request("/v1/chat/messages", method: "POST", body: body)
         await refresh()
     }
 
@@ -554,6 +632,10 @@ private struct OmaChatView: View {
     @EnvironmentObject private var store: OmaStore
     @State private var draft = ""
     @State private var error: String?
+    @State private var photoSelection: PhotosPickerItem?
+    @State private var audioRecorder: AVAudioRecorder?
+    @State private var audioURL: URL?
+    @State private var recording = false
     var body: some View {
         NavigationStack {
             VStack {
@@ -567,6 +649,44 @@ private struct OmaChatView: View {
                     }
                 }
                 HStack {
+                    PhotosPicker(selection: $photoSelection, matching: .images) {
+                        Image(systemName: "photo").font(.title3)
+                    }
+                    Button(recording ? "Stop" : "Voice") {
+                        if recording {
+                            audioRecorder?.stop()
+                            audioRecorder = nil
+                            recording = false
+                            if let audioURL {
+                                Task {
+                                    do {
+                                        let data = try Data(contentsOf: audioURL)
+                                        try await store.sendChat(draft, audio: data, filename: "voice-note.m4a", mimeType: "audio/mp4")
+                                        draft = ""
+                                        try? FileManager.default.removeItem(at: audioURL)
+                                    } catch { self.error = error.localizedDescription }
+                                }
+                            }
+                        } else {
+                            do {
+                                let session = AVAudioSession.sharedInstance()
+                                try session.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker])
+                                try session.setActive(true)
+                                let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".m4a")
+                                let settings: [String: Any] = [
+                                    AVFormatIDKey: Int(kAudioFormatMPEG4AAC),
+                                    AVSampleRateKey: 44100,
+                                    AVNumberOfChannelsKey: 1,
+                                    AVEncoderBitRateKey: 96000
+                                ]
+                                let recorder = try AVAudioRecorder(url: url, settings: settings)
+                                recorder.record()
+                                audioURL = url
+                                audioRecorder = recorder
+                                recording = true
+                            } catch { self.error = error.localizedDescription }
+                        }
+                    }
                     TextField("Message the team or @Annie", text: $draft, axis: .vertical)
                         .textFieldStyle(.roundedBorder)
                     Button("Send") {
@@ -583,6 +703,17 @@ private struct OmaChatView: View {
             }
             .navigationTitle("Team chat")
             .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Refresh") { Task { await store.refresh() } } } }
+            .onChange(of: photoSelection) { _, selection in
+                guard let selection else { return }
+                Task {
+                    do {
+                        guard let data = try await selection.loadTransferable(type: Data.self) else { return }
+                        try await store.sendChat(draft, photo: data, filename: "chat-photo.jpg")
+                        draft = ""
+                        photoSelection = nil
+                    } catch { self.error = error.localizedDescription }
+                }
+            }
         }
     }
 }
@@ -596,6 +727,8 @@ private struct OmaMoreView: View {
                 LabeledContent("Role", value: store.isAdmin ? "Administrator" : "Staff")
                 LabeledContent("Shared rules", value: SharedNativeRules.shared.versionLabel())
                 LabeledContent("Production writes", value: store.writesAllowed ? "Enabled for staging" : "Disabled")
+                LabeledContent("Connection", value: store.offlineMode ? "Offline cache" : "Online")
+                LabeledContent("Cached change events", value: String(store.cachedChangeCount))
                 if let notice = store.notice { Text(notice).foregroundStyle(.green) }
                 if let error = store.error { Text(error).foregroundStyle(.red) }
                 Button("Refresh business data") { Task { await store.refresh() } }
