@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main, milestone-2-business-operations]
+    branches: [main, native-android-migration]
     paths:
       - "app/**"
       - "migrations/**"
@@ -143,7 +143,7 @@ jobs:
           PY
 
   mobile:
-    # The Milestone 2 branch runs backend regression tests only. Flutter APK compilation remains on main/PR or an explicit manual CI run.
+    # The native migration branch runs backend regression tests only. Flutter APK compilation remains on main/PR or an explicit manual CI run.
     if: github.ref == 'refs/heads/main' || github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
     steps:
