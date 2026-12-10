@@ -449,6 +449,20 @@ final class OmaStore: ObservableObject {
         return url
     }
 
+    func paymentReceiptPNG(saleID: Int, paymentID: Int) async throws -> URL {
+        guard let token else { throw OmaAPIError(message: "Sign in again to download a payment receipt.", statusCode: 401) }
+        let path = "/v1/sales/\(saleID)/payments/\(paymentID)/receipt.png"
+        var request = URLRequest(url: url(for: path))
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        let (data, response) = try await URLSession.shared.data(for: request)
+        guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
+            throw OmaAPIError(message: "The server could not generate this payment receipt.", statusCode: (response as? HTTPURLResponse)?.statusCode ?? 502)
+        }
+        let destination = FileManager.default.temporaryDirectory.appendingPathComponent("OmaSales-PaymentReceipt-\(paymentID).png")
+        try data.write(to: destination, options: .atomic)
+        return destination
+    }
+
     func paymentLedger(saleID: Int) async throws -> [String: Any] {
         try await request("/v1/sales/\(saleID)/payments") as? [String: Any] ?? [:]
     }
@@ -1010,6 +1024,7 @@ private struct OmaPaymentLedgerView: View {
     @State private var error: String?
     @State private var busy = false
     @State private var refreshedLedger: [String: Any] = [:]
+    @State private var paymentReceiptURL: URL?
     private var currentLedger: [String: Any] { refreshedLedger.isEmpty ? ledger : refreshedLedger }
 
     var body: some View {
@@ -1067,6 +1082,12 @@ private struct OmaPaymentLedgerView: View {
                 if let error { Text(error).foregroundStyle(.red) }
             }
             .navigationTitle("Payment ledger")
+            .sheet(isPresented: Binding(get: { paymentReceiptURL != nil }, set: { if !$0 { paymentReceiptURL = nil } })) {
+                if let paymentReceiptURL {
+                    ShareLink(item: paymentReceiptURL) { Label("Share server-generated payment receipt", systemImage: "square.and.arrow.up") }
+                        .padding()
+                }
+            }
         }
     }
 }
