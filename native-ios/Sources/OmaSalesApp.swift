@@ -227,10 +227,10 @@ final class OmaStore: ObservableObject {
             products = try await request("/v1/products") as? [[String: Any]] ?? []
             batches = try await request("/v1/batches") as? [[String: Any]] ?? []
             deliveries = try await request("/v1/deliveries") as? [[String: Any]] ?? []
-            readyDeliveries = try await request("/v1/deliveries/ready") as? [[String: Any]] ?? []
-            deliverySuggestions = try await request("/v1/deliveries/suggestions") as? [[String: Any]] ?? []
-            seaRates = try await request("/v1/monthly-shipping-rates") as? [[String: Any]] ?? []
-            airRates = try await request("/v1/monthly-air-rates") as? [[String: Any]] ?? []
+            do { readyDeliveries = try await request("/v1/deliveries/ready") as? [[String: Any]] ?? [] } catch { readyDeliveries = [] }
+            do { deliverySuggestions = try await request("/v1/deliveries/suggestions") as? [[String: Any]] ?? [] } catch { deliverySuggestions = [] }
+            do { seaRates = try await request("/v1/monthly-shipping-rates") as? [[String: Any]] ?? [] } catch { seaRates = [] }
+            do { airRates = try await request("/v1/monthly-air-rates") as? [[String: Any]] ?? [] } catch { airRates = [] }
             messages = try await request("/v1/chat/messages?limit=100") as? [[String: Any]] ?? []
             writeProtectedCache([
                 "sales": sales, "products": products, "batches": batches,
@@ -607,6 +607,7 @@ private struct OmaSalesView: View {
     @EnvironmentObject private var store: OmaStore
     @State private var showNewSale = false
     @State private var selectedSaleID: Int?
+    @State private var selectedSaleCanRecord = true
     @State private var ledger: [String: Any]?
     @State private var receiptURL: URL?
     @State private var error: String?
@@ -628,8 +629,11 @@ private struct OmaSalesView: View {
                             HStack {
                                 Button("Payment history") {
                                 Task {
-                                    do { ledger = try await store.paymentLedger(saleID: id); selectedSaleID = id }
-                                    catch { self.error = error.localizedDescription }
+                                    do {
+                                        ledger = try await store.paymentLedger(saleID: id)
+                                        selectedSaleCanRecord = (sale["sale_type"] as? String ?? "preorder") == "preorder"
+                                        selectedSaleID = id
+                                    } catch { self.error = error.localizedDescription }
                                 }
                                 }.font(.caption)
                                 Button("Receipt") {
@@ -660,7 +664,7 @@ private struct OmaSalesView: View {
                 }
             }
             .sheet(isPresented: Binding(get: { selectedSaleID != nil }, set: { if !$0 { selectedSaleID = nil; ledger = nil } })) {
-                OmaPaymentLedgerView(saleID: selectedSaleID ?? 0, ledger: ledger ?? [:])
+                OmaPaymentLedgerView(saleID: selectedSaleID ?? 0, ledger: ledger ?? [:], canRecord: selectedSaleCanRecord)
             }
         }
     }
@@ -750,6 +754,7 @@ private struct OmaPaymentLedgerView: View {
     @EnvironmentObject private var store: OmaStore
     let saleID: Int
     let ledger: [String: Any]
+    let canRecord: Bool
     @State private var amount = ""
     @State private var reference = ""
     @State private var sessionID = ""
@@ -788,7 +793,8 @@ private struct OmaPaymentLedgerView: View {
                         }
                     }
                 }
-                Section("Record bank transfer") {
+                if canRecord {
+                    Section("Record bank transfer") {
                     TextField("Amount", text: $amount).keyboardType(.decimalPad)
                     TextField("Transaction reference", text: $reference)
                     TextField("Session ID (optional)", text: $sessionID)
@@ -807,6 +813,7 @@ private struct OmaPaymentLedgerView: View {
                         }
                     }
                     .disabled(!store.writesAllowed || busy || !bankChecked || amount.isEmpty || reference.isEmpty)
+                    }
                 }
                 if let error { Text(error).foregroundStyle(.red) }
             }
