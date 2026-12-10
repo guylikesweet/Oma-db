@@ -106,6 +106,10 @@ internal object TokenVault {
 }
 
 internal class OmaApi(private val context: Context, private val baseUrl: String = BuildConfig.OMA_API_BASE_URL) {
+    companion object {
+        const val PRODUCTION_API_BASE_URL = "https://oma-db.onrender.com/api"
+    }
+
 
     private val client = okhttp3.OkHttpClient.Builder()
         .connectTimeout(20, java.util.concurrent.TimeUnit.SECONDS)
