@@ -747,7 +747,7 @@ final class OmaStore: ObservableObject {
     }
 
     func createSeaRate(_ rate: String) async throws {
-        guard writesAllowed else { throw OmaAPIError(message: "Production is read-only in this preview.", statusCode: 403) }
+        guard writesAllowed && isAdmin else { throw OmaAPIError(message: "Administrator access and a staging API are required.", statusCode: 403) }
         let operationKey = "create-sea-rate|\(rate)"
         _ = try await request("/v1/monthly-shipping-rates", method: "POST", body: [
             "operation_id": pendingOperationID(for: operationKey), "rate_per_cbm": rate
@@ -757,7 +757,7 @@ final class OmaStore: ObservableObject {
     }
 
     func createAirRate(type: String, rate: String) async throws {
-        guard writesAllowed else { throw OmaAPIError(message: "Production is read-only in this preview.", statusCode: 403) }
+        guard writesAllowed && isAdmin else { throw OmaAPIError(message: "Administrator access and a staging API are required.", statusCode: 403) }
         let operationKey = "create-air-rate|\(type)|\(rate)"
         _ = try await request("/v1/monthly-air-rates", method: "POST", body: [
             "operation_id": pendingOperationID(for: operationKey), "rate_type": type, "rate_per_kg": rate
@@ -1562,7 +1562,7 @@ private struct OmaShippingView: View {
                         let rateLabel = rateType == "express" ? "Express Air" : "Normal & Sensitive Air"
                         Text("\(rateLabel) · ₦\(rate["rate_per_kg"] as? String ?? String(describing: rate["rate_per_kg"] ?? "—")) / kg")
                     }
-                    Button("Manage monthly rates") { showRates = true }.disabled(!store.writesAllowed)
+                    Button("Manage monthly rates") { showRates = true }.disabled(!store.writesAllowed || !store.isAdmin)
                 }
                 Section("Shipment batches") {
                     ForEach(store.batches.indices, id: \.self) { index in
@@ -1735,19 +1735,19 @@ private struct OmaRatesView: View {
                     TextField("New monthly sea rate", text: $sea).keyboardType(.decimalPad)
                     Button("Save sea rate") {
                         Task { do { try await store.createSeaRate(sea); sea = "" } catch { self.error = error.localizedDescription } }
-                    }.disabled(!store.writesAllowed || sea.isEmpty)
+                    }.disabled(!store.writesAllowed || !store.isAdmin || sea.isEmpty)
                 }
                 Section("Normal & Sensitive Air · ₦ per kg") {
                     TextField("New monthly rate", text: $normalAir).keyboardType(.decimalPad)
                     Button("Save Normal & Sensitive Air rate") {
                         Task { do { try await store.createAirRate(type: "normal", rate: normalAir); normalAir = "" } catch { self.error = error.localizedDescription } }
-                    }.disabled(!store.writesAllowed || normalAir.isEmpty)
+                    }.disabled(!store.writesAllowed || !store.isAdmin || normalAir.isEmpty)
                 }
                 Section("Express Air · ₦ per kg") {
                     TextField("New monthly rate", text: $expressAir).keyboardType(.decimalPad)
                     Button("Save Express Air rate") {
                         Task { do { try await store.createAirRate(type: "express", rate: expressAir); expressAir = "" } catch { self.error = error.localizedDescription } }
-                    }.disabled(!store.writesAllowed || expressAir.isEmpty)
+                    }.disabled(!store.writesAllowed || !store.isAdmin || expressAir.isEmpty)
                 }
                 if let error { Text(error).foregroundStyle(.red) }
             }
