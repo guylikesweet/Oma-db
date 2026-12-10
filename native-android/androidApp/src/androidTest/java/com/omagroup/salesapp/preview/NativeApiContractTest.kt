@@ -82,6 +82,31 @@ class NativeApiContractTest {
     }
 
     @Test
+    fun serverErrorsRemainVisibleAndDoNotEraseValidSession() = runBlocking {
+        TokenVault.save(context, "still-valid-token")
+        server.enqueue(MockResponse().setResponseCode(500).setBody("""{"error":"Temporary server failure"}"""))
+
+        val error = runCatching { withContext(Dispatchers.IO) { api.dashboard() } }.exceptionOrNull()
+
+        assertTrue(error is ApiException)
+        assertEquals(500, (error as ApiException).statusCode)
+        assertTrue(error.message!!.contains("Temporary server failure"))
+        assertTrue(api.hasSession())
+    }
+
+    @Test
+    fun nonJsonServerErrorsStillProduceUsefulApiException() = runBlocking {
+        TokenVault.save(context, "still-valid-token")
+        server.enqueue(MockResponse().setResponseCode(502).setBody("Bad gateway"))
+
+        val error = runCatching { withContext(Dispatchers.IO) { api.dashboard() } }.exceptionOrNull()
+
+        assertTrue(error is ApiException)
+        assertEquals(502, (error as ApiException).statusCode)
+        assertTrue(error.message!!.contains("Bad gateway"))
+    }
+
+    @Test
     fun forbiddenAndRateLimitedResponsesRemainExplicit() = runBlocking {
         TokenVault.save(context, "staff-token")
         server.enqueue(MockResponse().setResponseCode(403).setBody("""{"error":"Administrator access required"}"""))
