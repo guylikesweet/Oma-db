@@ -2,6 +2,7 @@ package com.omagroup.salesapp.preview
 
 import android.Manifest
 import android.os.Bundle
+import android.content.Intent
 import android.os.Build
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -67,8 +68,17 @@ private val Muted = Color(0xFF718078)
 private val Canvas = Color(0xFFF5F8F6)
 
 class MainActivity : FragmentActivity() {
+    private val pendingNotification = mutableStateOf<Bundle?>(null)
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        pendingNotification.value = intent.extras
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        pendingNotification.value = intent.extras
         window.statusBarColor = android.graphics.Color.rgb(245, 248, 246)
         window.navigationBarColor = android.graphics.Color.rgb(245, 248, 246)
         window.decorView.systemUiVisibility =
@@ -85,10 +95,19 @@ class MainActivity : FragmentActivity() {
                 window.decorView.systemUiVisibility = if(darkTheme) 0 else
                     android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or android.view.View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
             }
-            OmaTheme(darkTheme) { OmaSalesNative(api, this, darkTheme) { enabled ->
-                darkTheme = enabled
-                preferences.edit().putBoolean("dark_theme", enabled).apply()
-            } }
+            OmaTheme(darkTheme) {
+                OmaSalesNative(
+                    api = api,
+                    activity = this@MainActivity,
+                    darkTheme = darkTheme,
+                    onThemeChanged = { enabled ->
+                        darkTheme = enabled
+                        preferences.edit().putBoolean("dark_theme", enabled).apply()
+                    },
+                    notificationExtras = pendingNotification.value,
+                    onNotificationHandled = { pendingNotification.value = null }
+                )
+            }
         }
     }
 }
@@ -113,11 +132,13 @@ private enum class Page(val title: String) {
 }
 
 @Composable
-private fun OmaSalesNative(api: OmaApi, activity: FragmentActivity, darkTheme: Boolean, onThemeChanged: (Boolean) -> Unit) {
+private fun OmaSalesNative(api: OmaApi, activity: FragmentActivity, darkTheme: Boolean, onThemeChanged: (Boolean) -> Unit, notificationExtras: Bundle?, onNotificationHandled: () -> Unit) {
     var showSplash by remember { mutableStateOf(true) }
     var tokenExists by remember { mutableStateOf(false) }
     var user by remember { mutableStateOf<JSONObject?>(null) }
     var page by remember { mutableStateOf(Page.HOME) }
+    var notificationSection by remember { mutableStateOf<String?>(null) }
+    var notificationBatchID by remember { mutableStateOf<Int?>(null) }
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var notice by remember { mutableStateOf<String?>(null) }
@@ -136,6 +157,35 @@ private fun OmaSalesNative(api: OmaApi, activity: FragmentActivity, darkTheme: B
     }
 
     suspend fun <T> io(block: () -> T): T = withContext(Dispatchers.IO) { block() }
+
+    LaunchedEffect(notificationExtras) {
+        val extras = notificationExtras
+        if (extras != null) {
+            val type = extras.getString("oma_notification_type").orEmpty().lowercase()
+            val batchID = extras.getInt("oma_batch_id", -1).takeIf { it > 0 }
+            val messageID = extras.getInt("oma_message_id", -1).takeIf { it > 0 }
+            val deliveryID = extras.getInt("oma_delivery_id", -1).takeIf { it > 0 }
+            when {
+                batchID != null || type.contains("shipment") || type.contains("batch") -> {
+                    page = Page.OPERATIONS
+                    notificationSection = "shipping"
+                    notificationBatchID = batchID
+                }
+                messageID != null || type.contains("chat") -> {
+                    page = Page.OPERATIONS
+                    notificationSection = "chat"
+                    notificationBatchID = null
+                }
+                deliveryID != null || type.contains("delivery") -> {
+                    page = Page.OPERATIONS
+                    notificationSection = "delivery"
+                    notificationBatchID = null
+                }
+            }
+            onNotificationHandled()
+        }
+    }
+
     fun runTask(success: String? = null, task: suspend () -> Unit) {
         scope.launch {
             loading = true; error = null; notice = null
@@ -249,7 +299,7 @@ private fun OmaSalesNative(api: OmaApi, activity: FragmentActivity, darkTheme: B
                                     Page.HOME -> DashboardPage(api, user!!, ::runTask)
                                     Page.SALES -> SalesPage(api, user!!, ::runTask)
                                     Page.PRODUCTS -> ProductsPage(api, user!!, ::runTask)
-                                    Page.OPERATIONS -> OperationsPage(api, user!!, ::runTask)
+                                    Page.OPERATIONS -> OperationsPage(api, user!!, ::runTask, initialSection = notificationSection, initialBatchID = notificationBatchID)
                                     Page.REPORTS -> ReportsPage(api, ::runTask)
                                     Page.SETTINGS -> SettingsPage(api, user!!, ::runTask, darkTheme, onThemeChanged, onStaff = { page = Page.STAFF }, onUsernameChanged = { updated -> user = JSONObject(user!!.toString()).put("username", updated) })
                                     Page.STAFF -> StaffPage(api, user!!, ::runTask)
