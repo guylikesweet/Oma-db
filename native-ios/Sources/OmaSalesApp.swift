@@ -1844,6 +1844,40 @@ private struct OmaNewDeliveryView: View {
     @State private var courierPhone = ""
     @State private var error: String?
     @State private var busy = false
+
+    private var selectedSales: [[String: Any]] {
+        store.readyDeliveries.filter { selected.contains($0["id"] as? Int ?? -1) }
+    }
+
+    private var sameBatch: Bool {
+        if selectedSales.count < 2 { return true }
+        let ids = Set(selectedSales.map { $0["batch_id"] as? Int ?? 0 })
+        return ids.count == 1 && ids.first != 0
+    }
+
+    private func normalizedText(_ value: String) -> String {
+        value.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            .split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
+    }
+
+    private var sameCustomerAttribute: Bool {
+        if selectedSales.count < 2 { return true }
+        let attributes = [
+            selectedSales.map { SharedNativeRules.shared.normalizeNigerianPhone(raw: $0["customer_phone"] as? String ?? "") },
+            selectedSales.map { normalizedText($0["customer_name"] as? String ?? "") },
+            selectedSales.map { normalizedText($0["customer_city"] as? String ?? "") },
+            selectedSales.map { normalizedText($0["customer_state"] as? String ?? "") }
+        ]
+        return attributes.contains { values in
+            guard let first = values.first, !first.isEmpty else { return false }
+            return Set(values).count == 1
+        }
+    }
+
+    private var canCreate: Bool {
+        !selectedSales.isEmpty && (selectedSales.count < 2 || (sameBatch && sameCustomerAttribute))
+    }
+
     var body: some View {
         NavigationStack {
             Form {
@@ -1857,6 +1891,11 @@ private struct OmaNewDeliveryView: View {
                                 Text(sale["customer_name"] as? String ?? "Customer").font(.caption).foregroundStyle(.secondary)
                             }
                         }
+                    }
+                    if selectedSales.count > 1 && !sameBatch {
+                        Text("Consolidated deliveries must contain sales from one shipment batch.").font(.caption).foregroundStyle(.red)
+                    } else if selectedSales.count > 1 && !sameCustomerAttribute {
+                        Text("Selected sales do not share a normalized phone, name, city or state. Create separate deliveries.").font(.caption).foregroundStyle(.red)
                     }
                     Text("\(store.deliverySuggestions.count) suggested consolidation group(s) are available. The server validates that selected sales can legally be combined.")
                         .font(.caption).foregroundStyle(.secondary)
@@ -1883,7 +1922,7 @@ private struct OmaNewDeliveryView: View {
                         } catch { self.error = error.localizedDescription }
                     }
                 }
-                .disabled(!store.writesAllowed || busy || selected.isEmpty)
+                .disabled(!store.writesAllowed || busy || !canCreate || (selectedSales.count > 1 && address.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty))
             }
             .navigationTitle("New delivery")
             .toolbar { ToolbarItem(placement: .topBarLeading) { Button("Close") { dismiss() } } }
