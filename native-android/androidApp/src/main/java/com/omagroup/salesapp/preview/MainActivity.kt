@@ -221,6 +221,11 @@ private fun OmaSalesNative(api: OmaApi, activity: FragmentActivity, darkTheme: B
                                         }
                                     }) { Text("Sign out", color = MaterialTheme.colorScheme.primary) }
                                 }
+                                if(!api.writesAllowed()) Text(
+                                    "READ-ONLY PREVIEW · Production records are protected. Configure a staging API before testing changes.",
+                                    Modifier.fillMaxWidth().background(Color(0xFFFFF1E5)).padding(horizontal = 14.dp, vertical = 9.dp),
+                                    color = Color(0xFF8A4A12), fontSize = 10.sp, fontWeight = FontWeight.SemiBold
+                                )
                                 if (error != null) MessageStrip(error!!, true) { error = null }
                                 if (notice != null) MessageStrip(notice!!, false) { notice = null }
                                 when(page) {
@@ -432,7 +437,7 @@ private fun SalesPage(api: OmaApi, runTask: (String?, suspend () -> Unit) -> Uni
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) { Text("Sales", fontSize = 25.sp, fontWeight = FontWeight.Bold); Text("Orders and recent transactions", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp) }
-                Button(onClick = { showCreate = !showCreate }) { Text(if(showCreate) "Close" else "New sale") }
+                Button(onClick = { showCreate = !showCreate }, enabled = api.writesAllowed() || showCreate) { Text(if(showCreate) "Close" else "New sale") }
             }
             OutlinedTextField(searchQuery, { searchQuery = it }, Modifier.fillMaxWidth(), label = { Text("Search customer, phone or order ID") }, singleLine = true)
         }
