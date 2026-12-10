@@ -24,7 +24,7 @@ internal object NativePushTokenRegistrar {
         val app = runCatching { FirebaseApp.getInstance() }.getOrElse {
             runCatching { FirebaseApp.initializeApp(context.applicationContext, options) }.getOrNull()
         } ?: return
-        FirebaseMessaging.getInstance(app).token.addOnSuccessListener { token ->
+        FirebaseMessaging.getInstance().token.addOnSuccessListener { token ->
             if (token.isNotBlank() && !TokenVault.read(context).isNullOrBlank()) {
                 TokenVault.saveSecureValueDurable(context, "push_fcm_token", token)
                 CoroutineScope(Dispatchers.IO).launch {
