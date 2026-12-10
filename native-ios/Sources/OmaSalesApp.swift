@@ -1783,13 +1783,23 @@ private struct OmaChatView: View {
     @State private var audioRecorder: AVAudioRecorder?
     @State private var audioURL: URL?
     @State private var recording = false
+    @State private var replyTo: [String: Any]?
     var body: some View {
         NavigationStack {
             VStack {
                 List {
                     ForEach(store.messages.indices, id: \.self) { index in
-                        OmaChatMessageRow(message: store.messages[index])
+                        OmaChatMessageRow(message: store.messages[index]) {
+                            replyTo = store.messages[index]
+                        }
                     }
+                }
+                if let replyTo {
+                    HStack {
+                        Text("Replying to \\(replyTo["sender_username"] as? String ?? "team member")").font(.caption)
+                        Spacer()
+                        Button("Cancel") { self.replyTo = nil }.font(.caption)
+                    }.padding(.horizontal)
                 }
                 HStack {
                     PhotosPicker(selection: $photoSelection, matching: .images) {
@@ -1806,8 +1816,9 @@ private struct OmaChatView: View {
                                     do {
                                         let data = try Data(contentsOf: audioURL)
                                         guard data.count <= 8 * 1024 * 1024 else { throw OmaAPIError(message: "Voice note exceeds the 8 MB upload limit.", statusCode: 413) }
-                                        try await store.sendChat(draft, audio: data, filename: "voice-note.m4a", mimeType: "audio/mp4")
+                                        try await store.sendChat(draft, audio: data, filename: "voice-note.m4a", mimeType: "audio/mp4", replyToID: replyTo?["id"] as? Int)
                                         draft = ""
+                                        replyTo = nil
                                         try? FileManager.default.removeItem(at: audioURL)
                                     } catch { self.error = error.localizedDescription }
                                 }
@@ -1839,7 +1850,7 @@ private struct OmaChatView: View {
                         let value = draft.trimmingCharacters(in: .whitespacesAndNewlines)
                         guard !value.isEmpty else { return }
                         Task {
-                            do { try await store.sendChat(value); draft = ""; error = nil }
+                            do { try await store.sendChat(value, replyToID: replyTo?["id"] as? Int); draft = ""; replyTo = nil; error = nil }
                             catch { self.error = error.localizedDescription }
                         }
                     }
@@ -1848,7 +1859,14 @@ private struct OmaChatView: View {
                 if let error { Text(error).foregroundStyle(.red).font(.caption) }
             }
             .navigationTitle("Team chat")
-            .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Refresh") { Task { await store.refresh() } } } } }
+            .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Refresh") { Task { await store.refresh() } } } }
+            .task {
+                await store.refresh()
+                while !Task.isCancelled {
+                    try? await Task.sleep(for: .seconds(5))
+                    if !Task.isCancelled { await store.refresh() }
+                }
+            }
             .onChange(of: store.notificationChatMessageID) { _, newValue in
                 guard newValue != nil else { return }
                 Task { await store.refresh() }
@@ -1860,8 +1878,9 @@ private struct OmaChatView: View {
                     do {
                         guard let data = try await selection.loadTransferable(type: Data.self) else { return }
                         guard data.count <= 12 * 1024 * 1024 else { throw OmaAPIError(message: "Photo exceeds the 12 MB upload limit.", statusCode: 413) }
-                        try await store.sendChat(draft, photo: data, filename: "chat-photo.jpg")
+                        try await store.sendChat(draft, photo: data, filename: "chat-photo.jpg", replyToID: replyTo?["id"] as? Int)
                         draft = ""
+                        replyTo = nil
                         photoSelection = nil
                     } catch { self.error = error.localizedDescription }
                 }
@@ -1873,14 +1892,29 @@ private struct OmaChatView: View {
 private struct OmaChatMessageRow: View {
     @EnvironmentObject private var store: OmaStore
     let message: [String: Any]
+    let onReply: () -> Void
     @State private var photoData: Data?
     @State private var audioPlayer: AVPlayer?
     @State private var error: String?
+    @State private var showEdit = false
+    @State private var showDelete = false
+    @State private var editedContent = ""
 
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
             Text(message["sender_username"] as? String ?? "Team member").font(.caption.bold())
             Text(message["content"] as? String ?? "")
+            if let reactions = message["reactions"] as? [String: Int], !reactions.isEmpty {
+                HStack(spacing: 6) {
+                    ForEach(reactions.keys.sorted(), id: \.self) { emoji in
+                        Button("\\(emoji) \\(reactions[emoji] ?? 0)") {
+                            guard let id = message["id"] as? Int else { return }
+                            let mine = (message["my_reactions"] as? [String] ?? []).contains(emoji)
+                            Task { do { try await store.reactChatMessage(id, emoji: emoji, add: !mine) } catch { self.error = error.localizedDescription } }
+                        }.font(.caption2)
+                    }
+                }
+            }
             if message["attachment_url"] as? String != nil, let id = message["id"] as? Int {
                 Button("Load photo") {
                     Task {
@@ -1906,6 +1940,40 @@ private struct OmaChatMessageRow: View {
             if let error { Text(error).foregroundStyle(.red).font(.caption2) }
         }
         .padding(.vertical, 4)
+        .contextMenu {
+            Button("Reply", systemImage: "arrowshape.turn.up.left", action: onReply)
+            Button("👍") { toggleReaction("👍") }
+            Button("❤️") { toggleReaction("❤️") }
+            Button("😂") { toggleReaction("😂") }
+            if (message["sender_user_id"] as? Int) == (store.user?["id"] as? Int) && store.writesAllowed {
+                Button("Edit", systemImage: "pencil") {
+                    editedContent = message["content"] as? String ?? ""
+                    showEdit = true
+                }
+                Button("Delete", systemImage: "trash", role: .destructive) { showDelete = true }
+            }
+        }
+        .alert("Edit message", isPresented: $showEdit) {
+            TextField("Message", text: $editedContent)
+            Button("Cancel", role: .cancel) { }
+            Button("Save") {
+                guard let id = message["id"] as? Int else { return }
+                Task { do { try await store.updateChatMessage(id, content: editedContent) } catch { self.error = error.localizedDescription } }
+            }
+        }
+        .confirmationDialog("Delete this message?", isPresented: $showDelete, titleVisibility: .visible) {
+            Button("Delete message", role: .destructive) {
+                guard let id = message["id"] as? Int else { return }
+                Task { do { try await store.deleteChatMessage(id) } catch { self.error = error.localizedDescription } }
+            }
+            Button("Cancel", role: .cancel) { }
+        }
+    }
+
+    private func toggleReaction(_ emoji: String) {
+        guard let id = message["id"] as? Int else { return }
+        let mine = (message["my_reactions"] as? [String] ?? []).contains(emoji)
+        Task { do { try await store.reactChatMessage(id, emoji: emoji, add: !mine) } catch { self.error = error.localizedDescription } }
     }
 }
 
