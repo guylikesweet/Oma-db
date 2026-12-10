@@ -186,7 +186,7 @@ internal class OmaApi(private val context: Context, private val baseUrl: String 
     fun me() = request("/v1/auth/me")
     fun dashboard() = request("/v1/dashboard")
     fun products() = requestArray("/v1/products")
-    fun sales() = requestArray("/v1/sales?limit=100")
+    fun sales(limit: Int = 100, offset: Int = 0) = requestArray("/v1/sales?limit=$limit&offset=$offset")
     fun users() = requestArray("/v1/users")
     fun settings() = request("/v1/settings")
     fun profile() = request("/v1/profile")
