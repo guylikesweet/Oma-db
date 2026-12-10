@@ -611,7 +611,7 @@ private fun SalesPage(api: OmaApi, currentUser: JSONObject, runTask: (String?, s
                                     val retryable = error is java.io.IOException ||
                                         (error is ApiException && (error.statusCode == 408 || error.statusCode == 429 || error.statusCode >= 500))
                                     if (!retryable || !api.writesAllowed()) throw error
-                                    NativeOfflineStore.enqueueSale(context, payload)
+                                    NativeOfflineStore.enqueueSale(context, payload, currentUser.optInt("id"))
                                     saleSyncNotice = "Sale saved securely on this device. It will sync automatically when the connection returns."
                                     showCreate = false
                                     customer = ""; phone = ""; address = ""; city = ""; state = ""; notes = ""

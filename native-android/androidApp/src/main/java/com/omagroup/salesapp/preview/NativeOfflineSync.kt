@@ -20,7 +20,8 @@ internal object NativeOfflineStore {
     private const val SNAPSHOT_KEY = "native_offline_sync_snapshot_v1"
     private const val LAST_SYNC_KEY = "native_offline_sync_last_at_v1"
 
-    fun enqueueSale(context: Context, payload: JSONObject) {
+    fun enqueueSale(context: Context, payload: JSONObject, ownerUserId: Int) {
+        require(ownerUserId > 0) { "Offline sale must be bound to the signed-in staff account." }
         val queue = queue(context)
         val operationId = payload.optString("operation_id")
         require(operationId.length in 8..64) { "Offline sale needs a stable server idempotency key." }
@@ -28,6 +29,7 @@ internal object NativeOfflineStore {
         val safePayload = JSONObject(payload.toString()).put("offline_origin", true)
         queue.put(JSONObject()
             .put("operation_id", operationId)
+            .put("owner_user_id", ownerUserId)
             .put("payload", safePayload)
             .put("status", "pending")
             .put("error", JSONObject.NULL)
@@ -82,7 +84,10 @@ internal object NativeOfflineStore {
 
     fun conflictCount(context: Context): Int {
         val rows = queue(context)
-        return (0 until rows.length()).count { rows.optJSONObject(it)?.optString("status") == "conflict" }
+        return (0 until rows.length()).count {
+            val status = rows.optJSONObject(it)?.optString("status")
+            status == "conflict" || status == "account_mismatch"
+        }
     }
 }
 
@@ -103,6 +108,30 @@ internal object NativeOfflineSync {
         var cursor = NativeOfflineStore.cursor(context)
         var retryable = false
         var message = "Sync completed."
+        val currentUserId = try {
+            api.me().optInt("id", 0)
+        } catch (error: Exception) {
+            return@withContext NativeSyncResult(
+                syncedSales = 0,
+                pendingSales = NativeOfflineStore.pendingCount(context),
+                conflicts = NativeOfflineStore.conflictCount(context),
+                changesReceived = 0,
+                cursor = cursor,
+                message = error.message ?: "Could not verify the signed-in account before syncing.",
+                retryable = true
+            )
+        }
+        if (currentUserId <= 0) {
+            return@withContext NativeSyncResult(
+                syncedSales = 0,
+                pendingSales = NativeOfflineStore.pendingCount(context),
+                conflicts = NativeOfflineStore.conflictCount(context),
+                changesReceived = 0,
+                cursor = cursor,
+                message = "Could not verify the signed-in staff account. Pending sales were not sent.",
+                retryable = true
+            )
+        }
 
         val queue = NativeOfflineStore.queue(context)
         val retained = JSONArray()
@@ -111,6 +140,15 @@ internal object NativeOfflineSync {
             if (entry.optString("status") == "conflict") {
                 retained.put(entry)
                 continue
+            }
+            val ownerUserId = entry.optInt("owner_user_id", 0)
+            if (ownerUserId != currentUserId) {
+                retained.put(entry.put("status", "account_mismatch")
+                    .put("error", "This sale belongs to another staff account. Sign in as the original account to sync it."))
+                continue
+            }
+            if (entry.optString("status") == "account_mismatch") {
+                entry.put("status", "pending").put("error", JSONObject.NULL)
             }
             val payload = entry.optJSONObject("payload")
             if (payload == null) {
