@@ -124,7 +124,7 @@ final class OmaStore: ObservableObject {
 
     var isAdmin: Bool { user?["is_admin"] as? Bool ?? false }
     var canUseBiometrics: Bool {
-        guard SecureStore.read("biometric_username") != nil else { return false }
+        guard SecureStore.read("biometric_enabled") != nil, SecureStore.read("biometric_username") != nil else { return false }
         return LAContext().canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: nil)
     }
     var writesAllowed: Bool {
@@ -504,7 +504,9 @@ final class OmaStore: ObservableObject {
         var body: [String: Any] = ["username": username]
         if let photoBase64 { body["profile_photo_base64"] = photoBase64 }
         _ = try await request("/v1/profile", method: "PATCH", body: body)
-        try? SecureStore.save(Data(username.utf8), account: "biometric_username")
+        if SecureStore.read("biometric_enabled") != nil {
+            try? SecureStore.save(Data(username.utf8), account: "biometric_username")
+        }
         await refresh()
     }
 
@@ -518,6 +520,7 @@ final class OmaStore: ObservableObject {
         }
         SecureStore.remove("biometric_credential")
         SecureStore.remove("biometric_username")
+        SecureStore.remove("biometric_enabled")
     }
 
     func updateSettings(_ values: [String: Any]) async throws {
