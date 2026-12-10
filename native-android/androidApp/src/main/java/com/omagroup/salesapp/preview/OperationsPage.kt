@@ -23,9 +23,14 @@ import org.json.JSONObject
 internal fun OperationsPage(
     api: OmaApi,
     user: JSONObject,
-    runTask: (String?, suspend () -> Unit) -> Unit
+    runTask: (String?, suspend () -> Unit) -> Unit,
+    initialSection: String? = null,
+    initialBatchID: Int? = null
 ) {
-    var section by remember { mutableStateOf("shipping") }
+    var section by remember { mutableStateOf(initialSection ?: "shipping") }
+    LaunchedEffect(initialSection) {
+        if (!initialSection.isNullOrBlank()) section = initialSection
+    }
     Column(Modifier.fillMaxSize()) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
@@ -46,7 +51,7 @@ internal fun OperationsPage(
             "chat" -> TeamChatPage(api, user, runTask)
             "offline" -> OfflineSyncPage(api, runTask)
             "resources" -> AnnieResourcesPage(runTask)
-            else -> ShippingPage(api, user, runTask)
+            else -> ShippingPage(api, user, runTask, initialBatchID)
         }
     }
 }

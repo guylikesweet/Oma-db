@@ -51,7 +51,8 @@ import java.util.UUID
 internal fun ShippingPage(
     api: OmaApi,
     user: JSONObject,
-    runTask: (String?, suspend () -> Unit) -> Unit
+    runTask: (String?, suspend () -> Unit) -> Unit,
+    initialBatchID: Int? = null
 ) {
     val context = LocalContext.current
     val isAdmin = user.optBoolean("is_admin")
@@ -94,6 +95,19 @@ internal fun ShippingPage(
 
     LaunchedEffect(Unit) {
         runTask(null) { refreshData() }
+    }
+
+    LaunchedEffect(initialBatchID, batches.length()) {
+        val targetID = initialBatchID ?: return@LaunchedEffect
+        val match = (0 until batches.length()).mapNotNull { batches.optJSONObject(it) }
+            .firstOrNull { it.optInt("id") == targetID }
+        if (match != null) {
+            runTask(null) {
+                selectedBatch = withContext(Dispatchers.IO) { api.batchDetail(targetID) }
+                reminders = JSONArray()
+                arrivalNotices = JSONArray()
+            }
+        }
     }
 
     fun saleById(id: Int): JSONObject? {
