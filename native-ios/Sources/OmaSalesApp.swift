@@ -1654,6 +1654,10 @@ private struct OmaNewBatchView: View {
         }
     }
 
+    private var selectedSalesAreAvailable: Bool {
+        selected.allSatisfy { saleID in availableSales.contains { ($0["id"] as? Int) == saleID } }
+    }
+
     var body: some View {
         NavigationStack {
             Form {
@@ -1708,7 +1712,7 @@ private struct OmaNewBatchView: View {
                         } catch { self.error = error.localizedDescription }
                     }
                 }
-                .disabled(!store.writesAllowed || busy || name.trimmingCharacters(in: .whitespaces).isEmpty || selected.isEmpty || !discountsValid)
+                .disabled(!store.writesAllowed || busy || name.trimmingCharacters(in: .whitespaces).isEmpty || selected.isEmpty || !selectedSalesAreAvailable || !discountsValid)
             }
             .navigationTitle("New shipment batch")
             .toolbar { ToolbarItem(placement: .topBarLeading) { Button("Close") { dismiss() } } }
