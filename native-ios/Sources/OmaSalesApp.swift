@@ -204,7 +204,10 @@ final class OmaStore: ObservableObject {
               let username = String(data: usernameData, encoding: .utf8),
               let credentialData = SecureStore.readBiometric("biometric_credential", context: context),
               let credential = String(data: credentialData, encoding: .utf8) else {
-            throw OmaAPIError(message: "Biometric sign-in is not configured. Sign in with your password first.", statusCode: 401)
+            SecureStore.remove("biometric_credential")
+            SecureStore.remove("biometric_username")
+            SecureStore.remove("biometric_enabled")
+            throw OmaAPIError(message: "Biometric sign-in is no longer available on this device. Sign in with your password to enable it again.", statusCode: 401)
         }
         let response = try await request("/v1/auth/biometric-login", method: "POST", body: [
             "username": username, "credential": credential
