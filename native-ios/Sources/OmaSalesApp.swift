@@ -1868,7 +1868,7 @@ private struct OmaChatView: View {
                 if let error { Text(error).foregroundStyle(.red).font(.caption) }
             }
             .navigationTitle("Team chat")
-            .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Refresh") { Task { await store.refresh() } } } }
+            .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Refresh") { Task { await store.refreshChat() } } } }
             .task {
                 await store.refreshChat()
                 while !Task.isCancelled {
