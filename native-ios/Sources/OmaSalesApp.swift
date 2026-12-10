@@ -1579,6 +1579,35 @@ private struct OmaNewBatchView: View {
     @State private var discounts: [String: String] = [:]
     @State private var error: String?
     @State private var busy = false
+
+    private var availableSales: [[String: Any]] {
+        store.sales.filter { sale in
+            (sale["sale_type"] as? String ?? "preorder") != "stock" &&
+            (sale["order_status"] as? String ?? "") != "Cancelled" &&
+            (sale["batch_id"] as? Int ?? 0) == 0 &&
+            (sale["delivery_id"] as? Int ?? 0) == 0 &&
+            (sale["shipping_payment_settled"] as? Bool ?? false) == false
+        }
+    }
+
+    private var eligibleItemIDs: [Int] {
+        selected.flatMap { saleID in
+            let sale = availableSales.first { ($0["id"] as? Int) == saleID }
+            let items = sale?["items"] as? [[String: Any]] ?? []
+            return items.compactMap { item in
+                (item["shared_space_eligible"] as? Bool == true) ? item["id"] as? Int : nil
+            }
+        }
+    }
+
+    private var discountsValid: Bool {
+        eligibleItemIDs.allSatisfy { itemID in
+            guard let raw = discounts[String(itemID)]?.trimmingCharacters(in: .whitespacesAndNewlines),
+                  let value = Double(raw), value.isFinite else { return false }
+            return value >= 0 && value <= 100
+        }
+    }
+
     var body: some View {
         NavigationStack {
             Form {
@@ -1586,13 +1615,14 @@ private struct OmaNewBatchView: View {
                     TextField("Batch name", text: $name)
                     Picker("Transport", selection: $mode) {
                         Text("Sea").tag("sea")
-                        Text("Air").tag("air")
+                        Text("Normal & Sensitive Air").tag("air")
+                        Text("Express Air").tag("air_express")
                     }
                     TextField("Notes (optional)", text: $notes)
                 }
                 Section("Sales to include") {
-                    ForEach(store.sales.indices, id: \.self) { index in
-                        let sale = store.sales[index]
+                    ForEach(availableSales.indices, id: \.self) { index in
+                        let sale = availableSales[index]
                         let id = sale["id"] as? Int ?? 0
                         Toggle(isOn: Binding(get: { selected.contains(id) }, set: { if $0 { selected.insert(id) } else { selected.remove(id) } })) {
                             VStack(alignment: .leading) {
@@ -1625,14 +1655,14 @@ private struct OmaNewBatchView: View {
                     Task {
                         busy = true
                         defer { busy = false }
-                        let approved = discounts.filter { !$0.value.trimmingCharacters(in: .whitespaces).isEmpty }
+                        let approved = Dictionary(uniqueKeysWithValues: eligibleItemIDs.map { ($0.description, discounts[$0.description] ?? "0") })
                         do {
                             try await store.createBatch(name: name, transportMode: mode, notes: notes, saleIDs: selected.sorted(), discounts: approved)
                             dismiss()
                         } catch { self.error = error.localizedDescription }
                     }
                 }
-                .disabled(!store.writesAllowed || busy || name.trimmingCharacters(in: .whitespaces).isEmpty || selected.isEmpty)
+                .disabled(!store.writesAllowed || busy || name.trimmingCharacters(in: .whitespaces).isEmpty || selected.isEmpty || !discountsValid)
             }
             .navigationTitle("New shipment batch")
             .toolbar { ToolbarItem(placement: .topBarLeading) { Button("Close") { dismiss() } } }
