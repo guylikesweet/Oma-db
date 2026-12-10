@@ -35,7 +35,7 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: "9.8.1"
+          gradle-version: "9.7.0"
       - name: Install Android SDK packages using runner SDK tools
         run: |
           test -n "$ANDROID_HOME"
@@ -67,7 +67,7 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: "9.8.1"
+          gradle-version: "9.7.0"
       - name: Install Android SDK packages using runner SDK tools
         run: |
           test -n "$ANDROID_HOME"
