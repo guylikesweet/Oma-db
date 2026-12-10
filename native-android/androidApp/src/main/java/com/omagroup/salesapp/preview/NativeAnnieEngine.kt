@@ -192,6 +192,49 @@ internal class NativeAnnieEngine private constructor(context: Context) {
         activeCall?.cancel()
     }
 
+    private fun compactContext(source: JSONObject): JSONObject {
+        fun limitedArray(key: String, limit: Int): JSONArray {
+            val input = source.optJSONArray(key) ?: return JSONArray()
+            val output = JSONArray()
+            for (index in 0 until minOf(input.length(), limit)) {
+                input.opt(index)?.let(output::put)
+            }
+            return output
+        }
+
+        val compact = JSONObject()
+            .put("business", source.optString("business"))
+            .put("currency", source.optString("currency"))
+            .put("staff_role", source.optString("staff_role"))
+            .put("as_of_local", source.optString("as_of_local"))
+            .put("app_process_guide", limitedArray("app_process_guide", 12))
+            .put("sales_today", source.optJSONObject("sales_today") ?: JSONObject())
+            .put("sales_yesterday", source.optJSONObject("sales_yesterday") ?: JSONObject())
+            .put("sales_last_7_days", source.optJSONObject("sales_last_7_days") ?: JSONObject())
+            .put("sales_this_week", source.optJSONObject("sales_this_week") ?: JSONObject())
+            .put("sales_last_week", source.optJSONObject("sales_last_week") ?: JSONObject())
+            .put("sales_month_to_date", source.optJSONObject("sales_month_to_date") ?: JSONObject())
+            .put("sales_last_month", source.optJSONObject("sales_last_month") ?: JSONObject())
+            .put("product_count", source.optInt("product_count"))
+            .put("total_stock_pieces", source.optInt("total_stock_pieces"))
+            .put("inventory_preview", limitedArray("inventory_preview", 20))
+            .put("matching_products", limitedArray("matching_products", 12))
+            .put("low_stock_products", limitedArray("low_stock_products", 12))
+            .put("shipment_batches", limitedArray("shipment_batches", 15))
+            .put("shipment_batch_status_counts", source.optJSONObject("shipment_batch_status_counts") ?: JSONObject())
+            .put("recent_deliveries", limitedArray("recent_deliveries", 10))
+            .put("matching_customer_orders", limitedArray("matching_customer_orders", 15))
+            .put("largest_outstanding_orders_recent_500", limitedArray("largest_outstanding_orders_recent_500", 12))
+            .put("outstanding_product_balance_recent_500_open_orders_ngn", source.optDouble("outstanding_product_balance_recent_500_open_orders_ngn"))
+            .put("data_scope_note", source.optString("data_scope_note"))
+        if (source.optString("staff_role") == "admin") {
+            source.optJSONObject("admin_only_financial_summary")?.let {
+                compact.put("admin_only_financial_summary", it)
+            }
+        }
+        return compact
+    }
+
     suspend fun answer(question: String, businessContext: JSONObject): String =
         inferenceMutex.withLock {
             withContext(Dispatchers.IO) {
@@ -211,7 +254,7 @@ internal class NativeAnnieEngine private constructor(context: Context) {
                 }
 
                 runtime.nativeClearContext()
-                val safeContext = businessContext.toString().take(14000)
+                val safeContext = compactContext(businessContext).toString()
                 val prompt = buildString {
                     append("<|im_start|>system\n")
                     append("You are Annie, Oma's on-device business assistant. Answer directly and concisely. ")
