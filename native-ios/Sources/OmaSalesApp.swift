@@ -428,13 +428,14 @@ final class OmaStore: ObservableObject {
         return resolved
     }
 
-    func sendChat(_ content: String, photo: Data? = nil, audio: Data? = nil, filename: String? = nil, mimeType: String? = nil) async throws {
+    func sendChat(_ content: String, photo: Data? = nil, audio: Data? = nil, filename: String? = nil, mimeType: String? = nil, replyToID: Int? = nil) async throws {
         guard writesAllowed else { throw OmaAPIError(message: "Production is read-only in this preview.", statusCode: 403) }
         var body: [String: Any] = [
             "content": content,
             "client_operation_id": UUID().uuidString,
             "local_annie": false
         ]
+        if let replyToID, replyToID > 0 { body["reply_to_id"] = replyToID }
         if let photo {
             body["attachment_base64"] = photo.base64EncodedString()
             body["attachment_filename"] = filename ?? "chat-photo.jpg"
@@ -445,6 +446,24 @@ final class OmaStore: ObservableObject {
             body["audio_mimetype"] = mimeType ?? "audio/mp4"
         }
         _ = try await request("/v1/chat/messages", method: "POST", body: body)
+        await refresh()
+    }
+
+    func updateChatMessage(_ messageID: Int, content: String) async throws {
+        guard writesAllowed else { throw OmaAPIError(message: "Production is read-only in this preview.", statusCode: 403) }
+        _ = try await request("/v1/chat/messages/\\(messageID)", method: "PATCH", body: ["content": content.trimmingCharacters(in: .whitespacesAndNewlines)])
+        await refresh()
+    }
+
+    func deleteChatMessage(_ messageID: Int) async throws {
+        guard writesAllowed else { throw OmaAPIError(message: "Production is read-only in this preview.", statusCode: 403) }
+        _ = try await request("/v1/chat/messages/\\(messageID)", method: "DELETE", body: [:])
+        await refresh()
+    }
+
+    func reactChatMessage(_ messageID: Int, emoji: String, add: Bool = true) async throws {
+        guard writesAllowed else { throw OmaAPIError(message: "Production is read-only in this preview.", statusCode: 403) }
+        _ = try await request("/v1/chat/messages/\\(messageID)/react", method: add ? "POST" : "DELETE", body: ["emoji": emoji])
         await refresh()
     }
 
