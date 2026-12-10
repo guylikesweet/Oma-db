@@ -711,28 +711,219 @@ private struct OmaPaymentLedgerView: View {
 private struct OmaShippingView: View {
     @EnvironmentObject private var store: OmaStore
     @State private var error: String?
+    @State private var showNewBatch = false
+    @State private var showRates = false
+    @State private var selectedBatchID: Int?
     var body: some View {
         NavigationStack {
             List {
                 if let error { Text(error).foregroundStyle(.red) }
-                ForEach(store.batches.indices, id: \.self) { index in
-                    let batch = store.batches[index]
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text(batch["name"] as? String ?? "Shipment").font(.headline)
-                        Text(batch["transport_mode"] as? String ?? "Transport")
-                        Text(batch["status"] as? String ?? "Status").font(.caption).foregroundStyle(.secondary)
-                        if let id = batch["id"] as? Int,
-                   (batch["status"] as? String ?? "").localizedCaseInsensitiveContains("transit") {
-                            Button("Mark arrived") {
-                                Task { do { try await store.arriveBatch(id) } catch { self.error = error.localizedDescription } }
-                            }.disabled(!store.writesAllowed || !store.isAdmin)
+                Section("Current rates") {
+                    ForEach(store.seaRates.indices, id: \.self) { index in
+                        let rate = store.seaRates[index]
+                        Text("Sea · ₦\(rate["rate_per_cbm"] as? String ?? String(describing: rate["rate_per_cbm"] ?? "—")) / CBM")
+                    }
+                    ForEach(store.airRates.indices, id: \.self) { index in
+                        let rate = store.airRates[index]
+                        Text("\((rate["rate_type"] as? String ?? "Air").capitalized) air · ₦\(rate["rate_per_kg"] as? String ?? String(describing: rate["rate_per_kg"] ?? "—")) / kg")
+                    }
+                    Button("Manage monthly rates") { showRates = true }.disabled(!store.writesAllowed)
+                }
+                Section("Shipment batches") {
+                    ForEach(store.batches.indices, id: \.self) { index in
+                        let batch = store.batches[index]
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(batch["name"] as? String ?? "Shipment").font(.headline)
+                            Text(batch["transport_mode"] as? String ?? "Transport")
+                            Text(batch["status"] as? String ?? "Status").font(.caption).foregroundStyle(.secondary)
+                            HStack {
+                                if let id = batch["id"] as? Int {
+                                    Button("Details") { selectedBatchID = id }
+                                    if (batch["status"] as? String) == "In Transit" {
+                                        Button("Mark arrived") {
+                                            Task { do { try await store.arriveBatch(id) } catch { self.error = error.localizedDescription } }
+                                        }.disabled(!store.writesAllowed || !store.isAdmin)
+                                    }
+                                }
+                            }
                         }
                     }
                 }
             }
             .navigationTitle("Shipping")
+            .toolbar {
+                ToolbarItemGroup(placement: .topBarTrailing) {
+                    Button { showNewBatch = true } label: { Image(systemName: "plus") }.disabled(!store.writesAllowed)
+                }
+            }
             .refreshable { await store.refresh() }
+            .sheet(isPresented: $showNewBatch) { OmaNewBatchView() }
+            .sheet(isPresented: $showRates) { OmaRatesView() }
+            .sheet(isPresented: Binding(get: { selectedBatchID != nil }, set: { if !$0 { selectedBatchID = nil } })) {
+                if let selectedBatchID { OmaBatchDetailView(batchID: selectedBatchID) }
+            }
         }
+    }
+}
+
+private struct OmaNewBatchView: View {
+    @EnvironmentObject private var store: OmaStore
+    @Environment(\.dismiss) private var dismiss
+    @State private var name = ""
+    @State private var mode = "sea"
+    @State private var notes = ""
+    @State private var selected = Set<Int>()
+    @State private var discounts: [String: String] = [:]
+    @State private var error: String?
+    @State private var busy = false
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Batch details") {
+                    TextField("Batch name", text: $name)
+                    Picker("Transport", selection: $mode) {
+                        Text("Sea").tag("sea")
+                        Text("Air").tag("air")
+                    }
+                    TextField("Notes (optional)", text: $notes)
+                }
+                Section("Sales to include") {
+                    ForEach(store.sales.indices, id: \.self) { index in
+                        let sale = store.sales[index]
+                        let id = sale["id"] as? Int ?? 0
+                        Toggle(isOn: Binding(get: { selected.contains(id) }, set: { if $0 { selected.insert(id) } else { selected.remove(id) } })) {
+                            VStack(alignment: .leading) {
+                                Text(sale["order_id"] as? String ?? "Sale #\(id)")
+                                Text(sale["customer_name"] as? String ?? "Customer").font(.caption).foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                }
+                Section("Shared-space discount by eligible product line") {
+                    ForEach(selected.sorted(), id: \.self) { saleID in
+                        if let sale = store.sales.first(where: { ($0["id"] as? Int) == saleID }) {
+                            let items = sale["items"] as? [[String: Any]] ?? []
+                            ForEach(items.indices, id: \.self) { index in
+                                let item = items[index]
+                                if item["shared_space_eligible"] as? Bool == true, let itemID = item["id"] as? Int {
+                                    TextField("Item #\(itemID) discount %", text: Binding(
+                                        get: { discounts[String(itemID)] ?? "" },
+                                        set: { discounts[String(itemID)] = $0 }
+                                    )).keyboardType(.decimalPad)
+                                }
+                            }
+                        }
+                    }
+                    Text("Only eligible preorder lines receive the approved discount. The server calculates the actual arrival-month freight.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                if let error { Text(error).foregroundStyle(.red) }
+                Button(busy ? "Creating…" : "Create locked batch") {
+                    Task {
+                        busy = true
+                        defer { busy = false }
+                        let approved = discounts.filter { !$0.value.trimmingCharacters(in: .whitespaces).isEmpty }
+                        do {
+                            try await store.createBatch(name: name, transportMode: mode, notes: notes, saleIDs: selected.sorted(), discounts: approved)
+                            dismiss()
+                        } catch { self.error = error.localizedDescription }
+                    }
+                }
+                .disabled(!store.writesAllowed || busy || name.trimmingCharacters(in: .whitespaces).isEmpty || selected.isEmpty)
+            }
+            .navigationTitle("New shipment batch")
+            .toolbar { ToolbarItem(placement: .topBarLeading) { Button("Close") { dismiss() } } }
+        }
+    }
+}
+
+private struct OmaRatesView: View {
+    @EnvironmentObject private var store: OmaStore
+    @Environment(\.dismiss) private var dismiss
+    @State private var sea = ""
+    @State private var normalAir = ""
+    @State private var expressAir = ""
+    @State private var error: String?
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Sea freight · ₦ per CBM") {
+                    TextField("New monthly sea rate", text: $sea).keyboardType(.decimalPad)
+                    Button("Save sea rate") {
+                        Task { do { try await store.createSeaRate(sea); sea = "" } catch { self.error = error.localizedDescription } }
+                    }.disabled(!store.writesAllowed || sea.isEmpty)
+                }
+                Section("Normal & Sensitive Air · ₦ per kg") {
+                    TextField("New monthly rate", text: $normalAir).keyboardType(.decimalPad)
+                    Button("Save Normal & Sensitive Air rate") {
+                        Task { do { try await store.createAirRate(type: "normal", rate: normalAir); normalAir = "" } catch { self.error = error.localizedDescription } }
+                    }.disabled(!store.writesAllowed || normalAir.isEmpty)
+                }
+                Section("Express Air · ₦ per kg") {
+                    TextField("New monthly rate", text: $expressAir).keyboardType(.decimalPad)
+                    Button("Save Express Air rate") {
+                        Task { do { try await store.createAirRate(type: "express", rate: expressAir); expressAir = "" } catch { self.error = error.localizedDescription } }
+                    }.disabled(!store.writesAllowed || expressAir.isEmpty)
+                }
+                if let error { Text(error).foregroundStyle(.red) }
+            }
+            .navigationTitle("Monthly shipping rates")
+            .toolbar { ToolbarItem(placement: .topBarLeading) { Button("Close") { dismiss() } } }
+        }
+    }
+}
+
+private struct OmaBatchDetailView: View {
+    @EnvironmentObject private var store: OmaStore
+    let batchID: Int
+    @State private var batch: [String: Any] = [:]
+    @State private var reminders: [[String: Any]] = []
+    @State private var notices: [[String: Any]] = []
+    @State private var error: String?
+    var body: some View {
+        NavigationStack {
+            List {
+                Text(batch["status"] as? String ?? "Loading batch…").font(.headline)
+                Section("Customers and shipping payments") {
+                    ForEach((batch["sale_ids"] as? [Int] ?? []).indices, id: \.self) { index in
+                        let saleID = (batch["sale_ids"] as? [Int] ?? [])[index]
+                        let sale = store.sales.first(where: { ($0["id"] as? Int) == saleID }) ?? [:]
+                        VStack(alignment: .leading) {
+                            Text(sale["order_id"] as? String ?? "Sale #\(saleID)")
+                            Text(sale["customer_name"] as? String ?? "Customer").font(.caption)
+                            if sale["shipping_payment_settled"] as? Bool != true {
+                                Button("Confirm shipping payment") {
+                                    Task { do { try await store.settleShipping(saleID: saleID); await load() } catch { self.error = error.localizedDescription } }
+                                }.disabled(!store.writesAllowed)
+                            } else {
+                                Text("Shipping payment settled").font(.caption).foregroundStyle(.green)
+                            }
+                        }
+                    }
+                }
+                Section("Shipping reminders") {
+                    ForEach(reminders.indices, id: \.self) { index in
+                        Text(reminders[index]["message"] as? String ?? "Reminder record")
+                    }
+                }
+                Section("Arrival notices") {
+                    ForEach(notices.indices, id: \.self) { index in
+                        Text(notices[index]["message"] as? String ?? "Arrival notice")
+                    }
+                }
+                if let error { Text(error).foregroundStyle(.red) }
+            }
+            .navigationTitle(batch["name"] as? String ?? "Shipment")
+            .task { await load() }
+        }
+    }
+
+    private func load() async {
+        do {
+            batch = try await store.batchDetail(batchID)
+            reminders = try await store.batchReminders(batchID)
+            notices = try await store.batchArrivalNotices(batchID)
+        } catch { error = error.localizedDescription }
     }
 }
 
