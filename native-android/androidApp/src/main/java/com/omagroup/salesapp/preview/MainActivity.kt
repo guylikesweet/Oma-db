@@ -1135,6 +1135,8 @@ private fun StaffPage(api: OmaApi, user: JSONObject, runTask: (String?, suspend 
     var password by remember { mutableStateOf("") }
     var role by remember { mutableStateOf("staff") }
     var showAudit by remember { mutableStateOf(false) }
+    var resetUserId by remember { mutableStateOf<Int?>(null) }
+    var resetPassword by remember { mutableStateOf("") }
     var auditRows by remember { mutableStateOf(JSONArray()) }
     LaunchedEffect(Unit) { runTask(null) { users = withContext(Dispatchers.IO) { api.users() } } }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -1175,8 +1177,13 @@ private fun StaffPage(api: OmaApi, user: JSONObject, runTask: (String?, suspend 
                 val item = users.optJSONObject(i) ?: JSONObject()
                 Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), shape = RoundedCornerShape(16.dp)) {
                     Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(item.optString("username"), fontWeight = FontWeight.Bold)
-                        Text(item.optString("role") + if(item.optBoolean("is_active")) " · Active" else " · Inactive", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            if(item.optBoolean("has_profile_photo")) ProfilePhoto(api, item.optInt("id"))
+                            Column(Modifier.weight(1f)) {
+                                Text(item.optString("username"), fontWeight = FontWeight.Bold)
+                                Text(item.optString("role") + if(item.optBoolean("is_active")) " · Active" else " · Inactive", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+                            }
+                        }
                         if(!item.optBoolean("is_primary_admin") && item.optInt("id") != user.optInt("id")) {
                             Row {
                                 TextButton(onClick = { runTask("Staff account updated") {
@@ -1187,6 +1194,19 @@ private fun StaffPage(api: OmaApi, user: JSONObject, runTask: (String?, suspend 
                                     withContext(Dispatchers.IO) { api.updateUser(item.optInt("id"), JSONObject().put("role", if(item.optString("role") == "admin") "staff" else "admin")) }
                                     users = withContext(Dispatchers.IO) { api.users() }
                                 } }) { Text(if(item.optString("role") == "admin") "Make staff" else "Promote admin") }
+                                TextButton(onClick = { resetUserId = item.optInt("id"); resetPassword = "" }) { Text("Reset password") }
+                            }
+                            if(resetUserId == item.optInt("id")) {
+                                OutlinedTextField(resetPassword, { resetPassword = it }, Modifier.fillMaxWidth(),
+                                    label = { Text("New temporary password (8+ characters)") },
+                                    visualTransformation = PasswordVisualTransformation(), singleLine = true)
+                                Row {
+                                    Button(onClick = { runTask("Staff password reset; their other sessions are invalidated") {
+                                        withContext(Dispatchers.IO) { api.updateUser(item.optInt("id"), JSONObject().put("password", resetPassword)) }
+                                        resetUserId = null; resetPassword = ""
+                                    } }, enabled = resetPassword.length >= 8) { Text("Save new password") }
+                                    TextButton(onClick = { resetUserId = null; resetPassword = "" }) { Text("Cancel") }
+                                }
                             }
                         }
                     }
