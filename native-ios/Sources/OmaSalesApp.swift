@@ -1043,6 +1043,14 @@ private struct OmaPaymentLedgerView: View {
                             Text("₦\(Int((payment["amount"] as? Double) ?? 0))").font(.headline)
                             Text(payment["transaction_reference"] as? String ?? "Payment").font(.caption).foregroundStyle(.secondary)
                             Text(payment["session_id"] as? String ?? "No session ID").font(.caption2).foregroundStyle(.secondary)
+                            if payment["voided_at"] == nil, let paymentID = payment["id"] as? Int {
+                                Button("Share payment receipt") {
+                                    Task {
+                                        do { paymentReceiptURL = try await store.paymentReceiptPNG(saleID: saleID, paymentID: paymentID) }
+                                        catch { self.error = error.localizedDescription }
+                                    }
+                                }.font(.caption)
+                            }
                             if store.isAdmin && payment["voided_at"] == nil, let paymentID = payment["id"] as? Int {
                                 Button("Void payment") {
                                     Task {
