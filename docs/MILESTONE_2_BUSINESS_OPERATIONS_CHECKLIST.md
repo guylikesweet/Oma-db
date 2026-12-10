@@ -152,7 +152,7 @@ Only sale creation is queued offline. Payment verification, payment voids, shipm
 - [ ] Staging end-to-end financial and shipping regression tests pass.
 - [ ] Production API remains read-only from preview clients by default.
 - [ ] No production schema migration or production write is made without an independently reviewed backend requirement.
-- [ ] Confirm the manual APK workflow remains manual-only; do not trigger it automatically.
+- [x] Both Flutter and native APK build workflows are manual-only (`workflow_dispatch`); no automatic APK build trigger remains.
 - [ ] No Milestone 2 completion claim until every required implementation, CI, staging and device acceptance gate is complete.
 
 ## Current implementation note
