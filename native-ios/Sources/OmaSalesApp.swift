@@ -219,6 +219,17 @@ final class OmaStore: ObservableObject {
             throw OmaAPIError(message: "The server did not return a sign-in token.", statusCode: 502)
         }
         try SecureStore.save(Data(value.utf8), account: "session")
+        if let credential = response["biometric_credential"] as? String {
+            do {
+                try SecureStore.saveBiometric(Data(credential.utf8), account: "biometric_credential")
+                try SecureStore.save(Data(username.utf8), account: "biometric_username")
+                try SecureStore.save(Data([1]), account: "biometric_enabled")
+            } catch {
+                SecureStore.remove("biometric_credential")
+                SecureStore.remove("biometric_username")
+                SecureStore.remove("biometric_enabled")
+            }
+        }
         user = response["user"] as? [String: Any]
         await refresh()
     }
@@ -296,6 +307,10 @@ final class OmaStore: ObservableObject {
             do { seaRates = try await request("/v1/monthly-shipping-rates") as? [[String: Any]] ?? [] } catch { seaRates = [] }
             do { airRates = try await request("/v1/monthly-air-rates") as? [[String: Any]] ?? [] } catch { airRates = [] }
             do { profile = try await request("/v1/profile") as? [String: Any] ?? [:] } catch { profile = [:] }
+            if var currentUser = user, let profileUsername = profile["username"] as? String {
+                currentUser["username"] = profileUsername
+                user = currentUser
+            }
             do { settings = try await request("/v1/settings") as? [String: Any] ?? [:] } catch { settings = [:] }
             if isAdmin {
                 do { users = try await request("/v1/users") as? [[String: Any]] ?? [] } catch { users = [] }
