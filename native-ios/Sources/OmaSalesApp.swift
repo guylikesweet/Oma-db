@@ -365,21 +365,21 @@ final class OmaStore: ObservableObject {
             products = try await request("/v1/products") as? [[String: Any]] ?? []
             batches = try await request("/v1/batches") as? [[String: Any]] ?? []
             deliveries = try await request("/v1/deliveries") as? [[String: Any]] ?? []
-            do { readyDeliveries = try await request("/v1/deliveries/ready") as? [[String: Any]] ?? [] } catch { readyDeliveries = [] }
-            do { deliverySuggestions = try await request("/v1/deliveries/suggestions") as? [[String: Any]] ?? [] } catch { deliverySuggestions = [] }
-            do { seaRates = try await request("/v1/monthly-shipping-rates") as? [[String: Any]] ?? [] } catch { seaRates = [] }
-            do { airRates = try await request("/v1/monthly-air-rates") as? [[String: Any]] ?? [] } catch { airRates = [] }
-            do { profile = try await request("/v1/profile") as? [String: Any] ?? [:] } catch { profile = [:] }
+            do { readyDeliveries = try await request("/v1/deliveries/ready") as? [[String: Any]] ?? [] } catch { notice = "Some business sections could not refresh; previously loaded data was kept." }
+            do { deliverySuggestions = try await request("/v1/deliveries/suggestions") as? [[String: Any]] ?? [] } catch { notice = "Some business sections could not refresh; previously loaded data was kept." }
+            do { seaRates = try await request("/v1/monthly-shipping-rates") as? [[String: Any]] ?? [] } catch { notice = "Some business sections could not refresh; previously loaded data was kept." }
+            do { airRates = try await request("/v1/monthly-air-rates") as? [[String: Any]] ?? [] } catch { notice = "Some business sections could not refresh; previously loaded data was kept." }
+            do { profile = try await request("/v1/profile") as? [String: Any] ?? [:] } catch { notice = "Some business sections could not refresh; previously loaded data was kept." }
             if var currentUser = user, let profileUsername = profile["username"] as? String {
                 currentUser["username"] = profileUsername
                 user = currentUser
             }
-            do { settings = try await request("/v1/settings") as? [String: Any] ?? [:] } catch { settings = [:] }
+            do { settings = try await request("/v1/settings") as? [String: Any] ?? [:] } catch { notice = "Some business sections could not refresh; previously loaded data was kept." }
             if isAdmin {
-                do { users = try await request("/v1/users") as? [[String: Any]] ?? [] } catch { users = [] }
-                do { auditEvents = try await request("/v1/audit?limit=100") as? [[String: Any]] ?? [] } catch { auditEvents = [] }
+                do { users = try await request("/v1/users") as? [[String: Any]] ?? [] } catch { notice = "Some business sections could not refresh; previously loaded data was kept." }
+                do { auditEvents = try await request("/v1/audit?limit=100") as? [[String: Any]] ?? [] } catch { notice = "Some business sections could not refresh; previously loaded data was kept." }
             }
-            do { stockEvents = try await request("/v1/stock-log") as? [[String: Any]] ?? [] } catch { stockEvents = [] }
+            do { stockEvents = try await request("/v1/stock-log") as? [[String: Any]] ?? [] } catch { notice = "Some business sections could not refresh; previously loaded data was kept." }
             messages = try await request("/v1/chat/messages?limit=100") as? [[String: Any]] ?? []
             writeProtectedCache([
                 "owner_user_id": user?["id"] as? Int ?? 0,
