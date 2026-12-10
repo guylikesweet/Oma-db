@@ -234,7 +234,7 @@ internal class OmaApi(private val context: Context, private val baseUrl: String 
         write("/v1/sales/$id/payments", "POST", JSONObject()
             .put("amount", amount.trim())
             .put("transaction_reference", reference.trim())
-            .put("session_id", sessionId.trim().ifBlank { JSONObject.NULL })
+            .put("session_id", if (sessionId.isBlank()) JSONObject.NULL else sessionId.trim())
             .put("notes", notes.trim())
             .put("verification_confirmed", true))
 
