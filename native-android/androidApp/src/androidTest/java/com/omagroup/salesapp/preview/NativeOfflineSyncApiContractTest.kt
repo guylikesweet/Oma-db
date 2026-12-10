@@ -1,0 +1,93 @@
+package com.omagroup.salesapp.preview
+
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
+import org.json.JSONObject
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class NativeOfflineSyncApiContractTest {
+    private val context: Context = ApplicationProvider.getApplicationContext()
+    private val server = MockWebServer()
+    private lateinit var api: OmaApi
+
+    @Before
+    fun setUp() {
+        server.start()
+        TokenVault.clear(context)
+        TokenVault.save(context, "offline-contract-token")
+        api = OmaApi(context, server.url("/api").toString().removeSuffix("/"))
+    }
+
+    @After
+    fun tearDown() {
+        TokenVault.clear(context)
+        server.shutdown()
+    }
+
+    @Test
+    fun changeFeedUsesPersistedCursorAndBoundedPageSize() {
+        server.enqueue(MockResponse().setHeader("Content-Type", "application/json")
+            .setBody("""{"cursor":42,"next_cursor":44,"has_more":false,"changes":[{"id":44,"entity":"sale"}]}"""))
+        val page = api.syncChanges(42, 500)
+        val request = server.takeRequest()
+        assertEquals("GET", request.method)
+        assertEquals("/api/v1/sync?cursor=42&limit=500", request.path)
+        assertEquals(44L, page.getLong("next_cursor"))
+    }
+
+    @Test
+    fun queuedSaleReplayPreservesStableOperationIdAndOfflineOrigin() {
+        server.enqueue(MockResponse().setResponseCode(201).setHeader("Content-Type", "application/json")
+            .setBody("""{"id":88,"order_id":"OMA-88"}"""))
+        val payload = JSONObject()
+            .put("operation_id", "offline-sale-operation-88")
+            .put("customer_name", "Offline customer")
+            .put("items", org.json.JSONArray())
+        api.replayQueuedSale(payload)
+        val request = server.takeRequest()
+        val body = JSONObject(request.body.readUtf8())
+        assertEquals("POST", request.method)
+        assertEquals("/api/v1/sales", request.path)
+        assertEquals("offline-sale-operation-88", body.getString("operation_id"))
+        assertTrue(body.getBoolean("offline_origin"))
+    }
+
+    @Test
+    fun offlineSaleQueueIsEncryptedAndSurvivesStoreReload() {
+        val payload = JSONObject()
+            .put("operation_id", "offline-sale-operation-99")
+            .put("customer_name", "Private offline customer")
+            .put("customer_phone", "08012345678")
+        NativeOfflineStore.enqueueSale(context, payload)
+        val reloaded = NativeOfflineStore.queue(context)
+        assertEquals(1, reloaded.length())
+        assertEquals("offline-sale-operation-99", reloaded.getJSONObject(0).getString("operation_id"))
+        val storedCiphertext = context.getSharedPreferences("oma_secure_session", Context.MODE_PRIVATE)
+            .getString("secure_native_offline_sale_queue_v1", "").orEmpty()
+        assertFalse(storedCiphertext.contains("Private offline customer"))
+        assertTrue(storedCiphertext.isNotBlank())
+    }
+
+    @Test
+    fun pushRegistrationUsesAuthenticatedPlatformContract() {
+        server.enqueue(MockResponse().setHeader("Content-Type", "application/json").setBody("""{"registered":true}"""))
+        api.registerPushDevice("fcm-token-123", "android", "native-1")
+        val request = server.takeRequest()
+        val body = JSONObject(request.body.readUtf8())
+        assertEquals("POST", request.method)
+        assertEquals("/api/v1/notifications/register-device", request.path)
+        assertEquals("android", body.getString("platform"))
+        assertEquals("native-1", body.getString("notification_channel_version"))
+        assertEquals("fcm-token-123", body.getString("token"))
+    }
+}

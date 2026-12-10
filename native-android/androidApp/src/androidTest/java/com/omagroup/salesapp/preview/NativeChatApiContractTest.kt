@@ -84,6 +84,28 @@ class NativeChatApiContractTest {
     }
 
     @Test
+    fun photoAndVoiceMessagesUseSupportedBase64JsonFields() {
+        server.enqueue(MockResponse().setHeader("Content-Type", "application/json").setBody("""{"id":44,"attachment_url":"/api/v1/chat/messages/44/attachment"}"""))
+        server.enqueue(MockResponse().setHeader("Content-Type", "application/json").setBody("""{"id":45,"has_audio":true,"audio_url":"/api/v1/chat/messages/45/audio"}"""))
+
+        api.sendChatMessage(
+            "Photo caption", "photo-operation-44",
+            attachmentBase64 = "cGhvdG8=", attachmentFilename = "photo.jpg"
+        )
+        api.sendChatMessage(
+            "Voice caption", "voice-operation-45",
+            audioBase64 = "YXVkaW8=", audioFilename = "voice.m4a", audioMimeType = "audio/mp4"
+        )
+
+        val photo = JSONObject(server.takeRequest().body.readUtf8())
+        val voice = JSONObject(server.takeRequest().body.readUtf8())
+        assertEquals("cGhvdG8=", photo.getString("attachment_base64"))
+        assertEquals("photo.jpg", photo.getString("attachment_filename"))
+        assertEquals("YXVkaW8=", voice.getString("audio_base64"))
+        assertEquals("audio/mp4", voice.getString("audio_mimetype"))
+    }
+
+    @Test
     fun editAndDeleteUseMessageScopedEndpoints() {
         server.enqueue(
             MockResponse().setHeader("Content-Type", "application/json")
