@@ -776,6 +776,9 @@ private struct OmaPaymentLedgerView: View {
                 LabeledContent("Paid", value: "₦\(Int((currentLedger["amount_paid"] as? Double) ?? 0))")
                 LabeledContent("Outstanding", value: "₦\(Int((currentLedger["outstanding"] as? Double) ?? 0))")
                 Section("Verified payments") {
+                    if store.isAdmin {
+                        TextField("Reason to void payment", text: $voidReason)
+                    }
                     ForEach(((currentLedger["payments"] as? [[String: Any]]) ?? []).indices, id: \.self) { index in
                         let payment = (currentLedger["payments"] as? [[String: Any]])?[index] ?? [:]
                         VStack(alignment: .leading, spacing: 5) {
@@ -802,7 +805,6 @@ private struct OmaPaymentLedgerView: View {
                     TextField("Amount", text: $amount).keyboardType(.decimalPad)
                     TextField("Transaction reference", text: $reference)
                     TextField("Session ID (optional)", text: $sessionID)
-                    TextField("Reason required to void (admin)", text: $voidReason)
                     Toggle("I have confirmed this transfer against the bank record", isOn: $bankChecked)
                     Button(busy ? "Recording…" : "Record verified payment") {
                         Task {
