@@ -233,7 +233,7 @@ private fun OmaSalesNative(api: OmaApi, activity: FragmentActivity, darkTheme: B
                                 if (notice != null) MessageStrip(notice!!, false) { notice = null }
                                 when(page) {
                                     Page.HOME -> DashboardPage(api, ::runTask)
-                                    Page.SALES -> SalesPage(api, ::runTask)
+                                    Page.SALES -> SalesPage(api, user!!, ::runTask)
                                     Page.PRODUCTS -> ProductsPage(api, user!!, ::runTask)
                                     Page.REPORTS -> ReportsPage(api, ::runTask)
                                     Page.SETTINGS -> SettingsPage(api, user!!, ::runTask, darkTheme, onThemeChanged, onStaff = { page = Page.STAFF }, onUsernameChanged = { updated -> user = JSONObject(user!!.toString()).put("username", updated) })
@@ -392,7 +392,7 @@ private fun DashboardPage(api: OmaApi, runTask: (String?, suspend () -> Unit) ->
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun SalesPage(api: OmaApi, runTask: (String?, suspend () -> Unit) -> Unit) {
+private fun SalesPage(api: OmaApi, currentUser: JSONObject, runTask: (String?, suspend () -> Unit) -> Unit) {
     var rows by remember { mutableStateOf(JSONArray()) }
     var hasMoreSales by remember { mutableStateOf(false) }
     var loadingMoreSales by remember { mutableStateOf(false) }
@@ -579,6 +579,16 @@ private fun SalesPage(api: OmaApi, runTask: (String?, suspend () -> Unit) -> Uni
                         Text("Subtotal: " + naira(detail.optDouble("subtotal_amount")) + " · Paid: " + naira(detail.optDouble("amount_paid")), fontSize = 12.sp)
                         Text("Balance: " + naira(detail.optDouble("product_balance")), color = Orange, fontWeight = FontWeight.Bold)
                         Text("Payment: " + detail.optString("payment_status") + " · Order: " + detail.optString("order_status"), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+                        PaymentLedgerPanel(
+                            api = api,
+                            sale = detail,
+                            isAdmin = currentUser.optBoolean("is_admin"),
+                            runTask = runTask,
+                            onSaleUpdated = { updated ->
+                                selectedSale = updated
+                                rows = withContext(Dispatchers.IO) { api.sales() }
+                            }
+                        )
                         val lines = detail.optJSONArray("items") ?: JSONArray()
                         for (lineIndex in 0 until lines.length()) {
                             val line = lines.optJSONObject(lineIndex) ?: JSONObject()
