@@ -22,6 +22,18 @@ class SalesRulesTest {
         ))
     }
 
+    @Test fun paySmallSmallIsValidForPreorders() {
+        assertNull(SaleInputValidator.validate(
+            SaleDraft("Customer", "preorder", "Pay Small Small", listOf(SaleLineDraft(1, 1, 500.0)), "Lagos")
+        ))
+    }
+
+    @Test fun paySmallSmallIsRejectedForStockSales() {
+        assertEquals("Stock sales must be paid at checkout.", SaleInputValidator.validate(
+            SaleDraft("Customer", "stock", "Pay Small Small", listOf(SaleLineDraft(1, 1, 500.0)), "Lagos")
+        ))
+    }
+
     @Test fun stockSaleMustBePaidAtCheckout() {
         val draft = SaleDraft("Customer", "stock", "Pending", listOf(SaleLineDraft(1, 1, 250.0)), "Lagos")
         assertEquals("Stock sales must be paid at checkout.", SaleInputValidator.validate(draft))

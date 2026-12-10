@@ -194,6 +194,22 @@ internal class OmaApi(private val context: Context, private val baseUrl: String 
         }
     }
 
+    private fun downloadBytes(path: String): ByteArray {
+        client.newCall(buildRequest(path, "GET", null, true)).execute().use { response ->
+            val bytes = response.body?.bytes() ?: ByteArray(0)
+            if(!response.isSuccessful) {
+                if(response.code == 401) TokenVault.clearSession(context)
+                val raw = String(bytes, Charsets.UTF_8)
+                val parsed = runCatching { JSONObject(raw) }.getOrElse { JSONObject().put("message", raw) }
+                throw ApiException(parsed.optString("error").ifBlank {
+                    parsed.optString("message").ifBlank { "Download failed (${response.code})." }
+                }, response.code)
+            }
+            if(bytes.isEmpty()) throw ApiException("The server returned an empty file.", 502)
+            return bytes
+        }
+    }
+
     fun hasSession(): Boolean = !TokenVault.read(context).isNullOrBlank()
 
     fun login(username: String, password: String): JSONObject =
@@ -229,6 +245,46 @@ internal class OmaApi(private val context: Context, private val baseUrl: String 
     fun auditLog() = requestArray("/v1/audit?limit=100")
     fun notificationDiagnostic() = request("/v1/notifications/diagnostic")
     fun saleDetail(id: Int) = request("/v1/sales/$id")
+
+    fun saleReceiptPdf(id: Int): ByteArray = downloadBytes("/v1/sales/$id/receipt.pdf")
+    fun paymentReceiptPng(saleId: Int, paymentId: Int): ByteArray =
+        downloadBytes("/v1/sales/$saleId/payments/$paymentId/receipt.png")
+
+    fun batches() = requestArray("/v1/batches")
+    fun batchDetail(id: Int) = request("/v1/batches/$id")
+    fun createBatch(
+        name: String, transportMode: String, notes: String,
+        saleIds: List<Int>, sharedSpaceDiscounts: JSONObject, operationId: String
+    ): JSONObject = write("/v1/batches", "POST", JSONObject()
+        .put("operation_id", operationId)
+        .put("name", name.trim())
+        .put("transport_mode", transportMode)
+        .put("notes", notes.trim())
+        .put("sale_ids", JSONArray().apply { saleIds.forEach { put(it) } })
+        .put("shared_space_discounts", sharedSpaceDiscounts))
+
+    fun arriveBatch(id: Int, operationId: String) =
+        write("/v1/batches/$id/arrive", "POST", JSONObject().put("operation_id", operationId))
+
+    fun undoBatchArrival(id: Int, operationId: String) =
+        write("/v1/batches/$id/undo-arrival", "POST", JSONObject().put("operation_id", operationId))
+
+    fun batchPaymentReminders(id: Int) = requestArray("/v1/batches/$id/payment-reminders")
+    fun batchArrivalNotices(id: Int) = requestArray("/v1/batches/$id/arrival-notices")
+    fun monthlyShippingRates() = requestArray("/v1/monthly-shipping-rates")
+    fun monthlyAirRates() = requestArray("/v1/monthly-air-rates")
+
+    fun createMonthlyShippingRate(ratePerCbm: String, operationId: String) =
+        write("/v1/monthly-shipping-rates", "POST", JSONObject()
+            .put("operation_id", operationId).put("rate_per_cbm", ratePerCbm.trim()))
+
+    fun createMonthlyAirRate(rateType: String, ratePerKg: String, operationId: String) =
+        write("/v1/monthly-air-rates", "POST", JSONObject()
+            .put("operation_id", operationId).put("rate_type", rateType)
+            .put("rate_per_kg", ratePerKg.trim()))
+
+    fun settleShipping(saleId: Int, operationId: String) =
+        write("/v1/sales/$saleId/settle-shipping", "POST", JSONObject().put("operation_id", operationId))
     fun salePayments(id: Int) = request("/v1/sales/$id/payments")
     fun recordSalePayment(id: Int, amount: String, reference: String, sessionId: String, notes: String = ""): JSONObject =
         write("/v1/sales/$id/payments", "POST", JSONObject()

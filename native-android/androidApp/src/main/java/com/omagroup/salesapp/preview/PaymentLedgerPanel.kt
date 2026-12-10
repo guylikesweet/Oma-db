@@ -1,5 +1,11 @@
 package com.omagroup.salesapp.preview
 
+import android.content.ContentValues
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Environment
+import android.provider.MediaStore
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -23,6 +29,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -42,6 +49,7 @@ internal fun PaymentLedgerPanel(
     onSaleUpdated: suspend (JSONObject) -> Unit
 ) {
     val saleId = sale.optInt("id")
+    val context = LocalContext.current
     var ledger by remember(saleId) { mutableStateOf<JSONObject?>(null) }
     var amount by remember(saleId) { mutableStateOf("") }
     var reference by remember(saleId) { mutableStateOf("") }
@@ -89,6 +97,33 @@ internal fun PaymentLedgerPanel(
                 }
             }
 
+            if (isAdmin && api.writesAllowed() && activeCount > 0) {
+                OutlinedTextField(
+                    value = voidReason,
+                    onValueChange = { voidReason = it },
+                    label = { Text("Correction reason (10–500 characters)") },
+                    modifier = Modifier.fillMaxWidth(),
+                    minLines = 2
+                )
+            }
+
+            if (paid > 0 && sale.optString("order_status") != "Cancelled" && sale.optString("payment_status") != "Refunded") {
+                val safeOrderId = data.optString("order_id").ifBlank { saleId.toString() }
+                    .replace(Regex("[^A-Za-z0-9._-]"), "_")
+                OutlinedButton(
+                    onClick = {
+                        runTask("Server-generated order receipt saved to Downloads/OmaSales") {
+                            val bytes = withContext(Dispatchers.IO) { api.saleReceiptPdf(saleId) }
+                            val uri = withContext(Dispatchers.IO) {
+                                saveReceiptToDownloads(context, "receipt-$safeOrderId.pdf", "application/pdf", bytes)
+                            }
+                            openSavedReceipt(context, uri, "application/pdf")
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Save and open order receipt PDF") }
+            }
+
             if (payments.length() == 0) {
                 Text("No payment records have been recorded for this order.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
             } else {
@@ -109,7 +144,23 @@ internal fun PaymentLedgerPanel(
                             if (item.optString("session_id").isNotBlank()) Text("Session ID: ${item.optString("session_id")}", fontSize = 11.sp)
                             Text("Received: ${item.optString("received_at").ifBlank { "—" }} · By: ${item.optString("verified_by").ifBlank { "—" }}", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             if (voided) Text("Correction: ${item.optString("void_reason")}", color = MaterialTheme.colorScheme.error, fontSize = 11.sp)
-                            else if (isAdmin && api.writesAllowed()) {
+                            if (!voided) {
+                                OutlinedButton(
+                                    onClick = {
+                                        runTask("Server-generated payment receipt saved to Downloads/OmaSales") {
+                                            val bytes = withContext(Dispatchers.IO) {
+                                                api.paymentReceiptPng(saleId, item.optInt("id"))
+                                            }
+                                            val uri = withContext(Dispatchers.IO) {
+                                                saveReceiptToDownloads(context, "payment-receipt-${item.optInt("id")}.png", "image/png", bytes)
+                                            }
+                                            openSavedReceipt(context, uri, "image/png")
+                                        }
+                                    },
+                                    modifier = Modifier.fillMaxWidth()
+                                ) { Text("Save and open payment receipt") }
+                            }
+                            if (!voided && isAdmin && api.writesAllowed()) {
                                 OutlinedButton(
                                     onClick = {
                                         runTask("Payment voided with an audit record") {
@@ -136,17 +187,6 @@ internal fun PaymentLedgerPanel(
                     entered > BigDecimal.ZERO && entered <= BigDecimal.valueOf(outstanding) &&
                         (paid > 0 || minimum <= 0 || entered >= BigDecimal.valueOf(minimum))
                 } ?: false) && reference.isNotBlank() && transferChecked
-
-            if (isAdmin && api.writesAllowed() && activeCount > 0) {
-                Spacer(Modifier.height(2.dp))
-                OutlinedTextField(
-                    value = voidReason,
-                    onValueChange = { voidReason = it },
-                    label = { Text("Correction reason (10–500 characters)") },
-                    modifier = Modifier.fillMaxWidth(),
-                    minLines = 2
-                )
-            }
 
             if (preorderActive && outstanding > 0 && activeCount < 3) {
                 Text("Record a verified bank transfer", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
@@ -212,3 +252,36 @@ internal fun PaymentLedgerPanel(
 }
 
 private fun paymentNaira(value: Double): String = "₦" + String.format(Locale.US, "%,.2f", value)
+
+private fun saveReceiptToDownloads(
+    context: Context, filename: String, mimeType: String, bytes: ByteArray
+): Uri {
+    val values = ContentValues().apply {
+        put(MediaStore.MediaColumns.DISPLAY_NAME, filename)
+        put(MediaStore.MediaColumns.MIME_TYPE, mimeType)
+        put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/OmaSales")
+        put(MediaStore.MediaColumns.IS_PENDING, 1)
+    }
+    val uri = context.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+        ?: error("Could not create the receipt file.")
+    try {
+        context.contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
+            ?: error("Could not write the receipt file.")
+        context.contentResolver.update(
+            uri, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) },
+            null, null
+        )
+        return uri
+    } catch (error: Exception) {
+        context.contentResolver.delete(uri, null, null)
+        throw error
+    }
+}
+
+private fun openSavedReceipt(context: Context, uri: Uri, mimeType: String) {
+    val viewIntent = Intent(Intent.ACTION_VIEW).apply {
+        setDataAndType(uri, mimeType)
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    }
+    context.startActivity(Intent.createChooser(viewIntent, "Open receipt"))
+}

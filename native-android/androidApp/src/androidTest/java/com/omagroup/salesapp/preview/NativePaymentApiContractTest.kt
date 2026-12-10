@@ -89,4 +89,30 @@ class NativePaymentApiContractTest {
         assertTrue(body.contains("\"reason\":\"Duplicate bank entry corrected\""))
         assertEquals("Pending", result.getString("payment_status"))
     }
+
+    @Test
+    fun orderReceiptDownloadsServerGeneratedPdfWithAuthentication() {
+        server.enqueue(
+            MockResponse().setHeader("Content-Type", "application/pdf").setBody("server-pdf-bytes")
+        )
+        val bytes = api.saleReceiptPdf(19)
+        val request = server.takeRequest()
+        assertEquals("GET", request.method)
+        assertEquals("/api/v1/sales/19/receipt.pdf", request.path)
+        assertEquals("Bearer payment-contract-token", request.getHeader("Authorization"))
+        assertEquals("server-pdf-bytes", String(bytes, Charsets.UTF_8))
+    }
+
+    @Test
+    fun individualPaymentReceiptDownloadsServerGeneratedPng() {
+        server.enqueue(
+            MockResponse().setHeader("Content-Type", "image/png").setBody("server-png-bytes")
+        )
+        val bytes = api.paymentReceiptPng(19, 51)
+        val request = server.takeRequest()
+        assertEquals("GET", request.method)
+        assertEquals("/api/v1/sales/19/payments/51/receipt.png", request.path)
+        assertEquals("Bearer payment-contract-token", request.getHeader("Authorization"))
+        assertEquals("server-png-bytes", String(bytes, Charsets.UTF_8))
+    }
 }

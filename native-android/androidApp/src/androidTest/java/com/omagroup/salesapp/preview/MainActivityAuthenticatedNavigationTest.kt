@@ -24,11 +24,14 @@ class MainActivityAuthenticatedNavigationTest {
 
     init {
         server.start()
+        // Resolve the host URL on the instrumentation thread, not from the
+        // MainActivity UI-thread factory (Android StrictMode blocks reverse DNS there).
+        val apiBaseUrl = server.url("/api").toString().removeSuffix("/")
         enqueueAuthenticatedScreenFixtures()
         TokenVault.clear(context)
         TokenVault.save(context, "ui-navigation-token")
         OmaApiProvider.testFactory = { appContext ->
-            OmaApi(appContext, server.url("/api").toString().removeSuffix("/"))
+            OmaApi(appContext, apiBaseUrl)
         }
     }
 

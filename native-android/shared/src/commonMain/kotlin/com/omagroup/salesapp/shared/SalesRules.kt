@@ -34,7 +34,7 @@ object SaleInputValidator {
         draft.customerName.isBlank() -> "Customer name is required."
         draft.customerState.isBlank() -> "Customer state is required."
         draft.saleType !in setOf("preorder", "stock") -> "Choose a valid sale type."
-        draft.paymentStatus !in setOf("Paid", "Pending") -> "Choose a valid payment status."
+        draft.paymentStatus !in setOf("Paid", "Pending", "Pay Small Small") -> "Choose a valid payment status."
         draft.saleType == "stock" && draft.paymentStatus != "Paid" -> "Stock sales must be paid at checkout."
         draft.lines.isEmpty() -> "Add at least one product."
         draft.lines.any { it.productId <= 0 || it.quantity <= 0 } -> "Every sale line needs a product and a positive quantity."
