@@ -86,6 +86,8 @@ final class OmaStore: ObservableObject {
         return baseURL.host != "oma-db.onrender.com" || enabled
     }
     var username: String { user?["username"] as? String ?? "Staff" }
+    var queuedSaleCount: Int { queuedSales().filter { ($0["status"] as? String) == "pending" }.count }
+    var conflictedSaleCount: Int { queuedSales().filter { ($0["status"] as? String) == "conflict" }.count }
 
     private var token: String? {
         SecureStore.read("session").flatMap { String(data: $0, encoding: .utf8) }
@@ -512,12 +514,16 @@ final class OmaAppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationC
 @main
 struct OmaSalesApp: App {
     @UIApplicationDelegateAdaptor(OmaAppDelegate.self) private var appDelegate
+    @Environment(\.scenePhase) private var scenePhase
     @StateObject private var store = OmaStore()
     var body: some Scene {
         WindowGroup {
             OmaRootView()
                 .environmentObject(store)
                 .task { await store.restoreSession() }
+                .onChange(of: scenePhase) { _, phase in
+                    if phase == .active { Task { await store.refresh() } }
+                }
                 .onReceive(NotificationCenter.default.publisher(for: .omaFCMToken)) { notification in
                     if let token = notification.object as? String {
                         Task { await store.registerPushToken(token) }
@@ -525,9 +531,7 @@ struct OmaSalesApp: App {
                 }
         }
     }
-}
-
-private struct OmaRootView: View {
+}private struct OmaRootView: View {
     @EnvironmentObject private var store: OmaStore
     var body: some View {
         Group {
@@ -1223,6 +1227,8 @@ private struct OmaMoreView: View {
                 LabeledContent("Production writes", value: store.writesAllowed ? "Enabled for staging" : "Disabled")
                 LabeledContent("Connection", value: store.offlineMode ? "Offline cache" : "Online")
                 LabeledContent("Cached change events", value: String(store.cachedChangeCount))
+                LabeledContent("Pending offline sales", value: String(store.queuedSaleCount))
+                LabeledContent("Offline conflicts", value: String(store.conflictedSaleCount))
                 if let notice = store.notice { Text(notice).foregroundStyle(.green) }
                 if let error = store.error { Text(error).foregroundStyle(.red) }
                 Button("Refresh business data") { Task { await store.refresh() } }
