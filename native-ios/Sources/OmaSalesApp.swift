@@ -303,10 +303,13 @@ final class OmaStore: ObservableObject {
     }
 
     private func pullChangeFeed() async {
-        let cursorURL = cacheDirectory.appendingPathComponent("sync-cursor.txt")
+        let ownerID = user?["id"] as? Int ?? 0
+        guard ownerID > 0 else { return }
+        let cursorURL = cacheDirectory.appendingPathComponent("sync-cursor-\(ownerID).txt")
+        let changesFilename = "changes-\(ownerID).json"
         let cursor = (try? String(contentsOf: cursorURL, encoding: .utf8)).flatMap(Int64.init) ?? 0
         var next = cursor
-        var allChanges = (readProtectedCache("changes.json") as? [[String: Any]]) ?? []
+        var allChanges = (readProtectedCache(changesFilename) as? [[String: Any]]) ?? []
         var hasMore = true
         var pages = 0
         while hasMore && pages < 20 {
@@ -322,7 +325,7 @@ final class OmaStore: ObservableObject {
                 break
             }
         }
-        writeProtectedCache(allChanges, filename: "changes.json")
+        writeProtectedCache(allChanges, filename: changesFilename)
         cachedChangeCount = allChanges.count
         try? FileManager.default.createDirectory(at: cacheDirectory, withIntermediateDirectories: true)
         try? Data(String(next).utf8).write(to: cursorURL, options: .atomic)
@@ -330,6 +333,7 @@ final class OmaStore: ObservableObject {
     }
 
     func refresh() async {
+        guard token != nil, user != nil else { return }
         await syncQueuedSales()
         do {
             await pullChangeFeed()
@@ -354,6 +358,7 @@ final class OmaStore: ObservableObject {
             do { stockEvents = try await request("/v1/stock-log") as? [[String: Any]] ?? [] } catch { stockEvents = [] }
             messages = try await request("/v1/chat/messages?limit=100") as? [[String: Any]] ?? []
             writeProtectedCache([
+                "owner_user_id": user?["id"] as? Int ?? 0,
                 "sales": sales, "products": products, "batches": batches,
                 "deliveries": deliveries, "ready_deliveries": readyDeliveries, "delivery_suggestions": deliverySuggestions, "sea_rates": seaRates, "air_rates": airRates, "profile": profile, "settings": settings, "users": users, "audit_events": auditEvents, "stock_events": stockEvents, "messages": messages, "cached_at": Date().timeIntervalSince1970
             ], filename: "snapshot.json")
@@ -363,7 +368,9 @@ final class OmaStore: ObservableObject {
                 await registerPushToken(pushToken)
             }
         } catch {
-            if let cached = readProtectedCache("snapshot.json") as? [String: Any] {
+            if let cached = readProtectedCache("snapshot.json") as? [String: Any],
+               let cachedOwnerID = cached["owner_user_id"] as? Int,
+               cachedOwnerID == (user?["id"] as? Int ?? -1) {
                 sales = cached["sales"] as? [[String: Any]] ?? []
                 products = cached["products"] as? [[String: Any]] ?? []
                 batches = cached["batches"] as? [[String: Any]] ?? []
@@ -530,6 +537,7 @@ final class OmaStore: ObservableObject {
     }
 
     private func saveQueuedSales(_ rows: [[String: Any]]) {
+        objectWillChange.send()
         if let data = try? JSONSerialization.data(withJSONObject: rows) {
             try? SecureStore.save(data, account: "offline-sales")
         }
