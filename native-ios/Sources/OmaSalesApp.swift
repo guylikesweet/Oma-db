@@ -930,26 +930,101 @@ private struct OmaBatchDetailView: View {
 private struct OmaDeliveryView: View {
     @EnvironmentObject private var store: OmaStore
     @State private var error: String?
+    @State private var showCreate = false
+    @State private var recipient = ""
+    @State private var proof = ""
     var body: some View {
         NavigationStack {
             List {
                 if let error { Text(error).foregroundStyle(.red) }
-                ForEach(store.deliveries.indices, id: \.self) { index in
-                    let delivery = store.deliveries[index]
-                    VStack(alignment: .leading, spacing: 5) {
-                        Text("Delivery #\(delivery["id"] as? Int ?? 0)").font(.headline)
-                        Text(delivery["delivery_address"] as? String ?? "Customer delivery")
-                        Text(delivery["status"] as? String ?? "Pending").font(.caption).foregroundStyle(.secondary)
-                        if let id = delivery["id"] as? Int {
-                            Button("Mark out for delivery") {
-                                Task { do { try await store.updateDelivery(id, status: "Out for Delivery") } catch { self.error = error.localizedDescription } }
-                            }.disabled(!store.writesAllowed)
+                Section("Delivery updates") {
+                    TextField("Recipient name", text: $recipient)
+                    TextField("Proof reference", text: $proof)
+                }
+                Section("Delivery tracking") {
+                    ForEach(store.deliveries.indices, id: \.self) { index in
+                        let delivery = store.deliveries[index]
+                        VStack(alignment: .leading, spacing: 5) {
+                            Text("Delivery #\(delivery["id"] as? Int ?? 0)").font(.headline)
+                            Text(delivery["delivery_address"] as? String ?? "Customer delivery")
+                            Text(delivery["status"] as? String ?? "Pending").font(.caption).foregroundStyle(.secondary)
+                            if let id = delivery["id"] as? Int {
+                                if (delivery["status"] as? String) == "Pending" {
+                                    Button("Mark out for delivery") {
+                                        Task { do { try await store.updateDelivery(id, status: "Out for Delivery") } catch { self.error = error.localizedDescription } }
+                                    }.disabled(!store.writesAllowed)
+                                } else if (delivery["status"] as? String) == "Out for Delivery" {
+                                    Button("Confirm delivered") {
+                                        Task { do { try await store.updateDelivery(id, status: "Delivered", recipientName: recipient, proofReference: proof, historyNote: "Delivery confirmed from iPhone") } catch { self.error = error.localizedDescription } }
+                                    }.disabled(!store.writesAllowed || recipient.isEmpty || proof.isEmpty)
+                                }
+                            }
                         }
                     }
                 }
             }
             .navigationTitle("Delivery")
+            .toolbar { ToolbarItem(placement: .topBarTrailing) { Button { showCreate = true } label: { Image(systemName: "plus") }.disabled(!store.writesAllowed) } }
             .refreshable { await store.refresh() }
+            .sheet(isPresented: $showCreate) { OmaNewDeliveryView() }
+        }
+    }
+}
+
+private struct OmaNewDeliveryView: View {
+    @EnvironmentObject private var store: OmaStore
+    @Environment(\.dismiss) private var dismiss
+    @State private var selected = Set<Int>()
+    @State private var method = "Courier"
+    @State private var address = ""
+    @State private var notes = ""
+    @State private var courierName = ""
+    @State private var courierPhone = ""
+    @State private var error: String?
+    @State private var busy = false
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Eligible sales") {
+                    ForEach(store.readyDeliveries.indices, id: \.self) { index in
+                        let sale = store.readyDeliveries[index]
+                        let id = sale["id"] as? Int ?? 0
+                        Toggle(isOn: Binding(get: { selected.contains(id) }, set: { if $0 { selected.insert(id) } else { selected.remove(id) } })) {
+                            VStack(alignment: .leading) {
+                                Text(sale["order_id"] as? String ?? "Sale #\(id)")
+                                Text(sale["customer_name"] as? String ?? "Customer").font(.caption).foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                    Text("\(store.deliverySuggestions.count) suggested consolidation group(s) are available. The server validates that selected sales can legally be combined.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                Section("Delivery details") {
+                    Picker("Method", selection: $method) {
+                        Text("Courier").tag("Courier")
+                        Text("Self Pickup").tag("Self Pickup")
+                        Text("Interstate").tag("Interstate")
+                    }
+                    TextField("Delivery address", text: $address, axis: .vertical)
+                    TextField("Courier name (optional)", text: $courierName)
+                    TextField("Courier phone (optional)", text: $courierPhone).keyboardType(.phonePad)
+                    TextField("Notes (optional)", text: $notes)
+                }
+                if let error { Text(error).foregroundStyle(.red) }
+                Button(busy ? "Creating…" : "Create delivery") {
+                    Task {
+                        busy = true
+                        defer { busy = false }
+                        do {
+                            try await store.createDelivery(saleIDs: selected.sorted(), method: method, address: address, notes: notes, courierName: courierName, courierPhone: courierPhone)
+                            dismiss()
+                        } catch { self.error = error.localizedDescription }
+                    }
+                }
+                .disabled(!store.writesAllowed || busy || selected.isEmpty)
+            }
+            .navigationTitle("New delivery")
+            .toolbar { ToolbarItem(placement: .topBarLeading) { Button("Close") { dismiss() } } }
         }
     }
 }
