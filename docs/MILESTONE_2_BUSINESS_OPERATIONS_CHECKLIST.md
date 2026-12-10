@@ -44,6 +44,7 @@ Financial rules that must remain server-authoritative:
 - [x] Batch detail shows actual freight, product balance, shipping-payment confirmation, 35-day reminders and arrival notices.
 - [x] Reminder and WhatsApp copy/open actions are present.
 - [x] Native arrival action checks that the applicable Air rate exists before arrival can be recorded.
+- [x] Native iPhone batch creation supports Sea, Normal & Sensitive Air and Express Air; arrival reversal is administrator-gated and blocked after shipping settlement or delivery assignment.
 
 ### Validation still required
 - [ ] Android shipping API contract tests pass on the current branch head.
@@ -68,6 +69,7 @@ Shipping rules:
 - [x] Backend delivery service enforces same-batch consolidation; regression test added for cross-batch rejection.
 - [x] Delivery status history and courier fields are displayed.
 - [x] Server-generated delivery label PDF preparation/download/open flow is wired.
+- [x] Native iPhone delivery status updates, courier/recipient/proof/failure fields, status history, and server-generated label share/print are implemented.
 - [x] Delivery API mapping includes sale IDs and status history.
 
 ### Validation still required
@@ -80,7 +82,7 @@ Shipping rules:
 ## 2D. Annie and team communication
 
 ### Implementation
-- [x] Native team chat message list, polling, pagination, replies, edit/delete, reactions and photo/voice attachment API wiring.
+- [x] Native Android and iPhone team chat message list, polling, pagination, replies, edit/delete, reactions and photo/voice attachment API wiring.
 - [x] @Annie mention detection and local reply routing.
 - [x] Permission-filtered business context is requested from Oma's API; local prompt explicitly limits Annie to the supplied snapshot and prohibits claiming writes or disclosing admin-only figures to staff.
 - [x] Deterministic server-side Annie fallback is called when local inference is unavailable or fails; no paid external model provider or web search is added to the native client.
@@ -105,7 +107,7 @@ Shipping rules:
 - [x] Retryable network failure handling and explicit conflict/account-mismatch states.
 - [x] Paginated cursor sync and snapshot refresh.
 - [x] WorkManager automatic sync scheduling and manual sync screen.
-- [x] iPhone offline sale queue/cache is scoped to the signed-in staff account.
+- [x] iPhone offline sale queue/cache is scoped to the signed-in staff account; cross-account queue details are hidden and sale operations remain bound to their original owner.
 - [x] Sensitive financial and operational actions remain online-only.
 
 ### Validation still required
@@ -128,6 +130,9 @@ Only sale creation is queued offline. Payment verification, payment voids, shipm
 - [x] Push notification registration/routing, including persistence of actionable notification payloads across sign-in.
 - [x] Biometric credential invalidation handling requires password sign-in and re-enrollment.
 - [x] Staff-account scoping for local cache and queued sales.
+- [x] iPhone shipping/delivery writes persist stable idempotency IDs in Keychain across retries and process restarts.
+- [x] iPhone delivery consolidation UI enforces the same-batch and matching-customer rules before submission.
+- [x] Implement the same approved payment, shipping, fulfilment, chat and offline workflows in the native iPhone source.
 
 ### Validation still required
 - [ ] XcodeGen project generation succeeds on CI.
