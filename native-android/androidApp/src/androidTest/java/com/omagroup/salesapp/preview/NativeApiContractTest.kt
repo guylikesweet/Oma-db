@@ -40,6 +40,24 @@ class NativeApiContractTest {
     }
 
     @Test
+    fun productionPreviewBlocksBusinessWritesByDefault() = runBlocking {
+        TokenVault.save(context, "read-only-preview-token")
+        val productionApi = OmaApi(context)
+        assertFalse(productionApi.writesAllowed())
+
+        val error = runCatching {
+            withContext(Dispatchers.IO) {
+                productionApi.createSale("Customer", "", "", "", "Lagos", "", org.json.JSONArray(), "Pending", "preorder", "blocked-op")
+            }
+        }.exceptionOrNull()
+
+        assertTrue(error is ApiException)
+        assertEquals(403, (error as ApiException).statusCode)
+        assertTrue(error.message!!.contains("read-only mode"))
+        assertEquals(0, server.requestCount)
+    }
+
+    @Test
     fun passwordLoginStoresEncryptedSessionAndBiometricCredential() = runBlocking {
         server.enqueue(MockResponse().setResponseCode(200).setBody(
             """{"token":"issued-access-token","biometric_credential":"device-secret","user":{"id":7,"username":"staff.one","role":"staff","is_admin":false}}"""
