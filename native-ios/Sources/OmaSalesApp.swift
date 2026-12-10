@@ -725,6 +725,25 @@ final class OmaStore: ObservableObject {
         try await request("/v1/reports/inventory") as? [[String: Any]] ?? []
     }
 
+    func productImageData(_ id: Int) async throws -> Data {
+        guard let token else { throw OmaAPIError(message: "Sign in again to view product photos.", statusCode: 401) }
+        var imageRequest = URLRequest(url: url(for: "/v1/products/\\(id)/image"))
+        imageRequest.setValue("Bearer \\(token)", forHTTPHeaderField: "Authorization")
+        let (data, response) = try await URLSession.shared.data(for: imageRequest)
+        guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
+            throw OmaAPIError(message: "This product photo is unavailable.", statusCode: (response as? HTTPURLResponse)?.statusCode ?? 502)
+        }
+        return data
+    }
+
+    func adjustStock(productID: Int, change: Int, reason: String) async throws {
+        guard writesAllowed else { throw OmaAPIError(message: "Production is read-only in this preview.", statusCode: 403) }
+        _ = try await request("/v1/products/\\(productID)/stock", method: "POST", body: [
+            "operation_id": UUID().uuidString, "change_qty": change, "reason": reason
+        ])
+        await refresh()
+    }
+
     func notificationDiagnostic() async throws -> [String: Any] {
         try await request("/v1/notifications/diagnostic") as? [String: Any] ?? [:]
     }
@@ -870,6 +889,7 @@ final class OmaStore: ObservableObject {
 
 extension Notification.Name {
     static let omaFCMToken = Notification.Name("omaFCMToken")
+    static let omaNotificationOpened = Notification.Name("omaNotificationOpened")
 }
 
 final class OmaAppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate, MessagingDelegate {
