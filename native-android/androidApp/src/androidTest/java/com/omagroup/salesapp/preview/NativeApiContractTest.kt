@@ -82,6 +82,25 @@ class NativeApiContractTest {
     }
 
     @Test
+    fun saleCreationUsesStableCallerSuppliedIdempotencyKey() = runBlocking {
+        TokenVault.save(context, "staff-token")
+        server.enqueue(MockResponse().setResponseCode(201).setBody("""{"id":9,"order_id":"OMA-TEST"}"""))
+        val items = org.json.JSONArray().put(JSONObject().put("product_id", 4).put("qty", 2).put("unit_price", 2500))
+
+        withContext(Dispatchers.IO) {
+            api.createSale("Test Customer", "08000000000", "Address", "Lagos", "Lagos", "", items, "Pending", "preorder", "stable-operation-123")
+        }
+        val request = server.takeRequest()
+        assertEquals("POST", request.method)
+        assertEquals("/api/v1/sales", request.path)
+        val body = JSONObject(request.body.readUtf8())
+        assertEquals("stable-operation-123", body.getString("operation_id"))
+        assertEquals("preorder", body.getString("sale_type"))
+        assertEquals("Pending", body.getString("payment_status"))
+        assertEquals(4, body.getJSONArray("items").getJSONObject(0).getInt("product_id"))
+    }
+
+    @Test
     fun serverErrorsRemainVisibleAndDoNotEraseValidSession() = runBlocking {
         TokenVault.save(context, "still-valid-token")
         server.enqueue(MockResponse().setResponseCode(500).setBody("""{"error":"Temporary server failure"}"""))
