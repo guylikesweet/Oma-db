@@ -39,6 +39,10 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "9.7.0"
+      - name: Set up Android SDK for shared KMP module
+        uses: android-actions/setup-android@v3
+      - name: Install required Android SDK platform
+        run: sdkmanager --install 'platforms;android-37.1' 'build-tools;37.0.0'
       - name: Install XcodeGen
         run: brew install xcodegen
       - name: Generate Xcode project
