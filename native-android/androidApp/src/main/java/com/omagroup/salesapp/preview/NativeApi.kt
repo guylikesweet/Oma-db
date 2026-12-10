@@ -4,7 +4,6 @@ import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
-import com.omagroup.salesapp.shared.OmaSalesEnvironment
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
@@ -105,8 +104,7 @@ internal object TokenVault {
     }
 }
 
-internal class OmaApi(private val context: Context, private val baseUrl: String = BASE_URL) {
-    companion object { const val BASE_URL = OmaSalesEnvironment.API_BASE_URL }
+internal class OmaApi(private val context: Context, private val baseUrl: String = BuildConfig.OMA_API_BASE_URL) {
 
     private val client = okhttp3.OkHttpClient.Builder()
         .connectTimeout(20, java.util.concurrent.TimeUnit.SECONDS)
