@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
@@ -43,12 +44,13 @@ internal fun OfflineSyncPage(
     var changes by remember { mutableStateOf(0) }
     var status by remember { mutableStateOf("Offline data is encrypted on this device.") }
     var queue by remember { mutableStateOf(emptyList<JSONObject>()) }
+    var discardOperationId by remember { mutableStateOf<String?>(null) }
 
     fun reload() {
         val rows = NativeOfflineStore.queue(context)
         queue = (0 until rows.length()).mapNotNull { rows.optJSONObject(it) }
         pending = queue.count { it.optString("status") == "pending" }
-        conflicts = queue.count { it.optString("status") == "conflict" }
+        conflicts = queue.count { it.optString("status") == "conflict" || it.optString("status") == "account_mismatch" }
         cursor = NativeOfflineStore.cursor(context)
         lastSync = NativeOfflineStore.lastSync(context)
         changes = NativeOfflineStore.changes(context).length()
@@ -116,13 +118,26 @@ internal fun OfflineSyncPage(
                 Card {
                     Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                         Text("Operation " + entry.optString("operation_id"), fontWeight = FontWeight.SemiBold, fontSize = 11.sp)
+                        val state = entry.optString("status")
                         Text(
-                            if (entry.optString("status") == "conflict") "Needs attention" else "Waiting to sync",
-                            color = if (entry.optString("status") == "conflict") MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                            when (state) {
+                                "conflict" -> "Needs attention"
+                                "account_mismatch" -> "Saved by another staff account"
+                                else -> "Waiting to sync"
+                            },
+                            color = if (state != "pending") MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
                             fontSize = 10.sp
                         )
+                        if (state == "account_mismatch") {
+                            Text("Sign in as the original staff account to sync this sale, or discard it from this device.", fontSize = 10.sp)
+                        }
                         if (entry.optString("error").isNotBlank() && entry.optString("error") != "null") {
                             Text(entry.optString("error"), fontSize = 11.sp, color = MaterialTheme.colorScheme.error)
+                        }
+                        if (state == "conflict" || state == "account_mismatch") {
+                            TextButton(onClick = { discardOperationId = entry.optString("operation_id") }) {
+                                Text("Discard saved sale", color = MaterialTheme.colorScheme.error)
+                            }
                         }
                     }
                 }
@@ -135,4 +150,26 @@ internal fun OfflineSyncPage(
             }) { Text("Schedule automatic sync") }
         }
     }
+    if (discardOperationId != null) {
+        AlertDialog(
+            onDismissRequest = { discardOperationId = null },
+            title = { Text("Discard saved sale?") },
+            text = { Text("This removes the encrypted offline sale from this device. It cannot be recovered from the server.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    val rows = NativeOfflineStore.queue(context)
+                    val remaining = JSONArray()
+                    for (index in 0 until rows.length()) {
+                        val row = rows.optJSONObject(index) ?: continue
+                        if (row.optString("operation_id") != discardOperationId) remaining.put(row)
+                    }
+                    NativeOfflineStore.saveQueue(context, remaining)
+                    discardOperationId = null
+                    reload()
+                }) { Text("Discard", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { discardOperationId = null }) { Text("Cancel") } }
+        )
+    }
+
 }
