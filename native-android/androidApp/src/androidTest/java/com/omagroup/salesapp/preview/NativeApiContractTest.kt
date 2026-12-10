@@ -39,6 +39,26 @@ class NativeApiContractTest {
     }
 
     @Test
+    fun passwordLoginStoresEncryptedSessionAndBiometricCredential() = runBlocking {
+        server.enqueue(MockResponse().setResponseCode(200).setBody(
+            """{"token":"issued-access-token","biometric_credential":"device-secret","user":{"id":7,"username":"staff.one","role":"staff","is_admin":false}}"""
+        ))
+
+        val response = withContext(Dispatchers.IO) { api.login("staff.one", "password123") }
+        val request = server.takeRequest()
+
+        assertEquals("POST", request.method)
+        assertEquals("/api/v1/auth/login", request.path)
+        assertEquals(null, request.getHeader("Authorization"))
+        assertEquals("staff.one", JSONObject(request.body.readUtf8()).getString("username"))
+        assertEquals(7, response.getJSONObject("user").getInt("id"))
+        assertTrue(api.hasSession())
+        assertTrue(api.hasBiometricMaterial())
+        assertEquals("issued-access-token", TokenVault.read(context))
+        assertEquals("device-secret", TokenVault.readBiometricCredential(context))
+    }
+
+    @Test
     fun authenticatedDashboardSendsBearerTokenAndParsesLivePayload() = runBlocking {
         TokenVault.save(context, "contract-test-token")
         server.enqueue(MockResponse().setResponseCode(200).setBody("""{"sales_today":12500,"low_stock_count":3}"""))
