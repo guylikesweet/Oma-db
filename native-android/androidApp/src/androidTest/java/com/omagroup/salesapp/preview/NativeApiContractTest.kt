@@ -42,7 +42,7 @@ class NativeApiContractTest {
     @Test
     fun productionPreviewBlocksBusinessWritesByDefault() = runBlocking {
         TokenVault.save(context, "read-only-preview-token")
-        val productionApi = OmaApi(context)
+        val productionApi = OmaApi(context, OmaApi.PRODUCTION_API_BASE_URL)
         assertFalse(productionApi.writesAllowed())
 
         val error = runCatching {
