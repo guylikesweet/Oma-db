@@ -1,0 +1,223 @@
+package com.omagroup.salesapp.preview
+
+import android.content.Context
+import androidx.work.Constraints
+import androidx.work.CoroutineWorker
+import androidx.work.ExistingWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.WorkerParameters
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+
+internal object NativeOfflineStore {
+    private const val QUEUE_KEY = "native_offline_sale_queue_v1"
+    private const val CURSOR_KEY = "native_offline_sync_cursor_v1"
+    private const val CHANGES_KEY = "native_offline_sync_changes_v1"
+    private const val SNAPSHOT_KEY = "native_offline_sync_snapshot_v1"
+    private const val LAST_SYNC_KEY = "native_offline_sync_last_at_v1"
+
+    fun enqueueSale(context: Context, payload: JSONObject) {
+        val queue = queue(context)
+        val operationId = payload.optString("operation_id")
+        require(operationId.length in 8..64) { "Offline sale needs a stable server idempotency key." }
+        if ((0 until queue.length()).any { queue.optJSONObject(it)?.optString("operation_id") == operationId }) return
+        val safePayload = JSONObject(payload.toString()).put("offline_origin", true)
+        queue.put(JSONObject()
+            .put("operation_id", operationId)
+            .put("payload", safePayload)
+            .put("status", "pending")
+            .put("error", JSONObject.NULL)
+            .put("queued_at", System.currentTimeMillis()))
+        TokenVault.saveSecureValueDurable(context, QUEUE_KEY, queue.toString())
+    }
+
+    fun queue(context: Context): JSONArray =
+        runCatching { JSONArray(TokenVault.readSecureValue(context, QUEUE_KEY) ?: "[]") }
+            .getOrElse { JSONArray() }
+
+    fun saveQueue(context: Context, queue: JSONArray) {
+        TokenVault.saveSecureValueDurable(context, QUEUE_KEY, queue.toString())
+    }
+
+    fun cursor(context: Context): Long =
+        TokenVault.readSecureValue(context, CURSOR_KEY)?.toLongOrNull()?.coerceAtLeast(0L) ?: 0L
+
+    fun saveCursor(context: Context, cursor: Long) {
+        TokenVault.saveSecureValueDurable(context, CURSOR_KEY, cursor.coerceAtLeast(0L).toString())
+    }
+
+    fun changes(context: Context): JSONArray =
+        runCatching { JSONArray(TokenVault.readSecureValue(context, CHANGES_KEY) ?: "[]") }
+            .getOrElse { JSONArray() }
+
+    fun appendChanges(context: Context, incoming: JSONArray) {
+        val existing = changes(context)
+        for (i in 0 until incoming.length()) existing.put(incoming.opt(i))
+        val trimmed = JSONArray()
+        val start = (existing.length() - 2000).coerceAtLeast(0)
+        for (i in start until existing.length()) trimmed.put(existing.opt(i))
+        TokenVault.saveSecureValueDurable(context, CHANGES_KEY, trimmed.toString())
+    }
+
+    fun saveSnapshot(context: Context, snapshot: JSONObject) {
+        TokenVault.saveSecureValueDurable(context, SNAPSHOT_KEY, snapshot.toString())
+        TokenVault.saveSecureValueDurable(context, LAST_SYNC_KEY, System.currentTimeMillis().toString())
+    }
+
+    fun snapshot(context: Context): JSONObject =
+        runCatching { JSONObject(TokenVault.readSecureValue(context, SNAPSHOT_KEY) ?: "{}") }
+            .getOrElse { JSONObject() }
+
+    fun lastSync(context: Context): Long =
+        TokenVault.readSecureValue(context, LAST_SYNC_KEY)?.toLongOrNull() ?: 0L
+
+    fun pendingCount(context: Context): Int {
+        val rows = queue(context)
+        return (0 until rows.length()).count { rows.optJSONObject(it)?.optString("status") == "pending" }
+    }
+
+    fun conflictCount(context: Context): Int {
+        val rows = queue(context)
+        return (0 until rows.length()).count { rows.optJSONObject(it)?.optString("status") == "conflict" }
+    }
+}
+
+internal data class NativeSyncResult(
+    val syncedSales: Int,
+    val pendingSales: Int,
+    val conflicts: Int,
+    val changesReceived: Int,
+    val cursor: Long,
+    val message: String,
+    val retryable: Boolean
+)
+
+internal object NativeOfflineSync {
+    suspend fun run(context: Context, api: OmaApi): NativeSyncResult = withContext(Dispatchers.IO) {
+        var synced = 0
+        var changesReceived = 0
+        var cursor = NativeOfflineStore.cursor(context)
+        var retryable = false
+        var message = "Sync completed."
+
+        val queue = NativeOfflineStore.queue(context)
+        val retained = JSONArray()
+        for (index in 0 until queue.length()) {
+            val entry = queue.optJSONObject(index) ?: continue
+            if (entry.optString("status") == "conflict") {
+                retained.put(entry)
+                continue
+            }
+            val payload = entry.optJSONObject("payload")
+            if (payload == null) {
+                retained.put(entry.put("status", "conflict").put("error", "Queued sale payload is missing."))
+                continue
+            }
+            try {
+                api.replayQueuedSale(payload)
+                synced++
+            } catch (error: ApiException) {
+                if (error.statusCode == 401 || error.statusCode == 403) {
+                    retained.put(entry)
+                    message = error.message ?: "Sign in again to continue syncing."
+                    retryable = error.statusCode == 401
+                    for (rest in index + 1 until queue.length()) retained.put(queue.opt(rest))
+                    break
+                }
+                if (error.statusCode in 400..499 && error.statusCode != 408 && error.statusCode != 429) {
+                    retained.put(entry.put("status", "conflict").put("error", error.message ?: "Server rejected this sale."))
+                    continue
+                }
+                retained.put(entry)
+                message = error.message ?: "Sale sync failed. It will retry."
+                retryable = true
+                for (rest in index + 1 until queue.length()) retained.put(queue.opt(rest))
+                break
+            } catch (error: Exception) {
+                retained.put(entry)
+                message = error.message ?: "Connection interrupted. Pending sales remain saved."
+                retryable = true
+                for (rest in index + 1 until queue.length()) retained.put(queue.opt(rest))
+                break
+            }
+        }
+        NativeOfflineStore.saveQueue(context, retained)
+
+        try {
+            var hasMore = true
+            var pages = 0
+            while (hasMore && pages < 20) {
+                val page = api.syncChanges(cursor, 500)
+                val changes = page.optJSONArray("changes") ?: JSONArray()
+                NativeOfflineStore.appendChanges(context, changes)
+                changesReceived += changes.length()
+                cursor = page.optLong("next_cursor", cursor).coerceAtLeast(cursor)
+                NativeOfflineStore.saveCursor(context, cursor)
+                hasMore = page.optBoolean("has_more")
+                pages++
+            }
+            val snapshot = JSONObject()
+                .put("products", api.products())
+                .put("sales", api.sales(limit = 100))
+                .put("batches", api.batches())
+                .put("deliveries", api.deliveries())
+                .put("dashboard", api.dashboard())
+                .put("profile", api.profile())
+                .put("settings", api.settings())
+                .put("cached_at", System.currentTimeMillis())
+            NativeOfflineStore.saveSnapshot(context, snapshot)
+        } catch (error: Exception) {
+            retryable = true
+            if (message == "Sync completed.") message = error.message ?: "Could not refresh the offline business snapshot."
+        }
+
+        NativeSyncResult(
+            syncedSales = synced,
+            pendingSales = NativeOfflineStore.pendingCount(context),
+            conflicts = NativeOfflineStore.conflictCount(context),
+            changesReceived = changesReceived,
+            cursor = cursor,
+            message = message,
+            retryable = retryable
+        )
+    }
+}
+
+internal object NativeOfflineSyncScheduler {
+    fun enqueue(context: Context) {
+        val constraints = Constraints.Builder()
+            .setRequiredNetworkType(NetworkType.CONNECTED)
+            .build()
+        val request = OneTimeWorkRequestBuilder<NativeOfflineSyncWorker>()
+            .setConstraints(constraints)
+            .setBackoffCriteria(androidx.work.BackoffPolicy.EXPONENTIAL, 30, java.util.concurrent.TimeUnit.SECONDS)
+            .addTag("oma-offline-sync")
+            .build()
+        WorkManager.getInstance(context).enqueueUniqueWork(
+            "oma-offline-sync",
+            ExistingWorkPolicy.KEEP,
+            request
+        )
+    }
+}
+
+internal class NativeOfflineSyncWorker(
+    appContext: Context,
+    params: WorkerParameters
+) : CoroutineWorker(appContext, params) {
+    override suspend fun doWork(): Result {
+        if (TokenVault.read(applicationContext).isNullOrBlank()) return Result.success()
+        val api = OmaApiProvider.create(applicationContext)
+        if (!api.writesAllowed() && NativeOfflineStore.pendingCount(applicationContext) > 0) return Result.failure()
+        return try {
+            val result = NativeOfflineSync.run(applicationContext, api)
+            if (result.retryable) Result.retry() else Result.success()
+        } catch (_: Exception) {
+            Result.retry()
+        }
+    }
+}

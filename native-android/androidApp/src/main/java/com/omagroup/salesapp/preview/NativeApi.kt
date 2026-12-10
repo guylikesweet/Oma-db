@@ -105,6 +105,11 @@ internal object TokenVault {
             .putString("secure_$key", encrypt(value)).apply()
     }
 
+    fun saveSecureValueDurable(context: Context, key: String, value: String) {
+        check(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putString("secure_$key", encrypt(value)).commit()) { "Could not persist encrypted offline data." }
+    }
+
     fun readSecureValue(context: Context, key: String): String? =
         decrypt(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("secure_$key", null))
 
@@ -256,6 +261,13 @@ internal class OmaApi(private val context: Context, private val baseUrl: String 
     fun stockLog() = requestArray("/v1/stock-log")
     fun auditLog() = requestArray("/v1/audit?limit=100")
     fun notificationDiagnostic() = request("/v1/notifications/diagnostic")
+    fun registerPushDevice(token: String, platform: String = "android", channelVersion: String = "native-1") =
+        write("/v1/notifications/register-device", "POST", JSONObject()
+            .put("token", token).put("platform", platform).put("notification_channel_version", channelVersion))
+    fun unregisterPushDevice(token: String) =
+        write("/v1/notifications/unregister-device", "POST", JSONObject().put("token", token))
+    fun syncChanges(cursor: Long, limit: Int = 500) =
+        request("/v1/sync?cursor=$cursor&limit=${limit.coerceIn(1, 1000)}")
     fun saleDetail(id: Int) = request("/v1/sales/$id")
 
     fun saleReceiptPdf(id: Int): ByteArray = downloadBytes("/v1/sales/$id/receipt.pdf")
@@ -432,16 +444,30 @@ internal class OmaApi(private val context: Context, private val baseUrl: String 
             .put("operation_id", java.util.UUID.randomUUID().toString())
             .put("product_id", productId).put("change_qty", change).put("reason", reason))
 
-    fun createSale(
+    fun createSalePayload(
         customer: String, phone: String, address: String, city: String, state: String, notes: String,
         items: JSONArray, paymentStatus: String, saleType: String,
         operationId: String = java.util.UUID.randomUUID().toString()
-    ): JSONObject = write("/v1/sales", "POST", JSONObject()
+    ): JSONObject = JSONObject()
         .put("operation_id", operationId)
         .put("customer_name", customer).put("customer_phone", phone)
         .put("customer_address", address).put("customer_city", city).put("customer_state", state)
         .put("notes", notes).put("payment_status", paymentStatus).put("sale_type", saleType)
-        .put("items", items))
+        .put("items", JSONArray(items.toString()))
+
+    fun submitSalePayload(payload: JSONObject): JSONObject =
+        write("/v1/sales", "POST", JSONObject(payload.toString()))
+
+    fun replayQueuedSale(payload: JSONObject): JSONObject =
+        write("/v1/sales", "POST", JSONObject(payload.toString()).put("offline_origin", true))
+
+    fun createSale(
+        customer: String, phone: String, address: String, city: String, state: String, notes: String,
+        items: JSONArray, paymentStatus: String, saleType: String,
+        operationId: String = java.util.UUID.randomUUID().toString()
+    ): JSONObject = submitSalePayload(createSalePayload(
+        customer, phone, address, city, state, notes, items, paymentStatus, saleType, operationId
+    ))
 
     fun createUser(username: String, password: String, role: String): JSONObject =
         write("/v1/users", "POST", JSONObject()

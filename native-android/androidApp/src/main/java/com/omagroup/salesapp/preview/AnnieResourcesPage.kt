@@ -61,10 +61,10 @@ internal fun AnnieResourcesPage(
                 Text(status, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
                 if (downloading || progress > 0f) {
                     LinearProgressIndicator(progress = progress, modifier = Modifier.fillMaxWidth())
-                    Text("\${(progress * 100).toInt()}% · \${(progress * 491).toInt()} MB of approximately 491 MB", fontSize = 10.sp)
+                    Text("${(progress * 100).toInt()}% · ${(progress * 491).toInt()} MB of approximately 491 MB", fontSize = 10.sp)
                 }
                 if (partialBytes > 0 && !downloaded) {
-                    Text("Saved partial download: \${partialBytes / (1024 * 1024)} MB. It will resume from this point.", fontSize = 10.sp)
+                    Text("Saved partial download: ${partialBytes / (1024 * 1024)} MB. It will resume from this point.", fontSize = 10.sp)
                 }
                 if (downloaded) {
                     Text("The model is stored privately in the app's internal storage.", color = MaterialTheme.colorScheme.primary, fontSize = 11.sp)

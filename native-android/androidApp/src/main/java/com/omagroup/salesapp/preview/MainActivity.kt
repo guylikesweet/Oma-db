@@ -74,6 +74,8 @@ class MainActivity : FragmentActivity() {
             android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or android.view.View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
         setContent {
             val preferences = getSharedPreferences("oma_native_preferences", MODE_PRIVATE)
+            val api = remember { OmaApiProvider.create(this@MainActivity) }
+            LaunchedEffect(api) { if (api.hasSession()) NativeOfflineSyncScheduler.enqueue(this@MainActivity) }
             var darkTheme by remember { mutableStateOf(preferences.getBoolean("dark_theme", false)) }
             SideEffect {
                 val bar = if(darkTheme) android.graphics.Color.rgb(16, 23, 19) else android.graphics.Color.rgb(245, 248, 246)
@@ -82,7 +84,7 @@ class MainActivity : FragmentActivity() {
                 window.decorView.systemUiVisibility = if(darkTheme) 0 else
                     android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or android.view.View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
             }
-            OmaTheme(darkTheme) { OmaSalesNative(OmaApiProvider.create(this), this, darkTheme) { enabled ->
+            OmaTheme(darkTheme) { OmaSalesNative(api, this, darkTheme) { enabled ->
                 darkTheme = enabled
                 preferences.edit().putBoolean("dark_theme", enabled).apply()
             } }
@@ -394,6 +396,8 @@ private fun DashboardPage(api: OmaApi, runTask: (String?, suspend () -> Unit) ->
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SalesPage(api: OmaApi, currentUser: JSONObject, runTask: (String?, suspend () -> Unit) -> Unit) {
+    val context = LocalContext.current
+    var saleSyncNotice by remember { mutableStateOf<String?>(null) }
     var rows by remember { mutableStateOf(JSONArray()) }
     var hasMoreSales by remember { mutableStateOf(false) }
     var loadingMoreSales by remember { mutableStateOf(false) }
@@ -445,6 +449,7 @@ private fun SalesPage(api: OmaApi, currentUser: JSONObject, runTask: (String?, s
             }
             OutlinedTextField(searchQuery, { searchQuery = it }, Modifier.fillMaxWidth(), label = { Text("Search customer, phone or order ID") }, singleLine = true)
         }
+        if (saleSyncNotice != null) item { Text(saleSyncNotice!!, color = MaterialTheme.colorScheme.primary, fontSize = 11.sp) }
         if (showCreate) item {
             Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
@@ -550,15 +555,42 @@ private fun SalesPage(api: OmaApi, currentUser: JSONObject, runTask: (String?, s
                         onClick = {
                             if(pendingSaleOperationId == null) pendingSaleOperationId = java.util.UUID.randomUUID().toString()
                             creatingSale = true
-                            runTask("Sale created") {
+                            runTask(null) {
                             try {
-                            val itemPayload = JSONArray().apply { cart.forEach { line -> put(JSONObject().put("product_id", line.productId).put("qty", line.quantity).put("unit_price", line.unitPrice).put("variant_note", line.variantNote)) } }
-                            val result = withContext(Dispatchers.IO) { api.createSale(customer, phone, address, city, state, notes, itemPayload, if(saleType == "stock") "Paid" else payment, saleType, pendingSaleOperationId!!)  }
-                            val refreshedRows = JSONArray().put(result)
-                            for (rowIndex in 0 until rows.length()) refreshedRows.put(rows.opt(rowIndex))
-                            rows = refreshedRows
-                            showCreate = false; customer = ""; phone = ""; address = ""; city = ""; state = ""; notes = ""; qty = "1"; price = ""; cart.clear(); cartError = null; pendingSaleOperationId = null
-                            } catch(e: ApiException) { if(e.statusCode in 400..499) pendingSaleOperationId = null; throw e } finally { creatingSale = false }
+                                val itemPayload = JSONArray().apply {
+                                    cart.forEach { line ->
+                                        put(JSONObject().put("product_id", line.productId).put("qty", line.quantity)
+                                            .put("unit_price", line.unitPrice).put("variant_note", line.variantNote))
+                                    }
+                                }
+                                val payload = api.createSalePayload(
+                                    customer, phone, address, city, state, notes, itemPayload,
+                                    if (saleType == "stock") "Paid" else payment, saleType, pendingSaleOperationId!!
+                                )
+                                val result = try {
+                                    withContext(Dispatchers.IO) { api.submitSalePayload(payload) }
+                                } catch (error: Exception) {
+                                    val retryable = error is java.io.IOException ||
+                                        (error is ApiException && (error.statusCode == 408 || error.statusCode == 429 || error.statusCode >= 500))
+                                    if (!retryable || !api.writesAllowed()) throw error
+                                    NativeOfflineStore.enqueueSale(context, payload)
+                                    saleSyncNotice = "Sale saved securely on this device. It will sync automatically when the connection returns."
+                                    showCreate = false
+                                    customer = ""; phone = ""; address = ""; city = ""; state = ""; notes = ""
+                                    qty = "1"; price = ""; cart.clear(); cartError = null; pendingSaleOperationId = null
+                                    NativeOfflineSyncScheduler.enqueue(context)
+                                    return@runTask
+                                }
+                                val refreshedRows = JSONArray().put(result)
+                                for (rowIndex in 0 until rows.length()) refreshedRows.put(rows.opt(rowIndex))
+                                rows = refreshedRows
+                                saleSyncNotice = null
+                                showCreate = false; customer = ""; phone = ""; address = ""; city = ""; state = ""; notes = ""
+                                qty = "1"; price = ""; cart.clear(); cartError = null; pendingSaleOperationId = null
+                            } catch (e: ApiException) {
+                                if (e.statusCode in 400..499) pendingSaleOperationId = null
+                                throw e
+                            } finally { creatingSale = false }
                         } },
                         enabled = !creatingSale && SaleInputValidator.validate(SaleDraft(customer, saleType, if(saleType == "stock") "Paid" else payment, cart.map { SaleLineDraft(it.productId, it.quantity, it.unitPrice) }, state)) == null && (saleType != "stock" || cart.groupBy { it.productId }.all { (id, lines) -> (products.findProduct(id)?.optInt("stock") ?: 0) >= lines.sumOf { it.quantity } }),
                         modifier = Modifier.fillMaxWidth()

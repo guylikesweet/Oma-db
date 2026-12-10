@@ -31,7 +31,7 @@ internal fun OperationsPage(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            listOf("shipping" to "Shipping", "delivery" to "Deliveries", "chat" to "Team chat", "resources" to "Resources").forEach { (key, label) ->
+            listOf("shipping" to "Shipping", "delivery" to "Deliveries", "chat" to "Team chat", "offline" to "Offline", "resources" to "Resources").forEach { (key, label) ->
                 TextButton(onClick = { section = key }) {
                     Text(
                         if (section == key) "✓ $label" else label,
@@ -44,6 +44,7 @@ internal fun OperationsPage(
         when (section) {
             "delivery" -> DeliveryPage(api, user, runTask)
             "chat" -> TeamChatPage(api, user, runTask)
+            "offline" -> OfflineSyncPage(api, runTask)
             "resources" -> AnnieResourcesPage(runTask)
             else -> ShippingPage(api, user, runTask)
         }
