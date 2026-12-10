@@ -39,7 +39,7 @@ internal fun PaymentLedgerPanel(
     sale: JSONObject,
     isAdmin: Boolean,
     runTask: (String?, suspend () -> Unit) -> Unit,
-    onSaleUpdated: (JSONObject) -> Unit
+    onSaleUpdated: suspend (JSONObject) -> Unit
 ) {
     val saleId = sale.optInt("id")
     var ledger by remember(saleId) { mutableStateOf<JSONObject?>(null) }
@@ -80,11 +80,11 @@ internal fun PaymentLedgerPanel(
                 shape = RoundedCornerShape(14.dp)
             ) {
                 Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("Order \${data.optString("order_id")}", fontWeight = FontWeight.SemiBold)
-                    Text("Product total: \${paymentNaira(data.optDouble("total"))}")
-                    Text("Verified paid: \${paymentNaira(paid)}", color = MaterialTheme.colorScheme.primary)
-                    Text("Outstanding: \${paymentNaira(outstanding)}", fontWeight = FontWeight.Bold)
-                    if (minimum > 0) Text("Minimum first payment: \${paymentNaira(minimum)}", fontSize = 11.sp)
+                    Text("Order ${data.optString("order_id")}", fontWeight = FontWeight.SemiBold)
+                    Text("Product total: ${paymentNaira(data.optDouble("total"))}")
+                    Text("Verified paid: ${paymentNaira(paid)}", color = MaterialTheme.colorScheme.primary)
+                    Text("Outstanding: ${paymentNaira(outstanding)}", fontWeight = FontWeight.Bold)
+                    if (minimum > 0) Text("Minimum first payment: ${paymentNaira(minimum)}", fontSize = 11.sp)
                     Text("Active payment stages: $activeCount of 3", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
@@ -105,10 +105,10 @@ internal fun PaymentLedgerPanel(
                                 Text(paymentNaira(item.optDouble("amount")), Modifier.weight(1f), fontWeight = FontWeight.Bold)
                                 Text(if (voided) "VOIDED" else "VERIFIED", color = if (voided) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                             }
-                            Text("Reference: \${item.optString("transaction_reference").ifBlank { "—" }}", fontSize = 11.sp)
-                            if (item.optString("session_id").isNotBlank()) Text("Session ID: \${item.optString("session_id")}", fontSize = 11.sp)
-                            Text("Received: \${item.optString("received_at").ifBlank { "—" }} · By: \${item.optString("verified_by").ifBlank { "—" }}", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            if (voided) Text("Correction: \${item.optString("void_reason")}", color = MaterialTheme.colorScheme.error, fontSize = 11.sp)
+                            Text("Reference: ${item.optString("transaction_reference").ifBlank { "—" }}", fontSize = 11.sp)
+                            if (item.optString("session_id").isNotBlank()) Text("Session ID: ${item.optString("session_id")}", fontSize = 11.sp)
+                            Text("Received: ${item.optString("received_at").ifBlank { "—" }} · By: ${item.optString("verified_by").ifBlank { "—" }}", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            if (voided) Text("Correction: ${item.optString("void_reason")}", color = MaterialTheme.colorScheme.error, fontSize = 11.sp)
                             else if (isAdmin && api.writesAllowed()) {
                                 OutlinedButton(
                                     onClick = {
