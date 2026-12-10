@@ -9,7 +9,7 @@ Milestone 1 is complete only when all applicable items below are implemented in 
 ### A. App foundation and identity
 - [ ] Separate preview package ID `com.omagroup.salesapp.preview`; production package remains unchanged until final cutover.
 - [ ] Oma brand assets and approved green/orange design tokens; splash, app icon, typography and dark/light theme.
-- [ ] Compose navigation, state restoration, loading/empty/error states, accessibility labels and adaptive layouts for phones/tablets.
+- [ ] Compose navigation, state restoration, loading/empty/error states, accessibility audit and adaptive layouts for phones/tablets. Phone bottom navigation and tablet navigation rail are implemented; formal accessibility review remains.
 - [ ] App version/build information and safe diagnostics.
 
 ### B. Authentication, account and access control
@@ -23,11 +23,11 @@ Milestone 1 is complete only when all applicable items below are implemented in 
 
 ### C. Dashboard and navigation
 - [ ] Real `/api/v1/dashboard` data, 30-day trend, journey counts and recent sales; remove sample figures from production-capable screens. Bootstrap/sync integration remains part of Milestone 2 offline work.
-- [ ] Sales/KPI summaries, recent activity, outstanding balances and useful shortcuts.
-- [ ] Refresh, search, retry and meaningful online/error states; pagination remains to be completed for long datasets. Offline queue/sync is Milestone 2.
+- [ ] Sales/KPI summaries, recent activity and useful shortcuts. Available dashboard KPIs, 30-day trend, journey counts and recent orders are wired; per-sale outstanding balances are shown, but the current dashboard endpoint does not expose a global outstanding-balance KPI.
+- [ ] Refresh, search, retry and meaningful online/error states. Sales history pagination is implemented against the API offset contract; offline queue/sync is Milestone 2.
 
 ### D. Products and inventory
-- [ ] Product list/detail, search, filters, categories and product photographs.
+- [ ] Product list/detail, search, stock-state filters and product photographs. The current Product model/API has no category field or category endpoint, so category UI is not part of API-compatible parity.
 - [ ] Create/edit/delete product where permitted (server-side safeguards are wired; archive flow not present in the current API).
 - [ ] Product image upload/update/delete.
 - [ ] Stock adjustments, stock log/history and cost calculator.
@@ -46,13 +46,13 @@ Milestone 1 is complete only when all applicable items below are implemented in 
 - [ ] Staff administration and roles.
 - [ ] Sales, inventory and shipping reports.
 - [ ] Audit log for authorised administrators.
-- [ ] Notification preferences and diagnostics.
+- [ ] Notification health diagnostics. The current Flask API has no notification-preference endpoint; preference controls are not implementable without a new backend contract and are not required for this native client parity pass.
 - [ ] Theme preferences and app settings.
 
 ### G. Quality and release safety
 - [ ] Unit tests for validation, formatting, permissions, navigation and state handling.
-- [ ] API contract tests/mocks for success, validation failure, expired token, forbidden, rate-limit and server errors.
-- [ ] Compose UI tests for login, dashboard, product and sale-critical flows.
+- [ ] API contract tests/mocks for password login, encrypted token storage, bearer auth, PATCH/idempotency payloads, validation failure, expired token, forbidden, rate-limit, server and gateway errors.
+- [ ] Compose UI tests for login and critical flows. Login launch and required-field interaction tests are implemented; dashboard/product/sale UI flows still need broader automated coverage.
 - [ ] Build reproducibly through the **manual-only** GitHub Actions workflow.
 - [ ] Install beside the Flutter production app on the user's Android device.
 - [ ] Verify package separation, app launch, login, navigation and core flows.
@@ -71,9 +71,24 @@ These remain in Milestone 2 or 3 of the agreed three-milestone plan:
 ## Baseline feature inventory observed on `main`
 The existing Flask API includes authentication/profile/users, bootstrap/sync/dashboard, products and product images, stock adjustment/log, cost calculator, sales and sale detail/journey/status, reports, settings, audit, notifications, chat and Annie, payments, shipping/rates, batches, invoices and deliveries. The full API is in `app/api.py`; business rules are distributed across `app/services/`. This checklist deliberately separates the Android scope from later payment/fulfilment/AI/offline/iOS/web milestones.
 
-## Current implementation status — 2026-12-09
-The branch has progressed beyond the original visual prototype and now includes a native Oma green/orange adaptive launcher icon. It now includes a real authenticated API client, Android Keystore-backed encrypted session storage, explicit biometric opt-in and biometric-login UX, live dashboard, product creation/editing and photo display/upload/removal, stock adjustment/history, admin landed-cost calculation, multi-line sales cart with customer details/variants, detail/full journey timeline/manual milestone controls/status, sales/inventory/shipping reports with CSV export, editable company settings, username/password self-service, staff profile/avatar management, staff administration, role changes, account activation/deactivation, administrator audit-log viewing and persisted light/dark appearance preference, and shared KMP validation tests.
+## Current implementation status — 2026-12-10
 
-The following exit requirements are still open: product categories and complete product-detail presentation; per-line discount representation beyond price overrides (no distinct discount field exists), and any future dedicated retail/wholesale pricing contract; comprehensive role-based authorization testing; report printing; notification preferences; full profile/avatar parity (staff photo upload/display/removal is implemented); full adaptive tablet/accessibility coverage; broader API contract and Compose critical-flow coverage (API tests now cover bearer auth, expired sessions, 403 and 429; UI test currently covers login launch only); and successful manual APK plus physical-device verification.
+The implementation branch now includes:
+- Native Compose app, Oma green/orange launcher identity, persisted light/dark theme, build diagnostics and responsive phone/tablet navigation.
+- Real password login, authenticated session restoration/logout, Keystore-encrypted access/biometric credentials, biometric opt-in/login and server-driven expiry handling.
+- Live dashboard KPIs, 30-day trend, journey-stage distribution and recent server-backed sales.
+- Product catalogue, name/SKU search, stock-state filters, photos, create/edit/delete, stock adjustment/history and admin landed-cost calculator.
+- Paginated sales history with customer/phone/order search; customer selection/history; multi-line preorder and stock-sale creation; server-backed pricing; stable idempotency key across uncertain retries; order detail, journey and permitted status updates.
+- Sales, inventory and shipping reports with date range, CSV export and native print dialog.
+- Business settings, own profile/avatar update/removal, staff avatar display, staff creation/role/activation management, admin password reset, audit log and appearance settings.
+- Shared KMP validation tests; API contract tests for login/session storage, bearer auth, expired sessions, PATCH and sale idempotency payloads, validation/403/429/500/502 responses; Compose login launch and required-field tests.
+- A manual-only APK workflow and a separate automatic test-only workflow. The latter does not assemble or upload APKs.
 
-**Milestone 1 remains IN PROGRESS.** Code has been committed to `native-android-migration`, but no successful build or device verification has been observed. The acceptance checkboxes above are intentionally not checked until their implementation and verification evidence exist.
+### Remaining acceptance blockers
+1. **Build and automated test verification:** the first CI attempt failed before compilation because the Android SDK setup action invoked the removed legacy sdkmanager tools package. That action has been removed and the workflows now locate the runner's installed sdkmanager directly. A fresh validation run is in progress; its result must be inspected and any source/build failures fixed.
+2. **Manual APK build:** the APK workflow must be run manually from GitHub Actions on native-android-migration; the workflow is not automatically triggered by pushes or pull requests.
+3. **Physical-device verification:** install the preview beside Flutter on the Samsung S22 Ultra and verify launch, authentication, navigation, products, inventory, sales, reports, settings and staff permissions. This cannot be truthfully marked done without the device test.
+4. **Broader automated UI coverage and accessibility review:** login UI coverage exists, but dashboard/product/sale UI journeys and a formal accessibility pass remain open.
+5. **Backend contract limitations:** Product categories, a distinct discount field, a dedicated retail/wholesale sale-type distinction, notification preferences and a global outstanding-balance dashboard KPI are not exposed by the current Flask API/model. The native client does not invent these fields or change production schema for them.
+
+**Milestone 1 remains IN PROGRESS until the CI run succeeds, the manual APK is built, and physical-device acceptance is completed.** The unchecked exit criteria above are deliberately not represented as verified.
