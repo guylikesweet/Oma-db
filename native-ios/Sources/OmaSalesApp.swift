@@ -223,6 +223,7 @@ final class OmaStore: ObservableObject {
                 messages = cached["messages"] as? [[String: Any]] ?? []
                 offlineMode = true
             }
+            offlineMode = true
             self.error = error.localizedDescription
         }
     }
@@ -249,6 +250,23 @@ final class OmaStore: ObservableObject {
 
     func paymentLedger(saleID: Int) async throws -> [String: Any] {
         try await request("/v1/sales/\(saleID)/payments") as? [String: Any] ?? [:]
+    }
+
+    func recordPayment(saleID: Int, amount: String, reference: String, sessionID: String) async throws {
+        guard writesAllowed else { throw OmaAPIError(message: "Production is read-only in this preview.", statusCode: 403) }
+        _ = try await request("/v1/sales/\(saleID)/payments", method: "POST", body: [
+            "amount": amount,
+            "transaction_reference": reference,
+            "session_id": sessionID.isEmpty ? NSNull() : sessionID as Any,
+            "verification_confirmed": true
+        ])
+        await refresh()
+    }
+
+    func voidPayment(saleID: Int, paymentID: Int, reason: String) async throws {
+        guard writesAllowed && isAdmin else { throw OmaAPIError(message: "Administrator access and a staging API are required.", statusCode: 403) }
+        _ = try await request("/v1/sales/\(saleID)/payments/\(paymentID)/void", method: "POST", body: ["reason": reason])
+        await refresh()
     }
 
     func createSale(_ payload: [String: Any]) async throws -> Bool {
@@ -466,7 +484,7 @@ private struct OmaSalesView: View {
             .refreshable { await store.refresh() }
             .sheet(isPresented: $showNewSale) { OmaNewSaleView() }
             .sheet(isPresented: Binding(get: { selectedSaleID != nil }, set: { if !$0 { selectedSaleID = nil; ledger = nil } })) {
-                OmaPaymentLedgerView(ledger: ledger ?? [:])
+                OmaPaymentLedgerView(saleID: selectedSaleID ?? 0, ledger: ledger ?? [:])
             }
         }
     }
@@ -553,20 +571,64 @@ private struct OmaNewSaleView: View {
 }
 
 private struct OmaPaymentLedgerView: View {
+    @EnvironmentObject private var store: OmaStore
+    let saleID: Int
     let ledger: [String: Any]
+    @State private var amount = ""
+    @State private var reference = ""
+    @State private var sessionID = ""
+    @State private var bankChecked = false
+    @State private var voidReason = ""
+    @State private var error: String?
+    @State private var busy = false
+
     var body: some View {
         NavigationStack {
             List {
                 LabeledContent("Total", value: "₦\(Int((ledger["total"] as? Double) ?? 0))")
                 LabeledContent("Paid", value: "₦\(Int((ledger["amount_paid"] as? Double) ?? 0))")
                 LabeledContent("Outstanding", value: "₦\(Int((ledger["outstanding"] as? Double) ?? 0))")
-                ForEach(((ledger["payments"] as? [[String: Any]]) ?? []).indices, id: \.self) { index in
-                    let payment = (ledger["payments"] as? [[String: Any]])?[index] ?? [:]
-                    VStack(alignment: .leading) {
-                        Text("₦\(Int((payment["amount"] as? Double) ?? 0))").font(.headline)
-                        Text(payment["transaction_reference"] as? String ?? "Payment").font(.caption).foregroundStyle(.secondary)
+                Section("Verified payments") {
+                    ForEach(((ledger["payments"] as? [[String: Any]]) ?? []).indices, id: \.self) { index in
+                        let payment = (ledger["payments"] as? [[String: Any]])?[index] ?? [:]
+                        VStack(alignment: .leading, spacing: 5) {
+                            Text("₦\(Int((payment["amount"] as? Double) ?? 0))").font(.headline)
+                            Text(payment["transaction_reference"] as? String ?? "Payment").font(.caption).foregroundStyle(.secondary)
+                            Text(payment["session_id"] as? String ?? "No session ID").font(.caption2).foregroundStyle(.secondary)
+                            if store.isAdmin && payment["voided_at"] == nil, let paymentID = payment["id"] as? Int {
+                                Button("Void payment") {
+                                    Task {
+                                        do {
+                                            try await store.voidPayment(saleID: saleID, paymentID: paymentID, reason: voidReason)
+                                            error = nil
+                                        } catch { self.error = error.localizedDescription }
+                                    }
+                                }
+                                .disabled(!store.writesAllowed || voidReason.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                            }
+                        }
                     }
                 }
+                Section("Record bank transfer") {
+                    TextField("Amount", text: $amount).keyboardType(.decimalPad)
+                    TextField("Transaction reference", text: $reference)
+                    TextField("Session ID (optional)", text: $sessionID)
+                    TextField("Reason required to void (admin)", text: $voidReason)
+                    Toggle("I have confirmed this transfer against the bank record", isOn: $bankChecked)
+                    Button(busy ? "Recording…" : "Record verified payment") {
+                        Task {
+                            busy = true
+                            defer { busy = false }
+                            do {
+                                try await store.recordPayment(saleID: saleID, amount: amount, reference: reference, sessionID: sessionID)
+                                amount = ""; reference = ""; sessionID = ""; bankChecked = false
+                                error = nil
+                            } catch { self.error = error.localizedDescription }
+                        }
+                    }
+                    .disabled(!store.writesAllowed || busy || !bankChecked || amount.isEmpty || reference.isEmpty)
+                }
+                if let error { Text(error).foregroundStyle(.red) }
             }
             .navigationTitle("Payment ledger")
         }
