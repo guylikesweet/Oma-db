@@ -152,7 +152,7 @@ Only sale creation is queued offline. Payment verification, payment voids, shipm
 - [ ] Staging end-to-end financial and shipping regression tests pass.
 - [x] Production API remains read-only from preview clients by default (native Android/iOS write guards and backend access checks reviewed).
 - [x] No production schema migration or production write was made during this milestone implementation.
-- [x] Both Flutter and native APK build workflows are manual-only (`workflow_dispatch`); no automatic APK build trigger remains.
+- [x] All Flutter and native APK-producing steps are manual-only (`workflow_dispatch`); automatic CI runs tests/analysis/web build but skips APK compilation.
 - [ ] No Milestone 2 completion claim until every required implementation, CI, staging and device acceptance gate is complete.
 
 ## Current implementation note
