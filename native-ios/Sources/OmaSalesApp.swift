@@ -731,36 +731,48 @@ final class OmaStore: ObservableObject {
 
     func createBatch(name: String, transportMode: String, notes: String, saleIDs: [Int], discounts: [String: Any]) async throws {
         guard writesAllowed else { throw OmaAPIError(message: "Production is read-only in this preview.", statusCode: 403) }
+        let discountSignature = discounts.keys.sorted().map { key in "\(key)=\(String(describing: discounts[key] ?? ""))" }.joined(separator: ",")
+        let operationKey = "create-batch|\(name)|\(transportMode)|\(notes)|\(saleIDs.sorted().map { String($0) }.joined(separator: ","))|\(discountSignature)"
+        let operationID = pendingOperationID(for: operationKey)
         _ = try await request("/v1/batches", method: "POST", body: [
-            "operation_id": UUID().uuidString,
+            "operation_id": operationID,
             "name": name,
             "transport_mode": transportMode,
             "notes": notes,
             "sale_ids": saleIDs,
             "shared_space_discounts": discounts
         ])
+        completeOperation(for: operationKey)
         await refresh()
     }
 
     func createSeaRate(_ rate: String) async throws {
         guard writesAllowed else { throw OmaAPIError(message: "Production is read-only in this preview.", statusCode: 403) }
+        let operationKey = "create-sea-rate|\(rate)"
         _ = try await request("/v1/monthly-shipping-rates", method: "POST", body: [
-            "operation_id": UUID().uuidString, "rate_per_cbm": rate
+            "operation_id": pendingOperationID(for: operationKey), "rate_per_cbm": rate
         ])
+        completeOperation(for: operationKey)
         await refresh()
     }
 
     func createAirRate(type: String, rate: String) async throws {
         guard writesAllowed else { throw OmaAPIError(message: "Production is read-only in this preview.", statusCode: 403) }
+        let operationKey = "create-air-rate|\(type)|\(rate)"
         _ = try await request("/v1/monthly-air-rates", method: "POST", body: [
-            "operation_id": UUID().uuidString, "rate_type": type, "rate_per_kg": rate
+            "operation_id": pendingOperationID(for: operationKey), "rate_type": type, "rate_per_kg": rate
         ])
+        completeOperation(for: operationKey)
         await refresh()
     }
 
     func settleShipping(saleID: Int) async throws {
         guard writesAllowed else { throw OmaAPIError(message: "Production is read-only in this preview.", statusCode: 403) }
-        _ = try await request("/v1/sales/\(saleID)/settle-shipping", method: "POST", body: ["operation_id": UUID().uuidString])
+        let operationKey = "settle-shipping|\(saleID)"
+        _ = try await request("/v1/sales/\(saleID)/settle-shipping", method: "POST", body: [
+            "operation_id": pendingOperationID(for: operationKey)
+        ])
+        completeOperation(for: operationKey)
         await refresh()
     }
 
@@ -782,8 +794,9 @@ final class OmaStore: ObservableObject {
 
     func createDelivery(saleIDs: [Int], method: String, address: String, notes: String, courierName: String, courierPhone: String) async throws {
         guard writesAllowed else { throw OmaAPIError(message: "Production is read-only in this preview.", statusCode: 403) }
+        let operationKey = "create-delivery|\(saleIDs.sorted().map { String($0) }.joined(separator: ","))|\(method)|\(address)|\(notes)|\(courierName)|\(courierPhone)"
         _ = try await request("/v1/deliveries", method: "POST", body: [
-            "operation_id": UUID().uuidString,
+            "operation_id": pendingOperationID(for: operationKey),
             "sale_ids": saleIDs,
             "method": method,
             "delivery_address": address,
@@ -791,19 +804,25 @@ final class OmaStore: ObservableObject {
             "courier_name": courierName,
             "courier_phone": courierPhone
         ])
+        completeOperation(for: operationKey)
         await refresh()
     }
 
     func arriveBatch(_ id: Int) async throws {
         guard writesAllowed && isAdmin else { throw OmaAPIError(message: "Administrator access and a staging API are required.", statusCode: 403) }
-        _ = try await request("/v1/batches/\(id)/arrive", method: "POST", body: ["operation_id": UUID().uuidString])
+        let operationKey = "arrive-batch|\(id)"
+        _ = try await request("/v1/batches/\(id)/arrive", method: "POST", body: [
+            "operation_id": pendingOperationID(for: operationKey)
+        ])
+        completeOperation(for: operationKey)
         await refresh()
     }
 
     func updateDelivery(_ id: Int, status: String, courierName: String = "", courierPhone: String = "", recipientName: String = "", proofReference: String = "", failureReason: String = "", historyNote: String = "") async throws {
         guard writesAllowed else { throw OmaAPIError(message: "Production is read-only in this preview.", statusCode: 403) }
+        let operationKey = "delivery-status|\(id)|\(status)|\(courierName)|\(courierPhone)|\(recipientName)|\(proofReference)|\(failureReason)|\(historyNote)"
         _ = try await request("/v1/deliveries/\(id)/status", method: "POST", body: [
-            "operation_id": UUID().uuidString,
+            "operation_id": pendingOperationID(for: operationKey),
             "status": status,
             "courier_name": courierName,
             "courier_phone": courierPhone,
@@ -812,6 +831,7 @@ final class OmaStore: ObservableObject {
             "failure_reason": failureReason,
             "history_note": historyNote
         ])
+        completeOperation(for: operationKey)
         await refresh()
     }
 }
