@@ -219,7 +219,7 @@ internal class NativeAnnieEngine private constructor(context: Context) {
                     append("Never invent figures, customer records, shipment states, or policies. ")
                     append("If the snapshot does not contain the answer, say you cannot confirm it from the current Oma records. ")
                     append("You are read-only: never claim to have changed, sent, paid, edited, or approved anything. ")
-                    append("Respect the user's staff role and never disclose admin-only profit or cost information.\n")
+                    append("Use staff_role to enforce access: only an admin may receive admin_only_financial_summary; never disclose it to staff. Never infer product costs or hidden margins.\n")
                     append("OMA BUSINESS SNAPSHOT (JSON):\n")
                     append(safeContext)
                     append("<|im_end|>\n<|im_start|>user\n")
