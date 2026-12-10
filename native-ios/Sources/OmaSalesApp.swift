@@ -432,6 +432,19 @@ final class OmaStore: ObservableObject {
         guard token != nil, user != nil else { return }
         do {
             messages = try await request("/v1/chat/messages?limit=100") as? [[String: Any]] ?? []
+            self.error = nil
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
+    func loadOlderChatMessages() async {
+        guard let beforeID = messages.first?["id"] as? Int else { return }
+        do {
+            let older = try await request("/v1/chat/messages?limit=100&before_id=\\(beforeID)") as? [[String: Any]] ?? []
+            let existing = Set(messages.compactMap { $0["id"] as? Int })
+            messages = older.filter { !existing.contains($0["id"] as? Int ?? -1) } + messages
+            self.error = nil
         } catch {
             self.error = error.localizedDescription
         }
@@ -1797,6 +1810,9 @@ private struct OmaChatView: View {
         NavigationStack {
             VStack {
                 List {
+                    if store.messages.count >= 100 {
+                        Button("Load older messages") { Task { await store.loadOlderChatMessages() } }
+                    }
                     ForEach(store.messages.indices, id: \.self) { index in
                         OmaChatMessageRow(message: store.messages[index]) {
                             replyTo = store.messages[index]
