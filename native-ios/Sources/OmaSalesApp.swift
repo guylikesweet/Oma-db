@@ -1473,11 +1473,12 @@ private struct OmaPaymentLedgerView: View {
                     }
                     ForEach(((currentLedger["payments"] as? [[String: Any]]) ?? []).indices, id: \.self) { index in
                         let payment = (currentLedger["payments"] as? [[String: Any]])?[index] ?? [:]
+                        let isVoided = (payment["voided_at"] as? String)?.isEmpty == false
                         VStack(alignment: .leading, spacing: 5) {
                             Text("₦\(Int((payment["amount"] as? Double) ?? 0))").font(.headline)
                             Text(payment["transaction_reference"] as? String ?? "Payment").font(.caption).foregroundStyle(.secondary)
                             Text(payment["session_id"] as? String ?? "No session ID").font(.caption2).foregroundStyle(.secondary)
-                            if payment["voided_at"] == nil, let paymentID = payment["id"] as? Int {
+                            if !isVoided, let paymentID = payment["id"] as? Int {
                                 Button("Share payment receipt") {
                                     Task {
                                         do { paymentReceiptURL = try await store.paymentReceiptPNG(saleID: saleID, paymentID: paymentID) }
