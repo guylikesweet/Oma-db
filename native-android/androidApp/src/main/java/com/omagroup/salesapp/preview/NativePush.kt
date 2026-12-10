@@ -23,7 +23,7 @@ internal object NativePushTokenRegistrar {
             runCatching { FirebaseApp.initializeApp(context.applicationContext, options) }.getOrNull()
         } ?: return
         FirebaseMessaging.getInstance(app).token.addOnSuccessListener { token ->
-            if (token.isNotBlank()) {
+            if (token.isNotBlank() && !TokenVault.read(context).isNullOrBlank()) {
                 TokenVault.saveSecureValueDurable(context, "push_fcm_token", token)
                 CoroutineScope(Dispatchers.IO).launch {
                     runCatching { api.registerPushDevice(token, "android", "native-1") }
