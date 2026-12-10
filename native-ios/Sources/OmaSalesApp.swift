@@ -2010,8 +2010,28 @@ private struct OmaNewDeliveryView: View {
                     } else if selectedSales.count > 1 && !sameCustomerAttribute {
                         Text("Selected sales do not share a normalized phone, name, city or state. Create separate deliveries.").font(.caption).foregroundStyle(.red)
                     }
-                    Text("\(store.deliverySuggestions.count) suggested consolidation group(s) are available. The server validates that selected sales can legally be combined.")
+                    Text("Only explicitly selected sales are consolidated. The server enforces same-batch and customer-match rules.")
                         .font(.caption).foregroundStyle(.secondary)
+                }
+                if !store.deliverySuggestions.isEmpty {
+                    Section("Consolidation suggestions") {
+                        ForEach(store.deliverySuggestions.indices, id: \.self) { index in
+                            let suggestion = store.deliverySuggestions[index]
+                            let saleIDs = suggestion["sale_ids"] as? [Int] ?? []
+                            Button {
+                                selected = Set(saleIDs)
+                            } label: {
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(suggestion["label"] as? String ?? "Suggested group")
+                                    Text("\(suggestion["value"] as? String ?? "") · \(saleIDs.count) sales · same batch")
+                                        .font(.caption).foregroundStyle(.secondary)
+                                }
+                            }
+                            .disabled(saleIDs.count < 2 || saleIDs.contains(where: { id in
+                                !(store.readyDeliveries.contains { ($0["id"] as? Int) == id })
+                            }))
+                        }
+                    }
                 }
                 Section("Delivery details") {
                     Picker("Method", selection: $method) {
