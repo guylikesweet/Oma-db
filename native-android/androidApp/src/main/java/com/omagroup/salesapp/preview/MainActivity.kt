@@ -486,7 +486,10 @@ private fun SalesPage(api: OmaApi, runTask: (String?, suspend () -> Unit) -> Uni
                             for (productIndex in 0 until products.length()) {
                                 val p = products.optJSONObject(productIndex) ?: JSONObject()
                                 DropdownMenuItem(
-                                    text = { Text(p.optString("name") + " · stock " + p.optInt("stock")) },
+                                    text = { Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                                        ProductThumbnail(api, p.optInt("id"))
+                                        Column { Text(p.optString("name")); Text("Stock " + p.optInt("stock") + " · " + naira(p.optDouble("selling_price")), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp) }
+                                    } },
                                     onClick = { if(!saleInputLocked) { selectedProduct = p.optInt("id"); price = p.optDouble("selling_price").toString(); expanded = false } }
                                 )
                             }
@@ -1331,6 +1334,23 @@ private fun saveCsvToDownloads(context: android.content.Context, filename: Strin
         ?: error("Could not create the CSV export.")
     context.contentResolver.openOutputStream(uri)?.use { it.write(content.toByteArray(Charsets.UTF_8)) }
         ?: error("Could not write the CSV export.")
+}
+
+@Composable
+private fun ProductThumbnail(api: OmaApi, productId: Int) {
+    var bitmap by remember(productId) { mutableStateOf<Bitmap?>(null) }
+    LaunchedEffect(productId) {
+        bitmap = withContext(Dispatchers.IO) {
+            api.productImage(productId)?.let { bytes -> BitmapFactory.decodeByteArray(bytes, 0, bytes.size) }
+        }
+    }
+    if(bitmap != null) {
+        Image(bitmap!!.asImageBitmap(), contentDescription = "Product thumbnail",
+            modifier = Modifier.size(44.dp).clip(RoundedCornerShape(9.dp)), contentScale = ContentScale.Crop)
+    } else {
+        Box(Modifier.size(44.dp).clip(RoundedCornerShape(9.dp)).background(MaterialTheme.colorScheme.surfaceVariant),
+            contentAlignment = Alignment.Center) { Text("OMA", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 9.sp, fontWeight = FontWeight.Bold) }
+    }
 }
 
 @Composable
