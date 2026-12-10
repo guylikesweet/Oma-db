@@ -693,7 +693,7 @@ private struct OmaPaymentLedgerView: View {
                 LabeledContent("Outstanding", value: "₦\(Int((currentLedger["outstanding"] as? Double) ?? 0))")
                 Section("Verified payments") {
                     ForEach(((currentLedger["payments"] as? [[String: Any]]) ?? []).indices, id: \.self) { index in
-                        let payment = (ledger["payments"] as? [[String: Any]])?[index] ?? [:]
+                        let payment = (currentLedger["payments"] as? [[String: Any]])?[index] ?? [:]
                         VStack(alignment: .leading, spacing: 5) {
                             Text("₦\(Int((payment["amount"] as? Double) ?? 0))").font(.headline)
                             Text(payment["transaction_reference"] as? String ?? "Payment").font(.caption).foregroundStyle(.secondary)
