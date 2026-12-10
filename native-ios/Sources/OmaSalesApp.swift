@@ -469,7 +469,7 @@ final class OmaStore: ObservableObject {
             try queueSale(payload)
             return true
         } catch {
-            queueSale(payload)
+            try queueSale(payload)
             return true
         }
     }
