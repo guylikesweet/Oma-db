@@ -262,7 +262,19 @@ final class OmaStore: ObservableObject {
         products = []
         batches = []
         deliveries = []
+        readyDeliveries = []
+        deliverySuggestions = []
+        seaRates = []
+        airRates = []
+        profile = [:]
+        settings = [:]
+        users = []
+        auditEvents = []
+        stockEvents = []
         messages = []
+        offlineMode = false
+        notice = nil
+        error = nil
     }
 
     private var cacheDirectory: URL {
