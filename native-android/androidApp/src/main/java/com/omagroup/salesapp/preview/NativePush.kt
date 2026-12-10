@@ -18,7 +18,6 @@ import kotlinx.coroutines.launch
 
 internal object NativePushTokenRegistrar {
     fun register(context: Context, api: OmaApi) {
-        if (!api.writesAllowed()) return
         val options = firebaseOptions() ?: return
         val app = runCatching { FirebaseApp.getInstance() }.getOrElse {
             runCatching { FirebaseApp.initializeApp(context.applicationContext, options) }.getOrNull()

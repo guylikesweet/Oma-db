@@ -261,8 +261,10 @@ internal class OmaApi(private val context: Context, private val baseUrl: String 
     fun stockLog() = requestArray("/v1/stock-log")
     fun auditLog() = requestArray("/v1/audit?limit=100")
     fun notificationDiagnostic() = request("/v1/notifications/diagnostic")
+    // Device-token registration is an authenticated account setting, not a business mutation.
+    // It remains permitted in production preview mode so opted-in staff can receive alerts.
     fun registerPushDevice(token: String, platform: String = "android", channelVersion: String = "native-1") =
-        write("/v1/notifications/register-device", "POST", JSONObject()
+        request("/v1/notifications/register-device", "POST", JSONObject()
             .put("token", token).put("platform", platform).put("notification_channel_version", channelVersion))
     fun unregisterPushDevice(token: String) =
         write("/v1/notifications/unregister-device", "POST", JSONObject().put("token", token))

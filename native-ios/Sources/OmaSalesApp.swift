@@ -248,7 +248,7 @@ final class OmaStore: ObservableObject {
     }
 
     func registerPushToken(_ token: String) async {
-        guard writesAllowed, !token.isEmpty else { return }
+        guard !token.isEmpty else { return }
         _ = try? await request("/v1/notifications/register-device", method: "POST", body: [
             "token": token, "platform": "ios", "notification_channel_version": "native-ios-1"
         ])
