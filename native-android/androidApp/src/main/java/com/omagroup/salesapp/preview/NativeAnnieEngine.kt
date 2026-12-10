@@ -166,18 +166,18 @@ internal class NativeAnnieEngine private constructor(context: Context) {
                 runtime.nativeClearContext()
                 val safeContext = businessContext.toString().take(14000)
                 val prompt = buildString {
-                    append("<|im_start|>system\\n")
+                    append("<|im_start|>system\n")
                     append("You are Annie, Oma's on-device business assistant. Answer directly and concisely. ")
                     append("Use only the supplied current Oma business snapshot and the question. ")
                     append("Never invent figures, customer records, shipment states, or policies. ")
                     append("If the snapshot does not contain the answer, say you cannot confirm it from the current Oma records. ")
                     append("You are read-only: never claim to have changed, sent, paid, edited, or approved anything. ")
-                    append("Respect the user's staff role and never disclose admin-only profit or cost information.\\n")
-                    append("OMA BUSINESS SNAPSHOT (JSON):\\n")
+                    append("Respect the user's staff role and never disclose admin-only profit or cost information.\n")
+                    append("OMA BUSINESS SNAPSHOT (JSON):\n")
                     append(safeContext)
-                    append("<|im_end|>\\n<|im_start|>user\\n")
+                    append("<|im_end|>\n<|im_start|>user\n")
                     append(question.take(1000))
-                    append("<|im_end|>\\n<|im_start|>assistant\\n")
+                    append("<|im_end|>\n<|im_start|>assistant\n")
                 }
                 val output = StringBuilder()
                 runtime.nativeGenerate(
