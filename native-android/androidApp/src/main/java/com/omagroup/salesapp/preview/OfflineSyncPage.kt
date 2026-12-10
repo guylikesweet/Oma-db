@@ -34,6 +34,7 @@ import java.util.Date
 @Composable
 internal fun OfflineSyncPage(
     api: OmaApi,
+    user: JSONObject,
     runTask: (String?, suspend () -> Unit) -> Unit
 ) {
     val context = LocalContext.current
@@ -51,9 +52,9 @@ internal fun OfflineSyncPage(
         queue = (0 until rows.length()).mapNotNull { rows.optJSONObject(it) }
         pending = queue.count { it.optString("status") == "pending" }
         conflicts = queue.count { it.optString("status") == "conflict" || it.optString("status") == "account_mismatch" }
-        cursor = NativeOfflineStore.cursor(context)
-        lastSync = NativeOfflineStore.lastSync(context)
-        changes = NativeOfflineStore.changes(context).length()
+        cursor = NativeOfflineStore.cursor(context, user.optInt("id"))
+        lastSync = NativeOfflineStore.lastSync(context, user.optInt("id"))
+        changes = NativeOfflineStore.changes(context, user.optInt("id")).length()
     }
 
     LaunchedEffect(Unit) { reload() }

@@ -49,7 +49,7 @@ internal fun OperationsPage(
         when (section) {
             "delivery" -> DeliveryPage(api, user, runTask)
             "chat" -> TeamChatPage(api, user, runTask)
-            "offline" -> OfflineSyncPage(api, runTask)
+            "offline" -> OfflineSyncPage(api, user, runTask)
             "resources" -> AnnieResourcesPage(runTask)
             else -> ShippingPage(api, user, runTask, initialBatchID)
         }

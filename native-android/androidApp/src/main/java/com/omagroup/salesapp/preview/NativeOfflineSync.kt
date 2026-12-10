@@ -20,6 +20,11 @@ internal object NativeOfflineStore {
     private const val SNAPSHOT_KEY = "native_offline_sync_snapshot_v1"
     private const val LAST_SYNC_KEY = "native_offline_sync_last_at_v1"
 
+    private fun scopedKey(base: String, ownerUserId: Int): String {
+        require(ownerUserId > 0) { "Offline sync data must be scoped to a signed-in staff account." }
+        return "${base}_${ownerUserId}"
+    }
+
     fun enqueueSale(context: Context, payload: JSONObject, ownerUserId: Int) {
         require(ownerUserId > 0) { "Offline sale must be bound to the signed-in staff account." }
         val queue = queue(context)
@@ -45,29 +50,30 @@ internal object NativeOfflineStore {
         TokenVault.saveSecureValueDurable(context, QUEUE_KEY, queue.toString())
     }
 
-    fun cursor(context: Context): Long =
-        TokenVault.readSecureValue(context, CURSOR_KEY)?.toLongOrNull()?.coerceAtLeast(0L) ?: 0L
+    fun cursor(context: Context, ownerUserId: Int): Long =
+        TokenVault.readSecureValue(context, scopedKey(CURSOR_KEY, ownerUserId))?.toLongOrNull()?.coerceAtLeast(0L) ?: 0L
 
-    fun saveCursor(context: Context, cursor: Long) {
-        TokenVault.saveSecureValueDurable(context, CURSOR_KEY, cursor.coerceAtLeast(0L).toString())
+    fun saveCursor(context: Context, cursor: Long, ownerUserId: Int) {
+        TokenVault.saveSecureValueDurable(context, scopedKey(CURSOR_KEY, ownerUserId), cursor.coerceAtLeast(0L).toString())
     }
 
-    fun changes(context: Context): JSONArray =
-        runCatching { JSONArray(TokenVault.readSecureValue(context, CHANGES_KEY) ?: "[]") }
+    fun changes(context: Context, ownerUserId: Int): JSONArray =
+        runCatching { JSONArray(TokenVault.readSecureValue(context, scopedKey(CHANGES_KEY, ownerUserId)) ?: "[]") }
             .getOrElse { JSONArray() }
 
-    fun appendChanges(context: Context, incoming: JSONArray) {
-        val existing = changes(context)
+    fun appendChanges(context: Context, incoming: JSONArray, ownerUserId: Int) {
+        val existing = changes(context, ownerUserId)
         for (i in 0 until incoming.length()) existing.put(incoming.opt(i))
         val trimmed = JSONArray()
         val start = (existing.length() - 2000).coerceAtLeast(0)
         for (i in start until existing.length()) trimmed.put(existing.opt(i))
-        TokenVault.saveSecureValueDurable(context, CHANGES_KEY, trimmed.toString())
+        TokenVault.saveSecureValueDurable(context, scopedKey(CHANGES_KEY, ownerUserId), trimmed.toString())
     }
 
     fun saveSnapshot(context: Context, snapshot: JSONObject) {
         TokenVault.saveSecureValueDurable(context, SNAPSHOT_KEY, snapshot.toString())
-        TokenVault.saveSecureValueDurable(context, LAST_SYNC_KEY, System.currentTimeMillis().toString())
+        val ownerUserId = snapshot.optInt("owner_user_id", 0)
+        if (ownerUserId > 0) TokenVault.saveSecureValueDurable(context, scopedKey(LAST_SYNC_KEY, ownerUserId), System.currentTimeMillis().toString())
     }
 
     fun snapshot(context: Context, ownerUserId: Int): JSONObject {
@@ -77,8 +83,8 @@ internal object NativeOfflineStore {
         return if (snapshot.optInt("owner_user_id", 0) == ownerUserId) snapshot else JSONObject()
     }
 
-    fun lastSync(context: Context): Long =
-        TokenVault.readSecureValue(context, LAST_SYNC_KEY)?.toLongOrNull() ?: 0L
+    fun lastSync(context: Context, ownerUserId: Int): Long =
+        TokenVault.readSecureValue(context, scopedKey(LAST_SYNC_KEY, ownerUserId))?.toLongOrNull() ?: 0L
 
     fun pendingCount(context: Context): Int {
         val rows = queue(context)
@@ -108,7 +114,7 @@ internal object NativeOfflineSync {
     suspend fun run(context: Context, api: OmaApi): NativeSyncResult = withContext(Dispatchers.IO) {
         var synced = 0
         var changesReceived = 0
-        var cursor = NativeOfflineStore.cursor(context)
+        var cursor = 0L
         var retryable = false
         var message = "Sync completed."
         val currentUserId = try {
@@ -136,6 +142,7 @@ internal object NativeOfflineSync {
             )
         }
 
+        cursor = NativeOfflineStore.cursor(context, currentUserId)
         val queue = NativeOfflineStore.queue(context)
         val retained = JSONArray()
         for (index in 0 until queue.length()) {
@@ -194,10 +201,10 @@ internal object NativeOfflineSync {
             while (hasMore && pages < 20) {
                 val page = api.syncChanges(cursor, 500)
                 val changes = page.optJSONArray("changes") ?: JSONArray()
-                NativeOfflineStore.appendChanges(context, changes)
+                NativeOfflineStore.appendChanges(context, changes, currentUserId)
                 changesReceived += changes.length()
                 cursor = page.optLong("next_cursor", cursor).coerceAtLeast(cursor)
-                NativeOfflineStore.saveCursor(context, cursor)
+                NativeOfflineStore.saveCursor(context, cursor, currentUserId)
                 hasMore = page.optBoolean("has_more")
                 pages++
             }
