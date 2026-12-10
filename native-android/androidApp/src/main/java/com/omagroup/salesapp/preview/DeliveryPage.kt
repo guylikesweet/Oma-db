@@ -74,9 +74,16 @@ internal fun DeliveryPage(
     var labelRemarks by remember { mutableStateOf("") }
 
     suspend fun refresh() {
-        readySales = withContext(Dispatchers.IO) { api.readyDeliveries() }
-        suggestions = withContext(Dispatchers.IO) { api.deliverySuggestions() }
-        deliveries = withContext(Dispatchers.IO) { api.deliveries() }
+        try {
+            readySales = withContext(Dispatchers.IO) { api.readyDeliveries() }
+            suggestions = withContext(Dispatchers.IO) { api.deliverySuggestions() }
+            deliveries = withContext(Dispatchers.IO) { api.deliveries() }
+        } catch (_: Exception) {
+            val cached = NativeOfflineStore.snapshot(context)
+            readySales = cached.optJSONArray("ready_deliveries") ?: JSONArray()
+            suggestions = cached.optJSONArray("delivery_suggestions") ?: JSONArray()
+            deliveries = cached.optJSONArray("deliveries") ?: JSONArray()
+        }
     }
 
     LaunchedEffect(Unit) { runTask(null) { refresh() } }

@@ -160,11 +160,19 @@ internal object NativeOfflineSync {
                 hasMore = page.optBoolean("has_more")
                 pages++
             }
+            if (hasMore) {
+                retryable = true
+                message = "More change-feed pages remain. Sync will continue automatically."
+            }
             val snapshot = JSONObject()
                 .put("products", api.products())
                 .put("sales", api.sales(limit = 100))
                 .put("batches", api.batches())
                 .put("deliveries", api.deliveries())
+                .put("ready_deliveries", api.readyDeliveries())
+                .put("delivery_suggestions", api.deliverySuggestions())
+                .put("sea_rates", api.monthlyShippingRates())
+                .put("air_rates", api.monthlyAirRates())
                 .put("dashboard", api.dashboard())
                 .put("profile", api.profile())
                 .put("settings", api.settings())

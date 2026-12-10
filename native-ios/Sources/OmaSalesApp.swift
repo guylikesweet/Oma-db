@@ -1,6 +1,7 @@
 import SwiftUI
 import Foundation
 import Security
+import CoreFoundation
 import Combine
 import OmaSalesShared
 
@@ -147,17 +148,11 @@ final class OmaStore: ObservableObject {
     func refresh() async {
         await syncQueuedSales()
         do {
-            async let salesResult = request("/v1/sales?limit=100&offset=0")
-            async let productsResult = request("/v1/products")
-            async let batchesResult = request("/v1/batches")
-            async let deliveriesResult = request("/v1/deliveries")
-            async let chatResult = request("/v1/chat/messages?limit=100")
-            let results = try await (salesResult, productsResult, batchesResult, deliveriesResult, chatResult)
-            sales = results.0 as? [[String: Any]] ?? []
-            products = results.1 as? [[String: Any]] ?? []
-            batches = results.2 as? [[String: Any]] ?? []
-            deliveries = results.3 as? [[String: Any]] ?? []
-            messages = results.4 as? [[String: Any]] ?? []
+            sales = try await request("/v1/sales?limit=100&offset=0") as? [[String: Any]] ?? []
+            products = try await request("/v1/products") as? [[String: Any]] ?? []
+            batches = try await request("/v1/batches") as? [[String: Any]] ?? []
+            deliveries = try await request("/v1/deliveries") as? [[String: Any]] ?? []
+            messages = try await request("/v1/chat/messages?limit=100") as? [[String: Any]] ?? []
             error = nil
         } catch {
             self.error = error.localizedDescription
@@ -513,7 +508,8 @@ private struct OmaShippingView: View {
                         Text(batch["name"] as? String ?? "Shipment").font(.headline)
                         Text(batch["transport_mode"] as? String ?? "Transport")
                         Text(batch["status"] as? String ?? "Status").font(.caption).foregroundStyle(.secondary)
-                        if let id = batch["id"] as? Int, (batch["status"] as? String) == "In Transit" {
+                        if let id = batch["id"] as? Int,
+                   (batch["status"] as? String ?? "").localizedCaseInsensitiveContains("transit") {
                             Button("Mark arrived") {
                                 Task { do { try await store.arriveBatch(id) } catch { self.error = error.localizedDescription } }
                             }.disabled(!store.writesAllowed || !store.isAdmin)

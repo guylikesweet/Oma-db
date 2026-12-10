@@ -75,10 +75,18 @@ internal fun ShippingPage(
     val operationIds = remember { mutableStateMapOf<String, String>() }
 
     suspend fun refreshData() {
-        sales = withContext(Dispatchers.IO) { api.sales(500, 0) }
-        batches = withContext(Dispatchers.IO) { api.batches() }
-        seaRates = withContext(Dispatchers.IO) { api.monthlyShippingRates() }
-        airRates = withContext(Dispatchers.IO) { api.monthlyAirRates() }
+        try {
+            sales = withContext(Dispatchers.IO) { api.sales(500, 0) }
+            batches = withContext(Dispatchers.IO) { api.batches() }
+            seaRates = withContext(Dispatchers.IO) { api.monthlyShippingRates() }
+            airRates = withContext(Dispatchers.IO) { api.monthlyAirRates() }
+        } catch (_: Exception) {
+            val cached = NativeOfflineStore.snapshot(context)
+            sales = cached.optJSONArray("sales") ?: JSONArray()
+            batches = cached.optJSONArray("batches") ?: JSONArray()
+            seaRates = cached.optJSONArray("sea_rates") ?: JSONArray()
+            airRates = cached.optJSONArray("air_rates") ?: JSONArray()
+        }
         seaRates.optJSONObject(0)?.let { seaRateInput = it.optString("rate_per_cbm") }
         normalAirRateInput = latestAirRate(airRates, "normal")?.optString("rate_per_kg").orEmpty()
         expressAirRateInput = latestAirRate(airRates, "express")?.optString("rate_per_kg").orEmpty()

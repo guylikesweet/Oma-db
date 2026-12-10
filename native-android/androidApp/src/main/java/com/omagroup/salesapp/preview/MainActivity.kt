@@ -429,7 +429,21 @@ private fun SalesPage(api: OmaApi, currentUser: JSONObject, runTask: (String?, s
     val cart = remember { mutableStateListOf<CartLine>() }
     var searchQuery by remember { mutableStateOf("") }
     var showCreate by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { runTask(null) { rows = withContext(Dispatchers.IO) { api.sales() }; hasMoreSales = rows.length() == 100; products = withContext(Dispatchers.IO) { api.products() } } }
+    LaunchedEffect(Unit) {
+        runTask(null) {
+            try {
+                rows = withContext(Dispatchers.IO) { api.sales() }
+                hasMoreSales = rows.length() == 100
+                products = withContext(Dispatchers.IO) { api.products() }
+            } catch (_: Exception) {
+                val cached = NativeOfflineStore.snapshot(context)
+                rows = cached.optJSONArray("sales") ?: JSONArray()
+                products = cached.optJSONArray("products") ?: JSONArray()
+                hasMoreSales = false
+                saleSyncNotice = "Offline mode: showing the last securely cached business records."
+            }
+        }
+    }
     LaunchedEffect(saleType, selectedProduct) {
         val selected = products.findProduct(selectedProduct)
         if(selected != null) {
@@ -717,6 +731,7 @@ private fun SalesPage(api: OmaApi, currentUser: JSONObject, runTask: (String?, s
 
 @Composable
 private fun ProductsPage(api: OmaApi, user: JSONObject, runTask: (String?, suspend () -> Unit) -> Unit) {
+    val context = LocalContext.current
     var rows by remember { mutableStateOf(JSONArray()) }
     var showCreate by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
@@ -776,7 +791,15 @@ private fun ProductsPage(api: OmaApi, user: JSONObject, runTask: (String?, suspe
     }
     var showHistory by remember { mutableStateOf(false) }
     var stockHistory by remember { mutableStateOf(JSONArray()) }
-    LaunchedEffect(Unit) { runTask(null) { rows = withContext(Dispatchers.IO) { api.products() } } }
+    LaunchedEffect(Unit) {
+        runTask(null) {
+            try {
+                rows = withContext(Dispatchers.IO) { api.products() }
+            } catch (_: Exception) {
+                rows = NativeOfflineStore.snapshot(context).optJSONArray("products") ?: JSONArray()
+            }
+        }
+    }
     val filteredProducts = (0 until rows.length()).mapNotNull { rows.optJSONObject(it) }.filter { product ->
         (product.optString("name").contains(searchQuery, true) || product.optString("sku").contains(searchQuery, true)) && when(stockFilter) {
             "in_stock" -> product.optInt("stock") > 0
