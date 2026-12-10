@@ -44,7 +44,7 @@ jobs:
           test -n "$SDKMANAGER"
           SDKMANAGER_DIR="$(dirname "$SDKMANAGER")"
           echo "$SDKMANAGER_DIR" >> "$GITHUB_PATH"
-          "$SDKMANAGER" --install "platforms;android-37" "build-tools;36.0.0"
+          "$SDKMANAGER" --install "platforms;android-36" "build-tools;36.0.0"
           yes | "$SDKMANAGER" --licenses >/dev/null || true
       - name: Run shared and Android unit tests
         working-directory: native-android
@@ -76,7 +76,7 @@ jobs:
           test -n "$SDKMANAGER"
           SDKMANAGER_DIR="$(dirname "$SDKMANAGER")"
           echo "$SDKMANAGER_DIR" >> "$GITHUB_PATH"
-          "$SDKMANAGER" --install "platforms;android-37" "build-tools;36.0.0"
+          "$SDKMANAGER" --install "platforms;android-36" "build-tools;36.0.0"
           yes | "$SDKMANAGER" --licenses >/dev/null || true
       - name: Run emulator tests
         uses: reactivecircus/android-emulator-runner@v2
