@@ -62,6 +62,18 @@ internal fun TeamChatPage(
     var recordingFile by remember { mutableStateOf<File?>(null) }
     var mediaError by remember { mutableStateOf<String?>(null) }
 
+    suspend fun refresh() {
+        try {
+            val latest = withContext(Dispatchers.IO) { api.chatMessages(100) }
+            messages = latest
+            loadError = null
+        } catch (error: Exception) {
+            loadError = error.message ?: "Team chat is temporarily unavailable."
+        } finally {
+            loading = false
+        }
+    }
+
     fun startVoiceRecording() {
         try {
             val file = File(context.cacheDir, "oma-chat-${UUID.randomUUID()}.m4a")
@@ -154,18 +166,6 @@ internal fun TeamChatPage(
         onDispose { runCatching { recorder?.stop() }; recorder?.release(); recorder = null }
     }
 
-
-    suspend fun refresh() {
-        try {
-            val latest = withContext(Dispatchers.IO) { api.chatMessages(100) }
-            messages = latest
-            loadError = null
-        } catch (error: Exception) {
-            loadError = error.message ?: "Team chat is temporarily unavailable."
-        } finally {
-            loading = false
-        }
-    }
 
     LaunchedEffect(Unit) {
         refresh()
