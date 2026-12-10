@@ -1885,6 +1885,7 @@ private struct OmaChatView: View {
                     .disabled(!store.writesAllowed || draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }.padding()
                 if let error { Text(error).foregroundStyle(.red).font(.caption) }
+                if let chatError = store.error { Text(chatError).foregroundStyle(.red).font(.caption) }
             }
             .navigationTitle("Team chat")
             .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Refresh") { Task { await store.refreshChat() } } } }
