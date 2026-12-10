@@ -220,7 +220,7 @@ final class OmaStore: ObservableObject {
             user = response["user"] as? [String: Any] ?? response
             await refresh()
         } catch {
-            logout()
+            await logout()
         }
     }
 
@@ -250,7 +250,10 @@ final class OmaStore: ObservableObject {
         await refresh()
     }
 
-    func logout() {
+    func logout() async {
+        if let pushToken = UserDefaults.standard.string(forKey: "oma_fcm_token") {
+            _ = try? await request("/v1/notifications/unregister-device", method: "POST", body: ["token": pushToken])
+        }
         SecureStore.remove("session")
         user = nil
         sales = []
@@ -1515,7 +1518,7 @@ private struct OmaMoreView: View {
                     if let notice = store.notice { Text(notice).foregroundStyle(.green) }
                     if let error = store.error { Text(error).foregroundStyle(.red) }
                     Button("Refresh business data") { Task { await store.refresh() } }
-                    Button("Sign out", role: .destructive) { store.logout() }
+                    Button("Sign out", role: .destructive) { Task { await store.logout() } }
                 }
             }
             .navigationTitle("More")
