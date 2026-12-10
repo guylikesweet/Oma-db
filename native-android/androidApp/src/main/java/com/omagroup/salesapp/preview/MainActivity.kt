@@ -658,6 +658,7 @@ private fun ProductsPage(api: OmaApi, user: JSONObject, runTask: (String?, suspe
     var rows by remember { mutableStateOf(JSONArray()) }
     var showCreate by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
+    var stockFilter by remember { mutableStateOf("all") }
     var showCalculator by remember { mutableStateOf(false) }
     var calcCost by remember { mutableStateOf("") }
     var calcLength by remember { mutableStateOf("") }
@@ -714,7 +715,14 @@ private fun ProductsPage(api: OmaApi, user: JSONObject, runTask: (String?, suspe
     var showHistory by remember { mutableStateOf(false) }
     var stockHistory by remember { mutableStateOf(JSONArray()) }
     LaunchedEffect(Unit) { runTask(null) { rows = withContext(Dispatchers.IO) { api.products() } } }
-    val filteredProducts = (0 until rows.length()).mapNotNull { rows.optJSONObject(it) }.filter { it.optString("name").contains(searchQuery, true) || it.optString("sku").contains(searchQuery, true) }
+    val filteredProducts = (0 until rows.length()).mapNotNull { rows.optJSONObject(it) }.filter { product ->
+        (product.optString("name").contains(searchQuery, true) || product.optString("sku").contains(searchQuery, true)) && when(stockFilter) {
+            "in_stock" -> product.optInt("stock") > 0
+            "low_stock" -> product.optInt("stock") in 1..5
+            "out_of_stock" -> product.optInt("stock") <= 0
+            else -> true
+        }
+    }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -726,6 +734,11 @@ private fun ProductsPage(api: OmaApi, user: JSONObject, runTask: (String?, suspe
                 }
             }
             OutlinedTextField(searchQuery, { searchQuery = it }, Modifier.fillMaxWidth(), label = { Text("Search product name or SKU") }, singleLine = true)
+            Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                listOf("all" to "All", "in_stock" to "In stock", "low_stock" to "Low stock", "out_of_stock" to "Out").forEach { (key, label) ->
+                    TextButton(onClick = { stockFilter = key }) { Text(if(stockFilter == key) "✓ $label" else label, fontSize = 10.sp) }
+                }
+            }
         }
         if(showCalculator && user.optBoolean("is_admin")) item {
             Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
