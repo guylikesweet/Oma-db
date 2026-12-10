@@ -1143,6 +1143,12 @@ private struct OmaChatView: View {
                         VStack(alignment: .leading, spacing: 4) {
                             Text(message["sender_username"] as? String ?? "Team member").font(.caption.bold())
                             Text(message["content"] as? String ?? "")
+                            if message["attachment_url"] as? String != nil {
+                                Label("Photo attachment", systemImage: "photo").font(.caption).foregroundStyle(.secondary)
+                            }
+                            if message["has_audio"] as? Bool == true {
+                                Label("Voice note", systemImage: "waveform").font(.caption).foregroundStyle(.secondary)
+                            }
                         }
                     }
                 }
@@ -1150,6 +1156,7 @@ private struct OmaChatView: View {
                     PhotosPicker(selection: $photoSelection, matching: .images) {
                         Image(systemName: "photo").font(.title3)
                     }
+                    .disabled(!store.writesAllowed)
                     Button(recording ? "Stop" : "Voice") {
                         if recording {
                             audioRecorder?.stop()
@@ -1159,6 +1166,7 @@ private struct OmaChatView: View {
                                 Task {
                                     do {
                                         let data = try Data(contentsOf: audioURL)
+                                        guard data.count <= 8 * 1024 * 1024 else { throw OmaAPIError(message: "Voice note exceeds the 8 MB upload limit.", statusCode: 413) }
                                         try await store.sendChat(draft, audio: data, filename: "voice-note.m4a", mimeType: "audio/mp4")
                                         draft = ""
                                         try? FileManager.default.removeItem(at: audioURL)
@@ -1206,6 +1214,7 @@ private struct OmaChatView: View {
                 Task {
                     do {
                         guard let data = try await selection.loadTransferable(type: Data.self) else { return }
+                        guard data.count <= 12 * 1024 * 1024 else { throw OmaAPIError(message: "Photo exceeds the 12 MB upload limit.", statusCode: 413) }
                         try await store.sendChat(draft, photo: data, filename: "chat-photo.jpg")
                         draft = ""
                         photoSelection = nil
