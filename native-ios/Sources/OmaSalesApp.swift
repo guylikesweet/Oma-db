@@ -1461,7 +1461,7 @@ private struct OmaPaymentLedgerView: View {
         NavigationStack {
             List {
                 let payments = currentLedger["payments"] as? [[String: Any]] ?? []
-                let activeStages = payments.filter { $0["voided_at"] == nil }.count
+                let activeStages = payments.filter { ($0["voided_at"] as? String)?.isEmpty != false }.count
                 LabeledContent("Total", value: "₦\(Int((currentLedger["total"] as? Double) ?? 0))")
                 LabeledContent("Paid", value: "₦\(Int((currentLedger["amount_paid"] as? Double) ?? 0))")
                 LabeledContent("Outstanding", value: "₦\(Int((currentLedger["outstanding"] as? Double) ?? 0))")
