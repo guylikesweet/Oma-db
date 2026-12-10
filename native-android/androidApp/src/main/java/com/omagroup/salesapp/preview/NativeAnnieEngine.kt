@@ -1,0 +1,209 @@
+package com.omagroup.salesapp.preview
+
+import android.app.ActivityManager
+import android.content.Context
+import com.write4me.llama_flutter_android.LlamaFlutterAndroidPlugin
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import org.json.JSONObject
+import java.io.File
+import java.io.FileOutputStream
+import java.io.IOException
+import java.util.concurrent.TimeUnit
+
+/**
+ * On-device Annie runtime and resumable GGUF resource manager.
+ * Business context is fetched from Oma's permission-filtered API and never
+ * sent to a third-party model provider.
+ */
+internal class NativeAnnieEngine private constructor(context: Context) {
+    private val appContext = context.applicationContext
+    private val runtime = LlamaFlutterAndroidPlugin()
+    private val inferenceMutex = Mutex()
+    private val client = OkHttpClient.Builder()
+        .connectTimeout(30, TimeUnit.SECONDS)
+        .readTimeout(0, TimeUnit.MILLISECONDS)
+        .callTimeout(0, TimeUnit.MILLISECONDS)
+        .build()
+
+    @Volatile private var activeCall: okhttp3.Call? = null
+    @Volatile private var pauseRequested = false
+    @Volatile private var modelLoaded = false
+
+    private val modelFile: File
+        get() = File(File(appContext.filesDir, "annie"), MODEL_FILE_NAME)
+
+    suspend fun isModelDownloaded(): Boolean = withContext(Dispatchers.IO) {
+        val file = modelFile
+        if (!file.exists() || file.length() < MINIMUM_MODEL_BYTES) return@withContext false
+        file.inputStream().use { input ->
+            val header = ByteArray(4)
+            if (input.read(header) != 4) return@withContext false
+            header.contentEquals(byteArrayOf(0x47, 0x47, 0x55, 0x46))
+        }
+    }
+
+    suspend fun partialDownloadBytes(): Long = withContext(Dispatchers.IO) {
+        val partial = File(modelFile.parentFile, "$MODEL_FILE_NAME.part")
+        if (partial.exists()) partial.length() else 0L
+    }
+
+    suspend fun downloadModel(
+        onProgress: (Long, Long) -> Unit,
+        onStatus: (String) -> Unit
+    ) = withContext(Dispatchers.IO) {
+        pauseRequested = false
+        modelFile.parentFile?.mkdirs()
+        val partial = File(modelFile.parentFile, "$MODEL_FILE_NAME.part")
+
+        while (!pauseRequested) {
+            var existing = if (partial.exists()) partial.length() else 0L
+            if (existing >= EXPECTED_MODEL_BYTES) {
+                partial.delete()
+                existing = 0L
+            }
+            onProgress(existing, EXPECTED_MODEL_BYTES)
+            onStatus(if (existing > 0) "Resuming from \${existing / (1024 * 1024)} MB…" else "Connecting to model host…")
+
+            val request = Request.Builder()
+                .url(MODEL_URL)
+                .header("User-Agent", "OmaSales-Native/1.0")
+                .header("Accept-Encoding", "identity")
+                .apply { if (existing > 0) header("Range", "bytes=$existing-") }
+                .build()
+            val call = client.newCall(request)
+            activeCall = call
+
+            try {
+                call.execute().use { response ->
+                    if (response.code != 200 && response.code != 206) {
+                        if (response.code >= 500 || response.code == 429) {
+                            throw IOException("Model host temporarily returned HTTP \${response.code}.")
+                        }
+                        throw IllegalStateException("Model download failed (HTTP \${response.code}).")
+                    }
+                    val append = existing > 0 && response.code == 206
+                    val startBytes = if (append) existing else 0L
+                    val body = response.body ?: throw IOException("Model host returned an empty response.")
+                    val rangeTotal = response.header("Content-Range")
+                        ?.substringAfterLast("/")
+                        ?.toLongOrNull()
+                    val contentLength = body.contentLength().takeIf { it > 0 }
+                    val total = rangeTotal ?: contentLength?.plus(startBytes) ?: EXPECTED_MODEL_BYTES
+                    var received = startBytes
+                    onStatus("Downloading Annie's on-device model…")
+
+                    FileOutputStream(partial, append).use { output ->
+                        body.byteStream().use { input ->
+                            val buffer = ByteArray(64 * 1024)
+                            while (!pauseRequested) {
+                                val count = input.read(buffer)
+                                if (count < 0) break
+                                output.write(buffer, 0, count)
+                                received += count
+                                onProgress(received, total)
+                            }
+                            output.flush()
+                        }
+                    }
+                    if (pauseRequested) return@withContext
+                    if (partial.length() < total || partial.length() < MINIMUM_MODEL_BYTES) {
+                        throw IOException("The download was interrupted. Saved progress will be resumed.")
+                    }
+                    val validHeader = partial.inputStream().use { input ->
+                        val header = ByteArray(4)
+                        input.read(header) == 4 && header.contentEquals(byteArrayOf(0x47, 0x47, 0x55, 0x46))
+                    }
+                    if (!validHeader) {
+                        partial.delete()
+                        throw IllegalStateException("The downloaded file is not a valid GGUF model. The partial file was cleared.")
+                    }
+                    if (modelFile.exists()) modelFile.delete()
+                    if (!partial.renameTo(modelFile)) throw IOException("Could not finalize the downloaded model.")
+                    onProgress(1, 1)
+                    onStatus("Annie AI is ready on this device.")
+                    return@withContext
+                }
+            } catch (error: IOException) {
+                if (pauseRequested) break
+                onStatus("Connection interrupted. Keeping progress and retrying…")
+                delay(6000)
+            } finally {
+                activeCall = null
+            }
+        }
+        onStatus("Download paused. Your progress has been saved.")
+    }
+
+    fun pauseDownload() {
+        pauseRequested = true
+        activeCall?.cancel()
+    }
+
+    suspend fun answer(question: String, businessContext: JSONObject): String =
+        inferenceMutex.withLock {
+            withContext(Dispatchers.IO) {
+                check(LlamaFlutterAndroidPlugin.nativeLibAvailable) {
+                    "On-device AI is unavailable on this Android build."
+                }
+                check(isModelDownloaded()) { "Download Annie's model from Operations → Resources first." }
+                if (!modelLoaded) {
+                    val activityManager = appContext.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+                    val memory = ActivityManager.MemoryInfo()
+                    activityManager.getMemoryInfo(memory)
+                    check(memory.availMem >= 1200L * 1024L * 1024L) {
+                        "This phone is low on free memory. Close other apps and try Annie again."
+                    }
+                    runtime.nativeLoadModel(modelFile.absolutePath, 3L, 3072L, 0L) { }
+                    modelLoaded = true
+                }
+
+                runtime.nativeClearContext()
+                val safeContext = businessContext.toString().take(14000)
+                val prompt = buildString {
+                    append("<|im_start|>system\\n")
+                    append("You are Annie, Oma's on-device business assistant. Answer directly and concisely. ")
+                    append("Use only the supplied current Oma business snapshot and the question. ")
+                    append("Never invent figures, customer records, shipment states, or policies. ")
+                    append("If the snapshot does not contain the answer, say you cannot confirm it from the current Oma records. ")
+                    append("You are read-only: never claim to have changed, sent, paid, edited, or approved anything. ")
+                    append("Respect the user's staff role and never disclose admin-only profit or cost information.\\n")
+                    append("OMA BUSINESS SNAPSHOT (JSON):\\n")
+                    append(safeContext)
+                    append("<|im_end|>\\n<|im_start|>user\\n")
+                    append(question.take(1000))
+                    append("<|im_end|>\\n<|im_start|>assistant\\n")
+                }
+                val output = StringBuilder()
+                runtime.nativeGenerate(
+                    prompt, 320L, 0.2, 0.9, 40L, 0.05, 1.0,
+                    1.1, 0.0, 0.0, 64L, 0L, 5.0, 0.1, -1L, true
+                ) { token -> output.append(token) }
+                output.toString()
+                    .substringBefore("<|im_end|>")
+                    .substringBefore("<|endoftext|>")
+                    .trim()
+                    .take(4000)
+                    .ifBlank { throw IllegalStateException("Annie could not generate a response. Please try again.") }
+            }
+        }
+
+    companion object {
+        private const val MODEL_URL = "https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/9217f5d/qwen2.5-0.5b-instruct-q4_k_m.gguf"
+        private const val MODEL_FILE_NAME = "qwen2.5-0.5b-instruct-q4_k_m.gguf"
+        private const val MINIMUM_MODEL_BYTES = 400L * 1024L * 1024L
+        private const val EXPECTED_MODEL_BYTES = 491L * 1024L * 1024L
+
+        @Volatile private var instance: NativeAnnieEngine? = null
+
+        fun get(context: Context): NativeAnnieEngine =
+            instance ?: synchronized(this) {
+                instance ?: NativeAnnieEngine(context).also { instance = it }
+            }
+    }
+}

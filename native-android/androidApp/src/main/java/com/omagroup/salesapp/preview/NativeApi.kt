@@ -385,7 +385,7 @@ internal class OmaApi(private val context: Context, private val baseUrl: String 
         downloadBytes("/v1/chat/messages/$messageId/audio")
 
     fun annieBusinessContext(question: String): JSONObject =
-        write("/v1/annie/context", "POST", JSONObject().put("question", question.trim()))
+        request("/v1/annie/context", "POST", JSONObject().put("question", question.trim()))
 
     fun fallbackAnnieAnswer(questionMessageId: Int): JSONObject =
         write("/v1/annie/fallback", "POST", JSONObject().put("question_message_id", questionMessageId))

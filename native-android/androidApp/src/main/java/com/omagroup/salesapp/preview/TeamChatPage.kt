@@ -23,6 +23,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
@@ -38,6 +39,8 @@ internal fun TeamChatPage(
     user: JSONObject,
     runTask: (String?, suspend () -> Unit) -> Unit
 ) {
+    val context = LocalContext.current
+    val annieEngine = remember(context) { NativeAnnieEngine.get(context) }
     var messages by remember { mutableStateOf(JSONArray()) }
     var draft by remember { mutableStateOf("") }
     var replyTo by remember { mutableStateOf<JSONObject?>(null) }
@@ -218,13 +221,32 @@ internal fun TeamChatPage(
                 val message = draft.trim()
                 val replyId = replyTo?.optInt("id")?.takeIf { it > 0 }
                 val operationId = UUID.randomUUID().toString()
-                runTask("Message sent") {
-                    withContext(Dispatchers.IO) {
-                        api.sendChatMessage(message, operationId, localAnnie = false, replyToId = replyId)
+                val asksAnnie = Regex("(?<![A-Za-z0-9_])@annie\\b", RegexOption.IGNORE_CASE).containsMatchIn(message)
+                val question = message.replace(Regex("(?<![A-Za-z0-9_])@annie\\b", RegexOption.IGNORE_CASE), "").trim()
+                runTask(if (asksAnnie) "Question sent to Annie" else "Message sent") {
+                    val posted = withContext(Dispatchers.IO) {
+                        api.sendChatMessage(message, operationId, localAnnie = asksAnnie, replyToId = replyId)
                     }
                     draft = ""
                     replyTo = null
                     refresh()
+                    if (asksAnnie) {
+                        val questionId = posted.optInt("id")
+                        if (questionId > 0) {
+                            try {
+                                val snapshot = withContext(Dispatchers.IO) {
+                                    api.annieBusinessContext(question).optJSONObject("context") ?: JSONObject()
+                                }
+                                val answer = annieEngine.answer(question, snapshot)
+                                withContext(Dispatchers.IO) { api.saveLocalAnnieReply(questionId, answer) }
+                            } catch (_: Exception) {
+                                // The deterministic server-side Annie remains the safe fallback
+                                // when the local model is absent, unsupported, or out of memory.
+                                withContext(Dispatchers.IO) { api.fallbackAnnieAnswer(questionId) }
+                            }
+                            refresh()
+                        }
+                    }
                 }
             },
             enabled = canWrite && draft.isNotBlank() && draft.length <= 4000,
