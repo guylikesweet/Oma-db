@@ -2,6 +2,7 @@ import SwiftUI
 import Foundation
 import Security
 import CoreFoundation
+import LocalAuthentication
 import Combine
 import UIKit
 import UserNotifications
@@ -34,6 +35,42 @@ private enum SecureStore {
         guard status == errSecSuccess else {
             throw NSError(domain: NSOSStatusErrorDomain, code: Int(status))
         }
+    }
+
+    static func saveBiometric(_ value: Data, account: String) throws {
+        let access = SecAccessControlCreateWithFlags(
+            kCFAllocatorDefault,
+            kSecAttrAccessibleWhenPasscodeSetThisDeviceOnly,
+            .biometryCurrentSet,
+            nil
+        )!
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccount as String: account
+        ]
+        SecItemDelete(query as CFDictionary)
+        var item = query
+        item[kSecValueData as String] = value
+        item[kSecAttrAccessControl as String] = access
+        let status = SecItemAdd(item as CFDictionary, nil)
+        guard status == errSecSuccess else {
+            throw NSError(domain: NSOSStatusErrorDomain, code: Int(status))
+        }
+    }
+
+    static func readBiometric(_ account: String, context: LAContext) -> Data? {
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccount as String: account,
+            kSecReturnData as String: true,
+            kSecMatchLimit as String: kSecMatchLimitOne,
+            kSecUseAuthenticationContext as String: context
+        ]
+        var result: CFTypeRef?
+        guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess else { return nil }
+        return result as? Data
     }
 
     static func read(_ account: String) -> Data? {
@@ -86,6 +123,10 @@ final class OmaStore: ObservableObject {
     }()
 
     var isAdmin: Bool { user?["is_admin"] as? Bool ?? false }
+    var canUseBiometrics: Bool {
+        guard SecureStore.read("biometric_username") != nil else { return false }
+        return LAContext().canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: nil)
+    }
     var writesAllowed: Bool {
         let enabled = ProcessInfo.processInfo.environment["OMA_ALLOW_PRODUCTION_WRITES"] == "true"
         return baseURL.host != "oma-db.onrender.com" || enabled
@@ -136,6 +177,24 @@ final class OmaStore: ObservableObject {
             throw OmaAPIError(message: message, statusCode: http.statusCode)
         }
         return try JSONSerialization.jsonObject(with: data, options: [.fragmentsAllowed])
+    }
+
+    func biometricLogin(context: LAContext) async throws {
+        guard let usernameData = SecureStore.read("biometric_username"),
+              let username = String(data: usernameData, encoding: .utf8),
+              let credentialData = SecureStore.readBiometric("biometric_credential", context: context),
+              let credential = String(data: credentialData, encoding: .utf8) else {
+            throw OmaAPIError(message: "Biometric sign-in is not configured. Sign in with your password first.", statusCode: 401)
+        }
+        let response = try await request("/v1/auth/biometric-login", method: "POST", body: [
+            "username": username, "credential": credential
+        ]) as? [String: Any] ?? [:]
+        guard let newToken = response["token"] as? String else {
+            throw OmaAPIError(message: "The server did not return a session token.", statusCode: 502)
+        }
+        try SecureStore.save(Data(newToken.utf8), account: "session")
+        user = response["user"] as? [String: Any]
+        await refresh()
     }
 
     func restoreSession() async {
@@ -445,6 +504,7 @@ final class OmaStore: ObservableObject {
         var body: [String: Any] = ["username": username]
         if let photoBase64 { body["profile_photo_base64"] = photoBase64 }
         _ = try await request("/v1/profile", method: "PATCH", body: body)
+        try? SecureStore.save(Data(username.utf8), account: "biometric_username")
         await refresh()
     }
 
@@ -456,6 +516,8 @@ final class OmaStore: ObservableObject {
         if let newToken = result["token"] as? String {
             try SecureStore.save(Data(newToken.utf8), account: "session")
         }
+        SecureStore.remove("biometric_credential")
+        SecureStore.remove("biometric_username")
     }
 
     func updateSettings(_ values: [String: Any]) async throws {
@@ -676,41 +738,44 @@ private struct OmaLoginView: View {
     @EnvironmentObject private var store: OmaStore
     @State private var username = ""
     @State private var password = ""
-    @State private var signingIn = false
-    @State private var error: String?
+    @State private var busy = false
+    @State private var biometricBusy = false
     var body: some View {
-        VStack(spacing: 18) {
-            Spacer()
-            Image(systemName: "cart.fill")
-                .font(.system(size: 46, weight: .semibold))
-                .foregroundStyle(Color(red: 0.03, green: 0.45, blue: 0.29))
+        VStack(spacing: 16) {
             Text("OmaSales").font(.largeTitle.bold())
-            Text("Business operations, together.").foregroundStyle(.secondary)
-            TextField("Username", text: $username)
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
-                .textFieldStyle(.roundedBorder)
+            TextField("Username", text: $username).textInputAutocapitalization(.never).autocorrectionDisabled().textFieldStyle(.roundedBorder)
             SecureField("Password", text: $password).textFieldStyle(.roundedBorder)
-            if let error { Text(error).foregroundStyle(.red).font(.footnote) }
-            Button {
+            Button(busy ? "Signing in…" : "Sign in") {
                 Task {
-                    signingIn = true
-                    defer { signingIn = false }
-                    do { try await store.login(username: username, password: password) }
-                    catch { self.error = error.localizedDescription }
+                    busy = true
+                    defer { busy = false }
+                    do { try await store.login(username: username, password: password); password = "" }
+                    catch { store.error = error.localizedDescription }
                 }
-            } label: {
-                if signingIn { ProgressView().tint(.white) }
-                else { Text("Sign in").frame(maxWidth: .infinity) }
             }
             .buttonStyle(.borderedProminent)
-            .tint(Color(red: 0.03, green: 0.45, blue: 0.29))
-            .disabled(username.isEmpty || password.isEmpty || signingIn)
-            Spacer()
-            Text("Connected to the existing Oma Flask API. Production writes remain disabled in preview builds.")
-                .font(.caption2).foregroundStyle(.secondary).multilineTextAlignment(.center)
+            .disabled(busy || username.isEmpty || password.isEmpty)
+            if store.canUseBiometrics {
+                Button(biometricBusy ? "Verifying…" : "Sign in with Face ID / Touch ID") {
+                    let context = LAContext()
+                    context.evaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, localizedReason: "Sign in to OmaSales") { success, authError in
+                        guard success else {
+                            Task { @MainActor in store.error = authError?.localizedDescription ?? "Biometric verification was cancelled." }
+                            return
+                        }
+                        Task { @MainActor in
+                            biometricBusy = true
+                            defer { biometricBusy = false }
+                            do { try await store.biometricLogin(context: context) }
+                            catch { store.error = error.localizedDescription }
+                        }
+                    }
+                }
+                .disabled(biometricBusy)
+            }
+            if let error = store.error { Text(error).foregroundStyle(.red).font(.caption) }
         }
-        .padding(28)
+        .padding(24)
     }
 }
 
