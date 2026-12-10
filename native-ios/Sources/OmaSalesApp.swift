@@ -1,0 +1,611 @@
+import SwiftUI
+import Foundation
+import Security
+import Combine
+import OmaSalesShared
+
+private struct OmaAPIError: Error, LocalizedError {
+    let message: String
+    let statusCode: Int
+    var errorDescription: String? { message }
+}
+
+private enum SecureStore {
+    static let service = "com.omagroup.salesapp.iospreview"
+
+    static func save(_ value: Data, account: String) throws {
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccount as String: account
+        ]
+        SecItemDelete(query as CFDictionary)
+        var item = query
+        item[kSecValueData as String] = value
+        item[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+        let status = SecItemAdd(item as CFDictionary, nil)
+        guard status == errSecSuccess else {
+            throw NSError(domain: NSOSStatusErrorDomain, code: Int(status))
+        }
+    }
+
+    static func read(_ account: String) -> Data? {
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccount as String: account,
+            kSecReturnData as String: true,
+            kSecMatchLimit as String: kSecMatchLimitOne
+        ]
+        var result: CFTypeRef?
+        guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess else { return nil }
+        return result as? Data
+    }
+
+    static func remove(_ account: String) {
+        SecItemDelete([
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccount as String: account
+        ] as CFDictionary)
+    }
+}
+
+@MainActor
+final class OmaStore: ObservableObject {
+    @Published var user: [String: Any]?
+    @Published var sales: [[String: Any]] = []
+    @Published var products: [[String: Any]] = []
+    @Published var batches: [[String: Any]] = []
+    @Published var deliveries: [[String: Any]] = []
+    @Published var messages: [[String: Any]] = []
+    @Published var error: String?
+    @Published var notice: String?
+
+    private let baseURL: URL = {
+        let raw = ProcessInfo.processInfo.environment["OMA_API_BASE_URL"] ?? "https://oma-db.onrender.com/api"
+        return URL(string: raw)!
+    }()
+
+    var isAdmin: Bool { user?["is_admin"] as? Bool ?? false }
+    var writesAllowed: Bool {
+        let enabled = ProcessInfo.processInfo.environment["OMA_ALLOW_PRODUCTION_WRITES"] == "true"
+        return baseURL.host != "oma-db.onrender.com" || enabled
+    }
+    var username: String { user?["username"] as? String ?? "Staff" }
+
+    private var token: String? {
+        SecureStore.read("session").flatMap { String(data: $0, encoding: .utf8) }
+    }
+
+    private func request(
+        _ path: String,
+        method: String = "GET",
+        body: [String: Any]? = nil,
+        authenticated: Bool = true
+    ) async throws -> Any {
+        var request = URLRequest(url: baseURL.appending(path: path))
+        request.httpMethod = method
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        if authenticated, let token {
+            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        }
+        if let body {
+            request.setValue("application/json; charset=utf-8", forHTTPHeaderField: "Content-Type")
+            request.httpBody = try JSONSerialization.data(withJSONObject: body)
+        }
+        let (data, response) = try await URLSession.shared.data(for: request)
+        guard let http = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
+        guard (200..<300).contains(http.statusCode) else {
+            let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+            let message = object?["error"] as? String ?? object?["message"] as? String ?? "Request failed (\(http.statusCode))."
+            if http.statusCode == 401 {
+                SecureStore.remove("session")
+                user = nil
+            }
+            throw OmaAPIError(message: message, statusCode: http.statusCode)
+        }
+        return try JSONSerialization.jsonObject(with: data, options: [.fragmentsAllowed])
+    }
+
+    func restoreSession() async {
+        guard token != nil else { return }
+        do {
+            let response = try await request("/v1/auth/me") as? [String: Any] ?? [:]
+            user = response["user"] as? [String: Any] ?? response
+            await refresh()
+        } catch {
+            logout()
+        }
+    }
+
+    func login(username: String, password: String) async throws {
+        let response = try await request(
+            "/v1/auth/login",
+            method: "POST",
+            body: ["username": username, "password": password],
+            authenticated: false
+        ) as? [String: Any] ?? [:]
+        guard let value = response["token"] as? String else {
+            throw OmaAPIError(message: "The server did not return a sign-in token.", statusCode: 502)
+        }
+        try SecureStore.save(Data(value.utf8), account: "session")
+        user = response["user"] as? [String: Any]
+        await refresh()
+    }
+
+    func logout() {
+        SecureStore.remove("session")
+        user = nil
+        sales = []
+        products = []
+        batches = []
+        deliveries = []
+        messages = []
+    }
+
+    func refresh() async {
+        await syncQueuedSales()
+        do {
+            async let salesResult = request("/v1/sales?limit=100&offset=0")
+            async let productsResult = request("/v1/products")
+            async let batchesResult = request("/v1/batches")
+            async let deliveriesResult = request("/v1/deliveries")
+            async let chatResult = request("/v1/chat/messages?limit=100")
+            let results = try await (salesResult, productsResult, batchesResult, deliveriesResult, chatResult)
+            sales = results.0 as? [[String: Any]] ?? []
+            products = results.1 as? [[String: Any]] ?? []
+            batches = results.2 as? [[String: Any]] ?? []
+            deliveries = results.3 as? [[String: Any]] ?? []
+            messages = results.4 as? [[String: Any]] ?? []
+            error = nil
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
+    func sendChat(_ content: String) async throws {
+        guard writesAllowed else { throw OmaAPIError(message: "Production is read-only in this preview.", statusCode: 403) }
+        _ = try await request("/v1/chat/messages", method: "POST", body: [
+            "content": content,
+            "client_operation_id": UUID().uuidString,
+            "local_annie": false
+        ])
+        await refresh()
+    }
+
+    func paymentLedger(saleID: Int) async throws -> [String: Any] {
+        try await request("/v1/sales/\(saleID)/payments") as? [String: Any] ?? [:]
+    }
+
+    func createSale(_ payload: [String: Any]) async throws -> Bool {
+        guard writesAllowed else { throw OmaAPIError(message: "Production is read-only in this preview.", statusCode: 403) }
+        do {
+            _ = try await request("/v1/sales", method: "POST", body: payload)
+            await refresh()
+            return false
+        } catch let apiError as OmaAPIError {
+            if apiError.statusCode < 500 && apiError.statusCode != 408 && apiError.statusCode != 429 { throw apiError }
+            queueSale(payload)
+            return true
+        } catch {
+            queueSale(payload)
+            return true
+        }
+    }
+
+    private func queuedSales() -> [[String: Any]] {
+        guard let data = SecureStore.read("offline-sales"),
+              let rows = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] else { return [] }
+        return rows
+    }
+
+    private func queueSale(_ payload: [String: Any]) {
+        var rows = queuedSales()
+        let operationID = payload["operation_id"] as? String ?? UUID().uuidString
+        guard !rows.contains(where: { ($0["operation_id"] as? String) == operationID }) else { return }
+        let queuedPayload = payload.merging(["offline_origin": true]) { _, new in new }
+        var entry: [String: Any] = [
+            "operation_id": operationID,
+            "payload": queuedPayload,
+            "status": "pending",
+            "queued_at": Date().timeIntervalSince1970
+        ]
+        entry["error"] = NSNull()
+        rows.append(entry)
+        if let data = try? JSONSerialization.data(withJSONObject: rows) {
+            try? SecureStore.save(data, account: "offline-sales")
+        }
+        notice = "Sale saved securely. It will sync when the phone reconnects."
+    }
+
+    private func saveQueuedSales(_ rows: [[String: Any]]) {
+        if let data = try? JSONSerialization.data(withJSONObject: rows) {
+            try? SecureStore.save(data, account: "offline-sales")
+        }
+    }
+
+    func syncQueuedSales() async {
+        guard writesAllowed else { return }
+        let rows = queuedSales()
+        var remaining: [[String: Any]] = []
+        for (index, entry) in rows.enumerated() {
+            if (entry["status"] as? String) == "conflict" {
+                remaining.append(entry)
+                continue
+            }
+            guard let payload = entry["payload"] as? [String: Any] else { continue }
+            do {
+                _ = try await request("/v1/sales", method: "POST", body: payload)
+            } catch let apiError as OmaAPIError {
+                if (400..<500).contains(apiError.statusCode) && apiError.statusCode != 408 && apiError.statusCode != 429 {
+                    var conflict = entry
+                    conflict["status"] = "conflict"
+                    conflict["error"] = apiError.message
+                    remaining.append(conflict)
+                    continue
+                }
+                remaining.append(contentsOf: rows[index...])
+                break
+            } catch {
+                remaining.append(contentsOf: rows[index...])
+                break
+            }
+        }
+        saveQueuedSales(remaining)
+    }
+
+    func arriveBatch(_ id: Int) async throws {
+        guard writesAllowed && isAdmin else { throw OmaAPIError(message: "Administrator access and a staging API are required.", statusCode: 403) }
+        _ = try await request("/v1/batches/\(id)/arrive", method: "POST", body: ["operation_id": UUID().uuidString])
+        await refresh()
+    }
+
+    func updateDelivery(_ id: Int, status: String) async throws {
+        guard writesAllowed else { throw OmaAPIError(message: "Production is read-only in this preview.", statusCode: 403) }
+        _ = try await request("/v1/deliveries/\(id)/status", method: "POST", body: [
+            "operation_id": UUID().uuidString,
+            "status": status,
+            "courier_name": "",
+            "courier_phone": "",
+            "recipient_name": "",
+            "proof_reference": "",
+            "failure_reason": "",
+            "history_note": "Updated from OmaSales iPhone preview"
+        ])
+        await refresh()
+    }
+}
+
+@main
+struct OmaSalesApp: App {
+    @StateObject private var store = OmaStore()
+    var body: some Scene {
+        WindowGroup {
+            OmaRootView()
+                .environmentObject(store)
+                .task { await store.restoreSession() }
+        }
+    }
+}
+
+private struct OmaRootView: View {
+    @EnvironmentObject private var store: OmaStore
+    var body: some View {
+        Group {
+            if store.user == nil {
+                OmaLoginView()
+            } else {
+                TabView {
+                    OmaSalesView().tabItem { Label("Sales", systemImage: "cart") }
+                    OmaShippingView().tabItem { Label("Shipping", systemImage: "shippingbox") }
+                    OmaDeliveryView().tabItem { Label("Delivery", systemImage: "truck.box") }
+                    OmaChatView().tabItem { Label("Team chat", systemImage: "bubble.left.and.bubble.right") }
+                    OmaMoreView().tabItem { Label("More", systemImage: "ellipsis.circle") }
+                }
+                .tint(Color(red: 0.03, green: 0.45, blue: 0.29))
+            }
+        }
+    }
+}
+
+private struct OmaLoginView: View {
+    @EnvironmentObject private var store: OmaStore
+    @State private var username = ""
+    @State private var password = ""
+    @State private var signingIn = false
+    @State private var error: String?
+    var body: some View {
+        VStack(spacing: 18) {
+            Spacer()
+            Image(systemName: "cart.fill")
+                .font(.system(size: 46, weight: .semibold))
+                .foregroundStyle(Color(red: 0.03, green: 0.45, blue: 0.29))
+            Text("OmaSales").font(.largeTitle.bold())
+            Text("Business operations, together.").foregroundStyle(.secondary)
+            TextField("Username", text: $username)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .textFieldStyle(.roundedBorder)
+            SecureField("Password", text: $password).textFieldStyle(.roundedBorder)
+            if let error { Text(error).foregroundStyle(.red).font(.footnote) }
+            Button {
+                Task {
+                    signingIn = true
+                    defer { signingIn = false }
+                    do { try await store.login(username: username, password: password) }
+                    catch { self.error = error.localizedDescription }
+                }
+            } label: {
+                if signingIn { ProgressView().tint(.white) }
+                else { Text("Sign in").frame(maxWidth: .infinity) }
+            }
+            .buttonStyle(.borderedProminent)
+            .tint(Color(red: 0.03, green: 0.45, blue: 0.29))
+            .disabled(username.isEmpty || password.isEmpty || signingIn)
+            Spacer()
+            Text("Connected to the existing Oma Flask API. Production writes remain disabled in preview builds.")
+                .font(.caption2).foregroundStyle(.secondary).multilineTextAlignment(.center)
+        }
+        .padding(28)
+    }
+}
+
+private struct OmaSalesView: View {
+    @EnvironmentObject private var store: OmaStore
+    @State private var showNewSale = false
+    @State private var selectedSaleID: Int?
+    @State private var ledger: [String: Any]?
+    @State private var error: String?
+    var body: some View {
+        NavigationStack {
+            List {
+                if let error { Text(error).foregroundStyle(.red) }
+                ForEach(store.sales.indices, id: \.self) { index in
+                    let sale = store.sales[index]
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text(sale["order_id"] as? String ?? "Order").font(.headline)
+                        Text(sale["customer_name"] as? String ?? "Customer")
+                        HStack {
+                            Text("₦\(Int((sale["total_amount"] as? Double) ?? (sale["subtotal_amount"] as? Double ?? 0)))")
+                            Spacer()
+                            Text(sale["payment_status"] as? String ?? "Pending").foregroundStyle(.secondary)
+                        }.font(.caption)
+                        if let id = sale["id"] as? Int {
+                            Button("Payment history") {
+                                Task {
+                                    do { ledger = try await store.paymentLedger(saleID: id); selectedSaleID = id }
+                                    catch { self.error = error.localizedDescription }
+                                }
+                            }.font(.caption)
+                        }
+                    }
+                    .padding(.vertical, 4)
+                }
+            }
+            .navigationTitle("Sales")
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button { showNewSale = true } label: { Image(systemName: "plus") }
+                        .disabled(!store.writesAllowed)
+                }
+            }
+            .refreshable { await store.refresh() }
+            .sheet(isPresented: $showNewSale) { OmaNewSaleView() }
+            .sheet(isPresented: Binding(get: { selectedSaleID != nil }, set: { if !$0 { selectedSaleID = nil; ledger = nil } })) {
+                OmaPaymentLedgerView(ledger: ledger ?? [:])
+            }
+        }
+    }
+}
+
+private struct OmaNewSaleView: View {
+    @EnvironmentObject private var store: OmaStore
+    @Environment(\.dismiss) private var dismiss
+    @State private var customer = ""
+    @State private var phone = ""
+    @State private var state = ""
+    @State private var selectedProduct = ""
+    @State private var quantity = "1"
+    @State private var unitPrice = ""
+    @State private var saleType = "preorder"
+    @State private var payment = "Paid"
+    @State private var busy = false
+    @State private var error: String?
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Customer") {
+                    TextField("Customer name", text: $customer)
+                    TextField("Phone number", text: $phone).keyboardType(.phonePad)
+                    TextField("State", text: $state)
+                }
+                Section("Product") {
+                    Picker("Product", selection: $selectedProduct) {
+                        Text("Choose product").tag("")
+                        ForEach(store.products.indices, id: \.self) { index in
+                            let product = store.products[index]
+                            Text(product["name"] as? String ?? "Product")
+                                .tag(String(product["id"] as? Int ?? 0))
+                        }
+                    }
+                    TextField("Quantity", text: $quantity).keyboardType(.numberPad)
+                    TextField("Unit price", text: $unitPrice).keyboardType(.decimalPad)
+                }
+                Section("Payment") {
+                    Picker("Sale type", selection: $saleType) {
+                        Text("Preorder").tag("preorder")
+                        Text("Stock sale").tag("stock")
+                    }
+                    Picker("Payment status", selection: $payment) {
+                        Text("Paid").tag("Paid")
+                        Text("Pay Small Small").tag("Pay Small Small")
+                    }
+                    .disabled(saleType == "stock")
+                }
+                if let error { Text(error).foregroundStyle(.red) }
+                Button(busy ? "Saving…" : "Save sale") {
+                    Task {
+                        guard let productID = Int(selectedProduct), let qty = Int(quantity), let price = Double(unitPrice) else {
+                            error = "Choose a product and enter a valid quantity and price."
+                            return
+                        }
+                        busy = true
+                        defer { busy = false }
+                        let payload: [String: Any] = [
+                            "operation_id": UUID().uuidString,
+                            "customer_name": customer,
+                            "customer_phone": SharedNativeRules.shared.normalizeNigerianPhone(raw: phone),
+                            "customer_address": "",
+                            "customer_city": "",
+                            "customer_state": state,
+                            "notes": "",
+                            "payment_status": saleType == "stock" ? "Paid" : payment,
+                            "sale_type": saleType,
+                            "items": [["product_id": productID, "qty": qty, "unit_price": price]]
+                        ]
+                        do {
+                            let queued = try await store.createSale(payload)
+                            store.notice = queued ? "Sale saved securely offline." : "Sale created."
+                            dismiss()
+                        } catch { self.error = error.localizedDescription }
+                    }
+                }
+                .disabled(!store.writesAllowed || busy || customer.isEmpty || state.isEmpty || selectedProduct.isEmpty)
+            }
+            .navigationTitle("New sale")
+            .toolbar { ToolbarItem(placement: .topBarLeading) { Button("Close") { dismiss() } } }
+        }
+    }
+}
+
+private struct OmaPaymentLedgerView: View {
+    let ledger: [String: Any]
+    var body: some View {
+        NavigationStack {
+            List {
+                LabeledContent("Total", value: "₦\(Int((ledger["total"] as? Double) ?? 0))")
+                LabeledContent("Paid", value: "₦\(Int((ledger["amount_paid"] as? Double) ?? 0))")
+                LabeledContent("Outstanding", value: "₦\(Int((ledger["outstanding"] as? Double) ?? 0))")
+                ForEach(((ledger["payments"] as? [[String: Any]]) ?? []).indices, id: \.self) { index in
+                    let payment = (ledger["payments"] as? [[String: Any]])?[index] ?? [:]
+                    VStack(alignment: .leading) {
+                        Text("₦\(Int((payment["amount"] as? Double) ?? 0))").font(.headline)
+                        Text(payment["transaction_reference"] as? String ?? "Payment").font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+            }
+            .navigationTitle("Payment ledger")
+        }
+    }
+}
+
+private struct OmaShippingView: View {
+    @EnvironmentObject private var store: OmaStore
+    @State private var error: String?
+    var body: some View {
+        NavigationStack {
+            List {
+                if let error { Text(error).foregroundStyle(.red) }
+                ForEach(store.batches.indices, id: \.self) { index in
+                    let batch = store.batches[index]
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(batch["name"] as? String ?? "Shipment").font(.headline)
+                        Text(batch["transport_mode"] as? String ?? "Transport")
+                        Text(batch["status"] as? String ?? "Status").font(.caption).foregroundStyle(.secondary)
+                        if let id = batch["id"] as? Int, (batch["status"] as? String) == "In Transit" {
+                            Button("Mark arrived") {
+                                Task { do { try await store.arriveBatch(id) } catch { self.error = error.localizedDescription } }
+                            }.disabled(!store.writesAllowed || !store.isAdmin)
+                        }
+                    }
+                }
+            }
+            .navigationTitle("Shipping")
+            .refreshable { await store.refresh() }
+        }
+    }
+}
+
+private struct OmaDeliveryView: View {
+    @EnvironmentObject private var store: OmaStore
+    @State private var error: String?
+    var body: some View {
+        NavigationStack {
+            List {
+                if let error { Text(error).foregroundStyle(.red) }
+                ForEach(store.deliveries.indices, id: \.self) { index in
+                    let delivery = store.deliveries[index]
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text("Delivery #\(delivery["id"] as? Int ?? 0)").font(.headline)
+                        Text(delivery["delivery_address"] as? String ?? "Customer delivery")
+                        Text(delivery["status"] as? String ?? "Pending").font(.caption).foregroundStyle(.secondary)
+                        if let id = delivery["id"] as? Int {
+                            Button("Mark out for delivery") {
+                                Task { do { try await store.updateDelivery(id, status: "Out for Delivery") } catch { self.error = error.localizedDescription } }
+                            }.disabled(!store.writesAllowed)
+                        }
+                    }
+                }
+            }
+            .navigationTitle("Delivery")
+            .refreshable { await store.refresh() }
+        }
+    }
+}
+
+private struct OmaChatView: View {
+    @EnvironmentObject private var store: OmaStore
+    @State private var draft = ""
+    @State private var error: String?
+    var body: some View {
+        NavigationStack {
+            VStack {
+                List {
+                    ForEach(store.messages.indices, id: \.self) { index in
+                        let message = store.messages[index]
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(message["sender_username"] as? String ?? "Team member").font(.caption.bold())
+                            Text(message["content"] as? String ?? "")
+                        }
+                    }
+                }
+                HStack {
+                    TextField("Message the team or @Annie", text: $draft, axis: .vertical)
+                        .textFieldStyle(.roundedBorder)
+                    Button("Send") {
+                        let value = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+                        guard !value.isEmpty else { return }
+                        Task {
+                            do { try await store.sendChat(value); draft = ""; error = nil }
+                            catch { self.error = error.localizedDescription }
+                        }
+                    }
+                    .disabled(!store.writesAllowed || draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }.padding()
+                if let error { Text(error).foregroundStyle(.red).font(.caption) }
+            }
+            .navigationTitle("Team chat")
+            .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Refresh") { Task { await store.refresh() } } } }
+        }
+    }
+}
+
+private struct OmaMoreView: View {
+    @EnvironmentObject private var store: OmaStore
+    var body: some View {
+        NavigationStack {
+            List {
+                LabeledContent("Signed in as", value: store.username)
+                LabeledContent("Role", value: store.isAdmin ? "Administrator" : "Staff")
+                LabeledContent("Shared rules", value: SharedNativeRules.shared.versionLabel())
+                LabeledContent("Production writes", value: store.writesAllowed ? "Enabled for staging" : "Disabled")
+                if let notice = store.notice { Text(notice).foregroundStyle(.green) }
+                if let error = store.error { Text(error).foregroundStyle(.red) }
+                Button("Refresh business data") { Task { await store.refresh() } }
+                Button("Sign out", role: .destructive) { store.logout() }
+            }
+            .navigationTitle("More")
+        }
+    }
+}
