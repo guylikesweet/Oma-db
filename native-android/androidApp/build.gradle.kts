@@ -4,6 +4,7 @@ plugins {
 }
 
 val omaApiBaseUrl = providers.gradleProperty("omaApiBaseUrl").orNull?.takeIf { it.isNotBlank() } ?: "https://oma-db.onrender.com/api"
+val allowProductionWrites = providers.gradleProperty("omaAllowProductionWrites").orNull?.toBooleanStrictOrNull() ?: false
 
 android {
     namespace = "com.omagroup.salesapp.preview"
@@ -19,6 +20,7 @@ android {
         versionCode = 1
         versionName = "0.1.0-preview"
         buildConfigField("String", "OMA_API_BASE_URL", "\"$omaApiBaseUrl\"")
+        buildConfigField("boolean", "OMA_ALLOW_PRODUCTION_WRITES", allowProductionWrites.toString())
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
