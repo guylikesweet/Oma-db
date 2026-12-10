@@ -799,7 +799,13 @@ final class OmaAppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationC
     ) {
         let raw = response.notification.request.content.userInfo
         let payload = (raw["data"] as? [AnyHashable: Any]) ?? raw
-        NotificationCenter.default.post(name: .omaNotificationOpened, object: payload)
+        var safePayload: [String: Any] = [:]
+        for (key, value) in payload {
+            guard let key = key as? String else { continue }
+            if value is String || value is NSNumber { safePayload[key] = value }
+        }
+        UserDefaults.standard.set(safePayload, forKey: "oma_pending_notification")
+        NotificationCenter.default.post(name: .omaNotificationOpened, object: safePayload)
         completionHandler()
     }
 }
@@ -843,25 +849,40 @@ struct OmaSalesApp: App {
                 }
                 .tint(Color(red: 0.03, green: 0.45, blue: 0.29))
                 .onReceive(NotificationCenter.default.publisher(for: .omaNotificationOpened)) { notification in
-                    let data = notification.object as? [AnyHashable: Any] ?? [:]
-                    let type = (data["type"] as? String ?? data["notification_type"] as? String ?? "").lowercased()
-                    let batchID = (data["batch_id"] as? Int) ?? Int(data["batch_id"] as? String ?? "") ??
-                        (data["shipment_batch_id"] as? Int) ?? Int(data["shipment_batch_id"] as? String ?? "")
-                    let messageID = (data["message_id"] as? Int) ?? Int(data["message_id"] as? String ?? "")
-                    if let batchID {
-                        store.notificationBatchID = batchID
-                        selectedTab = "shipping"
-                    } else if let messageID || type.contains("chat") {
-                        store.notificationChatMessageID = messageID
-                        selectedTab = "chat"
-                    } else if type.contains("delivery") {
-                        selectedTab = "delivery"
-                    } else {
-                        selectedTab = "dashboard"
-                    }
+                    if let data = notification.object as? [String: Any] { routeNotification(data) }
                 }
             }
         }
+        .onAppear { processPendingNotificationIfSignedIn() }
+        .onChange(of: store.user?["id"] as? Int) { _, userID in
+            if userID != nil { processPendingNotificationIfSignedIn() }
+        }
+    }
+
+    private func processPendingNotificationIfSignedIn() {
+        guard store.user != nil,
+              let data = UserDefaults.standard.dictionary(forKey: "oma_pending_notification") as? [String: Any] else { return }
+        routeNotification(data)
+    }
+
+    private func routeNotification(_ data: [String: Any]) {
+        let type = (data["type"] as? String ?? data["notification_type"] as? String ?? "").lowercased()
+        let batchID = (data["batch_id"] as? Int) ?? Int(data["batch_id"] as? String ?? "") ??
+            (data["shipment_batch_id"] as? Int) ?? Int(data["shipment_batch_id"] as? String ?? "")
+        let messageID = (data["message_id"] as? Int) ?? Int(data["message_id"] as? String ?? "") ??
+            (data["chat_message_id"] as? Int) ?? Int(data["chat_message_id"] as? String ?? "")
+        if let batchID {
+            store.notificationBatchID = batchID
+            selectedTab = "shipping"
+        } else if messageID != nil || type.contains("chat") {
+            store.notificationChatMessageID = messageID
+            selectedTab = "chat"
+        } else if type.contains("delivery") {
+            selectedTab = "delivery"
+        } else {
+            selectedTab = "dashboard"
+        }
+        UserDefaults.standard.removeObject(forKey: "oma_pending_notification")
     }
 }
 
