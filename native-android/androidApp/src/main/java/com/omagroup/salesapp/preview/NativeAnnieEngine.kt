@@ -103,7 +103,7 @@ internal class NativeAnnieEngine private constructor(context: Context) {
             }
 
             onProgress(existing, EXPECTED_MODEL_BYTES)
-            onStatus(if (existing > 0) "Resuming from \${existing / (1024 * 1024)} MB…" else "Connecting to model host…")
+            onStatus(if (existing > 0) "Resuming from ${existing / (1024 * 1024)} MB…" else "Connecting to model host…")
 
             val request = Request.Builder()
                 .url(MODEL_URL)
@@ -130,9 +130,9 @@ internal class NativeAnnieEngine private constructor(context: Context) {
                     }
                     if (response.code != 200 && response.code != 206) {
                         if (response.code >= 500 || response.code == 429) {
-                            throw IOException("Model host temporarily returned HTTP \${response.code}.")
+                            throw IOException("Model host temporarily returned HTTP ${response.code}.")
                         }
-                        throw IllegalStateException("Model download failed (HTTP \${response.code}).")
+                        throw IllegalStateException("Model download failed (HTTP ${response.code}).")
                     }
                     val append = existing > 0 && response.code == 206
                     val startBytes = if (append) existing else 0L
