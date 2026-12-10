@@ -105,6 +105,16 @@ internal object TokenVault {
     }
 }
 
+internal object OmaApiProvider {
+    // Process-local injection point used by instrumentation tests. Production
+    // launches always use the build-configured API URL unless a test installs
+    // an in-process factory before MainActivity is created.
+    @Volatile
+    var testFactory: ((Context) -> OmaApi)? = null
+
+    fun create(context: Context): OmaApi = testFactory?.invoke(context) ?: OmaApi(context)
+}
+
 internal class OmaApi(private val context: Context, private val baseUrl: String = BuildConfig.OMA_API_BASE_URL) {
     companion object {
         const val PRODUCTION_API_BASE_URL = "https://oma-db.onrender.com/api"
