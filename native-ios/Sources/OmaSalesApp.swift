@@ -654,15 +654,17 @@ private struct OmaPaymentLedgerView: View {
     @State private var voidReason = ""
     @State private var error: String?
     @State private var busy = false
+    @State private var refreshedLedger: [String: Any] = [:]
+    private var currentLedger: [String: Any] { refreshedLedger.isEmpty ? ledger : refreshedLedger }
 
     var body: some View {
         NavigationStack {
             List {
-                LabeledContent("Total", value: "₦\(Int((ledger["total"] as? Double) ?? 0))")
-                LabeledContent("Paid", value: "₦\(Int((ledger["amount_paid"] as? Double) ?? 0))")
-                LabeledContent("Outstanding", value: "₦\(Int((ledger["outstanding"] as? Double) ?? 0))")
+                LabeledContent("Total", value: "₦\(Int((currentLedger["total"] as? Double) ?? 0))")
+                LabeledContent("Paid", value: "₦\(Int((currentLedger["amount_paid"] as? Double) ?? 0))")
+                LabeledContent("Outstanding", value: "₦\(Int((currentLedger["outstanding"] as? Double) ?? 0))")
                 Section("Verified payments") {
-                    ForEach(((ledger["payments"] as? [[String: Any]]) ?? []).indices, id: \.self) { index in
+                    ForEach(((currentLedger["payments"] as? [[String: Any]]) ?? []).indices, id: \.self) { index in
                         let payment = (ledger["payments"] as? [[String: Any]])?[index] ?? [:]
                         VStack(alignment: .leading, spacing: 5) {
                             Text("₦\(Int((payment["amount"] as? Double) ?? 0))").font(.headline)
@@ -673,6 +675,7 @@ private struct OmaPaymentLedgerView: View {
                                     Task {
                                         do {
                                             try await store.voidPayment(saleID: saleID, paymentID: paymentID, reason: voidReason)
+                                            refreshedLedger = try await store.paymentLedger(saleID: saleID)
                                             error = nil
                                         } catch { self.error = error.localizedDescription }
                                     }
@@ -694,6 +697,7 @@ private struct OmaPaymentLedgerView: View {
                             defer { busy = false }
                             do {
                                 try await store.recordPayment(saleID: saleID, amount: amount, reference: reference, sessionID: sessionID)
+                                refreshedLedger = try await store.paymentLedger(saleID: saleID)
                                 amount = ""; reference = ""; sessionID = ""; bankChecked = false
                                 error = nil
                             } catch { self.error = error.localizedDescription }
