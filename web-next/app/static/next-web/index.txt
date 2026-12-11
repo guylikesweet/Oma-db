@@ -1,7 +1,7 @@
 1:"$Sreact.fragment"
 2:I[9766,[],""]
 3:I[8924,[],""]
-4:I[1700,["974","static/chunks/app/page-cbdacc03238be203.js"],"default"]
+4:I[1700,["974","static/chunks/app/page-579d870bfd7e055c.js"],"default"]
 5:I[4431,[],"OutletBoundary"]
 7:I[5278,[],"AsyncMetadataOutlet"]
 9:I[4431,[],"ViewportBoundary"]
