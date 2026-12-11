@@ -151,6 +151,32 @@ test("workspace has no page-level horizontal overflow at phone, tablet and deskt
   await expect(salesNav).toBeFocused();
 });
 
+test("shipment batch selection includes eligible sales beyond the first 500 records", async ({ page }) => {
+  await mockApi(page);
+  const offsets: number[] = [];
+  await page.route("**/api/v1/sales?limit=500*", async route => {
+    const url = new URL(route.request().url());
+    const offset = Number(url.searchParams.get("offset") || 0);
+    offsets.push(offset);
+    const count = offset === 0 ? 500 : 1;
+    const sales = Array.from({ length: count }, (_, index) => {
+      const id = offset + index + 1;
+      return {
+        id, order_id: "OMB-" + id, customer_name: "Customer " + id,
+        sale_type: "preorder", order_status: "New", payment_status: "Pending",
+        batch_id: null, shipping_payment_settled: false, delivery_id: null,
+        items: [],
+      };
+    });
+    await route.fulfill({ json: sales });
+  });
+  await signIn(page);
+  await page.getByRole("button", { name: "Shipment batches" }).click();
+  await expect(page.getByText("Eligible preorder sales · 501")).toBeVisible();
+  await expect(page.getByText("Customer 501")).toBeVisible();
+  expect(offsets).toEqual([0, 500]);
+});
+
 test("sales history paginates beyond the first 100 records", async ({ page }) => {
   await mockApi(page);
   const requests: string[] = [];
