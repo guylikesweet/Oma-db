@@ -25,11 +25,11 @@ export default function Workspace() {
     if(t==="overview"){setData(await apiRequest<Row>("/dashboard"));return;}
     const paths:Record<string,string>={products:"/products",sales:"/sales?limit=300",payments:"/sales?limit=300",shipping:"/shipping",batches:"/batches",deliveries:"/deliveries",reports:"/reports/sales",chat:"/chat/messages?limit=100",settings:"/settings",users:"/users",audit:"/audit"};
     const result=await apiRequest<any>(paths[t]);
-    if(t==="products")setProducts(result);
+    if(t==="products"||t==="sales"||t==="payments")setProducts(t==="products"?result:products);
     if(t==="settings")setData(result);
     if(t==="reports"){setData({...(data||{}),report_totals:result.totals,report_period:result.start_date+" — "+result.end_date});setRows(result.sales||[]);}
     else setRows(Array.isArray(result)?result:[]);
-  },[data]);
+  },[]);
 
   useEffect(()=>{let live=true;async function restore(){if(!getToken()){if(live)setChecking(false);return;}try{const me=await currentUser();const dash=await apiRequest<Row>("/dashboard");if(live){setUser(me);setData(dash);}}catch(e){clearToken();if(live)setError(e instanceof Error?e.message:"Session expired.");}finally{if(live)setChecking(false);}}void restore();return()=>{live=false;}},[]);
   useEffect(()=>{if(!user)return;let live=true;setBusy(true);load(tab).catch(e=>{if(live)setError(e instanceof Error?e.message:"Unable to load records.");}).finally(()=>{if(live)setBusy(false);});return()=>{live=false;}},[tab,user,load]);
