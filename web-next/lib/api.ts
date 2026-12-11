@@ -18,7 +18,13 @@ export type DashboardData = {
   sales_last_30_days: { labels: string[]; values: number[] };
 };
 
-export class NetworkError extends Error {}\n\nexport class ApiError extends Error {\n  constructor(public readonly status: number, message: string) { super(message); this.name = "ApiError"; }\n}\n\nconst API_BASE = (process.env.NEXT_PUBLIC_OMA_API_BASE_URL || "/api").replace(/\/$/, "");
+export class NetworkError extends Error {}
+
+export class ApiError extends Error {
+  constructor(public readonly status: number, message: string) { super(message); this.name = "ApiError"; }
+}
+
+const API_BASE = (process.env.NEXT_PUBLIC_OMA_API_BASE_URL || "/api").replace(/\/$/, "");
 const TOKEN_KEY = "oma_web_session_token";
 
 export function getToken(): string | null {
