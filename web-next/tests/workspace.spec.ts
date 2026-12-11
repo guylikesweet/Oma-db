@@ -137,6 +137,20 @@ test("unpaid sales queue offline and remain scoped to the original staff account
   await expect(page.getByText(/Offline sales awaiting sync/)).toHaveCount(0);
 });
 
+test("workspace has no page-level horizontal overflow at phone, tablet and desktop widths", async ({ page }) => {
+  await mockApi(page);
+  await signIn(page);
+  for (const width of [375, 768, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect(page.getByText("Business overview")).toBeVisible();
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
+    expect(overflow, "page should not overflow horizontally at " + width + "px").toBe(false);
+  }
+  const salesNav = page.getByRole("button", { name: /Sales/ }).first();
+  await salesNav.focus();
+  await expect(salesNav).toBeFocused();
+});
+
 test("sales history paginates beyond the first 100 records", async ({ page }) => {
   await mockApi(page);
   const requests: string[] = [];
