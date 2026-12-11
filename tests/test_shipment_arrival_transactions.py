@@ -67,3 +67,56 @@ def test_mark_arrived_can_leave_commit_to_mobile_idempotency_transaction(monkeyp
         assert sale.actual_shipping_cost == Decimal("500")
         assert commits == []
         assert flushes == []
+
+
+
+def test_mark_unarrived_can_leave_reversal_commit_to_mobile_idempotency_transaction(monkeypatch):
+    from datetime import datetime
+
+    app = create_app(TestConfig)
+    with app.app_context():
+        item = SimpleNamespace(
+            shipping_cost_before_discount=Decimal("500"),
+            shipping_discount_amount=Decimal("0"),
+            actual_shipping_cost=Decimal("500"),
+        )
+        sale = SimpleNamespace(
+            shipping_payment_settled=False,
+            delivery_id=None,
+            actual_shipping_cost=Decimal("500"),
+            shipping_cost_before_discount=Decimal("500"),
+            shipping_discount_amount=Decimal("0"),
+            items=[item],
+            subtotal_amount=Decimal("1000"),
+            total_amount=Decimal("1500"),
+        )
+        batch = SimpleNamespace(
+            id=18,
+            status=ShipmentBatch.STATUS_ARRIVED,
+            transport_mode=ShipmentBatch.MODE_SEA,
+            sales=[sale],
+            arrived_at=datetime(2026, 12, 1),
+        )
+
+        monkeypatch.setattr(
+            shipment_batches.ShipmentBatch,
+            "query",
+            SimpleNamespace(get=lambda batch_id: batch),
+        )
+        monkeypatch.setattr(shipment_batches, "record_audit", lambda *args, **kwargs: None)
+        monkeypatch.setattr(shipment_batches, "refresh_sale_profit", lambda *args, **kwargs: None)
+        monkeypatch.setattr(shipment_batches, "SaleJourneyEvent", lambda **kwargs: SimpleNamespace(**kwargs))
+        monkeypatch.setattr(shipment_batches.db.session, "add", lambda row: None)
+
+        commits = []
+        monkeypatch.setattr(shipment_batches.db.session, "commit", lambda: commits.append(True))
+
+        result = shipment_batches.mark_unarrived(18, user_id=7, commit=False)
+
+        assert result is batch
+        assert batch.status == ShipmentBatch.STATUS_IN_TRANSIT
+        assert batch.arrived_at is None
+        assert sale.actual_shipping_cost is None
+        assert sale.shipping_payment_settled is False
+        assert sale.total_amount == Decimal("1000")
+        assert commits == []
