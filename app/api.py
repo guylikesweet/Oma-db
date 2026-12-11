@@ -1873,12 +1873,11 @@ def mobile_batch_arrive(batch_id):
         if existing:
             return _mobile_replay(existing)
 
-        batch = mark_arrived(batch_id)
-
-        result = _mobile_finish(op, "batch_arrive", 200, _batch_json(batch))
-        db.session.flush()
-        db.session.commit()
-        return result
+        # Keep the arrival calculation, audit event, queued notifications,
+        # and idempotency response in one transaction. A retry can then replay
+        # the committed response instead of re-applying the financial changes.
+        batch = mark_arrived(batch_id, commit=False)
+        return _mobile_finish(op, "batch_arrive", 200, _batch_json(batch))
     except (ValueError, BatchValidationError) as e:
         db.session.rollback()
         return jsonify({"error": str(e)}), 400
@@ -1899,7 +1898,8 @@ def mobile_batch_undo_arrival(batch_id):
         op, existing = _mobile_operation(data)
         if existing:
             return _mobile_replay(existing)
-        batch = mark_unarrived(batch_id, user_id=g.api_user.id)
+        # Commit the reversal and its idempotency response atomically.
+        batch = mark_unarrived(batch_id, user_id=g.api_user.id, commit=False)
         payload = _batch_json(batch)
         return _mobile_finish(op, "batch_undo_arrival", 200, payload)
     except BatchValidationError as e:
