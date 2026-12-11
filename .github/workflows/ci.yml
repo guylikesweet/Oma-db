@@ -9,6 +9,8 @@ on:
       - "mobile/**"
       - "web-next/**"
       - "tests/**"
+      - "scripts/**"
+      - "render.staging.yaml"
       - "config.py"
       - "run.py"
       - "render.yaml"
