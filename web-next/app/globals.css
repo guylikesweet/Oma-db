@@ -73,7 +73,7 @@ h1 { margin: 5px 0 8px; font-family: Manrope,sans-serif; font-size: clamp(25px,3
 
 .success-note { border:1px solid #b9e1cb; background:#eff9f2; color:#17633f; padding:12px 14px; border-radius:12px; font-size:12px; }
 .journey-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(115px,1fr)); gap:12px; margin-top:18px; }
-.journey-stat { padding:14px 16px; background:var(--canvas); border-radius:12px; display:grid; gap:8px; }
+.journey-stat { padding:14px 16px; background:var(--canvas); border-radius:12px; display:grid; gap:8px; border-left:3px solid var(--line); }\n.journey-stat.done { border-left-color:#16a879; }\n.journey-stat.current { border-left-color:#e07b28; }\n.journey-stat.upcoming { opacity:.72; }\n.journey-stat p { margin:0; color:var(--muted); font-size:11px; line-height:1.5; }
 .chart-bars { height:150px; display:flex; align-items:flex-end; gap:5px; margin-top:24px; border-bottom:1px solid var(--line); }
 .chart-bars > div { flex:1; min-width:2px; border-radius:5px 5px 0 0; background:linear-gradient(180deg,#16a879,#087b56); }
 .inline-form { display:flex; flex-wrap:wrap; align-items:center; gap:10px; margin-top:16px; }
