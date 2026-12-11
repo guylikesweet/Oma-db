@@ -29,10 +29,7 @@ projects:
               - key: ADMIN_PASSWORD
                 generateValue: true
               - key: OMA_PUBLIC_BASE_URL
-                fromService:
-                  name: oma-db-m2-staging
-                  type: web
-                  envVarKey: RENDER_EXTERNAL_URL
+                value: https://oma-db-m2-staging-2kjz.onrender.com
         databases:
           - name: oma-db-m2-staging-db
             databaseName: oma_db_m2_staging
