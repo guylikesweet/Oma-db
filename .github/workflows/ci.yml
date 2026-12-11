@@ -7,6 +7,7 @@ on:
       - "app/**"
       - "migrations/**"
       - "mobile/**"
+      - "web-next/**"
       - "tests/**"
       - "config.py"
       - "run.py"
@@ -263,3 +264,42 @@ jobs:
       - name: Build Flutter Web
         working-directory: mobile
         run: flutter build web --release --dart-define=API_BASE_URL=https://oma-db.onrender.com/api
+
+  web-next:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: web-next
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install web dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: TypeScript strict check
+        run: npm run typecheck
+
+      - name: Build React/Next.js static export
+        env:
+          NEXT_TELEMETRY_DISABLED: "1"
+          NEXT_PUBLIC_OMA_API_BASE_URL: /api
+        run: npm run build
+
+      - name: Verify Flask-compatible export
+        run: |
+          test -s out/index.html
+          test -d out/_next/static
+          grep -q "/webapp/_next/" out/index.html
+
+      - name: Upload web preview artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: OmaSales-Next-Web-${{ github.run_number }}
+          if-no-files-found: error
+          path: web-next/out
