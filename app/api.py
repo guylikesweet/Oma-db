@@ -1994,6 +1994,15 @@ def mobile_create_delivery():
         db.session.rollback(); return jsonify({"error":str(e)}),400
 
 
+def _validate_delivery_completion(status, recipient_name, proof_reference):
+    """Enforce delivery evidence at the API boundary, not only in native UI."""
+    if status == Delivery.STATUS_DELIVERED:
+        if not str(recipient_name or "").strip():
+            raise ValueError("Recipient name is required to confirm delivery.")
+        if not str(proof_reference or "").strip():
+            raise ValueError("Proof of delivery reference is required to confirm delivery.")
+
+
 @api_bp.route("/v1/deliveries/<int:delivery_id>/status", methods=("POST",))
 @require_api_token
 def mobile_delivery_status(delivery_id):
@@ -2020,6 +2029,7 @@ def mobile_delivery_status(delivery_id):
                 setattr(d, field, value or None)
 
         note = str(data.get("history_note") or "").strip() or None
+        _validate_delivery_completion(status, d.recipient_name, d.proof_reference)
         d.status = status
         now = datetime.utcnow()
         if status == Delivery.STATUS_OUT_FOR_DELIVERY and not d.shipped_at:
