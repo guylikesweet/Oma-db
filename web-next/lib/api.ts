@@ -86,3 +86,18 @@ export async function signOut(): Promise<void> {
   try { await apiRequest<unknown>("/auth/logout", { method: "POST" }); }
   finally { clearToken(); }
 }
+
+export async function apiBlob(path: string): Promise<Blob> {
+  const headers = new Headers({ Accept: "application/octet-stream" });
+  const token = getToken();
+  if (token) headers.set("Authorization", `Bearer ${token}`);
+  const response = await fetch(`${API_BASE}/v1${path.startsWith("/") ? path : `/${path}`}`, {
+    headers,
+    cache: "no-store",
+  });
+  if (!response.ok) {
+    if (response.status === 401) clearToken();
+    throw new Error(`OmaSales image request failed (${response.status}).`);
+  }
+  return response.blob();
+}
