@@ -65,12 +65,12 @@ def main() -> None:
 
             admin = connection.execute(
                 text(
-                    "SELECT is_admin, is_active FROM public.users "
+                    "SELECT role, is_active FROM public.users "
                     "WHERE username = :username"
                 ),
                 {"username": username},
             ).first()
-            if admin is None or not bool(admin[0]) or not bool(admin[1]):
+            if admin is None or str(admin[0]).strip().lower() != "admin" or not bool(admin[1]):
                 raise RuntimeError(
                     "The configured staging administrator is missing or inactive"
                 )
