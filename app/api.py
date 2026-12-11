@@ -883,8 +883,27 @@ def delete_product_image(product_id):
 def v1_sales():
     limit = min(max(request.args.get("limit", default=100, type=int), 1), 500)
     offset = max(request.args.get("offset", default=0, type=int), 0)
+    search = (request.args.get("q") or "").strip()[:120]
+    query = _sale_query_with_details()
+    if search:
+        # Search is applied before pagination so older orders remain discoverable.
+        # Joining through sale items also allows product-name searches without
+        # duplicating a sale when several lines match the same term.
+        pattern = f"%{search}%"
+        query = (
+            query.outerjoin(SaleItem, SaleItem.sale_id == Sale.id)
+            .outerjoin(Product, Product.id == SaleItem.product_id)
+            .filter(or_(
+                Sale.order_id.ilike(pattern),
+                Sale.customer_name.ilike(pattern),
+                Sale.customer_phone.ilike(pattern),
+                Sale.customer_address.ilike(pattern),
+                Product.name.ilike(pattern),
+            ))
+            .distinct()
+        )
     sales = (
-        _sale_query_with_details()
+        query
         .order_by(Sale.id.desc())
         .offset(offset)
         .limit(limit)
