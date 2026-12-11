@@ -25,13 +25,14 @@ export default function Workspace() {
     setError("");setNotice("");
     if(t==="overview"){setData(await apiRequest<Row>("/dashboard"));return;}
     if(t==="profile")return;
+    if(t==="deliveries"){const values=await Promise.all([apiRequest<Row[]>("/deliveries"),apiRequest<Row[]>("/deliveries/ready"),apiRequest<Row[]>("/deliveries/suggestions")]);setRows(values[0]);setReadyDeliveries(values[1]);setDeliverySuggestions(values[2]);return;}
     if(t==="shipping"){const values=await Promise.all([apiRequest<Row[]>("/shipping"),apiRequest<Row[]>("/monthly-shipping-rates"),apiRequest<Row[]>("/monthly-air-rates"),apiRequest<Row[]>("/courier-rates"),apiRequest<Row[]>("/reports/shipping")]);setRows(values[0]);setSeaRates(values[1]);setAirRates(values[2]);setCourierRates(values[3]);setShippingReport(values[4]);return;}
     const paths:Record<string,string>={products:"/products",sales:"/sales?limit=300",payments:"/sales?limit=300",batches:"/batches",reports:"/reports/sales",chat:"/chat/messages?limit=100",annie:"/annie/private-chat",settings:"/settings",users:"/users",audit:"/audit"};
     const result=await apiRequest<any>(paths[t]);
     if(t==="products")setProducts(result);
     if(t==="sales"){const catalog=await apiRequest<Row[]>("/products");setProducts(catalog);}
     if(t==="settings")setData(result);
-    if(t==="reports"){setData({...(data||{}),report_totals:result.totals,report_period:result.start_date+" — "+result.end_date});setRows(result.sales||[]);}
+    if(t==="reports"){setData({report_totals:result.totals,report_period:result.start_date+" — "+result.end_date});setRows(result.sales||[]);}
     else setRows(Array.isArray(result)?result:[]);
   },[]);
 
