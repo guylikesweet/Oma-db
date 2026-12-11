@@ -45,7 +45,6 @@ export default function Workspace() {
     const paths:Record<string,string>={notifications:"/notifications/diagnostic",products:"/products",sales:"/sales?limit=100&offset=0",payments:"/sales?limit=100&offset=0",batches:"/batches",reports:"/reports/sales",chat:"/chat/messages?limit=100",annie:"/annie/private-chat",settings:"/settings",users:"/users",audit:"/audit"};
     const result=await apiRequest<any>(paths[t]);
     if(t==="products")setProducts(result);
-    if(t==="sales"){const catalog=await apiRequest<Row[]>("/products");setProducts(catalog);}
     if(t==="settings")setData(result);
     if(t==="notifications"){setNotificationData(result);return;}
     if(t==="reports"){setData({report_totals:result.totals,report_period:result.start_date+" — "+result.end_date});setRows(result.sales||[]);}
