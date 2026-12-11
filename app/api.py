@@ -898,7 +898,10 @@ def v1_sales():
                 Sale.customer_name.ilike(pattern),
                 Sale.customer_phone.ilike(pattern),
                 Sale.customer_address.ilike(pattern),
+                Sale.customer_city.ilike(pattern),
+                Sale.customer_state.ilike(pattern),
                 Product.name.ilike(pattern),
+                Product.sku.ilike(pattern),
             ))
             .distinct()
         )
