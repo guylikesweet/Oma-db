@@ -19,7 +19,8 @@ permissions:
 # their emulator jobs so duplicate runs cannot compete for emulator resources.
 concurrency:
   group: native-android-validation-${{ github.event.pull_request.head.repo.full_name || github.repository }}-${{ github.event.pull_request.head.ref || github.ref_name }}
-  cancel-in-progress: false
+  # A newer commit supersedes stale validation on this branch; keep only one emulator run active.
+  cancel-in-progress: true
 
 jobs:
   unit:
