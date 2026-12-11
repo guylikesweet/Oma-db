@@ -763,8 +763,9 @@ final class OmaStore: ObservableObject {
 
     func adjustStock(productID: Int, change: Int, reason: String) async throws {
         guard writesAllowed else { throw OmaAPIError(message: "Production is read-only in this preview.", statusCode: 403) }
-        _ = try await request("/v1/products/\(productID)/stock", method: "POST", body: [
-            "operation_id": UUID().uuidString, "change_qty": change, "reason": reason
+        _ = try await request("/v1/stock/adjust", method: "POST", body: [
+            "operation_id": UUID().uuidString, "product_id": productID,
+            "change_qty": change, "reason": reason
         ])
         await refresh()
     }
