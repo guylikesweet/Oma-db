@@ -52,7 +52,12 @@ def serve_webapp(subpath=""):
             if subpath.lower().endswith(".wasm"):
                 response.headers["Content-Type"] = "application/wasm"
 
-            response.headers.setdefault("Cache-Control", "public, max-age=86400")
+            if subpath == "firebase-messaging-sw.js":
+                # Service worker updates must be checked on each navigation; a
+                # long-lived cache can keep an old Firebase configuration active.
+                response.headers["Cache-Control"] = "no-cache"
+            else:
+                response.headers.setdefault("Cache-Control", "public, max-age=86400")
             return response
 
     # The SPA entrypoint must remain revalidated so a new deployment can
