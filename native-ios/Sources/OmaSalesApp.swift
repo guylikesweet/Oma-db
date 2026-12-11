@@ -742,7 +742,7 @@ final class OmaStore: ObservableObject {
         guard data.count <= 2 * 1024 * 1024 else {
             throw OmaAPIError(message: "Product photo must be 2 MB or smaller.", statusCode: 413)
         }
-        _ = try await request("/v1/products/\\(id)/image", method: "POST", body: [
+        _ = try await request("/v1/products/\(id)/image", method: "POST", body: [
             "image_base64": data.base64EncodedString(),
             "mimetype": "image/jpeg",
             "filename": filename
