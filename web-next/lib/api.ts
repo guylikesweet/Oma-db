@@ -62,7 +62,7 @@ export async function apiRequest<T>(path: string, init: RequestInit = {}): Promi
       ? ("error" in payload ? String((payload as { error: unknown }).error)
         : "message" in payload ? String((payload as { message: unknown }).message) : "")
       : String(payload || "");
-    if (response.status === 401) clearToken();
+    if (response.status === 401) { clearToken(); if (typeof window !== "undefined") window.dispatchEvent(new Event("oma:session-expired")); }
     throw new Error(detail || `OmaSales request failed (${response.status}).`);
   }
   return payload as T;
@@ -96,7 +96,7 @@ export async function apiBlob(path: string): Promise<Blob> {
     cache: "no-store",
   });
   if (!response.ok) {
-    if (response.status === 401) clearToken();
+    if (response.status === 401) { clearToken(); if (typeof window !== "undefined") window.dispatchEvent(new Event("oma:session-expired")); }
     throw new Error(`OmaSales image request failed (${response.status}).`);
   }
   return response.blob();
