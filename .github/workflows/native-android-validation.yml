@@ -83,10 +83,21 @@ jobs:
           echo "$SDKMANAGER_DIR" >> "$GITHUB_PATH"
           "$SDKMANAGER" --install "platforms;android-37.1" "build-tools;37.0.0" "ndk;27.0.12077973" "cmake;3.22.1"
           yes | "$SDKMANAGER" --licenses >/dev/null || true
+      # Compile and package both APKs before the emulator starts. This keeps
+      # Gradle/Kotlin compilation from competing with Android system services
+      # for memory while the virtual device is booting and running tests.
+      - name: Prebuild instrumentation APKs
+        working-directory: native-android
+        env:
+          FCM_API_KEY: ${{ secrets.FCM_API_KEY }}
+          FCM_APP_ID: ${{ secrets.FCM_APP_ID }}
+          FCM_MESSAGING_SENDER_ID: ${{ secrets.FCM_MESSAGING_SENDER_ID }}
+          FCM_PROJECT_ID: ${{ secrets.FCM_PROJECT_ID }}
+        run: gradle :androidApp:assembleDebug :androidApp:assembleDebugAndroidTest --stacktrace
+
       - name: Run emulator tests
         uses: reactivecircus/android-emulator-runner@v2
         env:
-          ANDROID_I_WANT_MY_TCG: "yes"
           FCM_API_KEY: ${{ secrets.FCM_API_KEY }}
           FCM_APP_ID: ${{ secrets.FCM_APP_ID }}
           FCM_MESSAGING_SENDER_ID: ${{ secrets.FCM_MESSAGING_SENDER_ID }}
@@ -96,11 +107,11 @@ jobs:
           target: google_apis
           arch: x86_64
           profile: pixel_2
-          cores: 4
-          ram-size: 4096M
-          heap-size: 2048M
+          cores: 2
+          ram-size: 3072M
+          heap-size: 1024M
           emulator-boot-timeout: 900
-          emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect
+          emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader
           script: |
             adb wait-for-device
             adb shell 'until [[ "$(getprop sys.boot_completed)" == "1" ]]; do sleep 2; done'
