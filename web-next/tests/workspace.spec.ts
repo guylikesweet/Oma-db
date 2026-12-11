@@ -143,8 +143,8 @@ test("workspace has no page-level horizontal overflow at phone, tablet and deskt
   for (const width of [375, 768, 1440]) {
     await page.setViewportSize({ width, height: 900 });
     await expect(page.getByText("Business overview")).toBeVisible();
-    const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
-    expect(overflow, "page should not overflow horizontally at " + width + "px").toBe(false);
+    const diagnostic = await page.evaluate(() => ({overflow:document.documentElement.scrollWidth>window.innerWidth,offenders:[...document.querySelectorAll("body *")].map(el=>{const r=el.getBoundingClientRect();return {tag:el.tagName,className:typeof el.className==="string"?el.className:"",text:(el.textContent||"").trim().slice(0,50),left:Math.round(r.left),right:Math.round(r.right),width:Math.round(r.width)};}).filter(x=>x.right>window.innerWidth+1||x.left< -1).slice(0,20)}));
+    expect(diagnostic.overflow, "page should not overflow horizontally at " + width + "px: " + JSON.stringify(diagnostic.offenders)).toBe(false);
   }
   const salesNav = page.getByRole("button", { name: /Sales/ }).first();
   await salesNav.focus();
