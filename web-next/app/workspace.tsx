@@ -13,7 +13,7 @@ const opid = () => "web-" + Date.now() + "-" + Math.random().toString(36).slice(
 
 export default function Workspace() {
   const [user,setUser]=useState<OmaUser|null>(null), [tab,setTab]=useState<Tab>("overview");
-  const [data,setData]=useState<Row|null>(null), [notificationData,setNotificationData]=useState<Row|null>(null), [rows,setRows]=useState<Row[]>([]), [offlineSales,setOfflineSales]=useState<OfflineSaleRecord[]>([]), [isOnline,setIsOnline]=useState(true), [syncingOffline,setSyncingOffline]=useState(false); [products,setProducts]=useState<Row[]>([]), [readyDeliveries,setReadyDeliveries]=useState<Row[]>([]), [deliverySuggestions,setDeliverySuggestions]=useState<Row[]>([]), [eligibleBatchSales,setEligibleBatchSales]=useState<Row[]>([]);
+  const [data,setData]=useState<Row|null>(null), [notificationData,setNotificationData]=useState<Row|null>(null), [rows,setRows]=useState<Row[]>([]), [offlineSales,setOfflineSales]=useState<OfflineSaleRecord[]>([]), [isOnline,setIsOnline]=useState(true), [syncingOffline,setSyncingOffline]=useState(false), [products,setProducts]=useState<Row[]>([]), [readyDeliveries,setReadyDeliveries]=useState<Row[]>([]), [deliverySuggestions,setDeliverySuggestions]=useState<Row[]>([]), [eligibleBatchSales,setEligibleBatchSales]=useState<Row[]>([]);
   const [selected,setSelected]=useState<Row|null>(null), [paymentData,setPaymentData]=useState<Row|null>(null);
   const [username,setUsername]=useState(""), [password,setPassword]=useState(""), [search,setSearch]=useState("");
   const [error,setError]=useState(""), [notice,setNotice]=useState(""), [busy,setBusy]=useState(false), [checking,setChecking]=useState(true);
