@@ -7,12 +7,11 @@ projects:
             name: oma-db-m2-staging
             runtime: python
             region: oregon
-            plan: 0.5c-512mb
+            plan: free
             branch: native-android-migration
             autoDeployTrigger: checksPass
             buildCommand: pip install -r requirements.txt
-            preDeployCommand: flask db upgrade heads && flask db current && flask seed-admin
-            startCommand: gunicorn run:app
+            startCommand: flask db upgrade heads && flask db current && flask seed-admin && gunicorn run:app
             healthCheckPath: /healthz
             envVars:
               - key: FLASK_APP
@@ -35,7 +34,6 @@ projects:
         databases:
           - name: oma-db-m2-staging-db
             databaseName: oma_db_m2_staging
-            plan: 0.1c-256mb
-            diskSizeGB: 1
+            plan: free
             region: oregon
             ipAllowList: []
