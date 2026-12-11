@@ -26,6 +26,7 @@ from werkzeug.utils import secure_filename
 from werkzeug.exceptions import RequestEntityTooLarge
 from itsdangerous import URLSafeTimedSerializer, BadSignature, SignatureExpired
 from sqlalchemy import inspect as sa_inspect, text as sa_text, or_
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import joinedload, selectinload
 
 from app import db, limiter
@@ -1131,6 +1132,19 @@ def mobile_record_sale_payment(sale_id):
         user=g.api_user)
     try:
         db.session.commit()
+    except IntegrityError:
+        # The unique database constraints are the final guard against two
+        # concurrent requests recording the same bank reference/session ID.
+        db.session.rollback()
+        duplicate = SalePayment.query.filter(
+            db.or_(
+                SalePayment.transaction_reference == reference,
+                SalePayment.session_id == session_id if session_id else db.false(),
+            )
+        ).first()
+        if duplicate:
+            return jsonify({"error": "This transaction reference or session ID has already been used."}), 409
+        raise
     except Exception:
         db.session.rollback()
         raise
