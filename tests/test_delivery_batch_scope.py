@@ -56,3 +56,23 @@ def test_same_batch_sales_can_still_match_by_name_or_location():
         sale(2, 77, "0802 222 2222", name="Ada", city="Ikeja", state="Lagos"),
     ]
     assert check_consolidation(rows) == "name"
+
+
+
+def test_delivery_completion_requires_recipient_and_proof_at_api_boundary():
+    import pytest
+    from app.api import _validate_delivery_completion
+    from app.models import Delivery
+
+    with pytest.raises(ValueError, match="Recipient name is required"):
+        _validate_delivery_completion(Delivery.STATUS_DELIVERED, "", "POD-123")
+    with pytest.raises(ValueError, match="Proof of delivery reference is required"):
+        _validate_delivery_completion(Delivery.STATUS_DELIVERED, "Ada", "")
+    _validate_delivery_completion(Delivery.STATUS_DELIVERED, "Ada", "POD-123")
+
+
+def test_non_delivered_status_does_not_require_delivery_proof():
+    from app.api import _validate_delivery_completion
+    from app.models import Delivery
+
+    _validate_delivery_completion(Delivery.STATUS_OUT_FOR_DELIVERY, "", "")
