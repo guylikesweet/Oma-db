@@ -98,9 +98,9 @@ The migration branch now contains a Next.js 15 / React 19 / TypeScript static-ex
 The following are still open and must not be represented as accepted:
 - The seven Playwright browser regression tests now pass in CI; they use a mocked API and do not prove staging financial writes.
 - The web sales list still uses a bounded 300-record request rather than complete cursor pagination/customer history.
-- Batch creation still asks staff to enter sale IDs and item-discount JSON manually; it needs a safer selectable eligible-sale/item review workflow and detailed batch/arrival settlement validation.
-- Browser offline sale queue/account isolation and browser push registration/routing are not implemented.
+- Batch selection now presents eligible preorder sales and captures discounts per eligible sale item; full batch creation, actual arrival-month freight settlement, reversal and duplicate-discount behavior still require staging write validation.
+- Offline sale queue is implemented for unpaid Pending sales with account scoping, stable operation IDs, automatic reconnect sync and visible conflicts; it still needs staging API write validation and security review. Browser push registration/routing is not implemented because browser Firebase/VAPID client configuration is absent on staging.
 - Full API authorization/role matrix, sensitive-action verification, security/XSS review, accessibility and responsive viewport checks remain unverified.
 - Staging currently has no real sales/payment/batch/delivery/chat records, so its existing read-only smoke test does not validate financial or operational writes.
-- The current live staging deploy predates the latest web feature commits. Do not claim the latest UI is deployed until Render reports a live deploy for the current branch head and the staging smoke checks pass.
+- Staging deployment `dep-dce4u929lscs73ehhfu0` is live on commit `7c625d601171f30f3c9fea275221b6055d13bf4c`; root redirect, web entrypoint, static JavaScript, deep link, administrator login, profile, dashboard and 15 read-only API routes passed. No staging financial/operational write data has been created.
 - Production remains on the existing Flutter web client. No production cutover, Flutter retirement, APK build, or merge to `main` is authorized by this implementation work.
