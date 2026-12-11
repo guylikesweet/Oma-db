@@ -725,10 +725,35 @@ final class OmaStore: ObservableObject {
         try await request("/v1/reports/inventory") as? [[String: Any]] ?? []
     }
 
+    func createProduct(values: [String: Any]) async throws -> [String: Any] {
+        guard writesAllowed else { throw OmaAPIError(message: "Production is read-only in this preview.", statusCode: 403) }
+        var body = values
+        body["operation_id"] = UUID().uuidString
+        let result = try await request("/v1/products", method: "POST", body: body)
+        guard let product = result as? [String: Any] else {
+            throw OmaAPIError(message: "The server did not return the created product.", statusCode: 502)
+        }
+        await refresh()
+        return product
+    }
+
+    func uploadProductImage(_ id: Int, data: Data, filename: String) async throws {
+        guard writesAllowed else { throw OmaAPIError(message: "Production is read-only in this preview.", statusCode: 403) }
+        guard data.count <= 2 * 1024 * 1024 else {
+            throw OmaAPIError(message: "Product photo must be 2 MB or smaller.", statusCode: 413)
+        }
+        _ = try await request("/v1/products/\\(id)/image", method: "POST", body: [
+            "image_base64": data.base64EncodedString(),
+            "mimetype": "image/jpeg",
+            "filename": filename
+        ])
+        await refresh()
+    }
+
     func productImageData(_ id: Int) async throws -> Data {
         guard let token else { throw OmaAPIError(message: "Sign in again to view product photos.", statusCode: 401) }
-        var imageRequest = URLRequest(url: url(for: "/v1/products/\\(id)/image"))
-        imageRequest.setValue("Bearer \\(token)", forHTTPHeaderField: "Authorization")
+        var imageRequest = URLRequest(url: url(for: "/v1/products/\(id)/image"))
+        imageRequest.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         let (data, response) = try await URLSession.shared.data(for: imageRequest)
         guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
             throw OmaAPIError(message: "This product photo is unavailable.", statusCode: (response as? HTTPURLResponse)?.statusCode ?? 502)
@@ -738,7 +763,7 @@ final class OmaStore: ObservableObject {
 
     func adjustStock(productID: Int, change: Int, reason: String) async throws {
         guard writesAllowed else { throw OmaAPIError(message: "Production is read-only in this preview.", statusCode: 403) }
-        _ = try await request("/v1/products/\\(productID)/stock", method: "POST", body: [
+        _ = try await request("/v1/products/\(productID)/stock", method: "POST", body: [
             "operation_id": UUID().uuidString, "change_qty": change, "reason": reason
         ])
         await refresh()
