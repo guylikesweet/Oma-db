@@ -53,7 +53,7 @@ test("staff sign-in opens the live workspace and hides administrator navigation"
   await mockApi(page);
   await signIn(page);
   await expect(page.getByText("Sales today")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Staff administration" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Staff" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Audit log" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Annie assistant" })).toHaveCount(0);
 });
@@ -69,7 +69,7 @@ test("primary administrator receives owner-only and administration navigation", 
 test("sale entry supports multiple item lines and customer delivery details", async ({ page }) => {
   await mockApi(page);
   await signIn(page);
-  await page.getByRole("button", { name: "Sales", exact: true }).click();
+  await page.getByRole("button", { name: /Sales/ }).first().click();
   await page.getByPlaceholder("Customer name").fill("Test Customer");
   await page.getByPlaceholder("Customer phone").fill("08000000000");
   await page.getByPlaceholder("Delivery address").fill("12 Test Street");
@@ -84,7 +84,7 @@ test("sale entry supports multiple item lines and customer delivery details", as
   await page.getByRole("button", { name: "Add item to sale" }).click();
   await expect(page.getByText("Product A")).toBeVisible();
   await expect(page.getByText("Product B")).toBeVisible();
-  await expect(page.getByText("3 item(s) selected")).toHaveCount(0);
+  await expect(page.locator(".table-wrap tbody tr")).toHaveCount(2);
   await expect(page.getByText("Items total:")).toBeVisible();
 });
 
