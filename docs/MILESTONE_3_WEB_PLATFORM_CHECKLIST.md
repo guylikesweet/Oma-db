@@ -1,6 +1,6 @@
 # OmaSales Milestone 3 — React/Next.js web replacement and production transition
 
-Status: **IN PROGRESS — web replacement not yet implemented or accepted**  
+Status: **IN PROGRESS — implementation is present; functional parity, staging write acceptance and production transition gates remain open**  
 Implementation branch: `native-android-migration`  
 Production branch: `main` (must remain unchanged during implementation)  
 Production Flutter web/mobile clients and production database remain untouched until final cutover approval.
@@ -13,10 +13,10 @@ The new web client must reach functional parity with the accepted native Android
 
 ## Architecture and deployment constraints
 
-- [ ] React + Next.js + TypeScript application maintained as source in this repository.
-- [ ] Static export is built in CI and served by the existing Flask/Render service; do not introduce a second production backend or a new paid hosting dependency without explicit approval.
-- [ ] Same-origin API requests use the existing authenticated `/api/v1/*` contract.
-- [ ] Flask/PostgreSQL remain authoritative for identity, roles, permissions, products, stock, sales, payments, shipping, batches, deliveries, audit, chat, Annie and reports.
+- [x] React + Next.js + TypeScript application maintained as source in this repository.
+- [x] Static export is built in CI and served by the existing Flask/Render service; no second backend or new paid hosting dependency was introduced.
+- [x] Same-origin API requests use the existing authenticated `/api/v1/*` contract.
+- [x] Flask/PostgreSQL remain authoritative for identity, roles, permissions, products, stock, sales, payments, shipping, batches, deliveries, audit, chat, Annie and reports.
 - [ ] Web client uses the existing staging API for write-flow validation. Production remains read-only until the final transition is explicitly approved.
 - [ ] Root and `/webapp/` routing, static assets, deep links, cache headers, health checks and rollback path are verified.
 - [ ] Existing Flutter web build/deployment workflow is not allowed to overwrite the new Next.js artifact after cutover. Keep the old production client available until replacement acceptance.
@@ -56,11 +56,11 @@ The new web client must reach functional parity with the accepted native Android
 - Offline sale operations retain their original authenticated staff identity and stable operation ID; sensitive financial/shipping/delivery actions remain online-only unless a specific backend idempotency contract exists.
 
 ## Automated verification
-- [ ] TypeScript strict typecheck and production static build.
+- [x] TypeScript strict typecheck and production static build.
 - [ ] Unit tests for API client, auth/session lifecycle, permissions, formatting and critical business-facing UI state.
 - [ ] Browser tests for sign-in, session restore/expiry, role boundaries and critical end-to-end flows against isolated staging.
-- [ ] Backend regression suite and API contract tests pass.
-- [ ] Static asset and deep-link routing tests pass when served through Flask, not only Next dev server.
+- [x] Backend regression suite and API contract tests pass.
+- [x] Static asset and deep-link routing tests pass when served through Flask, not only Next dev server.
 - [ ] Security review: token handling, XSS exposure, CSRF posture for bearer API, attachment handling, role enforcement and sensitive data leakage.
 - [ ] Accessibility and responsive layout review across supported viewport sizes.
 - [ ] CI does not build or publish a production APK automatically.
@@ -73,6 +73,16 @@ The new web client must reach functional parity with the accepted native Android
 - [ ] The replacement is deployed and smoke-tested without destructive schema changes or data loss.
 - [ ] Only after explicit final approval: retire the Flutter web/mobile production clients and authorize the manual final APK build/device acceptance. No production cutover or merge to `main` is implied by this checklist.
 
+
+## Verified evidence — 11 December 2026
+
+- Source commit under validation: `7c625d601171f30f3c9fea275221b6055d13bf4c` on `native-android-migration`.
+- GitHub Actions CI run `48858362726`: backend regression suite passed; TypeScript strict check passed; Next.js static export and Flask-compatible export checks passed; Playwright reported **7 passed**; static bundle publishing step succeeded.
+- Render staging deployment `dep-dce4u929lscs73ehhfu0` is live on the staging service.
+- Deployment smoke output: `STAGING_SCHEMA_SMOKE_OK` with Alembic head `oma20261208_delivery_history`, 11 required tables and 35 required columns; `STAGING_WEB_SMOKE_OK root_redirect=302 web_entrypoint=200 static_js=200 deep_link=200 login=200 profile=200 dashboard=200 read_api_routes=15`.
+- Staging data counts remain zero for sales, sale payments, shipment batches, deliveries and chat messages. Do not infer that financial/operational write paths have been accepted.
+- The latest native Android instrumentation workflow remains a separate open gate; passing web CI does not clear the Android emulator test.
+
 ## Current baseline findings
 
 - The repository currently serves compiled Flutter Web from `app/static/webapp/`; `app/webapp.py` serves that bundle and falls back to its `index.html`.
@@ -83,10 +93,10 @@ The new web client must reach functional parity with the accepted native Android
 
 ## Implementation snapshot — 11 December 2026 (not acceptance)
 
-The migration branch now contains a Next.js 15 / React 19 / TypeScript static-export application in `web-next/`, with a Flask-served bundle in `app/static/next-web/`. The source implementation includes staff sign-in/session restore/logout, role-aware navigation, dashboard, product catalogue and stock history, landed-cost calculator, multi-line sale entry with customer delivery details, payment ledger and server-generated receipt downloads, shipping rates and settlement, shipment batches and per-item discount input, ready-delivery selection and consolidation suggestions, delivery status/evidence/history and label preparation, reports with CSV/print, chat attachments/reactions/replies/edit/delete and polling, private Annie chat, settings, profile and staff administration.
+The migration branch now contains a Next.js 15 / React 19 / TypeScript static-export application in `web-next/`, with a Flask-served bundle in `app/static/next-web/`. The source implementation includes staff sign-in/session restore/logout, role-aware navigation, dashboard, product catalogue and stock history, landed-cost calculator, multi-line sale entry with customer delivery details, payment ledger and server-generated receipt downloads, shipping rates and settlement, selectable eligible shipment sales with per-item discount input, ready-delivery selection and consolidation suggestions, delivery status/evidence/history and label preparation, reports with CSV/print, chat attachments/reactions/replies/edit/delete and polling, private Annie chat, notification diagnostics/test-send, settings, profile and staff administration. It also includes an IndexedDB queue for unpaid Pending sales with account scoping, stable operation IDs, automatic reconnect sync and visible conflict states.
 
 The following are still open and must not be represented as accepted:
-- Browser regression tests have been added, but the CI run must pass before they count as evidence.
+- The seven Playwright browser regression tests now pass in CI; they use a mocked API and do not prove staging financial writes.
 - The web sales list still uses a bounded 300-record request rather than complete cursor pagination/customer history.
 - Batch creation still asks staff to enter sale IDs and item-discount JSON manually; it needs a safer selectable eligible-sale/item review workflow and detailed batch/arrival settlement validation.
 - Browser offline sale queue/account isolation and browser push registration/routing are not implemented.
