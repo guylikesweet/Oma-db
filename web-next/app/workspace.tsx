@@ -5,6 +5,16 @@ import { ApiError, NetworkError, apiBlob, apiRequest, clearToken, currentUser, g
 import { enqueueOfflineSale, listOfflineSales, markOfflineSaleConflict, OfflineSaleRecord, removeOfflineSale } from "../lib/offlineQueue";
 
 type Row = Record<string, any>;
+
+async function fetchAllSales(): Promise<Row[]> {
+  const pageSize = 500;
+  const all: Row[] = [];
+  for (let offset = 0; ; offset += pageSize) {
+    const page = await apiRequest<Row[]>("/sales?limit=" + pageSize + "&offset=" + offset);
+    all.push(...page);
+    if (page.length < pageSize) return all;
+  }
+}
 type Tab = "overview" | "profile" | "products" | "sales" | "payments" | "shipping" | "batches" | "deliveries" | "reports" | "chat" | "notifications" | "annie" | "settings" | "users" | "audit";
 const money = (v: any) => new Intl.NumberFormat("en-NG", {style:"currency",currency:"NGN",maximumFractionDigits:0}).format(Number(v||0));
 const show = (v: any) => v===null || v===undefined || v==="" ? "—" : String(v);
@@ -29,7 +39,7 @@ export default function Workspace() {
     if(t==="overview"){setData(await apiRequest<Row>("/dashboard"));return;}
     if(t==="profile")return;
     if(t==="deliveries"){const values=await Promise.all([apiRequest<Row[]>("/deliveries"),apiRequest<Row[]>("/deliveries/ready"),apiRequest<Row[]>("/deliveries/suggestions")]);setRows(values[0]);setReadyDeliveries(values[1]);setDeliverySuggestions(values[2]);return;}
-    if(t==="batches"){const values=await Promise.all([apiRequest<Row[]>("/batches"),apiRequest<Row[]>("/sales?limit=500")]);setRows(values[0]);setEligibleBatchSales(values[1].filter(s=>s.sale_type!=="stock"&&s.batch_id==null&&!s.shipping_payment_settled&&s.delivery_id==null&&s.order_status!=="Cancelled"));return;}
+    if(t==="batches"){const [batches,allSales]=await Promise.all([apiRequest<Row[]>("/batches"),fetchAllSales()]);setRows(batches);setEligibleBatchSales(allSales.filter(s=>s.sale_type!=="stock"&&s.batch_id==null&&!s.shipping_payment_settled&&s.delivery_id==null&&s.order_status!=="Cancelled"));return;}
     if(t==="sales"||t==="payments"){const page=await apiRequest<Row[]>("/sales?limit=100&offset=0");setRows(page);setSalesOffset(page.length);setSalesHasMore(page.length===100);if(t==="sales")setProducts(await apiRequest<Row[]>("/products"));return;}
     if(t==="shipping"){const values=await Promise.all([apiRequest<Row[]>("/shipping"),apiRequest<Row[]>("/monthly-shipping-rates"),apiRequest<Row[]>("/monthly-air-rates"),apiRequest<Row[]>("/courier-rates"),apiRequest<Row[]>("/reports/shipping")]);setRows(values[0]);setSeaRates(values[1]);setAirRates(values[2]);setCourierRates(values[3]);setShippingReport(values[4]);return;}
     const paths:Record<string,string>={notifications:"/notifications/diagnostic",products:"/products",sales:"/sales?limit=100&offset=0",payments:"/sales?limit=100&offset=0",batches:"/batches",reports:"/reports/sales",chat:"/chat/messages?limit=100",annie:"/annie/private-chat",settings:"/settings",users:"/users",audit:"/audit"};
