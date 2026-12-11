@@ -51,6 +51,7 @@ jobs:
       ADMIN_USERNAME: oma-ci-admin
       ADMIN_PASSWORD: oma-ci-password
       OMA_PUBLIC_BASE_URL: https://oma-ci.example
+      OMA_NEXT_WEB_ENABLED: "true"
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
@@ -108,6 +109,11 @@ jobs:
               home = client.get("/", follow_redirects=False)
               assert home.status_code == 302
               assert home.headers["Location"].endswith("/webapp/")
+
+              worker = client.get("/webapp/firebase-messaging-sw.js")
+              assert worker.status_code == 200
+              assert "onBackgroundMessage" in worker.get_data(as_text=True)
+              assert "no-cache" in worker.headers.get("Cache-Control", "")
 
               classic = client.get("/classic", follow_redirects=False)
               assert classic.status_code == 301
@@ -311,6 +317,8 @@ jobs:
         run: |
           test -s out/index.html
           test -d out/_next/static
+          test -s out/firebase-messaging-sw.js
+          grep -q "onBackgroundMessage" out/firebase-messaging-sw.js
           grep -q "/webapp/_next/" out/index.html
 
       - name: Install Playwright Chromium
