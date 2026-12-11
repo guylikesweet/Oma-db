@@ -183,6 +183,34 @@ test("sales history paginates beyond the first 100 records", async ({ page }) =>
   await expect(page.getByRole("button", { name: "Load more sales" })).toHaveCount(0);
 });
 
+test("sales search queries the complete server history, not only loaded pages", async ({ page }) => {
+  await mockApi(page);
+  const queries: string[] = [];
+  await page.route("**/api/v1/sales?*", async route => {
+    const url = new URL(route.request().url());
+    const query = url.searchParams.get("q") || "";
+    queries.push(query);
+    if (query.toLowerCase() === "customer 149") {
+      return route.fulfill({ json: [{
+        id: 149, order_id: "OMA-149", sale_date: "2026-12-11",
+        customer_name: "Customer 149", order_status: "Pending",
+        total_amount: 1000, amount_paid: 0, product_balance: 1000,
+      }] });
+    }
+    return route.fulfill({ json: Array.from({ length: 100 }, (_, index) => ({
+      id: index + 1, order_id: "OMA-" + (index + 1),
+      sale_date: "2026-12-11", customer_name: "Recent customer " + (index + 1),
+      order_status: "Pending", total_amount: 1000, amount_paid: 0, product_balance: 1000,
+    })) });
+  });
+  await signIn(page);
+  await page.getByRole("button", { name: /Sales/ }).first().click();
+  await page.getByPlaceholder("Search sales…").fill("Customer 149");
+  await expect(page.getByText("Customer 149")).toBeVisible();
+  await expect(page.getByText("Recent customer 1")).toHaveCount(0);
+  await expect.poll(() => queries.includes("Customer 149")).toBe(true);
+});
+
 test("pending offline sale syncs automatically after the original staff account reconnects", async ({ page, context }) => {
   const requests: string[] = [];
   await mockApi(page, staff, requests);
