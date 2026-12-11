@@ -21,7 +21,8 @@ async function mockApi(page: Page, user = staff, requests: string[] = []) {
     const path = url.pathname.replace("/api/v1", "");
     requests.push(request.method() + " " + path);
     if (path === "/auth/login" && request.method() === "POST") {
-      const loginUser = request.postDataJSON()?.username === "owner" ? admin : user;\n      return route.fulfill({ json: { token: "test-token", user: loginUser } });
+      const loginUser = request.postDataJSON()?.username === "owner" ? admin : user;
+      return route.fulfill({ json: { token: "test-token", user: loginUser } });
     }
     if (path === "/auth/me") return route.fulfill({ json: user });
     if (path === "/dashboard") return route.fulfill({ json: dashboard });
