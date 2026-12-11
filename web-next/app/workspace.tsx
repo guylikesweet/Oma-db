@@ -3,7 +3,7 @@
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, NetworkError, apiBlob, apiRequest, clearToken, currentUser, getToken, OmaUser, signIn, signOut } from "../lib/api";
 import { enqueueOfflineSale, listOfflineSales, markOfflineSaleConflict, OfflineSaleRecord, removeOfflineSale } from "../lib/offlineQueue";
-import { isBrowserPushConfigured, registerBrowserPush, unregisterBrowserPush } from "../lib/webPush";
+import { isBrowserPushConfigured, refreshBrowserPush, registerBrowserPush, unregisterBrowserPush } from "../lib/webPush";
 
 type Row = Record<string, any>;
 
@@ -61,6 +61,7 @@ export default function Workspace() {
   useEffect(()=>{if(!user||tab!=="chat")return;let active=true;const refresh=async()=>{try{const latest=await apiRequest<Row[]>("/chat/messages?limit=100");if(!active)return;setRows(current=>{const byId=new Map<number,Row>();for(const row of current)byId.set(Number(row.id),row);for(const row of latest)byId.set(Number(row.id),row);return Array.from(byId.values()).sort((a,b)=>Number(a.id)-Number(b.id));});}catch(e){if(active)setError(e instanceof Error?e.message:"Unable to refresh team chat.");}};const timer=window.setInterval(()=>{void refresh();},5000);return()=>{active=false;window.clearInterval(timer);};},[tab,user]);
   useEffect(()=>{const update=()=>setIsOnline(window.navigator.onLine);update();window.addEventListener("online",update);window.addEventListener("offline",update);return()=>{window.removeEventListener("online",update);window.removeEventListener("offline",update);};},[]);
   useEffect(()=>{if(!user){setOfflineSales([]);return;}let active=true;const refresh=async()=>{try{const queued=await listOfflineSales(user.id);if(active)setOfflineSales(queued);}catch(e){if(active)setError(e instanceof Error?e.message:"Unable to read offline sales.");}};void refresh();const onOnline=()=>{void syncOfflineSales();};window.addEventListener("online",onOnline);const timer=window.setInterval(()=>{if(window.navigator.onLine)void syncOfflineSales();},15000);return()=>{active=false;window.removeEventListener("online",onOnline);window.clearInterval(timer);};},[user?.id,syncOfflineSales]);
+  useEffect(()=>{if(!user||!isBrowserPushConfigured())return;let active=true;apiRequest<Row>("/notifications/diagnostic").then(async diagnostic=>{if(active&&(diagnostic.devices||[]).some((device:Row)=>device.platform==="web"&&device.enabled))await refreshBrowserPush();}).catch(()=>{});return()=>{active=false;};},[user?.id]);
 
   async function login(e:FormEvent){e.preventDefault();setBusy(true);setError("");try{const me=await signIn(username,password);setUser(me);setTab("overview");setData(await apiRequest<Row>("/dashboard"));}catch(e){clearToken();setError(e instanceof Error?e.message:"Sign-in failed.");}finally{setBusy(false);}}
   async function logout(){setBusy(true);try{await unregisterBrowserPush();}catch{}try{await signOut();}catch{clearToken();}setUser(null);setData(null);setOfflineSales([]);setPassword("");setBusy(false);}
