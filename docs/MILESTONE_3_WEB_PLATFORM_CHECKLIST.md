@@ -91,14 +91,22 @@ The new web client must reach functional parity with the accepted native Android
 - `.github/workflows/build-oma-web.yml` currently builds Flutter Web and commits its compiled bundle only on `main`. It must be replaced or safely gated before any production transition so it cannot overwrite the Next.js bundle.
 - No React/Next.js application source existed on the migration branch at the start of Milestone 3.
 
+## Follow-up implementation — 11 December 2026 (not acceptance)
+
+- Sales and payment history no longer stop at a fixed 300-record fetch. The web client requests 100 records at a time and exposes a Load more action, backed by the existing `/api/v1/sales?limit=&offset=` endpoint.
+- Shipment-batch eligibility now traverses all sales pages (500 per request) before applying the eligibility filter; it no longer silently excludes eligible sales after the first 500 records.
+- Added a Playwright regression that verifies the second sales page is fetched and that records 101–150 become visible after Load more.
+- CI run `48865260249` on source commit `9304226ff5d631e363f0ff1b0fa90ead2feb5d2d`: backend checks passed, TypeScript strict check passed, Next.js static export passed, and **8 Playwright tests passed**. The CI job published the matching static bundle in commit `51deccf2e076866fe0077da6fdc83f0250ddb208`.
+- These changes improve code-level coverage but do not validate real staging write workflows. Staging sales, payments, batches and delivery writes remain unaccepted until safely exercised with isolated test data.
+
 ## Implementation snapshot — 11 December 2026 (not acceptance)
 
 The migration branch now contains a Next.js 15 / React 19 / TypeScript static-export application in `web-next/`, with a Flask-served bundle in `app/static/next-web/`. The source implementation includes staff sign-in/session restore/logout, role-aware navigation, dashboard, product catalogue and stock history, landed-cost calculator, multi-line sale entry with customer delivery details, payment ledger and server-generated receipt downloads, shipping rates and settlement, selectable eligible shipment sales with per-item discount input, ready-delivery selection and consolidation suggestions, delivery status/evidence/history and label preparation, reports with CSV/print, chat attachments/reactions/replies/edit/delete and polling, private Annie chat, notification diagnostics/test-send, settings, profile and staff administration. It also includes an IndexedDB queue for unpaid Pending sales with account scoping, stable operation IDs, automatic reconnect sync and visible conflict states.
 
 The following are still open and must not be represented as accepted:
 - The seven Playwright browser regression tests now pass in CI; they use a mocked API and do not prove staging financial writes.
-- The web sales list still uses a bounded 300-record request rather than complete cursor pagination/customer history.
-- Batch selection now presents eligible preorder sales and captures discounts per eligible sale item; full batch creation, actual arrival-month freight settlement, reversal and duplicate-discount behavior still require staging write validation.
+- Sales and payment history now use 100-record offset pages with an explicit Load more action; the API already supports offsets. Search currently applies to loaded pages only, so full server-side search/customer-history filtering remains a separate parity item.
+- Batch selection now loads all sales through successive 500-record API pages before filtering eligible preorder sales, and captures discounts per eligible sale item; full batch creation, actual arrival-month freight settlement, reversal and duplicate-discount behavior still require staging write validation.
 - Offline sale queue is implemented for unpaid Pending sales with account scoping, stable operation IDs, automatic reconnect sync and visible conflicts; it still needs staging API write validation and security review. Browser push registration/routing is not implemented because browser Firebase/VAPID client configuration is absent on staging.
 - Full API authorization/role matrix, sensitive-action verification, security/XSS review, accessibility and responsive viewport checks remain unverified.
 - Staging currently has no real sales/payment/batch/delivery/chat records, so its existing read-only smoke test does not validate financial or operational writes.
