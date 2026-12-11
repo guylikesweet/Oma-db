@@ -137,6 +137,38 @@ test("unpaid sales queue offline and remain scoped to the original staff account
   await expect(page.getByText(/Offline sales awaiting sync/)).toHaveCount(0);
 });
 
+test("sales history paginates beyond the first 100 records", async ({ page }) => {
+  await mockApi(page);
+  const requests: string[] = [];
+  await page.route("**/api/v1/sales?*", async route => {
+    const url = new URL(route.request().url());
+    const offset = Number(url.searchParams.get("offset") || 0);
+    requests.push("offset=" + offset);
+    const start = offset + 1;
+    const end = Math.min(offset + 100, 150);
+    const sales = Array.from({ length: Math.max(0, end - offset) }, (_, index) => ({
+      id: start + index,
+      order_id: "OMA-" + (start + index),
+      sale_date: "2026-12-11",
+      customer_name: "Customer " + (start + index),
+      order_status: "Pending",
+      total_amount: 1000,
+      amount_paid: 0,
+      product_balance: 1000,
+    }));
+    await route.fulfill({ json: sales });
+  });
+  await signIn(page);
+  await page.getByRole("button", { name: /Sales/ }).first().click();
+  await expect(page.getByText("Customer 100")).toBeVisible();
+  await expect(page.getByText("Customer 101")).toHaveCount(0);
+  await page.getByRole("button", { name: "Load more sales" }).click();
+  await expect(page.getByText("Customer 101")).toBeVisible();
+  await expect(page.getByText("Customer 150")).toBeVisible();
+  expect(requests).toEqual(["offset=0", "offset=100"]);
+  await expect(page.getByRole("button", { name: "Load more sales" })).toHaveCount(0);
+});
+
 test("pending offline sale syncs automatically after the original staff account reconnects", async ({ page, context }) => {
   const requests: string[] = [];
   await mockApi(page, staff, requests);
