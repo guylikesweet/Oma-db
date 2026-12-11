@@ -21,7 +21,7 @@ async function mockApi(page: Page, user = staff, requests: string[] = []) {
     const path = url.pathname.replace("/api/v1", "");
     requests.push(request.method() + " " + path);
     if (path === "/auth/login" && request.method() === "POST") {
-      return route.fulfill({ json: { token: "test-token", user } });
+      const loginUser = request.postDataJSON()?.username === "owner" ? admin : user;\n      return route.fulfill({ json: { token: "test-token", user: loginUser } });
     }
     if (path === "/auth/me") return route.fulfill({ json: user });
     if (path === "/dashboard") return route.fulfill({ json: dashboard });
@@ -109,4 +109,29 @@ test("an expired restored session returns to sign-in", async ({ page }) => {
   await page.goto("/webapp/");
   await expect(page.getByRole("button", { name: "Continue to workspace" })).toBeVisible();
   await expect(page.getByText("Session expired.")).toBeVisible();
+});
+
+test("unpaid sales queue offline and remain scoped to the original staff account", async ({ page, context }) => {
+  await mockApi(page);
+  await signIn(page);
+  await page.getByRole("button", { name: /Sales/ }).first().click();
+  await page.getByPlaceholder("Customer name").fill("Offline Customer");
+  await page.getByPlaceholder("Customer phone").fill("08000000001");
+  await page.getByRole("combobox").nth(1).selectOption("1");
+  await page.getByPlaceholder("Quantity").fill("1");
+  await page.getByRole("button", { name: "Add item to sale" }).click();
+  await page.route("**/api/v1/sales", route => route.request().method() === "POST" ? route.abort() : route.continue());
+  await page.getByRole("button", { name: "Create sale" }).click();
+  await expect(page.getByText("Unpaid sale saved on this device. It will sync when the connection returns.")).toBeVisible();
+  await expect(page.getByText(/Offline sales awaiting sync/)).toBeVisible();
+
+  await context.setOffline(true);
+  await page.getByRole("button", { name: /Sign out|Log out/ }).click();
+  await expect(page.getByRole("button", { name: "Continue to workspace" })).toBeVisible();
+  await context.setOffline(false);
+  await page.getByLabel("Username").fill("owner");
+  await page.getByLabel("Password").fill("password123");
+  await page.getByRole("button", { name: "Continue to workspace" }).click();
+  await expect(page.getByText("Business overview")).toBeVisible();
+  await expect(page.getByText(/Offline sales awaiting sync/)).toHaveCount(0);
 });
