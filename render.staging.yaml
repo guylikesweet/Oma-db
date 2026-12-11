@@ -11,7 +11,7 @@ projects:
             branch: native-android-migration
             autoDeployTrigger: checksPass
             buildCommand: pip install -r requirements.txt
-            startCommand: flask db upgrade heads && flask db current && flask seed-admin && gunicorn run:app
+            startCommand: flask db upgrade heads && flask db current && flask seed-admin && python scripts/staging_schema_smoke.py && gunicorn run:app
             healthCheckPath: /healthz
             envVars:
               - key: FLASK_APP
