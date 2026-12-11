@@ -5,6 +5,7 @@ on:
     branches: [main, native-android-migration]
     paths:
       - "app/**"
+      - "app/static/next-web/**"
       - "migrations/**"
       - "mobile/**"
       - "web-next/**"
@@ -20,6 +21,7 @@ on:
     branches: [main]
     paths:
       - "app/**"
+      - "app/static/next-web/**"
       - "migrations/**"
       - "mobile/**"
       - "web-next/**"
