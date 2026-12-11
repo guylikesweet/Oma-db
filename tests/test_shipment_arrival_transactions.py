@@ -81,6 +81,7 @@ def test_mark_unarrived_can_leave_reversal_commit_to_mobile_idempotency_transact
             actual_shipping_cost=Decimal("500"),
         )
         sale = SimpleNamespace(
+            id=99,
             shipping_payment_settled=False,
             delivery_id=None,
             actual_shipping_cost=Decimal("500"),
