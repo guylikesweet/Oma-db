@@ -45,19 +45,42 @@ export async function registerBrowserPush(): Promise<void> {
     method: "POST",
     body: JSON.stringify({ token, platform: "web" }),
   });
-  if (!foregroundListenerInstalled) {
-    onMessage(messaging, payload => {
-      const data = payload.data || {};
-      if (Notification.permission === "granted") {
-        new Notification(data.title || payload.notification?.title || "OmaSales", {
+  installForegroundListener(messaging);
+}
+
+function installForegroundListener(messaging: Messaging): void {
+  if (foregroundListenerInstalled) return;
+  onMessage(messaging, payload => {
+    const data = payload.data || {};
+    if (Notification.permission === "granted" && "serviceWorker" in navigator) {
+      void navigator.serviceWorker.ready.then(registration => registration.showNotification(
+        data.title || payload.notification?.title || "OmaSales",
+        {
           body: data.body || payload.notification?.body || "",
           icon: "/static/logo.png",
           tag: data.notification_id || data.chat_message_id || undefined,
-        });
-      }
-    });
-    foregroundListenerInstalled = true;
-  }
+          data,
+        },
+      ));
+    }
+  });
+  foregroundListenerInstalled = true;
+}
+
+export async function refreshBrowserPush(): Promise<void> {
+  if (!isBrowserPushConfigured() || !("Notification" in window) || Notification.permission !== "granted") return;
+  if (!(await isSupported())) return;
+  const scope = new URL("./", document.baseURI).pathname;
+  const registration = await navigator.serviceWorker.getRegistration(scope);
+  if (!registration) return;
+  const messaging = messagingClient();
+  const token = await getToken(messaging, { vapidKey, serviceWorkerRegistration: registration });
+  if (!token) return;
+  await apiRequest("/notifications/register-device", {
+    method: "POST",
+    body: JSON.stringify({ token, platform: "web" }),
+  });
+  installForegroundListener(messaging);
 }
 
 export async function unregisterBrowserPush(): Promise<void> {
