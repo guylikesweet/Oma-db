@@ -144,3 +144,15 @@ tbody tr:hover { background:#f8fbf9; }
 .reaction { border:1px solid var(--line); border-radius:99px; background:white; padding:5px 9px; font-size:11px; }
 .reaction.selected { border-color:#94c8aa; background:var(--green-soft); }
 .reply-compose { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:10px 12px; margin-top:12px; border-radius:10px; background:var(--green-soft); font-size:11px; }
+
+.report-actions { display:flex; flex-wrap:wrap; gap:8px; }
+.date-field { display:flex; align-items:center; gap:8px; color:var(--muted); font-size:11px; }
+.date-field input { border:1px solid #dfe8e2; border-radius:10px; padding:10px; font-size:12px; }
+td select { border:1px solid #dfe8e2; border-radius:8px; padding:7px 8px; background:white; font-size:11px; }
+@media print {
+  .sidebar,.topbar,.welcome,.button,.text-button,.search,.report-actions { display:none!important; }
+  .shell { display:block; }
+  .content { max-width:none; padding:0; }
+  .panel,.kpi { box-shadow:none; break-inside:avoid; }
+  body { background:white; }
+}
