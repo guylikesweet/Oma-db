@@ -136,3 +136,25 @@ test("unpaid sales queue offline and remain scoped to the original staff account
   await expect(page.getByText("Business overview")).toBeVisible();
   await expect(page.getByText(/Offline sales awaiting sync/)).toHaveCount(0);
 });
+
+test("pending offline sale syncs automatically after the original staff account reconnects", async ({ page, context }) => {
+  const requests: string[] = [];
+  await mockApi(page, staff, requests);
+  await signIn(page);
+  await page.getByRole("button", { name: /Sales/ }).first().click();
+  await page.getByPlaceholder("Customer name").fill("Reconnect Customer");
+  await page.getByPlaceholder("Customer phone").fill("08000000002");
+  await page.getByRole("combobox").nth(1).selectOption("1");
+  await page.getByPlaceholder("Quantity").fill("1");
+  await page.getByRole("button", { name: "Add item to sale" }).click();
+  await page.route("**/api/v1/sales", route => route.request().method() === "POST" ? route.abort() : route.continue());
+  await context.setOffline(true);
+  await page.getByRole("button", { name: "Create sale" }).click();
+  await expect(page.getByText("Unpaid sale saved on this device. It will sync when the connection returns.")).toBeVisible();
+  await expect(page.getByText(/Offline sales awaiting sync/)).toBeVisible();
+
+  await page.unroute("**/api/v1/sales");
+  await context.setOffline(false);
+  await expect(page.getByText(/Offline sales awaiting sync/)).toHaveCount(0, { timeout: 20000 });
+  await expect.poll(() => requests.includes("POST /sales"), { timeout: 20000 }).toBe(true);
+});
