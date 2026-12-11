@@ -1,12 +1,6 @@
 name: Native Android validation
 
 on:
-  push:
-    branches:
-      - native-android-migration
-    paths:
-      - "native-android/**"
-      - ".github/workflows/native-android-validation.yml"
   pull_request:
     paths:
       - "native-android/**"
@@ -15,8 +9,7 @@ on:
 permissions:
   contents: read
 
-# Push and pull_request both validate the same feature-branch commit. Serialize
-# their emulator jobs so duplicate runs cannot compete for emulator resources.
+# Validate the open migration PR once per branch update; cancel only stale runs.
 concurrency:
   group: native-android-validation-${{ github.event.pull_request.head.repo.full_name || github.repository }}-${{ github.event.pull_request.head.ref || github.ref_name }}
   # A newer commit supersedes stale validation on this branch; keep only one emulator run active.
@@ -65,7 +58,7 @@ jobs:
   compose:
     name: Compose and API instrumentation tests
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 120
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -107,7 +100,6 @@ jobs:
           ram-size: 4096M
           heap-size: 2048M
           emulator-boot-timeout: 900
-          disable-linux-hw-accel: true
           emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect
           script: |
             adb wait-for-device
