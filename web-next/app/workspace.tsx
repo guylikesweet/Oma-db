@@ -25,7 +25,8 @@ export default function Workspace() {
     if(t==="overview"){setData(await apiRequest<Row>("/dashboard"));return;}
     const paths:Record<string,string>={products:"/products",sales:"/sales?limit=300",payments:"/sales?limit=300",shipping:"/shipping",batches:"/batches",deliveries:"/deliveries",reports:"/reports/sales",chat:"/chat/messages?limit=100",settings:"/settings",users:"/users",audit:"/audit"};
     const result=await apiRequest<any>(paths[t]);
-    if(t==="products"||t==="sales"||t==="payments")setProducts(t==="products"?result:products);
+    if(t==="products")setProducts(result);
+    if(t==="sales"){const catalog=await apiRequest<Row[]>("/products");setProducts(catalog);}
     if(t==="settings")setData(result);
     if(t==="reports"){setData({...(data||{}),report_totals:result.totals,report_period:result.start_date+" — "+result.end_date});setRows(result.sales||[]);}
     else setRows(Array.isArray(result)?result:[]);
