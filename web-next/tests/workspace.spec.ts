@@ -1,0 +1,112 @@
+import { expect, test, type Page } from "@playwright/test";
+
+const dashboard = {
+  sales_today: 125000,
+  profit_today: 25000,
+  pending_shipments: 2,
+  shipping_owed: 18000,
+  low_stock_count: 1,
+  batches_in_transit: 1,
+  sync_exceptions: 0,
+  journey_counts: { Pending: 2, Packed: 1 },
+  sales_last_30_days: { labels: ["Mon", "Tue"], values: [50000, 75000] },
+};
+const staff = { id: 7, username: "operator", role: "staff", is_admin: false, is_primary_admin: false };
+const admin = { id: 1, username: "owner", role: "admin", is_admin: true, is_primary_admin: true };
+
+async function mockApi(page: Page, user = staff, requests: string[] = []) {
+  await page.route("**/api/v1/**", async route => {
+    const request = route.request();
+    const url = new URL(request.url());
+    const path = url.pathname.replace("/api/v1", "");
+    requests.push(request.method() + " " + path);
+    if (path === "/auth/login" && request.method() === "POST") {
+      return route.fulfill({ json: { token: "test-token", user } });
+    }
+    if (path === "/auth/me") return route.fulfill({ json: user });
+    if (path === "/dashboard") return route.fulfill({ json: dashboard });
+    if (path === "/products") {
+      return route.fulfill({ json: [
+        { id: 1, name: "Product A", sku: "A-1", selling_price: 1000, stock: 20 },
+        { id: 2, name: "Product B", sku: "B-1", selling_price: 2500, stock: 8 },
+      ] });
+    }
+    if (path.startsWith("/sales") && request.method() === "GET") return route.fulfill({ json: [] });
+    if (path === "/profile" && request.method() === "PATCH") {
+      const body = request.postDataJSON();
+      return route.fulfill({ json: { username: body.username } });
+    }
+    if (path === "/chat/messages" || path === "/users" || path === "/audit") return route.fulfill({ json: [] });
+    return route.fulfill({ json: [] });
+  });
+}
+
+async function signIn(page: Page) {
+  await page.goto("/webapp/");
+  await page.getByLabel("Username").fill("operator");
+  await page.getByLabel("Password").fill("password123");
+  await page.getByRole("button", { name: "Continue to workspace" }).click();
+  await expect(page.getByText("Business overview")).toBeVisible();
+}
+
+test("staff sign-in opens the live workspace and hides administrator navigation", async ({ page }) => {
+  await mockApi(page);
+  await signIn(page);
+  await expect(page.getByText("Sales today")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Staff administration" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Audit log" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Annie assistant" })).toHaveCount(0);
+});
+
+test("primary administrator receives owner-only and administration navigation", async ({ page }) => {
+  await mockApi(page, admin);
+  await signIn(page);
+  await expect(page.getByRole("button", { name: "Staff administration" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Audit log" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Annie assistant" })).toBeVisible();
+});
+
+test("sale entry supports multiple item lines and customer delivery details", async ({ page }) => {
+  await mockApi(page);
+  await signIn(page);
+  await page.getByRole("button", { name: "Sales", exact: true }).click();
+  await page.getByPlaceholder("Customer name").fill("Test Customer");
+  await page.getByPlaceholder("Customer phone").fill("08000000000");
+  await page.getByPlaceholder("Delivery address").fill("12 Test Street");
+  await page.getByPlaceholder("City").fill("Lagos");
+  await page.getByPlaceholder("State").fill("Lagos");
+  const selects = page.getByRole("combobox");
+  await selects.nth(1).selectOption("1");
+  await page.getByPlaceholder("Quantity").fill("2");
+  await page.getByRole("button", { name: "Add item to sale" }).click();
+  await selects.nth(1).selectOption("2");
+  await page.getByPlaceholder("Quantity").fill("1");
+  await page.getByRole("button", { name: "Add item to sale" }).click();
+  await expect(page.getByText("Product A")).toBeVisible();
+  await expect(page.getByText("Product B")).toBeVisible();
+  await expect(page.getByText("3 item(s) selected")).toHaveCount(0);
+  await expect(page.getByText("Items total:")).toBeVisible();
+});
+
+test("profile updates use the authenticated self-profile endpoint", async ({ page }) => {
+  const requests: string[] = [];
+  await mockApi(page, staff, requests);
+  await signIn(page);
+  await page.getByRole("button", { name: "My profile" }).click();
+  await page.getByLabel("Username").fill("operator-new");
+  await page.getByRole("button", { name: "Save profile" }).click();
+  await expect.poll(() => requests.includes("PATCH /profile")).toBe(true);
+  expect(requests.some(item => item === "PATCH /users/7")).toBe(false);
+});
+
+test("an expired restored session returns to sign-in", async ({ page }) => {
+  await page.addInitScript(() => sessionStorage.setItem("oma_web_session_token", "expired-token"));
+  await page.route("**/api/v1/auth/me", route => route.fulfill({
+    status: 401,
+    contentType: "application/json",
+    body: JSON.stringify({ error: "Session expired." }),
+  }));
+  await page.goto("/webapp/");
+  await expect(page.getByRole("button", { name: "Continue to workspace" })).toBeVisible();
+  await expect(page.getByText("Session expired.")).toBeVisible();
+});
