@@ -25,9 +25,11 @@ projects:
               - key: SECRET_KEY
                 generateValue: true
               - key: ADMIN_USERNAME
-                value: staging-admin
+                value: milestone3-admin
               - key: ADMIN_PASSWORD
-                generateValue: true
+                sync: false
+              - key: OMA_NEXT_WEB_ENABLED
+                value: "true"
               - key: OMA_PUBLIC_BASE_URL
                 value: https://oma-db-m2-staging-2kjz.onrender.com
         databases:
