@@ -18,7 +18,7 @@ export type DashboardData = {
   sales_last_30_days: { labels: string[]; values: number[] };
 };
 
-const API_BASE = (process.env.NEXT_PUBLIC_OMA_API_BASE_URL || "/api").replace(/\/$/, "");
+export class NetworkError extends Error {}\n\nexport class ApiError extends Error {\n  constructor(public readonly status: number, message: string) { super(message); this.name = "ApiError"; }\n}\n\nconst API_BASE = (process.env.NEXT_PUBLIC_OMA_API_BASE_URL || "/api").replace(/\/$/, "");
 const TOKEN_KEY = "oma_web_session_token";
 
 export function getToken(): string | null {
@@ -49,7 +49,7 @@ export async function apiRequest<T>(path: string, init: RequestInit = {}): Promi
       cache: "no-store",
     });
   } catch {
-    throw new Error("Unable to reach OmaSales. Check your connection and try again.");
+    throw new NetworkError("Unable to reach OmaSales. Check your connection and try again.");
   }
 
   const raw = await response.text();
@@ -63,7 +63,7 @@ export async function apiRequest<T>(path: string, init: RequestInit = {}): Promi
         : "message" in payload ? String((payload as { message: unknown }).message) : "")
       : String(payload || "");
     if (response.status === 401) { clearToken(); if (typeof window !== "undefined") window.dispatchEvent(new Event("oma:session-expired")); }
-    throw new Error(detail || `OmaSales request failed (${response.status}).`);
+    throw new ApiError(response.status, detail || `OmaSales request failed (${response.status}).`);
   }
   return payload as T;
 }
