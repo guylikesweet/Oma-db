@@ -11,7 +11,7 @@ import os
 
 from sqlalchemy import create_engine, inspect, text
 
-from scripts.repair_runtime_schema import REQUIRED_COLUMNS, database_url
+from repair_runtime_schema import REQUIRED_COLUMNS, database_url
 
 
 def main() -> None:
