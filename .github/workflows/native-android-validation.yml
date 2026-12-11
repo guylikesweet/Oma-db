@@ -18,7 +18,7 @@ permissions:
 # Push and pull_request both validate the same feature-branch commit. Serialize
 # their emulator jobs so duplicate runs cannot compete for emulator resources.
 concurrency:
-  group: native-android-validation-${{ github.ref }}
+  group: native-android-validation-${{ github.event.pull_request.head.repo.full_name || github.repository }}-${{ github.event.pull_request.head.ref || github.ref_name }}
   cancel-in-progress: false
 
 jobs:
