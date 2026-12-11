@@ -312,6 +312,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/oma-next-out"
+          cp -R "$GITHUB_WORKSPACE/web-next/out/." "$RUNNER_TEMP/oma-next-out/"
           git fetch origin "$GITHUB_REF_NAME"
           git switch -C "$GITHUB_REF_NAME" "origin/$GITHUB_REF_NAME"
           if [ "$(git rev-parse HEAD)" != "$GITHUB_SHA" ]; then
@@ -320,7 +322,7 @@ jobs:
           fi
           rm -rf app/static/next-web
           mkdir -p app/static/next-web
-          cp -R web-next/out/. app/static/next-web/
+          cp -R "$RUNNER_TEMP/oma-next-out/." app/static/next-web/
           git add app/static/next-web
           if git diff --cached --quiet; then
             echo "Static web bundle is already current."
