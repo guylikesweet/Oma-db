@@ -29,8 +29,8 @@ def _client_with_sales():
             "is_active": True,
         })
         db.session.execute(text("""
-            INSERT INTO products (name, selling_price, stock)
-            VALUES ('Widget Blue', 1000, 10), ('Widget Red', 1000, 10)
+            INSERT INTO products (name, sku, selling_price, stock)
+            VALUES ('Widget Blue', 'WB-001', 1000, 10), ('Widget Red', 'WR-002', 1000, 10)
         """))
         blue_id = db.session.execute(text(
             "SELECT id FROM products WHERE name = 'Widget Blue'"
@@ -99,3 +99,12 @@ def test_sales_search_is_case_insensitive_and_supports_order_id():
     rows = response.get_json()
     assert len(rows) == 1
     assert rows[0]["order_id"] == "OMB-B"
+
+def test_sales_search_matches_product_sku():
+    client, headers = _client_with_sales()
+
+    response = client.get("/api/v1/sales?limit=20&offset=0&q=wr-002", headers=headers)
+
+    assert response.status_code == 200
+    rows = response.get_json()
+    assert {row["customer_name"] for row in rows} == {"Customer B", "Unrelated"}
