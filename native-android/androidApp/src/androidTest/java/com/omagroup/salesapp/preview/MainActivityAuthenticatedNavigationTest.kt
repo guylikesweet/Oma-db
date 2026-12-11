@@ -7,6 +7,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import okhttp3.mockwebserver.MockResponse
@@ -71,7 +72,7 @@ class MainActivityAuthenticatedNavigationTest {
         composeRule.onNodeWithTag("nav_products").performClick()
         composeRule.onNodeWithText("Catalogue and inventory levels").assertIsDisplayed()
         composeRule.onNodeWithText("Test product").assertIsDisplayed()
-        composeRule.onNodeWithText("SKU: SKU-11 · In stock: 4").assertIsDisplayed()
+        composeRule.onNodeWithText("SKU: SKU-11 · In stock: 4").performScrollTo().assertIsDisplayed()
 
         composeRule.onNodeWithTag("nav_sales").performClick()
         composeRule.onNodeWithText("Orders and recent transactions").assertIsDisplayed()
