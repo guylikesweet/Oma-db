@@ -141,7 +141,7 @@ def update_batch_sales(batch_id, *, add_sale_ids=None, remove_sale_ids=None, com
     return batch
 
 
-def mark_arrived(batch_id):
+def mark_arrived(batch_id, *, commit=True):
     """
     Marks the batch arrived and, using THIS month's rate (the arrival month),
     calculates actual_shipping_cost + total_amount for every sale in it, all at once.
@@ -196,16 +196,17 @@ def mark_arrived(batch_id):
     )
     # record_audit has already posted Annie's arrival update and queued its
     # air/sea-specific push notification in the same transaction.
-    db.session.commit()
-    try:
-        flush_outbox()
-    except Exception:
-        # The outbox remains committed and can be delivered on a later flush.
-        pass
+    if commit:
+        db.session.commit()
+        try:
+            flush_outbox()
+        except Exception:
+            # The outbox remains committed and can be delivered on a later flush.
+            pass
     return batch
 
 
-def mark_unarrived(batch_id, user_id=None):
+def mark_unarrived(batch_id, user_id=None, *, commit=True):
     """Undo an accidental arrival before any sale has been financially settled."""
     batch = ShipmentBatch.query.get(batch_id)
     if not batch:
@@ -263,7 +264,8 @@ def mark_unarrived(batch_id, user_id=None):
         },
     )
 
-    db.session.commit()
+    if commit:
+        db.session.commit()
     return batch
 
 
