@@ -15,6 +15,12 @@ on:
 permissions:
   contents: read
 
+# Push and pull_request both validate the same feature-branch commit. Serialize
+# their emulator jobs so duplicate runs cannot compete for emulator resources.
+concurrency:
+  group: native-android-validation-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   unit:
     name: Shared and Android unit tests
