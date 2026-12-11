@@ -1,8 +1,8 @@
 import hashlib
-from decimal import Decimal
+
+from sqlalchemy import text
 
 from app import create_app, db
-from app.models import Product, Sale, SaleItem, User
 
 
 class TestConfig:
@@ -18,40 +18,49 @@ def _client_with_sales():
     with app.app_context():
         db.create_all()
         token = "sales-search-test-token"
-        db.session.add(User(
-            username="sales-search-user",
-            password_hash="not-used",
-            api_token=hashlib.sha256(token.encode()).hexdigest(),
-            role="staff",
-        ))
-        blue = Product(name="Widget Blue", selling_price=1000, stock=10)
-        red = Product(name="Widget Red", selling_price=1000, stock=10)
-        db.session.add_all([blue, red])
-        db.session.flush()
+        db.session.execute(text("""
+            INSERT INTO users (username, password_hash, api_token, role, is_active)
+            VALUES (:username, :password_hash, :api_token, :role, :is_active)
+        """), {
+            "username": "sales-search-user",
+            "password_hash": "not-used",
+            "api_token": hashlib.sha256(token.encode()).hexdigest(),
+            "role": "staff",
+            "is_active": True,
+        })
+        db.session.execute(text("""
+            INSERT INTO products (name, selling_price, stock)
+            VALUES ('Widget Blue', 1000, 10), ('Widget Red', 1000, 10)
+        """))
+        blue_id = db.session.execute(text(
+            "SELECT id FROM products WHERE name = 'Widget Blue'"
+        )).scalar_one()
+        red_id = db.session.execute(text(
+            "SELECT id FROM products WHERE name = 'Widget Red'"
+        )).scalar_one()
 
         rows = [
-            ("Customer A", "OMB-A", [blue]),
-            ("Customer B", "OMB-B", [blue, red]),
-            ("Customer C", "OMB-C", [blue]),
-            ("Unrelated", "OMB-D", [red]),
+            ("Customer A", "OMB-A", [blue_id]),
+            ("Customer B", "OMB-B", [blue_id, red_id]),
+            ("Customer C", "OMB-C", [blue_id]),
+            ("Unrelated", "OMB-D", [red_id]),
         ]
-        for customer, order_id, products in rows:
-            sale = Sale(
-                order_id=order_id,
-                customer_name=customer,
-                customer_phone="08000000000",
-                customer_address="Test Street",
-                sale_type="preorder",
-                order_status="New",
-                payment_status="Pending",
-                subtotal_amount=Decimal("1000"),
-                total_amount=Decimal("1000"),
-                items=[
-                    SaleItem(product=product, qty=1, unit_price=Decimal("1000"))
-                    for product in products
-                ],
-            )
-            db.session.add(sale)
+        for customer, order_id, product_ids in rows:
+            result = db.session.execute(text("""
+                INSERT INTO sales (
+                    order_id, customer_name, customer_phone, customer_address,
+                    sale_type, order_status, payment_status, subtotal_amount, total_amount
+                ) VALUES (
+                    :order_id, :customer_name, '08000000000', 'Test Street',
+                    'preorder', 'New', 'Pending', 1000, 1000
+                )
+            """), {"order_id": order_id, "customer_name": customer})
+            sale_id = result.lastrowid
+            for product_id in product_ids:
+                db.session.execute(text("""
+                    INSERT INTO sale_items (sale_id, product_id, qty, unit_price)
+                    VALUES (:sale_id, :product_id, 1, 1000)
+                """), {"sale_id": sale_id, "product_id": product_id})
         db.session.commit()
 
     return app.test_client(), {"Authorization": "Bearer sales-search-test-token"}
