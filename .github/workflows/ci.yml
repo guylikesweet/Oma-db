@@ -267,6 +267,8 @@ jobs:
         run: flutter build web --release --dart-define=API_BASE_URL=https://oma-db.onrender.com/api
 
   web-next:
+    permissions:
+      contents: write
     runs-on: ubuntu-24.04
     defaults:
       run:
@@ -304,3 +306,27 @@ jobs:
           name: OmaSales-Next-Web-${{ github.run_number }}
           if-no-files-found: error
           path: web-next/out
+
+      - name: Publish static bundle to migration branch for isolated staging
+        if: github.event_name == 'push' && github.ref == 'refs/heads/native-android-migration'
+        shell: bash
+        run: |
+          set -euo pipefail
+          git fetch origin "$GITHUB_REF_NAME"
+          git switch -C "$GITHUB_REF_NAME" "origin/$GITHUB_REF_NAME"
+          if [ "$(git rev-parse HEAD)" != "$GITHUB_SHA" ]; then
+            echo "A newer source commit exists; its CI run will publish the matching web bundle."
+            exit 0
+          fi
+          rm -rf app/static/next-web
+          mkdir -p app/static/next-web
+          cp -R web-next/out/. app/static/next-web/
+          git add app/static/next-web
+          if git diff --cached --quiet; then
+            echo "Static web bundle is already current."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "build(web): publish Next.js static bundle for staging"
+          git push origin "HEAD:$GITHUB_REF_NAME"
