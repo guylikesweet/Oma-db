@@ -17,7 +17,9 @@ from flask import Blueprint, send_from_directory
 
 webapp_bp = Blueprint("webapp", __name__)
 
-WEBAPP_DIR = os.path.join(os.path.dirname(__file__), "static", "webapp")
+_STATIC_ROOT = os.path.join(os.path.dirname(__file__), "static")
+_USE_NEXT_WEB = os.environ.get("OMA_NEXT_WEB_ENABLED", "").strip().lower() in {"1", "true", "yes"}
+WEBAPP_DIR = os.path.join(_STATIC_ROOT, "next-web" if _USE_NEXT_WEB else "webapp")
 
 
 @webapp_bp.route("/firebase-messaging-sw.js")
