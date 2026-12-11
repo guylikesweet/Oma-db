@@ -59,6 +59,22 @@ test("staff sign-in opens the live workspace and hides administrator navigation"
   await expect(page.getByRole("button", { name: "Annie assistant" })).toHaveCount(0);
 });
 
+test("valid staff session restores after a page reload", async ({ page }) => {
+  await mockApi(page);
+  await signIn(page);
+  expect(await page.evaluate(() => sessionStorage.getItem("oma_web_session_token"))).toBe("test-token");
+  await page.reload();
+  await expect(page.getByText("Business overview")).toBeVisible();
+});
+
+test("sign out clears the browser session token", async ({ page }) => {
+  await mockApi(page);
+  await signIn(page);
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await expect(page.getByLabel("Username")).toBeVisible();
+  expect(await page.evaluate(() => sessionStorage.getItem("oma_web_session_token"))).toBeNull();
+});
+
 test("primary administrator receives owner-only and administration navigation", async ({ page }) => {
   await mockApi(page, admin);
   await signIn(page);
