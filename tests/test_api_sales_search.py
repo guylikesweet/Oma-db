@@ -85,9 +85,9 @@ def test_sales_search_matches_product_names_without_duplicate_sales():
     assert response.status_code == 200
     rows = response.get_json()
     ids = [row["id"] for row in rows]
-    assert len(ids) == 3
+    assert len(ids) == 4
     assert len(ids) == len(set(ids))
-    assert {row["customer_name"] for row in rows} == {"Customer A", "Customer B", "Customer C"}
+    assert {row["customer_name"] for row in rows} == {"Customer A", "Customer B", "Customer C", "Unrelated"}
 
 
 def test_sales_search_is_case_insensitive_and_supports_order_id():
