@@ -90,7 +90,6 @@ jobs:
       - name: Run emulator tests
         uses: reactivecircus/android-emulator-runner@v2
         env:
-          ANDROID_I_WANT_MY_TCG: "yes"
           FCM_API_KEY: ${{ secrets.FCM_API_KEY }}
           FCM_APP_ID: ${{ secrets.FCM_APP_ID }}
           FCM_MESSAGING_SENDER_ID: ${{ secrets.FCM_MESSAGING_SENDER_ID }}
@@ -104,5 +103,13 @@ jobs:
           ram-size: 4096M
           heap-size: 2048M
           emulator-boot-timeout: 900
-          disable-linux-hw-accel: true
-          script: cd native-android && gradle :androidApp:connectedDebugAndroidTest --stacktrace
+          disable-linux-hw-accel: false
+          emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect
+          script: |
+            adb wait-for-device
+            adb shell 'until [[ "$(getprop sys.boot_completed)" == "1" ]]; do sleep 2; done'
+            adb shell settings put global window_animation_scale 0
+            adb shell settings put global transition_animation_scale 0
+            adb shell settings put global animator_duration_scale 0
+            cd native-android
+            gradle :androidApp:connectedDebugAndroidTest --stacktrace
