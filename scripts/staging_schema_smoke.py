@@ -129,7 +129,7 @@ def main() -> None:
                 # Verify an actual hashed JavaScript asset and a client-side deep link
                 # through Flask, not only the Next.js development server.
                 asset_candidates = re.findall(
-                    r'(?:src|href)="([^"]*/webapp/_next/static/[^"]+\\.js[^"]*)"',
+                    r'(?:src|href)="([^"]*/webapp/_next/static/[^"]+\.js[^"]*)"',
                     web_html,
                 )
                 if not asset_candidates:
