@@ -51,7 +51,7 @@ export async function registerBrowserPush(): Promise<void> {
       if (Notification.permission === "granted") {
         new Notification(data.title || payload.notification?.title || "OmaSales", {
           body: data.body || payload.notification?.body || "",
-          icon: "/webapp/icons/Icon-192.png",
+          icon: "/static/logo.png",
           tag: data.notification_id || data.chat_message_id || undefined,
         });
       }
