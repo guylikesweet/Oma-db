@@ -15,10 +15,6 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: native-android-validation-${{ github.ref }}
-  cancel-in-progress: true
-
 jobs:
   unit:
     name: Shared and Android unit tests
