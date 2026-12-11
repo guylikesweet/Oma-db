@@ -95,6 +95,54 @@ def main() -> None:
                 "staging_admin=active "
                 f"record_counts={counts}"
             )
+
+        # Exercise the actual Flask entrypoint and authenticated API on the
+        # isolated staging service whenever the Next.js client is enabled.
+        if os.environ.get("OMA_NEXT_WEB_ENABLED", "").strip().lower() in {"1", "true", "yes"}:
+            from app import create_app
+
+            flask_app = create_app()
+            with flask_app.test_client() as client:
+                web_response = client.get("/webapp/")
+                if web_response.status_code != 200:
+                    raise RuntimeError(
+                        f"Next.js web entrypoint returned HTTP {web_response.status_code}"
+                    )
+                web_html = web_response.get_data(as_text=True)
+                if "OmaSales" not in web_html or "/webapp/_next/" not in web_html:
+                    raise RuntimeError(
+                        "Next.js entrypoint is missing its title or static asset base path"
+                    )
+
+                login_response = client.post(
+                    "/api/v1/auth/login",
+                    json={
+                        "username": username,
+                        "password": os.environ.get("ADMIN_PASSWORD", ""),
+                    },
+                )
+                login_payload = login_response.get_json(silent=True) or {}
+                token = login_payload.get("token")
+                if login_response.status_code != 200 or not token:
+                    raise RuntimeError(
+                        "Staging web smoke could not authenticate the configured administrator"
+                    )
+
+                headers = {"Authorization": f"Bearer {token}"}
+                me_response = client.get("/api/v1/auth/me", headers=headers)
+                dashboard_response = client.get("/api/v1/dashboard", headers=headers)
+                if me_response.status_code != 200 or dashboard_response.status_code != 200:
+                    raise RuntimeError(
+                        "Staging web smoke failed authenticated profile or dashboard API checks"
+                    )
+                me_payload = me_response.get_json(silent=True) or {}
+                if me_payload.get("username") != username:
+                    raise RuntimeError("Staging web smoke authenticated the wrong user")
+
+                print(
+                    "STAGING_WEB_SMOKE_OK "
+                    "web_entrypoint=200 login=200 profile=200 dashboard=200"
+                )
     finally:
         engine.dispose()
 
