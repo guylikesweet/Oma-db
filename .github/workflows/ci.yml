@@ -329,7 +329,7 @@ jobs:
           mkdir -p "$GITHUB_WORKSPACE/app/static/next-web"
           cp -R "$RUNNER_TEMP/oma-next-out/." "$GITHUB_WORKSPACE/app/static/next-web/"
           cd "$GITHUB_WORKSPACE"
-          git add -A app/static/next-web web-next/app/static/next-web
+          git add -A app/static/next-web
           if git diff --cached --quiet; then
             echo "Static web bundle is already current."
             exit 0
