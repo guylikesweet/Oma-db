@@ -119,3 +119,9 @@ tbody tr:hover { background:#f8fbf9; }
 .status-form { display:grid; gap:6px; min-width:150px; }
 .status-form select,.status-form input { width:100%; min-width:120px; border:1px solid #dfe8e2; border-radius:8px; padding:7px 8px; font-size:10px; background:white; }
 .status-form .text-button { text-align:left; padding-left:0; }
+
+.file-button { position:relative; display:inline-flex; align-items:center; }
+.file-button input { position:absolute; width:1px; height:1px; opacity:0; overflow:hidden; }
+.chat-photo { display:block; max-width:min(100%,420px); max-height:360px; object-fit:contain; border-radius:12px; margin-top:10px; }
+.annie-message { border-color:#c8e4d4; background:#f3faf5; }
+.rate-pills { display:flex; flex-wrap:wrap; gap:8px; margin-top:14px; }
