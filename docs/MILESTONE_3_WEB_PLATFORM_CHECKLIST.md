@@ -80,3 +80,17 @@ The new web client must reach functional parity with the accepted native Android
 - `mobile/lib/data/api_client.dart` is the existing Flutter API client. The Flask API already exposes the major staff operations under `/api/v1/*`.
 - `.github/workflows/build-oma-web.yml` currently builds Flutter Web and commits its compiled bundle only on `main`. It must be replaced or safely gated before any production transition so it cannot overwrite the Next.js bundle.
 - No React/Next.js application source existed on the migration branch at the start of Milestone 3.
+
+## Implementation snapshot — 11 December 2026 (not acceptance)
+
+The migration branch now contains a Next.js 15 / React 19 / TypeScript static-export application in `web-next/`, with a Flask-served bundle in `app/static/next-web/`. The source implementation includes staff sign-in/session restore/logout, role-aware navigation, dashboard, product catalogue and stock history, landed-cost calculator, multi-line sale entry with customer delivery details, payment ledger and server-generated receipt downloads, shipping rates and settlement, shipment batches and per-item discount input, ready-delivery selection and consolidation suggestions, delivery status/evidence/history and label preparation, reports with CSV/print, chat attachments/reactions/replies/edit/delete and polling, private Annie chat, settings, profile and staff administration.
+
+The following are still open and must not be represented as accepted:
+- Browser regression tests have been added, but the CI run must pass before they count as evidence.
+- The web sales list still uses a bounded 300-record request rather than complete cursor pagination/customer history.
+- Batch creation still asks staff to enter sale IDs and item-discount JSON manually; it needs a safer selectable eligible-sale/item review workflow and detailed batch/arrival settlement validation.
+- Browser offline sale queue/account isolation and browser push registration/routing are not implemented.
+- Full API authorization/role matrix, sensitive-action verification, security/XSS review, accessibility and responsive viewport checks remain unverified.
+- Staging currently has no real sales/payment/batch/delivery/chat records, so its existing read-only smoke test does not validate financial or operational writes.
+- The current live staging deploy predates the latest web feature commits. Do not claim the latest UI is deployed until Render reports a live deploy for the current branch head and the staging smoke checks pass.
+- Production remains on the existing Flutter web client. No production cutover, Flutter retirement, APK build, or merge to `main` is authorized by this implementation work.
