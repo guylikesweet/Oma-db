@@ -304,6 +304,14 @@ jobs:
           test -d out/_next/static
           grep -q "/webapp/_next/" out/index.html
 
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Run web browser regression tests
+        env:
+          CI: "true"
+        run: npm run test:e2e
+
       - name: Upload web preview artifact
         uses: actions/upload-artifact@v4
         with:
