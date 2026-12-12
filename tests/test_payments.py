@@ -503,3 +503,44 @@ def test_delivery_status_replay_and_repeated_transition_do_not_duplicate_history
             Delivery.STATUS_DELIVERED, Delivery.STATUS_RETURNED,
         ]
         assert events[-1].note == "Recipient unavailable at the delivery address."
+
+
+def test_delivery_creation_replay_does_not_assign_a_sale_twice(monkeypatch):
+    import app.api as api
+    from app import db
+    from app.models import Delivery, Sale
+
+    client, staff_headers, sale_ids, _admin_headers = _payment_api_client()
+    sale_id = sale_ids[0]
+    with client.application.app_context():
+        sale = db.session.get(Sale, sale_id)
+        sale.shipping_payment_settled = True
+        db.session.commit()
+
+    monkeypatch.setattr(api, "record_audit", lambda *args, **kwargs: None)
+    monkeypatch.setattr(api, "_delivery_json", lambda delivery: {"id": delivery.id, "status": delivery.status})
+    monkeypatch.setattr(api, "flush_outbox", lambda: 0)
+    payload = {
+        "operation_id": "delivery-create-replay-001",
+        "sale_ids": [sale_id],
+        "method": "Dispatch",
+        "delivery_address": "Test address",
+    }
+    first = client.post("/api/v1/deliveries", headers=staff_headers, json=payload)
+    replay = client.post("/api/v1/deliveries", headers=staff_headers, json=payload)
+    assert first.status_code == replay.status_code == 201
+    assert first.get_json() == replay.get_json()
+    delivery_id = first.get_json()["id"]
+
+    different_operation = client.post(
+        "/api/v1/deliveries",
+        headers=staff_headers,
+        json={**payload, "operation_id": "delivery-create-replay-002"},
+    )
+    assert different_operation.status_code == 400
+    assert "already assigned" in different_operation.get_json()["error"]
+
+    with client.application.app_context():
+        assert Delivery.query.filter_by(id=delivery_id).count() == 1
+        assert Delivery.query.count() == 1
+        assert db.session.get(Sale, sale_id).delivery_id == delivery_id
