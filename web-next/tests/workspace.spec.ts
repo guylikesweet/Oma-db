@@ -426,3 +426,18 @@ test("legacy plaintext offline records are encrypted when the staff account open
   expect(stored).not.toContain("08012345678");
   expect(stored).toContain('"encrypted":true');
 });
+
+
+test("forbidden administrator API response is shown without clearing the authenticated session", async ({ page }) => {
+  await mockApi(page, admin);
+  await page.route("**/api/v1/users", route => route.fulfill({
+    status: 403,
+    contentType: "application/json",
+    body: JSON.stringify({ error: "Administrator access required." }),
+  }));
+  await signIn(page);
+  await page.getByRole("button", { name: "Staff" }).click();
+  await expect(page.getByText("Administrator access required.")).toBeVisible();
+  expect(await page.evaluate(() => sessionStorage.getItem("oma_web_session_token"))).toBe("test-token");
+  await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
+});
