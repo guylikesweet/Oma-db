@@ -225,6 +225,7 @@ def _payment_api_client():
 
     app = create_app(PaymentApiTestConfig)
     token = "payment-route-staff-token"
+    admin_token = "payment-route-admin-token"
     with app.app_context():
         db.create_all()
         # SQLite does not autoincrement a BIGINT primary key like PostgreSQL
@@ -244,6 +245,10 @@ def _payment_api_client():
             INSERT INTO users (username, password_hash, api_token, role, is_active)
             VALUES ('payment-route-staff', 'unused', :token_hash, 'staff', TRUE)
         """), {"token_hash": hashlib.sha256(token.encode()).hexdigest()})
+        db.session.execute(text("""
+            INSERT INTO users (username, password_hash, api_token, role, is_active, is_primary_admin)
+            VALUES ('payment-route-admin', 'unused', :token_hash, 'admin', TRUE, TRUE)
+        """), {"token_hash": hashlib.sha256(admin_token.encode()).hexdigest()})
         db.session.execute(text("""
             INSERT INTO users (username, password_hash, role, is_active, is_system)
             VALUES ('annie-system', 'unused', 'staff', TRUE, TRUE)
@@ -268,10 +273,10 @@ def _payment_api_client():
             """), {"sale_id": sale_id, "product_id": product_id})
             sale_ids.append(sale_id)
         db.session.commit()
-    return app.test_client(), {"Authorization": "Bearer " + token}, sale_ids
+    return app.test_client(), {"Authorization": "Bearer " + token}, sale_ids, {"Authorization": "Bearer " + admin_token}
 
 def test_payment_api_enforces_minimum_duplicate_scope_overpayment_precision_and_stage_cap():
-    client, headers, sale_ids = _payment_api_client()
+    client, headers, sale_ids, _admin_headers = _payment_api_client()
     first_sale, second_sale = sale_ids
 
     too_small = client.post(f"/api/v1/sales/{first_sale}/payments", headers=headers, json={
@@ -325,3 +330,63 @@ def test_payment_api_enforces_minimum_duplicate_scope_overpayment_precision_and_
     })
     assert fourth_stage.status_code == 400
     assert "maximum of three active payment stages" in fourth_stage.get_json()["error"]
+
+
+def test_payment_void_requires_admin_reason_and_preserves_audited_history():
+    from app import db
+    from app.models import AuditLog, SalePayment
+
+    client, staff_headers, sale_ids, admin_headers = _payment_api_client()
+    sale_id = sale_ids[0]
+    payment = client.post(
+        f"/api/v1/sales/{sale_id}/payments",
+        headers=staff_headers,
+        json={
+            "amount": "5000.00",
+            "transaction_reference": "PAY-VOID-REF-001",
+            "session_id": "PAY-VOID-SESSION-001",
+            "verification_confirmed": True,
+        },
+    )
+    assert payment.status_code == 201
+    payment_id = payment.get_json()["payment"]["id"]
+
+    denied = client.post(
+        f"/api/v1/sales/{sale_id}/payments/{payment_id}/void",
+        headers=staff_headers,
+        json={"reason": "Incorrect entry made"},
+    )
+    assert denied.status_code == 403
+
+    short_reason = client.post(
+        f"/api/v1/sales/{sale_id}/payments/{payment_id}/void",
+        headers=admin_headers,
+        json={"reason": "mistake"},
+    )
+    assert short_reason.status_code == 400
+
+    voided = client.post(
+        f"/api/v1/sales/{sale_id}/payments/{payment_id}/void",
+        headers=admin_headers,
+        json={"reason": "Bank transfer was matched to the wrong customer order."},
+    )
+    assert voided.status_code == 200
+    payload = voided.get_json()
+    assert payload["amount_paid"] == 0
+    assert payload["outstanding"] == 20000
+    assert payload["payment_status"] == "Pending"
+
+    repeated = client.post(
+        f"/api/v1/sales/{sale_id}/payments/{payment_id}/void",
+        headers=admin_headers,
+        json={"reason": "Attempted a second correction."},
+    )
+    assert repeated.status_code == 409
+
+    with client.application.app_context():
+        stored = db.session.get(SalePayment, payment_id)
+        assert stored is not None
+        assert stored.voided_at is not None
+        assert stored.void_reason == "Bank transfer was matched to the wrong customer order."
+        audit = AuditLog.query.filter_by(action="sale.payment.voided", target_id=str(sale_id)).one()
+        assert "wrong customer order" in audit.details_json
