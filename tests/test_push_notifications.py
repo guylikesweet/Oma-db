@@ -1,4 +1,5 @@
 import hashlib
+from datetime import datetime, timedelta
 
 import pytest
 from sqlalchemy import text
@@ -149,3 +150,89 @@ def test_outbox_keeps_notifications_pending_when_firebase_is_not_configured(push
         assert row.status == "pending"
         assert row.attempts == 0
         assert row.data_json["batch_id"] == "17"
+
+
+def _queue_staff_notification(push_app):
+    staff_id = db.session.execute(text("SELECT id FROM users WHERE username='push-staff'")).scalar_one()
+    push_notifications.queue_user_notification(
+        staff_id, event_type="batch_arrival", title="Shipment arrived",
+        body="The shipment is ready.", data={"batch_id": "17", "type": "batch_arrival"},
+    )
+    return staff_id
+
+
+def test_outbox_retries_transient_failures_and_marks_row_failed_at_attempt_limit(push_app, monkeypatch):
+    from firebase_admin import messaging
+
+    monkeypatch.setattr(push_notifications, "_firebase", lambda: object())
+    monkeypatch.setattr(messaging, "send", lambda message, app=None: (_ for _ in ()).throw(RuntimeError("temporary FCM outage")))
+    with push_app.app_context():
+        staff_id = _queue_staff_notification(push_app)
+        db.session.add(PushDevice(user_id=staff_id, token="retry-token", platform="android", enabled=True))
+        db.session.commit()
+
+        for expected_attempt in range(1, push_notifications.MAX_ATTEMPTS + 1):
+            assert push_notifications.flush_outbox() == 0
+            db.session.expire_all()
+            row = NotificationOutbox.query.one()
+            assert row.attempts == expected_attempt
+            assert row.last_error == "temporary FCM outage"
+            assert row.status == ("failed" if expected_attempt == push_notifications.MAX_ATTEMPTS else "pending")
+
+
+def test_outbox_marks_notification_sent_when_one_device_accepts_even_if_another_fails(push_app, monkeypatch):
+    from firebase_admin import messaging
+
+    monkeypatch.setattr(push_notifications, "_firebase", lambda: object())
+    def send(message, app=None):
+        if message.token == "bad-token":
+            raise RuntimeError("one device rejected")
+        return "accepted"
+    monkeypatch.setattr(messaging, "send", send)
+    with push_app.app_context():
+        staff_id = _queue_staff_notification(push_app)
+        db.session.add_all([
+            PushDevice(user_id=staff_id, token="bad-token", platform="android", enabled=True),
+            PushDevice(user_id=staff_id, token="good-token", platform="android", enabled=True),
+        ])
+        db.session.commit()
+
+        assert push_notifications.flush_outbox() == 1
+        row = NotificationOutbox.query.one()
+        assert row.status == "sent"
+        assert row.attempts == 0
+        assert row.last_error == "one device rejected"
+
+
+def test_outbox_disables_unregistered_device_and_keeps_row_retryable(push_app, monkeypatch):
+    from firebase_admin import messaging
+
+    monkeypatch.setattr(push_notifications, "_firebase", lambda: object())
+    monkeypatch.setattr(messaging, "send", lambda message, app=None: (_ for _ in ()).throw(messaging.UnregisteredError("unregistered")))
+    with push_app.app_context():
+        staff_id = _queue_staff_notification(push_app)
+        device = PushDevice(user_id=staff_id, token="expired-token", platform="android", enabled=True)
+        db.session.add(device)
+        db.session.commit()
+
+        assert push_notifications.flush_outbox() == 0
+        db.session.refresh(device)
+        row = NotificationOutbox.query.one()
+        assert device.enabled is False
+        assert row.status == "pending"
+        assert row.attempts == 1
+
+
+def test_outbox_expires_old_pending_notifications_without_attempting_delivery(push_app, monkeypatch):
+    monkeypatch.setattr(push_notifications, "_firebase", lambda: object())
+    with push_app.app_context():
+        _queue_staff_notification(push_app)
+        row = NotificationOutbox.query.one()
+        row.created_at = datetime.utcnow() - push_notifications.PENDING_EXPIRY - timedelta(seconds=1)
+        db.session.commit()
+
+        assert push_notifications.flush_outbox() == 0
+        db.session.expire_all()
+        row = NotificationOutbox.query.one()
+        assert row.status == "expired"
+        assert row.attempts == 0
