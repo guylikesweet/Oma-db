@@ -94,10 +94,4 @@ dependencies {
     androidTestImplementation("androidx.test.espresso:espresso-core:3.7.0")
     androidTestImplementation("androidx.compose.ui:ui-test-junit4")
 }
-// Robolectric fetches its instrumented Android SDK jars at test runtime. Use the
-// Google-hosted Maven Central mirror to avoid intermittent Maven Central fetch failures
-// on CI; this affects test dependencies only, not application runtime dependencies.
-tasks.withType<Test>().configureEach {
-    systemProperty("robolectric.dependency.repo.url", "https://maven-central.storage-download.googleapis.com/maven2/")
-    systemProperty("robolectric.dependency.repo.id", "google-maven-central")
-}
+// Keep Robolectric SDK artifact downloads on Maven Central directly. The Google storage mirror\n// intermittently fails from GitHub-hosted runners during Robolectric test setup.\ntasks.withType<Test>().configureEach {\n    systemProperty("robolectric.dependency.repo.url", "https://repo.maven.apache.org/maven2/")\n    systemProperty("robolectric.dependency.repo.id", "maven-central")\n}\n
