@@ -298,7 +298,7 @@ private fun OmaSalesNative(api: OmaApi, activity: FragmentActivity, darkTheme: B
                                     }) { Text("Sign out", color = MaterialTheme.colorScheme.primary) }
                                 }
                                 if(!api.writesAllowed()) Text(
-                                    "READ-ONLY PREVIEW · Production records are protected. Configure a staging API before testing changes.",
+                                    "READ-ONLY PREVIEW · Production records are protected. Configure an approved API base URL before testing changes.",
                                     Modifier.fillMaxWidth().background(Color(0xFFFFF1E5)).padding(horizontal = 14.dp, vertical = 9.dp),
                                     color = Color(0xFF8A4A12), fontSize = 10.sp, fontWeight = FontWeight.SemiBold
                                 )
