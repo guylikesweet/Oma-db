@@ -37,6 +37,7 @@ def test_staff_cannot_access_admin_only_api_mutations():
         ("GET", "/api/v1/users", {}),
         ("GET", "/api/v1/audit", {}),
         ("GET", "/api/v1/annie/private-chat", {}),
+        ("GET", "/api/v1/chat/diagnostic", {}),
         ("POST", "/api/v1/annie/private-chat", {"content": "attempt private prompt"}),
         ("POST", "/api/v1/products/cost-calculator", {"supplier_cost": 1000}),
         ("POST", "/api/v1/settings", {}),
@@ -83,3 +84,75 @@ def test_staff_product_response_does_not_disclose_internal_cost_or_profit():
     assert product["landed_cost"] is None
     assert product["gross_profit"] is None
     assert product["gross_margin_percent"] is None
+
+
+
+def test_staff_self_update_cannot_escalate_role_or_admin_flags():
+    client, headers = _staff_client()
+
+    response = client.patch(
+        "/api/v1/users/1",
+        headers=headers,
+        json={
+            "operation_id": "staff-self-escalation",
+            "role": "admin",
+            "is_admin": True,
+            "is_primary_admin": True,
+            "is_active": False,
+        },
+    )
+
+    assert response.status_code == 200
+    with client.application.app_context():
+        row = db.session.execute(
+            text("SELECT role, is_active FROM users WHERE username = 'permission-staff'")
+        ).one()
+        assert row.role == "staff"
+        assert row.is_active is True
+
+
+def test_staff_cannot_edit_another_users_account():
+    client, headers = _staff_client()
+    with client.application.app_context():
+        db.session.execute(text("""
+            INSERT INTO users (username, password_hash, role, is_active)
+            VALUES ('permission-other', 'unused', 'staff', TRUE)
+        """))
+        db.session.commit()
+        other_id = db.session.execute(
+            text("SELECT id FROM users WHERE username = 'permission-other'")
+        ).scalar_one()
+
+    response = client.patch(
+        f"/api/v1/users/{other_id}",
+        headers=headers,
+        json={"operation_id": "staff-edit-other", "username": "changed-by-staff"},
+    )
+
+    assert response.status_code == 403
+    with client.application.app_context():
+        username = db.session.execute(
+            text("SELECT username FROM users WHERE id = :user_id"),
+            {"user_id": other_id},
+        ).scalar_one()
+        assert username == "permission-other"
+
+
+def test_sensitive_media_and_document_routes_require_bearer_authentication():
+    client, _ = _staff_client()
+    protected_gets = [
+        "/api/v1/products/1/image",
+        "/api/v1/chat/messages/1/attachment",
+        "/api/v1/chat/messages/1/audio",
+        "/api/v1/sales/1/receipt.pdf",
+        "/api/v1/sales/1/invoice.pdf",
+        "/api/v1/deliveries/1/label.pdf",
+        "/api/v1/users/1/avatar",
+    ]
+
+    for path in protected_gets:
+        response = client.get(path)
+        assert response.status_code == 401, (
+            f"Unauthenticated request unexpectedly reached {path}: "
+            f"{response.status_code} {response.get_data(as_text=True)}"
+        )
