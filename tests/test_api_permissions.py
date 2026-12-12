@@ -3,6 +3,7 @@ import hashlib
 from sqlalchemy import text
 
 from app import create_app, db
+from app.models import ChatMessage
 
 
 class TestConfig:
@@ -90,8 +91,13 @@ def test_staff_product_response_does_not_disclose_internal_cost_or_profit():
 def test_staff_self_update_cannot_escalate_role_or_admin_flags():
     client, headers = _staff_client()
 
+    with client.application.app_context():
+        staff_id = db.session.execute(
+            text("SELECT id FROM users WHERE username = 'permission-staff'")
+        ).scalar_one()
+
     response = client.patch(
-        "/api/v1/users/1",
+        f"/api/v1/users/{staff_id}",
         headers=headers,
         json={
             "operation_id": "staff-self-escalation",
@@ -140,14 +146,29 @@ def test_staff_cannot_edit_another_users_account():
 
 def test_sensitive_media_and_document_routes_require_bearer_authentication():
     client, _ = _staff_client()
+    with client.application.app_context():
+        staff_id = db.session.execute(
+            text("SELECT id FROM users WHERE username = 'permission-staff'")
+        ).scalar_one()
+        message = ChatMessage(
+            sender_user_id=staff_id,
+            content="",
+            audio_data=b"test-audio",
+            audio_mimetype="audio/wav",
+            audio_filename="voice.wav",
+        )
+        db.session.add(message)
+        db.session.commit()
+        message_id = message.id
+
     protected_gets = [
         "/api/v1/products/1/image",
         "/api/v1/chat/messages/1/attachment",
-        "/api/v1/chat/messages/1/audio",
         "/api/v1/sales/1/receipt.pdf",
         "/api/v1/sales/1/invoice.pdf",
         "/api/v1/deliveries/1/label.pdf",
         "/api/v1/users/1/avatar",
+        f"/api/v1/chat/messages/{message_id}/audio",
     ]
 
     for path in protected_gets:
