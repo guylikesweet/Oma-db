@@ -51,7 +51,7 @@ test("staff operational views have no WCAG A/AA accessibility violations", async
   test.setTimeout(120_000);
   await mockApi(page);
   await signIn(page);
-  const tabs = ["Products", "Sales", "Payments", "Shipping", "Shipment batches", "Deliveries", "Reports", "Team chat", "Notifications"];
+  const tabs = ["My profile", "Products", "Sales", "Payments", "Shipping", "Shipment batches", "Deliveries", "Reports", "Team chat", "Notifications", "Settings"];
   for (const tab of tabs) {
     await page.getByRole("button", { name: new RegExp(tab + "$") }).click();
     await expect(page.locator(".welcome h1")).toBeVisible();
@@ -80,7 +80,7 @@ test("critical operational views have no horizontal overflow at phone tablet and
   test.setTimeout(120_000);
   await mockApi(page);
   await signIn(page);
-  for (const tab of ["Products", "Sales", "Payments", "Shipping", "Shipment batches", "Deliveries", "Reports", "Team chat"]) {
+  for (const tab of ["My profile", "Products", "Sales", "Payments", "Shipping", "Shipment batches", "Deliveries", "Reports", "Team chat", "Settings"]) {
     await page.getByRole("button", { name: new RegExp(tab + "$") }).click();
     for (const width of [375, 768, 1440]) {
       await page.setViewportSize({ width, height: 900 });
