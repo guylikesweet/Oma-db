@@ -209,3 +209,91 @@ def test_voided_only_payment_does_not_unlock_order_receipt():
         payments=[SimpleNamespace(amount=Decimal("11000"), voided_at=datetime(2026, 11, 29))],
     )
     assert receipt_block_reason(sale) == "A receipt is available after the first verified payment is recorded."
+
+class PaymentApiTestConfig:
+    SECRET_KEY = "payment-api-test-secret"
+    SQLALCHEMY_DATABASE_URI = "sqlite:///:memory:"
+    SQLALCHEMY_TRACK_MODIFICATIONS = False
+    TESTING = True
+    RATELIMIT_ENABLED = False
+
+
+def _payment_api_client():
+    import hashlib
+    from app import create_app, db
+    from app.models import Product, Sale, SaleItem, User
+
+    app = create_app(PaymentApiTestConfig)
+    token = "payment-route-staff-token"
+    with app.app_context():
+        db.create_all()
+        user = User(username="payment-route-staff", password_hash="unused",
+                    api_token=hashlib.sha256(token.encode()).hexdigest(), role="staff", is_active=True)
+        product = Product(name="Preorder item", sku="PAY-001", supplier_cost=Decimal("4000"), selling_price=Decimal("20000"), stock=0)
+        db.session.add_all([user, product])
+        db.session.flush()
+        sale_ids = []
+        for suffix in ("A", "B"):
+            sale = Sale(order_id="OMB-PAY-" + suffix, customer_name="Payment customer " + suffix,
+                        customer_phone="08000000000", customer_address="Test address",
+                        sale_type="preorder", order_status="New", payment_status="Pending",
+                        subtotal_amount=Decimal("20000"), total_amount=Decimal("20000"))
+            sale.items.append(SaleItem(product=product, qty=1, unit_price=Decimal("20000"),
+                                       supplier_cost=Decimal("4000"), packing_cost=Decimal("500")))
+            db.session.add(sale)
+            db.session.flush()
+            sale_ids.append(sale.id)
+        db.session.commit()
+    return app.test_client(), {"Authorization": "Bearer " + token}, sale_ids
+
+
+def test_payment_api_enforces_minimum_duplicate_scope_overpayment_precision_and_stage_cap():
+    client, headers, sale_ids = _payment_api_client()
+    first_sale, second_sale = sale_ids
+
+    too_small = client.post(f"/api/v1/sales/{first_sale}/payments", headers=headers, json={
+        "amount": "4000.00", "transaction_reference": "PAY-REF-LOW",
+        "session_id": "PAY-SESSION-LOW", "verification_confirmed": True,
+    })
+    assert too_small.status_code == 400
+    assert "at least ₦5,000" in too_small.get_json()["error"]
+
+    payload = {
+        "amount": "5000.00", "transaction_reference": "PAY-REF-001",
+        "session_id": "PAY-SESSION-001", "verification_confirmed": True,
+    }
+    created = client.post(f"/api/v1/sales/{first_sale}/payments", headers=headers, json=payload)
+    assert created.status_code == 201
+    duplicate = client.post(f"/api/v1/sales/{first_sale}/payments", headers=headers, json=payload)
+    assert duplicate.status_code == 200
+    assert duplicate.get_json()["duplicate"] is True
+
+    cross_sale_duplicate = client.post(f"/api/v1/sales/{second_sale}/payments", headers=headers, json=payload)
+    assert cross_sale_duplicate.status_code == 409
+    assert "already been used" in cross_sale_duplicate.get_json()["error"]
+
+    bad_precision = client.post(f"/api/v1/sales/{first_sale}/payments", headers=headers, json={
+        "amount": "1.001", "transaction_reference": "PAY-REF-PRECISION",
+        "verification_confirmed": True,
+    })
+    assert bad_precision.status_code == 400
+
+    overpayment = client.post(f"/api/v1/sales/{first_sale}/payments", headers=headers, json={
+        "amount": "15000.01", "transaction_reference": "PAY-REF-OVER",
+        "verification_confirmed": True,
+    })
+    assert overpayment.status_code == 400
+    assert "outstanding product balance" in overpayment.get_json()["error"]
+
+    for index in (2, 3):
+        response = client.post(f"/api/v1/sales/{first_sale}/payments", headers=headers, json={
+            "amount": "5000.00", "transaction_reference": f"PAY-REF-{index:03d}",
+            "session_id": f"PAY-SESSION-{index:03d}", "verification_confirmed": True,
+        })
+        assert response.status_code == 201
+    fourth_stage = client.post(f"/api/v1/sales/{first_sale}/payments", headers=headers, json={
+        "amount": "1000.00", "transaction_reference": "PAY-REF-004",
+        "verification_confirmed": True,
+    })
+    assert fourth_stage.status_code == 400
+    assert "maximum of three active payment stages" in fourth_stage.get_json()["error"]
