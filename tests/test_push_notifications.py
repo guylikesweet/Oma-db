@@ -289,10 +289,13 @@ def test_delivery_audit_event_enqueues_safe_change_notification(push_app):
         )
         db.session.commit()
 
+        # Delivery audit updates are broadcast through Annie's durable chat
+        # message so the team receives one actionable notification, not two.
         rows = NotificationOutbox.query.filter_by(
-            target_user_id=staff_id, event_type="delivery_change"
+            target_user_id=staff_id, event_type="chat_message"
         ).all()
         assert len(rows) == 1
-        assert rows[0].title == "Delivery status changed"
-        assert rows[0].data_json["action"] == "delivery.status"
-        assert rows[0].data_json["target_id"] == "71"
+        assert rows[0].title == "Annie"
+        assert "Delivery #71 changed from Out for Delivery to Returned." in rows[0].body
+        assert rows[0].data_json["type"] == "chat_message"
+        assert rows[0].data_json["reply_to_id"] == ""
