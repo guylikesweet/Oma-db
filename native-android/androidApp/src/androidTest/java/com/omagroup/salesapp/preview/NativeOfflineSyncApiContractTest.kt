@@ -90,6 +90,28 @@ class NativeOfflineSyncApiContractTest {
     }
 
     @Test
+    fun offlineSnapshotsRemainIndependentAcrossStaffAccountSwitches() {
+        NativeOfflineStore.saveSnapshot(context, JSONObject().put("owner_user_id", 42).put("sales", org.json.JSONArray().put(JSONObject().put("id", 420))))
+        NativeOfflineStore.saveSnapshot(context, JSONObject().put("owner_user_id", 43).put("sales", org.json.JSONArray().put(JSONObject().put("id", 430))))
+
+        assertEquals(420, NativeOfflineStore.snapshot(context, 42).getJSONArray("sales").getJSONObject(0).getInt("id"))
+        assertEquals(430, NativeOfflineStore.snapshot(context, 43).getJSONArray("sales").getJSONObject(0).getInt("id"))
+    }
+
+    @Test
+    fun identicalOperationIdsDoNotSuppressDifferentStaffAccountsOfflineSales() {
+        val first = JSONObject().put("operation_id", "shared-operation-id-01").put("customer_name", "Staff A")
+        val second = JSONObject().put("operation_id", "shared-operation-id-01").put("customer_name", "Staff B")
+        NativeOfflineStore.enqueueSale(context, first, ownerUserId = 42)
+        NativeOfflineStore.enqueueSale(context, second, ownerUserId = 43)
+
+        val queue = NativeOfflineStore.queue(context)
+        assertEquals(2, queue.length())
+        assertEquals(42, queue.getJSONObject(0).getInt("owner_user_id"))
+        assertEquals(43, queue.getJSONObject(1).getInt("owner_user_id"))
+    }
+
+    @Test
     fun offlineSyncCursorAndChangeFeedAreScopedPerStaffAccount() {
         NativeOfflineStore.saveCursor(context, 12L, ownerUserId = 42)
         NativeOfflineStore.saveCursor(context, 29L, ownerUserId = 43)
