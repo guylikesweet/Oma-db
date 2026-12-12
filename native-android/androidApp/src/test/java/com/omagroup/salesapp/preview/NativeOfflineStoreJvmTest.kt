@@ -67,14 +67,14 @@ class NativeOfflineStoreJvmTest {
 
 
 
-    private fun syncServer(replayStatus: Int): MockWebServer {
+    private fun syncServer(replayStatus: Int, currentUserId: Int = 42): MockWebServer {
         val server = MockWebServer()
         server.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse {
                 val path = request.path?.substringBefore("?")
                 return when {
                     path == "/api/v1/auth/me" ->
-                        MockResponse().setHeader("Content-Type", "application/json").setBody("""{"id":42}""")
+                        MockResponse().setHeader("Content-Type", "application/json").setBody("""{"id":$currentUserId}""")
                     path == "/api/v1/sales" && request.method == "POST" ->
                         MockResponse().setResponseCode(replayStatus)
                             .setHeader("Content-Type", "application/json")
@@ -222,6 +222,40 @@ class NativeOfflineStoreJvmTest {
             assertEquals(2, feedRequests)
         } finally {
             server.shutdown()
+        }
+    }
+
+
+
+    @Test
+    fun accountSwitchMarksAnotherStaffMembersQueuedSaleAndNeverPostsIt() {
+        val server = syncServer(replayStatus = 201, currentUserId = 43)
+        try {
+            NativeOfflineStore.enqueueSale(
+                context,
+                JSONObject().put("operation_id", "offline-account-mismatch-001").put("customer_name", "Account 42 sale"),
+                ownerUserId = 42
+            )
+            val api = OmaApi(
+                context,
+                server.url("/api").toString().removeSuffix("/"),
+                tokenProvider = { "account-43-token" },
+                sessionClearer = {}
+            )
+
+            val result = runBlocking { NativeOfflineSync.run(context, api) }
+
+            assertEquals(0, result.pendingSales)
+            assertEquals(1, result.conflicts)
+            assertEquals(1, NativeOfflineStore.conflictCount(context))
+            assertEquals("account_mismatch", NativeOfflineStore.queue(context).getJSONObject(0).getString("status"))
+            assertEquals("/api/v1/auth/me", server.takeRequest().path)
+            val next = server.takeRequest()
+            assertEquals("GET", next.method)
+            assertTrue(next.path!!.startsWith("/api/v1/sync"))
+        } finally {
+            server.shutdown()
+            NativeOfflineStore.saveQueue(context, JSONArray())
         }
     }
 
