@@ -469,7 +469,7 @@ def test_delivery_status_replay_and_repeated_transition_do_not_duplicate_history
     same_status = update("Out for Delivery", "delivery-status-002")
     assert first.status_code == same_status.status_code == 200
 
-    missing_proof = update("Delivered", "delivery-status-003")
+    missing_proof = update("Delivered", "delivery-status-003", recipient_name="Ada Customer")
     assert missing_proof.status_code == 400
     assert "Proof of delivery" in missing_proof.get_json()["error"]
 
