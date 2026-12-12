@@ -265,6 +265,23 @@ def test_chat_audio_media_token_is_message_bound_and_expires(monkeypatch):
     assert valid_audio.data == b"test-audio"
     assert valid_audio.headers["Cache-Control"] == "private, no-store"
 
+    # A signed URL must stop working immediately if its issuing account is disabled.
+    with client.application.app_context():
+        db.session.execute(
+            text("UPDATE users SET is_active = FALSE WHERE id = :user_id"),
+            {"user_id": staff_id},
+        )
+        db.session.commit()
+    revoked_audio = client.get(media_url)
+    assert revoked_audio.status_code == 401
+    assert "no longer valid" in revoked_audio.get_json()["error"].lower()
+    with client.application.app_context():
+        db.session.execute(
+            text("UPDATE users SET is_active = TRUE WHERE id = :user_id"),
+            {"user_id": staff_id},
+        )
+        db.session.commit()
+
     import itsdangerous.timed
     original_time = itsdangerous.timed.time.time
     monkeypatch.setattr(itsdangerous.timed.time, "time", lambda: original_time() + 301)
