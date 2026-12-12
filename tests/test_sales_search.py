@@ -18,20 +18,26 @@ def test_sales_search_filters_before_pagination_and_deduplicates_joined_items():
     raw_token = "sales-search-test-token"
     with app.app_context():
         db.create_all()
-        user = User(
+        # Use Core inserts so the production ORM change-feed listeners do not
+        # depend on PostgreSQL BIGSERIAL behavior in this SQLite unit test.
+        db.session.execute(User.__table__.insert().values(
             username="search-tester",
             password_hash="test-hash",
             api_token=hashlib.sha256(raw_token.encode()).hexdigest(),
             role=User.ROLE_STAFF,
             is_active=True,
-        )
-        needle_a = Product(name="Needlepoint Tote", sku="NEEDLE-A", stock=5)
-        needle_b = Product(name="Needlepoint Pouch", sku="NEEDLE-B", stock=5)
-        ordinary = Product(name="Plain Shirt", sku="PLAIN-1", stock=5)
-        db.session.add_all([user, needle_a, needle_b, ordinary])
-        db.session.flush()
+        ))
+        needle_a = db.session.execute(Product.__table__.insert().values(
+            name="Needlepoint Tote", sku="NEEDLE-A", stock=5
+        ).returning(Product.id)).scalar_one()
+        needle_b = db.session.execute(Product.__table__.insert().values(
+            name="Needlepoint Pouch", sku="NEEDLE-B", stock=5
+        ).returning(Product.id)).scalar_one()
+        ordinary = db.session.execute(Product.__table__.insert().values(
+            name="Plain Shirt", sku="PLAIN-1", stock=5
+        ).returning(Product.id)).scalar_one()
 
-        matching = Sale(
+        matching = db.session.execute(Sale.__table__.insert().values(
             order_id="OMB-NEEDLE",
             customer_name="Ada",
             customer_phone="08012345678",
@@ -42,25 +48,25 @@ def test_sales_search_filters_before_pagination_and_deduplicates_joined_items():
             total_amount=Decimal("3000"),
             payment_status="Pending",
             sale_type="preorder",
-            items=[
-                SaleItem(product_id=needle_a.id, qty=1, unit_price=Decimal("1000")),
-                SaleItem(product_id=needle_b.id, qty=1, unit_price=Decimal("2000")),
-            ],
-        )
-        ordinary_one = Sale(
+        ).returning(Sale.id)).scalar_one()
+        ordinary_one = db.session.execute(Sale.__table__.insert().values(
             order_id="OMB-PLAIN-1", customer_name="Bola",
             subtotal_amount=Decimal("1000"), total_amount=Decimal("1000"),
             payment_status="Paid", sale_type="preorder",
-            items=[SaleItem(product_id=ordinary.id, qty=1, unit_price=Decimal("1000"))],
-        )
-        ordinary_two = Sale(
+        ).returning(Sale.id)).scalar_one()
+        ordinary_two = db.session.execute(Sale.__table__.insert().values(
             order_id="OMB-PLAIN-2", customer_name="Chika",
             subtotal_amount=Decimal("1000"), total_amount=Decimal("1000"),
             payment_status="Paid", sale_type="preorder",
-            items=[SaleItem(product_id=ordinary.id, qty=1, unit_price=Decimal("1000"))],
-        )
-        db.session.add_all([matching, ordinary_one, ordinary_two])
-        db.session.commit()
+        ).returning(Sale.id)).scalar_one()
+
+        db.session.execute(SaleItem.__table__.insert(), [
+            {"sale_id": matching, "product_id": needle_a, "qty": 1, "unit_price": Decimal("1000")},
+            {"sale_id": matching, "product_id": needle_b, "qty": 1, "unit_price": Decimal("2000")},
+            {"sale_id": ordinary_one, "product_id": ordinary, "qty": 1, "unit_price": Decimal("1000")},
+            {"sale_id": ordinary_two, "product_id": ordinary, "qty": 1, "unit_price": Decimal("1000")},
+        ])
+
 
     client = app.test_client()
     headers = {"Authorization": f"Bearer {raw_token}"}
