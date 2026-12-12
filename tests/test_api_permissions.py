@@ -28,16 +28,23 @@ def _staff_client():
 def test_staff_cannot_access_admin_only_api_mutations():
     client, headers = _staff_client()
     admin_only_requests = [
-        ("/api/v1/monthly-shipping-rates", {}),
-        ("/api/v1/settings", {}),
-        ("/api/v1/users", {"username": "another", "password": "long-enough-password"}),
-        ("/api/v1/sales/1/payments/1/void", {"reason": "Incorrect payment entry"}),
-        ("/api/v1/batches/1/arrive", {"operation_id": "staff-arrival-attempt"}),
-        ("/api/v1/admin/clear-test-data", {"confirmation": "not-the-confirmation"}),
+        ("POST", "/api/v1/monthly-shipping-rates", {}),
+        ("POST", "/api/v1/monthly-air-rates", {}),
+        ("POST", "/api/v1/courier-rates", {}),
+        ("POST", "/api/v1/products/cost-calculator", {"supplier_cost": 1000}),
+        ("POST", "/api/v1/settings", {}),
+        ("POST", "/api/v1/users", {"username": "another", "password": "long-enough-password"}),
+        ("DELETE", "/api/v1/users/1", {}),
+        ("POST", "/api/v1/sales/1/payments/1/void", {"reason": "Incorrect payment entry"}),
+        ("POST", "/api/v1/batches/1/arrive", {"operation_id": "staff-arrival-attempt"}),
+        ("POST", "/api/v1/batches/1/undo-arrival", {"operation_id": "staff-undo-arrival"}),
+        ("DELETE", "/api/v1/admin/sales/1", {}),
+        ("DELETE", "/api/v1/admin/batches/1", {}),
+        ("POST", "/api/v1/admin/clear-test-data", {"confirmation": "not-the-confirmation"}),
     ]
 
-    for path, payload in admin_only_requests:
-        response = client.post(path, json=payload, headers=headers)
+    for method, path, payload in admin_only_requests:
+        response = client.open(path, method=method, json=payload, headers=headers)
         assert response.status_code == 403, f"staff unexpectedly accessed {path}: {response.get_data(as_text=True)}"
 
 
@@ -48,3 +55,24 @@ def test_staff_can_access_regular_sales_api_without_admin_privileges():
 
     assert response.status_code == 200
     assert response.get_json() == []
+
+
+def test_staff_product_response_does_not_disclose_internal_cost_or_profit():
+    client, headers = _staff_client()
+    with client.application.app_context():
+        db.session.execute(text("""
+            INSERT INTO products (name, sku, supplier_cost, cost, selling_price, stock)
+            VALUES ('Confidential cost product', 'COST-PRIVATE', 4000, 6500, 10000, 5)
+        """))
+        db.session.commit()
+
+    response = client.get("/api/v1/products", headers=headers)
+
+    assert response.status_code == 200
+    product = next(row for row in response.get_json() if row["sku"] == "COST-PRIVATE")
+    assert product["cost"] is None
+    assert product["supplier_cost"] is None
+    assert product["inbound_shipping_cost"] is None
+    assert product["landed_cost"] is None
+    assert product["gross_profit"] is None
+    assert product["gross_margin_percent"] is None
