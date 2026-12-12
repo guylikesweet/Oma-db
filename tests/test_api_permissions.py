@@ -188,3 +188,87 @@ def test_sensitive_media_and_document_routes_require_bearer_authentication():
             f"Unauthenticated request unexpectedly reached {path}: "
             f"{response.status_code} {response.get_data(as_text=True)}"
         )
+
+def test_chat_upload_rejects_invalid_payloads_without_persisting_media():
+    client, headers = _staff_client()
+    invalid_requests = [
+        (
+            {"content": "", "attachment_base64": "not-base64"},
+            "Invalid photo data.",
+        ),
+        (
+            {"content": "", "attachment_base64": "bm90LWEtcGhvdG8="},
+            "The uploaded file is not a valid image.",
+        ),
+        (
+            {"content": "", "audio_base64": "bm90LWF1ZGlv", "audio_mimetype": "application/x-executable"},
+            "Unsupported voice recording format.",
+        ),
+        (
+            {"content": "", "audio_base64": "not-base64"},
+            "Invalid audio data.",
+        ),
+    ]
+
+    for payload, expected_error in invalid_requests:
+        response = client.post("/api/v1/chat/messages", headers=headers, json=payload)
+        assert response.status_code == 400
+        assert expected_error in response.get_json()["error"]
+
+    with client.application.app_context():
+        assert ChatMessage.query.count() == 0
+
+
+def test_chat_audio_media_token_is_message_bound_and_expires(monkeypatch):
+    client, headers = _staff_client()
+    with client.application.app_context():
+        staff_id = db.session.execute(
+            text("SELECT id FROM users WHERE username = 'permission-staff'")
+        ).scalar_one()
+        message = ChatMessage(
+            sender_user_id=staff_id,
+            content="",
+            audio_data=b"test-audio",
+            audio_mimetype="audio/wav",
+            audio_filename="voice.wav",
+        )
+        db.session.add(message)
+        db.session.commit()
+        message_id = message.id
+
+    token_response = client.get(
+        f"/api/v1/chat/messages/{message_id}/audio-token",
+        headers=headers,
+    )
+    assert token_response.status_code == 200
+    media_url = token_response.get_json()["url"]
+    assert token_response.get_json()["expires_in"] == 300
+
+    from urllib.parse import urlsplit, parse_qs
+    token = parse_qs(urlsplit(media_url).query)["media_token"][0]
+    from itsdangerous import URLSafeTimedSerializer
+    serializer = URLSafeTimedSerializer(
+        client.application.secret_key,
+        salt="oma-chat-audio",
+    )
+    wrong_message_token = serializer.dumps({
+        "user_id": staff_id,
+        "message_id": message_id + 999,
+    })
+    wrong_message = client.get(
+        f"/api/v1/chat/messages/{message_id}/audio?media_token={wrong_message_token}"
+    )
+    assert wrong_message.status_code == 401
+
+    valid_audio = client.get(media_url)
+    assert valid_audio.status_code == 200
+    assert valid_audio.data == b"test-audio"
+    assert valid_audio.headers["Cache-Control"] == "private, no-store"
+
+    import itsdangerous.timed
+    original_time = itsdangerous.timed.time.time
+    monkeypatch.setattr(itsdangerous.timed.time, "time", lambda: original_time() + 301)
+    expired_audio = client.get(media_url)
+    assert expired_audio.status_code == 401
+    assert "expired" in expired_audio.get_json()["error"].lower()
+
