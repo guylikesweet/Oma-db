@@ -82,7 +82,7 @@ class MainActivityNavigationComposeJvmTest {
             val node = composeRule.onNodeWithTag(tag)
             node.assertIsDisplayed().assertHasClickAction()
             composeRule.onNodeWithText(label).assertIsDisplayed()
-            val heightDp = node.fetchSemanticsNode().size.height / composeRule.density
+            val heightDp = node.fetchSemanticsNode().size.height / composeRule.density.density
             org.junit.Assert.assertTrue("$"+"label navigation target is below 48dp: $heightDp", heightDp >= 48f)
         }
     }
