@@ -105,8 +105,8 @@ class MainActivityNavigationComposeJvmTest {
         composeRule.waitUntil(timeoutMillis = 5_000) {
             composeRule.onAllNodesWithText("Dimensions").fetchSemanticsNodes().isNotEmpty()
         }
-        composeRule.onNodeWithText("Dimensions").assertIsDisplayed()
-        composeRule.onNodeWithText("Actual weight").assertIsDisplayed()
+        composeRule.onNodeWithText("Dimensions").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Actual weight").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("Close").performClick()
         composeRule.onNodeWithTag("nav_sales").performClick()
         composeRule.onNodeWithText("Orders and recent transactions").assertIsDisplayed()
