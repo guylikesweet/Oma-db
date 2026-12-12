@@ -40,6 +40,11 @@ def create_app(config_object="config.Config"):
     def expose_request_id(response):
         response.headers["X-Request-ID"] = getattr(g, "request_id", "")
         response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        if request.is_secure or request.headers.get("X-Forwarded-Proto", "").split(",")[0].strip().lower() == "https":
+            response.headers.setdefault(
+                "Strict-Transport-Security",
+                "max-age=31536000; includeSubDomains",
+            )
         response.headers.setdefault("X-Frame-Options", "DENY")
         response.headers.setdefault("X-Permitted-Cross-Domain-Policies", "none")
         response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")

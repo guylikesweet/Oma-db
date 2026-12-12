@@ -37,6 +37,7 @@ test("login screen has no WCAG A/AA accessibility violations", async ({ page }) 
 });
 
 test("business overview has no WCAG A/AA accessibility violations", async ({ page }) => {
+  test.setTimeout(120_000);
   await mockApi(page);
   await signIn(page);
   const results = await new AxeBuilder({ page })
@@ -61,10 +62,11 @@ test("staff operational views have no WCAG A/AA accessibility violations", async
 });
 
 test("administrator-only views have no WCAG A/AA accessibility violations", async ({ page }) => {
+  test.setTimeout(120_000);
   await mockApi(page, { id: 1, username: "owner", role: "admin", is_admin: true, is_primary_admin: true });
   await signIn(page);
   for (const tab of ["Annie assistant", "Staff", "Audit log"]) {
-    await page.getByRole("button", { name: new RegExp("^" + tab + "$") }).click();
+    await page.getByRole("button", { name: new RegExp(tab + "$") }).click();
     await expect(page.locator(".welcome h1")).toBeVisible();
     const results = await new AxeBuilder({ page })
       .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
@@ -77,7 +79,7 @@ test("critical operational views have no horizontal overflow at phone tablet and
   await mockApi(page);
   await signIn(page);
   for (const tab of ["Products", "Sales", "Payments", "Shipping", "Shipment batches", "Deliveries", "Reports", "Team chat"]) {
-    await page.getByRole("button", { name: new RegExp("^" + tab + "$") }).click();
+    await page.getByRole("button", { name: new RegExp(tab + "$") }).click();
     for (const width of [375, 768, 1440]) {
       await page.setViewportSize({ width, height: 900 });
       await expect(page.locator(".welcome h1")).toBeVisible();

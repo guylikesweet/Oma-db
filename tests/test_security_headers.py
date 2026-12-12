@@ -30,4 +30,29 @@ def test_next_web_workspace_has_restrictive_content_security_policy():
         assert "frame-ancestors 'none'" in policy
         assert "form-action 'self'" in policy
         assert "connect-src 'self'" in policy
+        assert "https://www.gstatic.com" in policy
         assert "unsafe-eval" not in policy
+
+
+def test_https_responses_enable_hsts():
+    app = create_app()
+    with app.test_client() as client:
+        response = client.get("/healthz", base_url="https://oma-db-m2-staging-2kjz.onrender.com")
+        assert response.headers.get("Strict-Transport-Security") == "max-age=31536000; includeSubDomains"
+
+
+def test_staging_cors_allows_only_the_configured_workspace_origin(monkeypatch):
+    origin = "https://oma-db-m2-staging-2kjz.onrender.com"
+    monkeypatch.setenv("OMA_CORS_ORIGINS", origin)
+    app = create_app()
+    with app.test_client() as client:
+        allowed = client.options(
+            "/api/v1/auth/me",
+            headers={"Origin": origin, "Access-Control-Request-Method": "GET"},
+        )
+        denied = client.options(
+            "/api/v1/auth/me",
+            headers={"Origin": "https://untrusted.example", "Access-Control-Request-Method": "GET"},
+        )
+        assert allowed.headers.get("Access-Control-Allow-Origin") == origin
+        assert denied.headers.get("Access-Control-Allow-Origin") is None

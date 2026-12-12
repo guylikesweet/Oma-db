@@ -125,6 +125,9 @@ def main() -> None:
                     raise RuntimeError(
                         "Next.js entrypoint is missing its title or static asset base path"
                     )
+                csp = web_response.headers.get("Content-Security-Policy", "")
+                if "frame-ancestors 'none'" not in csp or "object-src 'none'" not in csp:
+                    raise RuntimeError("Next.js workspace is missing its restrictive Content-Security-Policy")
 
                 # Verify an actual hashed JavaScript asset and a client-side deep link
                 # through Flask, not only the Next.js development server.
@@ -185,6 +188,7 @@ def main() -> None:
                     "/api/v1/monthly-shipping-rates",
                     "/api/v1/monthly-air-rates",
                     "/api/v1/courier-rates",
+                    "/api/v1/notifications/diagnostic",
                 )
                 for path in api_paths:
                     response = client.get(path, headers=headers)
@@ -193,11 +197,27 @@ def main() -> None:
                             f"Staging API smoke failed for {path}: HTTP {response.status_code}"
                         )
 
+                notification_response = client.get("/api/v1/notifications/diagnostic", headers=headers)
+                if notification_response.status_code != 200:
+                    raise RuntimeError("Staging notification diagnostics endpoint is unavailable")
+                notification_payload = notification_response.get_json(silent=True) or {}
+                firebase_configured = bool(notification_payload.get("firebase_configured"))
+
+                from types import SimpleNamespace
+                from app.services.annie import answer_question
+                annie_greeting = answer_question(SimpleNamespace(is_admin=True), "hello")
+                if "I'm Annie" not in annie_greeting:
+                    raise RuntimeError("Staging Annie service did not return its business-assistant greeting")
+
                 print(
                     "STAGING_WEB_SMOKE_OK "
                     "root_redirect=302 web_entrypoint=200 static_js=200 deep_link=200 "
-                    "login=200 profile=200 dashboard=200 " f"read_api_routes={len(api_paths)}"
+                    "login=200 profile=200 dashboard=200 "
+                    f"read_api_routes={len(api_paths)} annie=ready "
+                    f"firebase_admin_configured={str(firebase_configured).lower()}"
                 )
+                if not firebase_configured:
+                    print("STAGING_PUSH_SMOKE_BLOCKED FIREBASE_CREDENTIALS_JSON is not configured")
     finally:
         engine.dispose()
 
