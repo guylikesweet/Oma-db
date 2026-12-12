@@ -1,5 +1,6 @@
 import XCTest
 import OmaSalesShared
+@testable import OmaSales
 
 final class SharedRulesBridgeTests: XCTestCase {
     func testKotlinSharedFrameworkIsLinked() {
