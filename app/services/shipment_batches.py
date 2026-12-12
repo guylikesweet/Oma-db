@@ -82,9 +82,13 @@ def create_batch(
     for item_id in eligible_items:
         if item_id not in discount_map or str(discount_map[item_id]).strip() == "":
             raise BatchValidationError("Enter a discount percentage for every eligible product line.")
+    unexpected_item_ids = sorted(set(discount_map) - set(eligible_items))
+    if unexpected_item_ids:
+        raise BatchValidationError(
+            "Shared-space discounts may only be supplied for eligible product lines: "
+            + ", ".join(unexpected_item_ids) + "."
+        )
     for item_id, raw_percent in discount_map.items():
-        if item_id not in eligible_items:
-            continue
         try:
             percent = Decimal(str(raw_percent))
         except Exception:
