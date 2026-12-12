@@ -296,3 +296,59 @@ def test_due_payment_reminder_scheduler_is_idempotent_across_repeated_runs(monke
     assert second == 0
     assert posted_keys == {"annie-reminder-batch-92-35d"}
     assert len(commits) == 1
+
+
+def test_annie_ignores_deleted_message_or_inactive_asking_account(monkeypatch):
+    import app.services.annie as annie
+
+    message = SimpleNamespace(
+        id=778, sender_user_id=7, content="@Annie answer this", deleted_at=None,
+    )
+    inactive_asker = SimpleNamespace(id=7, is_active=False)
+    monkeypatch.setattr(
+        annie.db.session, "get",
+        lambda model, key: message if model is annie.ChatMessage else inactive_asker,
+    )
+    monkeypatch.setattr(
+        annie, "post_annie_message",
+        lambda *args, **kwargs: (_ for _ in ()).throw(AssertionError("must not post")),
+    )
+    assert annie.process_annie_question(778, 7) is None
+
+    message.deleted_at = object()
+    active_asker = SimpleNamespace(id=7, is_active=True)
+    monkeypatch.setattr(
+        annie.db.session, "get",
+        lambda model, key: message if model is annie.ChatMessage else active_asker,
+    )
+    assert annie.process_annie_question(778, 7) is None
+
+
+def test_annie_reply_remains_durable_when_push_enqueue_fails(monkeypatch):
+    import app.services.annie as annie
+    import app.services.push_notifications as push
+
+    message = SimpleNamespace(
+        id=779, sender_user_id=7, content="@Annie what can you do?", deleted_at=None,
+    )
+    asker = SimpleNamespace(id=7, is_active=True)
+    monkeypatch.setattr(
+        annie.db.session, "get",
+        lambda model, key: message if model is annie.ChatMessage else asker,
+    )
+    reply = SimpleNamespace(id=1002, content="Annie's durable answer")
+    monkeypatch.setattr(annie, "post_annie_message", lambda *args, **kwargs: (reply, True))
+    monkeypatch.setattr(annie, "_active_staff_ids", lambda: [8])
+    monkeypatch.setattr(annie.User, "query", SimpleNamespace(filter_by=lambda **kwargs: SimpleNamespace(first=lambda: None)), raising=False)
+    monkeypatch.setattr(annie.PushDevice, "query", SimpleNamespace(filter_by=lambda **kwargs: SimpleNamespace(first=lambda: object())), raising=False)
+    commits = []
+    rollbacks = []
+    monkeypatch.setattr(annie.db.session, "commit", lambda: commits.append(True))
+    monkeypatch.setattr(annie.db.session, "rollback", lambda: rollbacks.append(True))
+    monkeypatch.setattr(push, "queue_user_notification", lambda *args, **kwargs: (_ for _ in ()).throw(RuntimeError("outbox unavailable")))
+
+    result = annie.process_annie_question(779, 7)
+
+    assert result is reply
+    assert len(commits) == 1
+    assert len(rollbacks) == 1
