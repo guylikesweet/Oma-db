@@ -232,6 +232,10 @@ def _payment_api_client():
             VALUES ('payment-route-staff', 'unused', :token_hash, 'staff', TRUE)
         """), {"token_hash": hashlib.sha256(token.encode()).hexdigest()})
         db.session.execute(text("""
+            INSERT INTO users (username, password_hash, role, is_active, is_system)
+            VALUES ('annie-system', 'unused', 'staff', TRUE, TRUE)
+        """))
+        db.session.execute(text("""
             INSERT INTO products (name, sku, supplier_cost, selling_price, stock)
             VALUES ('Preorder item', 'PAY-001', 4000, 20000, 0)
         """))
