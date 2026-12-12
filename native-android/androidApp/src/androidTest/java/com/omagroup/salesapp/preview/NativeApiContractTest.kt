@@ -191,4 +191,29 @@ class NativeApiContractTest {
         assertTrue(limited is ApiException)
         assertEquals(429, (limited as ApiException).statusCode)
     }
+    @Test
+    fun allSalesLoadsEveryPageUntilTheServerReturnsAShortPage() = runBlocking {
+        TokenVault.save(context, "staff-token")
+        server.enqueue(MockResponse().setResponseCode(200).setBody("""[{"id":3},{"id":2}]"""))
+        server.enqueue(MockResponse().setResponseCode(200).setBody("""[{"id":1}]"""))
+
+        val result = withContext(Dispatchers.IO) { api.allSales(pageSize = 2) }
+
+        assertEquals(3, result.length())
+        assertEquals(3, result.getJSONObject(0).getInt("id"))
+        assertEquals(1, result.getJSONObject(2).getInt("id"))
+        assertEquals("/api/v1/sales?limit=2&offset=0", server.takeRequest().path)
+        assertEquals("/api/v1/sales?limit=2&offset=2", server.takeRequest().path)
+    }
+
+    @Test
+    fun salesSearchIsEncodedAndSentToTheServer() = runBlocking {
+        TokenVault.save(context, "staff-token")
+        server.enqueue(MockResponse().setResponseCode(200).setBody("[]"))
+
+        withContext(Dispatchers.IO) { api.sales(query = "Ada Smith") }
+
+        assertEquals("/api/v1/sales?limit=100&offset=0&q=Ada+Smith", server.takeRequest().path)
+    }
+
 }
