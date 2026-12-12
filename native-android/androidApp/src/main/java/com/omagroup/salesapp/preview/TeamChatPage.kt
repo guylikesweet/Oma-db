@@ -346,7 +346,7 @@ internal fun TeamChatPage(
             TextButton(
                 onClick = {
                     if (recorder == null) {
-                        if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                        if (!NativePermissionPolicy.shouldRequestMicrophone(context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED)) {
                             startVoiceRecording()
                         } else {
                             microphonePermission.launch(Manifest.permission.RECORD_AUDIO)
