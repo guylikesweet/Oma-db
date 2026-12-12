@@ -1142,7 +1142,7 @@ private fun ReportsPage(api: OmaApi, runTask: (String?, suspend () -> Unit) -> U
         }
     }
     LaunchedEffect(Unit) { load() }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    LazyColumn(Modifier.fillMaxSize().testTag("reports_list"), contentPadding = PaddingValues(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
             Text("Business reports", fontSize = 25.sp, fontWeight = FontWeight.Bold)
             Text("Live reporting data from the OmaSales server", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
