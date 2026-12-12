@@ -356,12 +356,25 @@ final class OmaStore: ObservableObject {
         try? FileManager.default.setAttributes([.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication], ofItemAtPath: cursorURL.path)
     }
 
+    private func fetchAllSales() async throws -> [[String: Any]] {
+        var result: [[String: Any]] = []
+        var offset = 0
+        let pageSize = 500
+        while true {
+            let page = try await request("/v1/sales?limit=\(pageSize)&offset=\(offset)") as? [[String: Any]] ?? []
+            result.append(contentsOf: page)
+            offset += page.count
+            if page.count < pageSize { break }
+        }
+        return result
+    }
+
     func refresh() async {
         guard token != nil, user != nil else { return }
         await syncQueuedSales()
         do {
             await pullChangeFeed()
-            sales = try await request("/v1/sales?limit=100&offset=0") as? [[String: Any]] ?? []
+            sales = try await fetchAllSales()
             products = try await request("/v1/products") as? [[String: Any]] ?? []
             batches = try await request("/v1/batches") as? [[String: Any]] ?? []
             deliveries = try await request("/v1/deliveries") as? [[String: Any]] ?? []
