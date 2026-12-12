@@ -82,11 +82,31 @@ test("critical operational views have no horizontal overflow at phone tablet and
   await signIn(page);
   for (const tab of ["My profile", "Products", "Sales", "Payments", "Shipping", "Shipment batches", "Deliveries", "Reports", "Team chat", "Settings"]) {
     await page.getByRole("button", { name: new RegExp(tab + "$") }).click();
-    for (const width of [375, 768, 1440]) {
+    for (const width of [320, 375, 768, 1440]) {
       await page.setViewportSize({ width, height: 900 });
       await expect(page.locator(".welcome h1")).toBeVisible();
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
       expect(overflow, tab + " overflows at " + width + "px").toBe(false);
     }
   }
+});
+
+
+test("workspace navigation is named, keyboard operable and announces the current page", async ({ page }) => {
+  await mockApi(page);
+  await signIn(page);
+  const primaryNavigation = page.getByRole("navigation", { name: "Primary workspace navigation" });
+  const products = primaryNavigation.getByRole("button", { name: "Products" });
+  const sales = primaryNavigation.getByRole("button", { name: "Sales" });
+
+  await products.focus();
+  await expect(products).toBeFocused();
+  await expect(products).toHaveAttribute("aria-current", "page");
+  await page.keyboard.press("Tab");
+  await expect(sales).toBeFocused();
+  await page.keyboard.press("Enter");
+
+  await expect(page.locator(".welcome h1")).toHaveText("Products");
+  await expect(sales).toHaveAttribute("aria-current", "page");
+  await expect(products).not.toHaveAttribute("aria-current", "page");
 });
