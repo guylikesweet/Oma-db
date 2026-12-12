@@ -15,6 +15,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.Dispatcher
+import okhttp3.mockwebserver.RecordedRequest
 import kotlinx.coroutines.runBlocking
 
 @RunWith(RobolectricTestRunner::class)
@@ -64,6 +66,64 @@ class NativeOfflineStoreJvmTest {
     }
 
 
+
+    private fun syncServer(replayStatus: Int): MockWebServer {
+        val server = MockWebServer()
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                val path = request.path?.substringBefore("?")
+                return when {
+                    path == "/api/v1/auth/me" ->
+                        MockResponse().setHeader("Content-Type", "application/json").setBody("""{"id":42}""")
+                    path == "/api/v1/sales" && request.method == "POST" ->
+                        MockResponse().setResponseCode(replayStatus)
+                            .setHeader("Content-Type", "application/json")
+                            .setBody("""{"error":"queued sale replay rejected"}""")
+                    path == "/api/v1/sync" ->
+                        MockResponse().setHeader("Content-Type", "application/json")
+                            .setBody("""{"changes":[],"next_cursor":1,"has_more":false}""")
+                    path == "/api/v1/dashboard" || path == "/api/v1/profile" || path == "/api/v1/settings" ->
+                        MockResponse().setHeader("Content-Type", "application/json").setBody("{}")
+                    else ->
+                        MockResponse().setHeader("Content-Type", "application/json").setBody("[]")
+                }
+            }
+        }
+        server.start()
+        return server
+    }
+
+    private fun assertReplayFailure(status: Int, expectedPending: Int, expectedConflicts: Int, expectedRetryable: Boolean) {
+        val server = syncServer(status)
+        try {
+            NativeOfflineStore.enqueueSale(
+                context,
+                JSONObject().put("operation_id", "offline-sync-operation-$status").put("customer_name", "Queued customer"),
+                ownerUserId = 42
+            )
+            val api = OmaApi(
+                context,
+                server.url("/api").toString().removeSuffix("/"),
+                tokenProvider = { "offline-sync-token" },
+                sessionClearer = {}
+            )
+            val result = runBlocking { NativeOfflineSync.run(context, api) }
+            assertEquals(expectedPending, result.pendingSales)
+            assertEquals(expectedConflicts, result.conflicts)
+            assertEquals(expectedRetryable, result.retryable)
+            assertEquals(expectedPending, NativeOfflineStore.pendingCount(context))
+            assertEquals(expectedConflicts, NativeOfflineStore.conflictCount(context))
+            val replayRequest = server.takeRequest()
+            assertEquals("/api/v1/auth/me", replayRequest.path)
+            val saleRequest = server.takeRequest()
+            assertEquals("POST", saleRequest.method)
+            assertEquals("/api/v1/sales", saleRequest.path)
+        } finally {
+            server.shutdown()
+            NativeOfflineStore.saveQueue(context, JSONArray())
+        }
+    }
+
     @Test
     fun failedAccountVerificationNeverUploadsQueuedSalesAndKeepsThemRetryable() {
         val server = MockWebServer()
@@ -98,6 +158,23 @@ class NativeOfflineStoreJvmTest {
         } finally {
             server.shutdown()
         }
+    }
+
+
+
+    @Test
+    fun forbiddenQueuedSaleRemainsPendingWithoutBecomingAValidationConflict() {
+        assertReplayFailure(status = 403, expectedPending = 1, expectedConflicts = 0, expectedRetryable = false)
+    }
+
+    @Test
+    fun businessValidationRejectionBecomesAConflictAndIsNotBlindlyRetried() {
+        assertReplayFailure(status = 409, expectedPending = 0, expectedConflicts = 1, expectedRetryable = false)
+    }
+
+    @Test
+    fun serverFailureKeepsQueuedSalePendingForAutomaticRetry() {
+        assertReplayFailure(status = 503, expectedPending = 1, expectedConflicts = 0, expectedRetryable = true)
     }
 
 }
