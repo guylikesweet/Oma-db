@@ -26,7 +26,7 @@ This branch contains the Android-only native OmaSales application.
 - Automated shared and Android unit tests are required.
 - Compose/API instrumentation test sources are compiled in CI, but neither app nor test APKs are packaged and no device test is launched.
 - Manual Android APK workflow runs unit tests, compiles instrumentation tests, assembles the debug APK, verifies it exists and uploads it as an artifact.
-- No iOS build, iOS simulator, staging workflow or production deployment is part of this migration.
+- No staging workflow or production deployment is part of this migration.
 
 ## APK build
 
