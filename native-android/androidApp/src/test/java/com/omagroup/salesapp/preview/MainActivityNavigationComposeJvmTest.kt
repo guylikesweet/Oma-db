@@ -113,9 +113,6 @@ class MainActivityNavigationComposeJvmTest {
         composeRule.onNodeWithText("TEST-ORDER-001 · 2026-12-10").assertIsDisplayed()
         composeRule.onNodeWithTag("nav_reports").performClick()
         composeRule.onNodeWithText("Business reports").assertIsDisplayed()
-        composeRule.waitUntil(timeoutMillis = 10_000) {
-            composeRule.onAllNodesWithText("Sales subtotal").fetchSemanticsNodes().isNotEmpty()
-        }
         composeRule.onNodeWithText("Sales subtotal").performScrollTo().assertIsDisplayed()
     }
 
