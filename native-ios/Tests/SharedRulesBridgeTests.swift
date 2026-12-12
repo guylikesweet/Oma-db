@@ -52,3 +52,26 @@ final class DeliveryConsolidationRulesTests: XCTestCase {
         ))
     }
 }
+
+
+final class PushNotificationRoutingTests: XCTestCase {
+    func testShipmentArrivalRoutesToTheCorrectBatch() {
+        XCTAssertEqual(OmaNotificationRoute.parse(["type": "batch_arrival", "batch_id": "27"]), .shipping(27))
+        XCTAssertEqual(OmaNotificationRoute.parse(["type": "shipment_arrival", "shipment_batch_id": 31]), .shipping(31))
+    }
+
+    func testChatAndMentionNotificationsRouteToTheMessage() {
+        XCTAssertEqual(OmaNotificationRoute.parse(["type": "chat_message", "chat_message_id": "88"]), .chat(88))
+        XCTAssertEqual(OmaNotificationRoute.parse(["type": "chat_reaction", "message_id": 91]), .chat(91))
+        XCTAssertEqual(OmaNotificationRoute.parse(["type": "chat_message"]), .chat(nil))
+    }
+
+    func testDeliveryNotificationsRouteToDeliveryQueue() {
+        XCTAssertEqual(OmaNotificationRoute.parse(["type": "delivery_status", "delivery_id": "14"]), .delivery)
+    }
+
+    func testUnknownNotificationsFallBackToDashboard() {
+        XCTAssertEqual(OmaNotificationRoute.parse(["type": "unrecognised_event"]), .dashboard)
+        XCTAssertEqual(OmaNotificationRoute.parse([:]), .dashboard)
+    }
+}
