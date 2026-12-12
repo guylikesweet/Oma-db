@@ -251,3 +251,48 @@ def test_process_annie_question_duplicate_delivery_posts_only_one_reply(monkeypa
     assert [row[2] for row in replies] == [True, False]
     assert commits_after_first_reply == 2  # durable reply, then best-effort push outbox transaction
     assert len(commits) == commits_after_first_reply  # duplicate mention does not commit a second reply
+
+
+def test_due_payment_reminder_scheduler_is_idempotent_across_repeated_runs(monkeypatch):
+    import app.services.annie as annie
+
+    batch = SimpleNamespace(id=92, name="Batch 92")
+    class BatchQuery:
+        def filter(self, *args, **kwargs): return self
+        def order_by(self, *args, **kwargs): return self
+        def all(self): return [batch]
+
+    posted_keys = set()
+    class ChatQuery:
+        event_key = None
+        def filter_by(self, **kwargs):
+            self.event_key = kwargs["client_operation_id"]
+            return self
+        def first(self):
+            return object() if self.event_key in posted_keys else None
+
+    monkeypatch.setattr(annie.ShipmentBatch, "query", BatchQuery(), raising=False)
+    monkeypatch.setattr(annie.ChatMessage, "query", ChatQuery(), raising=False)
+    monkeypatch.setattr(annie, "build_batch_payment_reminders", lambda batch, now: [
+        {"product_outstanding": "12000", "estimated_shipping": "3000", "piece_count": 2}
+    ])
+    monkeypatch.setattr(annie, "_active_staff_ids", lambda: [7, 8])
+    commits = []
+    monkeypatch.setattr(annie.db.session, "commit", lambda: commits.append(True))
+    monkeypatch.setattr("app.services.audit._schedule_outbox_flush", lambda: None)
+
+    def post_once(content, **kwargs):
+        key = kwargs["event_key"]
+        created = key not in posted_keys
+        posted_keys.add(key)
+        return SimpleNamespace(id=100), created
+
+    monkeypatch.setattr(annie, "post_annie_message", post_once)
+
+    first = annie.process_due_payment_reminders()
+    second = annie.process_due_payment_reminders()
+
+    assert first == 1
+    assert second == 0
+    assert posted_keys == {"annie-reminder-batch-92-35d"}
+    assert len(commits) == 1
