@@ -96,7 +96,7 @@ Only unpaid sale creation is queued offline. Payment verification/void, shipment
 
 ## Release and safety gates
 - [x] No production schema migration or production write was made for this milestone implementation.
-- [x] Automatic CI does not assemble or publish the native APK; APK generation is manual-only.
+- [x] Automatic CI compiles Android test sources without packaging the app or instrumentation APKs. The separate manual workflow is the only APK-producing workflow.
 - [ ] Backend and Android shared/JVM regression suites pass on the final Milestone 2 branch head.
 - [ ] Required Android instrumentation test coverage is compiled and the supported no-emulator execution/evidence path is documented; compilation alone is not a passing test.
 - [ ] Payment, shipping, delivery, Annie, push and offline edge-case inventories are reconciled to tests and source.
