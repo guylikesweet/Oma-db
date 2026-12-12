@@ -10,10 +10,7 @@ private final class OmaMockURLProtocol: URLProtocol {
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
 
     override func startLoading() {
-        guard let request = request as URLRequest? else {
-            client?.urlProtocol(self, didFailWithError: URLError(.badURL))
-            return
-        }
+        let request = self.request
         Self.capturedRequests.append(request)
         let (status, data) = Self.handler?(request) ?? (200, Data("{}".utf8))
         let response = HTTPURLResponse(
