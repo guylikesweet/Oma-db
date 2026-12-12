@@ -59,3 +59,48 @@ class NativeOfflineStoreJvmTest {
         assertFalse(queue.getJSONObject(0).optString("customer_name").contains("duplicate"))
     }
 }
+
+
+    @Test
+    fun cursorsAndChangeFeedsAreIsolatedByStaffAccount() {
+        NativeOfflineStore.saveCursor(context, 12L, ownerUserId = 42)
+        NativeOfflineStore.saveCursor(context, 29L, ownerUserId = 43)
+        NativeOfflineStore.appendChanges(context, JSONArray().put(JSONObject().put("id", 420)), ownerUserId = 42)
+        NativeOfflineStore.appendChanges(context, JSONArray().put(JSONObject().put("id", 430)), ownerUserId = 43)
+
+        assertEquals(12L, NativeOfflineStore.cursor(context, 42))
+        assertEquals(29L, NativeOfflineStore.cursor(context, 43))
+        assertEquals(420, NativeOfflineStore.changes(context, 42).getJSONObject(0).getInt("id"))
+        assertEquals(430, NativeOfflineStore.changes(context, 43).getJSONObject(0).getInt("id"))
+        assertEquals(0, NativeOfflineStore.cursor(context, 44))
+        assertEquals(0, NativeOfflineStore.changes(context, 44).length())
+    }
+
+    @Test
+    fun changeFeedRetainsOnlyTheNewestTwoThousandEntries() {
+        val changes = JSONArray()
+        for (index in 0 until 2005) changes.put(JSONObject().put("id", index))
+        NativeOfflineStore.appendChanges(context, changes, ownerUserId = 42)
+
+        val stored = NativeOfflineStore.changes(context, 42)
+        assertEquals(2000, stored.length())
+        assertEquals(5, stored.getJSONObject(0).getInt("id"))
+        assertEquals(2004, stored.getJSONObject(1999).getInt("id"))
+    }
+
+    @Test
+    fun offlineQueueRejectsMissingAccountOrInvalidOperationIdentity() {
+        try {
+            NativeOfflineStore.enqueueSale(context, JSONObject().put("operation_id", "valid-operation"), ownerUserId = 0)
+            throw AssertionError("Expected an invalid account owner to be rejected")
+        } catch (expected: IllegalArgumentException) {
+            assertEquals("Offline sale must be bound to the signed-in staff account.", expected.message)
+        }
+        try {
+            NativeOfflineStore.enqueueSale(context, JSONObject().put("operation_id", "short"), ownerUserId = 42)
+            throw AssertionError("Expected an invalid operation id to be rejected")
+        } catch (expected: IllegalArgumentException) {
+            assertEquals("Offline sale needs a stable server idempotency key.", expected.message)
+        }
+        assertEquals(0, NativeOfflineStore.queue(context).length())
+    }
