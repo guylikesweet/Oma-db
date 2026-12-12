@@ -76,3 +76,13 @@ def test_non_delivered_status_does_not_require_delivery_proof():
     from app.models import Delivery
 
     _validate_delivery_completion(Delivery.STATUS_OUT_FOR_DELIVERY, "", "")
+
+
+def test_same_batch_unrelated_customers_cannot_be_forced_into_one_delivery():
+    rows = [
+        sale(11, 88, "0801 111 1111", name="Ada", city="Ikeja", state="Lagos"),
+        sale(12, 88, "0802 222 2222", name="Bola", city="Abuja", state="FCT"),
+    ]
+    assert find_consolidation_groups(rows) == []
+    with pytest.raises(DeliveryValidationError, match="don't share a phone number"):
+        check_consolidation(rows)
