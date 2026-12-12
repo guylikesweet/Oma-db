@@ -247,7 +247,26 @@ internal class OmaApi(private val context: Context, private val baseUrl: String 
     fun me() = request("/v1/auth/me")
     fun dashboard() = request("/v1/dashboard")
     fun products() = requestArray("/v1/products")
-    fun sales(limit: Int = 100, offset: Int = 0) = requestArray("/v1/sales?limit=$limit&offset=$offset")
+    fun sales(limit: Int = 100, offset: Int = 0, query: String = ""): JSONArray {
+        val encodedQuery = java.net.URLEncoder.encode(query, Charsets.UTF_8.name())
+        val suffix = if (query.isBlank()) "" else "&q=$encodedQuery"
+        return requestArray("/v1/sales?limit=${limit.coerceIn(1, 500)}&offset=${offset.coerceAtLeast(0)}$suffix")
+    }
+
+    // Operational screens must not silently omit older eligible preorder sales.
+    // Fetch bounded pages until the server returns a short page.
+    fun allSales(pageSize: Int = 500): JSONArray {
+        val size = pageSize.coerceIn(1, 500)
+        val result = JSONArray()
+        var offset = 0
+        while (true) {
+            val page = sales(size, offset)
+            for (index in 0 until page.length()) result.put(page.opt(index))
+            offset += page.length()
+            if (page.length() < size) break
+        }
+        return result
+    }
     fun users() = requestArray("/v1/users")
     fun settings() = request("/v1/settings")
     fun profile() = request("/v1/profile")
