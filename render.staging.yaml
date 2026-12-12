@@ -32,6 +32,10 @@ projects:
                 value: "true"
               - key: OMA_PUBLIC_BASE_URL
                 value: https://oma-db-m2-staging-2kjz.onrender.com
+              - key: OMA_CORS_ORIGINS
+                value: https://oma-db-m2-staging-2kjz.onrender.com
+              - key: FIREBASE_CREDENTIALS_JSON
+                sync: false
         databases:
           - name: oma-db-m2-staging-db
             databaseName: oma_db_m2_staging
