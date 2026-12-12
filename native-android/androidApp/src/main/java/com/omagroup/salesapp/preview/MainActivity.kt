@@ -503,6 +503,7 @@ private fun SalesPage(api: OmaApi, currentUser: JSONObject, runTask: (String?, s
     val cart = remember { mutableStateListOf<CartLine>() }
     var searchQuery by remember { mutableStateOf("") }
     var salesLoaded by remember { mutableStateOf(false) }
+    var salesSearchGeneration by remember { mutableIntStateOf(0) }
     var showCreate by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         runTask(null) {
@@ -523,13 +524,16 @@ private fun SalesPage(api: OmaApi, currentUser: JSONObject, runTask: (String?, s
     }
     LaunchedEffect(searchQuery, salesLoaded) {
         if (!salesLoaded) return@LaunchedEffect
+        val generation = ++salesSearchGeneration
         kotlinx.coroutines.delay(350)
         runTask(null) {
             val page = withContext(Dispatchers.IO) { api.sales(query = searchQuery.trim()) }
-            rows = page
-            hasMoreSales = page.length() == 100
-            selectedSale = null
-            selectedJourney = null
+            if (generation == salesSearchGeneration) {
+                rows = page
+                hasMoreSales = page.length() == 100
+                selectedSale = null
+                selectedJourney = null
+            }
         }
     }
     LaunchedEffect(saleType, selectedProduct) {
@@ -797,9 +801,11 @@ private fun SalesPage(api: OmaApi, currentUser: JSONObject, runTask: (String?, s
                 OutlinedButton(onClick = { runTask(null) { rows = withContext(Dispatchers.IO) { api.sales(query = searchQuery.trim()) }; hasMoreSales = rows.length() == 100 } }) { Text("Refresh sales") }
                 if(hasMoreSales) OutlinedButton(enabled = !loadingMoreSales, onClick = {
                     loadingMoreSales = true
+                    val generation = salesSearchGeneration
                     runTask(null) {
                         try {
                             val next = withContext(Dispatchers.IO) { api.sales(offset = rows.length(), query = searchQuery.trim()) }
+                            if (generation != salesSearchGeneration) return@runTask
                             val known = (0 until rows.length()).mapNotNull { rows.optJSONObject(it)?.optInt("id") }.toSet()
                             val merged = JSONArray()
                             for(i in 0 until rows.length()) merged.put(rows.opt(i))
