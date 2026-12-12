@@ -236,6 +236,7 @@ def test_process_annie_question_duplicate_delivery_posts_only_one_reply(monkeypa
         replies.append((content, kwargs, created))
         return SimpleNamespace(id=1001), created
     monkeypatch.setattr(annie, "post_annie_message", post_once)
+    monkeypatch.setattr(annie, "answer_question", lambda user, question: "A concise test answer.")
     commits = []
     monkeypatch.setattr(annie.db.session, "commit", lambda: commits.append(True))
     monkeypatch.setattr(annie, "_active_staff_ids", lambda: [])
