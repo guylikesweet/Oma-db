@@ -16,6 +16,7 @@ import org.junit.After
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.util.concurrent.ConcurrentLinkedQueue
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
@@ -23,12 +24,14 @@ import org.robolectric.annotation.Config
 @Config(sdk = [34])
 class MainActivityNavigationComposeJvmTest {
     private val server = MockWebServer()
+    private val requestPaths = ConcurrentLinkedQueue<String>()
 
     init {
         server.start()
         val apiBaseUrl = server.url("/api").toString().removeSuffix("/")
         server.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse {
+                requestPaths.add(request.path.orEmpty())
                 val body = when {
                     request.path?.contains("auth/me") == true ->
                         """{"id":7,"username":"ui.admin","role":"admin","is_admin":true,"is_active":true}"""
@@ -113,6 +116,16 @@ class MainActivityNavigationComposeJvmTest {
         composeRule.onNodeWithText("TEST-ORDER-001 · 2026-12-10").assertIsDisplayed()
         composeRule.onNodeWithTag("nav_reports").performClick()
         composeRule.onNodeWithText("Business reports").assertIsDisplayed()
+        composeRule.waitUntil(timeoutMillis = 10_000) {
+            requestPaths.any { it.contains("/v1/reports/sales") }
+        }
+        org.junit.Assert.assertTrue(
+            "Reports screen did not request the sales report. Requests observed: ${requestPaths.joinToString()}",
+            requestPaths.any { it.contains("/v1/reports/sales") }
+        )
+        composeRule.waitUntil(timeoutMillis = 10_000) {
+            composeRule.onAllNodesWithText("Sales subtotal").fetchSemanticsNodes().isNotEmpty()
+        }
         composeRule.onNodeWithText("Sales subtotal").performScrollTo().assertIsDisplayed()
     }
 
