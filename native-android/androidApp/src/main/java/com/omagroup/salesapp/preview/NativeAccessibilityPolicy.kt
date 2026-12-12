@@ -5,10 +5,10 @@ import kotlin.math.min
 import kotlin.math.pow
 
 internal object NativeBrandPalette {
-    const val ORANGE_TEXT_LIGHT: Int = 0xFF9A4308
-    const val ORANGE_TEXT_DARK: Int = 0xFFFFB36F
-    const val MUTED_TEXT_LIGHT: Int = 0xFF5F6D64
-    const val DASHBOARD_LABEL_ON_GREEN: Int = 0xFFD8EDE2
+    const val ORANGE_TEXT_LIGHT: Int = -6667512
+    const val ORANGE_TEXT_DARK: Int = -19601
+    const val MUTED_TEXT_LIGHT: Int = -10523292
+    const val DASHBOARD_LABEL_ON_GREEN: Int = -2560542
 }
 
 internal object NativeAccessibilityPolicy {
