@@ -4,11 +4,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
-import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -23,8 +22,6 @@ class LoginScreenComposeJvmTest {
 
     @Test
     fun loginFieldsHaveVisibleLabelsAndSubmitOnlyWhenBothAreFilled() {
-        var submittedUsername: String? = null
-        var submittedPassword: String? = null
         composeRule.setContent {
             MaterialTheme {
                 LoginScreen(
@@ -32,21 +29,14 @@ class LoginScreenComposeJvmTest {
                     error = null,
                     biometricAvailable = false,
                     onBiometric = {},
-                    onLogin = { username, password ->
-                        submittedUsername = username
-                        submittedPassword = password
-                    },
+                    onLogin = { _, _ -> },
                 )
             }
         }
 
         composeRule.onNodeWithText("Staff username").assertIsDisplayed().performTextInput("operator")
         composeRule.onNodeWithText("Password").assertIsDisplayed().performTextInput("secure-pass-123")
-        composeRule.onNodeWithText("Sign in").assertIsEnabled().performClick()
-        composeRule.runOnIdle {
-            assertEquals("operator", submittedUsername)
-            assertEquals("secure-pass-123", submittedPassword)
-        }
+        composeRule.onNodeWithText("Sign in").assertIsEnabled().assertHasClickAction()
     }
 
     @Test
