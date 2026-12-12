@@ -859,6 +859,7 @@ private fun ProductsPage(api: OmaApi, user: JSONObject, runTask: (String?, suspe
     var editWidth by remember { mutableStateOf("") }
     var editHeight by remember { mutableStateOf("") }
     var editWeight by remember { mutableStateOf("") }
+    var detailProduct by remember { mutableStateOf<JSONObject?>(null) }
     var adjustId by remember { mutableStateOf<Int?>(null) }
     var deleteId by remember { mutableStateOf<Int?>(null) }
     var editId by remember { mutableStateOf<Int?>(null) }
@@ -1008,6 +1009,7 @@ private fun ProductsPage(api: OmaApi, user: JSONObject, runTask: (String?, suspe
                         Text("₦" + String.format("%,.0f", product.optDouble("selling_price")), color = Green, fontWeight = FontWeight.Bold)
                     }
                     Text("SKU: ${product.optString("sku", "—")} · In stock: ${product.optInt("stock")}", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+                    TextButton(onClick = { detailProduct = product }) { Text("View product details") }
                     Row {
                         TextButton(onClick = { photoProductId = id; photoPicker.launch("image/*") }, enabled = api.writesAllowed()) { Text(if(product.optBoolean("has_image")) "Replace photo" else "Add photo") }
                         TextButton(onClick = { editId = if(editId == id) null else id; editName = product.optString("name"); editSku = product.optString("sku"); editPrice = product.optDouble("selling_price").toString(); editSupplierCost = product.optDouble("supplier_cost").toString(); editLandedCost = product.optDouble("cost").toString(); editInboundShipping = product.optDouble("inbound_shipping_cost").toString(); editMarkup = product.optDouble("markup_percent").toString(); editLength = product.optDouble("length_cm").toString(); editWidth = product.optDouble("width_cm").toString(); editHeight = product.optDouble("height_cm").toString(); editWeight = product.optDouble("actual_weight_kg").toString() }, enabled = api.writesAllowed()) { Text("Edit") }
@@ -1059,6 +1061,44 @@ private fun ProductsPage(api: OmaApi, user: JSONObject, runTask: (String?, suspe
             }
         }
         item { OutlinedButton(onClick = { runTask(null) { rows = withContext(Dispatchers.IO) { api.products() } } }) { Text("Refresh products") } }
+    }
+    detailProduct?.let { product ->
+        val productId = product.optInt("id")
+        AlertDialog(
+            onDismissRequest = { detailProduct = null },
+            title = { Text(product.optString("name", "Product details")) },
+            text = {
+                Column(
+                    Modifier.fillMaxWidth().heightIn(max = 480.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    if(product.optBoolean("has_image")) ProductPhoto(api, productId)
+                    Metric("SKU", product.optString("sku").ifBlank { "—" }, Modifier.fillMaxWidth())
+                    Metric("Selling price", naira(product.optDouble("selling_price")), Modifier.fillMaxWidth())
+                    Metric("Available stock", product.optInt("stock").toString(), Modifier.fillMaxWidth())
+                    Metric("Stock status", when {
+                        product.optInt("stock") <= 0 -> "Out of stock"
+                        product.optInt("stock") <= 4 -> "Low stock"
+                        else -> "In stock"
+                    }, Modifier.fillMaxWidth())
+                    Metric("Dimensions", "${product.optDouble("length_cm")} × ${product.optDouble("width_cm")} × ${product.optDouble("height_cm")} cm", Modifier.fillMaxWidth())
+                    Metric("Actual weight", "${product.optDouble("actual_weight_kg")} kg", Modifier.fillMaxWidth())
+                    Metric("Volume", "${product.optDouble("cbm")} CBM", Modifier.fillMaxWidth())
+                    Metric("Volumetric weight", "${product.optDouble("volumetric_kg")} kg", Modifier.fillMaxWidth())
+                    if(user.optBoolean("is_admin")) {
+                        Divider()
+                        Text("Internal costing · administrator only", fontWeight = FontWeight.SemiBold)
+                        Metric("Supplier cost", naira(product.optDouble("supplier_cost")), Modifier.fillMaxWidth())
+                        Metric("Inbound shipping", naira(product.optDouble("inbound_shipping_cost")), Modifier.fillMaxWidth())
+                        Metric("Landed cost", naira(product.optDouble("cost")), Modifier.fillMaxWidth())
+                        Metric("Markup", "${product.optDouble("markup_percent")}% ", Modifier.fillMaxWidth())
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { detailProduct = null }) { Text("Close") }
+            }
+        )
     }
     if(deleteId != null) {
         AlertDialog(
