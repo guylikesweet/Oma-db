@@ -40,11 +40,33 @@ def create_app(config_object="config.Config"):
     def expose_request_id(response):
         response.headers["X-Request-ID"] = getattr(g, "request_id", "")
         response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        if request.is_secure or request.headers.get("X-Forwarded-Proto", "").split(",")[0].strip().lower() == "https":
+            response.headers.setdefault(
+                "Strict-Transport-Security",
+                "max-age=31536000; includeSubDomains",
+            )
+        response.headers.setdefault("X-Frame-Options", "DENY")
+        response.headers.setdefault("X-Permitted-Cross-Domain-Policies", "none")
         response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
         response.headers.setdefault(
             "Permissions-Policy",
             "camera=(), microphone=(self), geolocation=()",
         )
+
+        # The static Next.js workspace is a same-origin application. Keep its
+        # script/style allowances compatible with Next's static hydration while
+        # blocking plugins, framing, cross-origin forms and untrusted fetches.
+        if request.path.startswith("/webapp/") or request.path == "/firebase-messaging-sw.js":
+            response.headers.setdefault(
+                "Content-Security-Policy",
+                "default-src 'self'; base-uri 'self'; object-src 'none'; "
+                "frame-ancestors 'none'; form-action 'self'; "
+                "script-src 'self' 'unsafe-inline' https://www.gstatic.com; "
+                "style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; "
+                "font-src 'self' data:; worker-src 'self' blob:; "
+                "connect-src 'self' https://*.googleapis.com https://*.firebaseio.com "
+                "wss://*.firebaseio.com; upgrade-insecure-requests",
+            )
 
         # Public/static assets may be cached, but never apply this policy to
         # API responses or the Flutter SPA entrypoint.
@@ -218,12 +240,13 @@ def register_cli(app):
     @click.option(
         "--reset",
         is_flag=True,
-        help="Reset the existing configured admin password and invalidate its sessions.",
+        help="Explicitly reset the configured admin password and invalidate its existing credentials.",
     )
     def seed_admin(reset=False):
-        """Create the configured admin if missing; only reset it when explicitly requested."""
+        """Create the configured admin; only reset an existing account when explicitly requested."""
         from werkzeug.security import generate_password_hash
         from app.models import User
+
 
         username = app.config["ADMIN_USERNAME"]
         password = app.config["ADMIN_PASSWORD"]

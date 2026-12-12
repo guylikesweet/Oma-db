@@ -431,22 +431,7 @@ def flush_outbox(limit=100):
                             **({"channel_id": android_channel_id} if android_channel_id else {}),
                         ),
                     ),
-                    apns=messaging.APNSConfig(
-                        headers={
-                            "apns-push-type": "alert",
-                            "apns-priority": "10",
-                        },
-                        payload=messaging.APNSPayload(
-                            aps=messaging.Aps(
-                                alert=messaging.ApsAlert(
-                                    title=row.title,
-                                    body=row.body,
-                                ),
-                                sound="default",
-                                content_available=True,
-                            ),
-                        ),
-                    ),
+
                 )
                 messaging.send(message, app=app)
                 device.last_seen_at = datetime.utcnow()

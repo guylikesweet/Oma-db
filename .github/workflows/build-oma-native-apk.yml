@@ -1,4 +1,4 @@
-name: Build OmaSales Native Preview APK
+name: Build OmaSales Native Android APK
 
 on:
   workflow_dispatch:
@@ -10,66 +10,88 @@ on:
         type: choice
         options:
           - debug
+      api_base_url:
+        description: OmaSales API base URL
+        required: true
+        default: https://oma-db.onrender.com/api
+        type: string
 
 permissions:
   contents: read
 
 concurrency:
-  group: oma-native-preview-apk
+  group: oma-native-android-apk
   cancel-in-progress: false
 
 jobs:
   build:
-    name: Test and build native Android preview
+    name: Test and build native Android APK
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 60
+    env:
+      FCM_API_KEY: ${{ secrets.FCM_API_KEY }}
+      FCM_APP_ID: ${{ secrets.FCM_APP_ID }}
+      FCM_MESSAGING_SENDER_ID: ${{ secrets.FCM_MESSAGING_SENDER_ID }}
+      FCM_PROJECT_ID: ${{ secrets.FCM_PROJECT_ID }}
 
     steps:
       - name: Checkout selected branch
         uses: actions/checkout@v4
+        with:
+          submodules: recursive
 
       - name: Set up Java 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: "17"
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '9.8.1'
-
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+          gradle-version: "9.7.0"
 
       - name: Install Android SDK platform and build tools
         shell: bash
         run: |
           set -euo pipefail
-          sdkmanager --install "platforms;android-37" "build-tools;36.0.0"
-          yes | sdkmanager --licenses >/dev/null || true
+          test -n "$ANDROID_HOME"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | sort -V | tail -n 1)"
+          test -n "$SDKMANAGER"
+          SDKMANAGER_DIR="$(dirname "$SDKMANAGER")"
+          echo "$SDKMANAGER_DIR" >> "$GITHUB_PATH"
+          "$SDKMANAGER" --install "platforms;android-37.1" "build-tools;37.0.0" "ndk;27.0.12077973" "cmake;3.22.1"
+          yes | "$SDKMANAGER" --licenses >/dev/null || true
 
       - name: Verify toolchain
         run: |
           java -version
           gradle --version
-          sdkmanager --list_installed
+          SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | sort -V | tail -n 1)"
+          "$SDKMANAGER" --list_installed
 
-      - name: Run native Android and shared module tests
+      - name: Run shared and Android unit tests
         working-directory: native-android
-        run: gradle :androidApp:testDebugUnitTest --stacktrace
+        run: |
+          gradle :shared:allTests --stacktrace
+          gradle :androidApp:testDebugUnitTest -PomaApiBaseUrl="${{ inputs.api_base_url }}" --stacktrace
 
-      - name: Assemble native preview APK
+      - name: Compile instrumentation tests without emulator
         working-directory: native-android
-        run: gradle :androidApp:assembleDebug --stacktrace
+        run: gradle :androidApp:assembleDebugAndroidTest -PomaApiBaseUrl="${{ inputs.api_base_url }}" --stacktrace
+
+      - name: Assemble native Android APK
+        working-directory: native-android
+        run: gradle :androidApp:assembleDebug -PomaApiBaseUrl="${{ inputs.api_base_url }}" --stacktrace
 
       - name: Verify APK exists
         run: test -s native-android/androidApp/build/outputs/apk/debug/androidApp-debug.apk
 
-      - name: Upload native preview APK
+      - name: Upload native Android APK
         uses: actions/upload-artifact@v4
         with:
-          name: omasales-native-preview-debug
+          name: omasales-native-android-debug
           path: native-android/androidApp/build/outputs/apk/debug/androidApp-debug.apk
           if-no-files-found: error
           retention-days: 14

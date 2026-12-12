@@ -1,0 +1,3 @@
+[submodule "native-android/third_party/llama-flutter"]
+	path = native-android/third_party/llama-flutter
+	url = https://github.com/dragneel2074/Llama-Flutter.git

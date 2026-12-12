@@ -26,6 +26,7 @@ from werkzeug.utils import secure_filename
 from werkzeug.exceptions import RequestEntityTooLarge
 from itsdangerous import URLSafeTimedSerializer, BadSignature, SignatureExpired
 from sqlalchemy import inspect as sa_inspect, text as sa_text, or_
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import joinedload, selectinload
 
 from app import db, limiter
@@ -882,8 +883,30 @@ def delete_product_image(product_id):
 def v1_sales():
     limit = min(max(request.args.get("limit", default=100, type=int), 1), 500)
     offset = max(request.args.get("offset", default=0, type=int), 0)
+    search = (request.args.get("q") or "").strip()[:120]
+    query = _sale_query_with_details()
+    if search:
+        # Search is applied before pagination so older orders remain discoverable.
+        # Joining through sale items also allows product-name searches without
+        # duplicating a sale when several lines match the same term.
+        pattern = f"%{search}%"
+        query = (
+            query.outerjoin(SaleItem, SaleItem.sale_id == Sale.id)
+            .outerjoin(Product, Product.id == SaleItem.product_id)
+            .filter(or_(
+                Sale.order_id.ilike(pattern),
+                Sale.customer_name.ilike(pattern),
+                Sale.customer_phone.ilike(pattern),
+                Sale.customer_address.ilike(pattern),
+                Sale.customer_city.ilike(pattern),
+                Sale.customer_state.ilike(pattern),
+                Product.name.ilike(pattern),
+                Product.sku.ilike(pattern),
+            ))
+            .distinct()
+        )
     sales = (
-        _sale_query_with_details()
+        query
         .order_by(Sale.id.desc())
         .offset(offset)
         .limit(limit)
@@ -1131,6 +1154,19 @@ def mobile_record_sale_payment(sale_id):
         user=g.api_user)
     try:
         db.session.commit()
+    except IntegrityError:
+        # The unique database constraints are the final guard against two
+        # concurrent requests recording the same bank reference/session ID.
+        db.session.rollback()
+        duplicate = SalePayment.query.filter(
+            db.or_(
+                SalePayment.transaction_reference == reference,
+                SalePayment.session_id == session_id if session_id else db.false(),
+            )
+        ).first()
+        if duplicate:
+            return jsonify({"error": "This transaction reference or session ID has already been used."}), 409
+        raise
     except Exception:
         db.session.rollback()
         raise
@@ -1310,7 +1346,7 @@ def register_push_device():
     channel_version = str(data.get("notification_channel_version") or "").strip()[:20] or None
     if not token:
         return jsonify({"error": "Push token is required."}), 400
-    if platform not in {"android", "ios", "web"}:
+    if platform not in {"android", "web"}:
         return jsonify({"error": "Unsupported notification platform."}), 400
 
     device = PushDevice.query.filter_by(token=token).first()
@@ -1873,12 +1909,11 @@ def mobile_batch_arrive(batch_id):
         if existing:
             return _mobile_replay(existing)
 
-        batch = mark_arrived(batch_id)
-
-        result = _mobile_finish(op, "batch_arrive", 200, _batch_json(batch))
-        db.session.flush()
-        db.session.commit()
-        return result
+        # Keep the arrival calculation, audit event, queued notifications,
+        # and idempotency response in one transaction. A retry can then replay
+        # the committed response instead of re-applying the financial changes.
+        batch = mark_arrived(batch_id, commit=False)
+        return _mobile_finish(op, "batch_arrive", 200, _batch_json(batch))
     except (ValueError, BatchValidationError) as e:
         db.session.rollback()
         return jsonify({"error": str(e)}), 400
@@ -1899,7 +1934,8 @@ def mobile_batch_undo_arrival(batch_id):
         op, existing = _mobile_operation(data)
         if existing:
             return _mobile_replay(existing)
-        batch = mark_unarrived(batch_id, user_id=g.api_user.id)
+        # Commit the reversal and its idempotency response atomically.
+        batch = mark_unarrived(batch_id, user_id=g.api_user.id, commit=False)
         payload = _batch_json(batch)
         return _mobile_finish(op, "batch_undo_arrival", 200, payload)
     except BatchValidationError as e:
@@ -1994,6 +2030,15 @@ def mobile_create_delivery():
         db.session.rollback(); return jsonify({"error":str(e)}),400
 
 
+def _validate_delivery_completion(status, recipient_name, proof_reference):
+    """Enforce delivery evidence at the API boundary, not only in native UI."""
+    if status == Delivery.STATUS_DELIVERED:
+        if not str(recipient_name or "").strip():
+            raise ValueError("Recipient name is required to confirm delivery.")
+        if not str(proof_reference or "").strip():
+            raise ValueError("Proof of delivery reference is required to confirm delivery.")
+
+
 @api_bp.route("/v1/deliveries/<int:delivery_id>/status", methods=("POST",))
 @require_api_token
 def mobile_delivery_status(delivery_id):
@@ -2020,6 +2065,7 @@ def mobile_delivery_status(delivery_id):
                 setattr(d, field, value or None)
 
         note = str(data.get("history_note") or "").strip() or None
+        _validate_delivery_completion(status, d.recipient_name, d.proof_reference)
         d.status = status
         now = datetime.utcnow()
         if status == Delivery.STATUS_OUT_FOR_DELIVERY and not d.shipped_at:
@@ -2519,6 +2565,7 @@ def mobile_user_avatar(user_id):
 
 @api_bp.route("/v1/users", methods=("GET",))
 @require_api_token
+@require_admin_api
 def mobile_users():
     return jsonify([{
         'id': u.id, 'username': u.username, 'role': u.role,
@@ -3364,7 +3411,7 @@ def mobile_clear_test_data():
 # PRIVATE ANNIE — owner-only executive assistant conversation.
 # ---------------------------------------------------------------------------
 def _require_primary_annie_admin():
-    if not g.api_user.is_primary_admin:
+    if not g.api_user.is_admin or not g.api_user.is_primary_admin:
         return jsonify({"error": "This private assistant is available only to the primary admin."}), 403
     return None
 

@@ -47,3 +47,10 @@ mobile/ios/
 
 # Generated web output is rebuilt by CI and committed separately when deployed.
 # Keep the source web platform files in mobile/web/ tracked.
+
+# Native Kotlin / Gradle migration
+native-android/.gradle/
+native-android/.kotlin/
+native-android/local.properties
+native-android/**/build/
+native-android/**/local.properties
