@@ -77,7 +77,7 @@ internal fun ShippingPage(
 
     suspend fun refreshData() {
         try {
-            sales = withContext(Dispatchers.IO) { api.sales(500, 0) }
+            sales = withContext(Dispatchers.IO) { api.allSales() }
             batches = withContext(Dispatchers.IO) { api.batches() }
             seaRates = withContext(Dispatchers.IO) { api.monthlyShippingRates() }
             airRates = withContext(Dispatchers.IO) { api.monthlyAirRates() }
