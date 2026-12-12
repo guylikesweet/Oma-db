@@ -28,7 +28,7 @@ async function mockApi(page: Page, user = staff, requests: string[] = []) {
     if (path === "/dashboard") return route.fulfill({ json: dashboard });
     if (path === "/products") {
       return route.fulfill({ json: [
-        { id: 1, name: "Product A", sku: "A-1", selling_price: 1000, stock: 20 },
+        { id: 1, name: "Product A", sku: "A-1", selling_price: 1000, stock: 20, length_cm: 10, width_cm: 20, height_cm: 30, actual_weight_kg: 2, cbm: 0.006, volumetric_kg: 1.2, supplier_cost: 500, inbound_shipping_cost: 100, cost: 600, markup_percent: 40 },
         { id: 2, name: "Product B", sku: "B-1", selling_price: 2500, stock: 8 },
       ] });
     }
@@ -81,6 +81,27 @@ test("primary administrator receives owner-only and administration navigation", 
   await expect(page.getByRole("button", { name: "Staff" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Audit log" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Annie assistant" })).toBeVisible();
+});
+
+test("product detail view exposes shipping measurements without leaking internal costs to staff", async ({ page }) => {
+  await mockApi(page, staff);
+  await signIn(page);
+  await page.getByRole("button", { name: "Products" }).click();
+  await page.getByText("View product details").first().click();
+  await expect(page.getByText("Dimensions")).toBeVisible();
+  await expect(page.getByText("10 × 20 × 30 cm")).toBeVisible();
+  await expect(page.getByText("Volumetric weight")).toBeVisible();
+  await expect(page.getByText("Supplier cost")).toHaveCount(0);
+});
+
+test("administrator product details include internal cost fields", async ({ page }) => {
+  await mockApi(page, admin);
+  await signIn(page);
+  await page.getByRole("button", { name: "Products" }).click();
+  await page.getByText("View product details").first().click();
+  await expect(page.getByText("Supplier cost")).toBeVisible();
+  await expect(page.getByText("Inbound shipping")).toBeVisible();
+  await expect(page.getByText("Landed cost")).toBeVisible();
 });
 
 test("sale entry supports multiple item lines and customer delivery details", async ({ page }) => {
