@@ -123,7 +123,7 @@ def test_staff_self_update_cannot_escalate_role_or_admin_flags():
             text("SELECT role, is_active FROM users WHERE username = 'permission-staff'")
         ).one()
         assert row.role == "staff"
-        assert row.is_active is True
+        assert row.is_active in (True, 1)
 
 
 def test_staff_cannot_edit_another_users_account():
