@@ -136,6 +136,8 @@ internal class OmaApi(
     private val context: Context,
     private val baseUrl: String = BuildConfig.OMA_API_BASE_URL,
     private val tokenProvider: () -> String? = { TokenVault.read(context) },
+    private val sessionWriter: (String, String?, String?) -> Unit = { token, biometric, username -> TokenVault.save(context, token, biometric, username) },
+    private val sessionClearer: () -> Unit = { TokenVault.clearSession(context) },
 ) {
     companion object {
         const val PRODUCTION_API_BASE_URL = "https://oma-db.onrender.com/api"
@@ -235,7 +237,7 @@ internal class OmaApi(
 
     fun login(username: String, password: String): JSONObject =
         request("/v1/auth/login", "POST", JSONObject().put("username", username).put("password", password), false)
-            .also { TokenVault.save(context, it.getString("token"), it.optString("biometric_credential").ifBlank { null }, it.optJSONObject("user")?.optString("username")) }
+            .also { sessionWriter(it.getString("token"), it.optString("biometric_credential").ifBlank { null }, it.optJSONObject("user")?.optString("username")) }
 
     fun biometricUsername() = TokenVault.readBiometricUsername(context)
     fun hasBiometricCredential() = TokenVault.biometricEnabled(context) && hasBiometricMaterial()
@@ -446,7 +448,7 @@ internal class OmaApi(
     fun updateJourneyStage(id: Int, stage: String) = write("/v1/sales/journey", "POST", JSONObject()
         .put("operation_id", java.util.UUID.randomUUID().toString()).put("sale_ids", JSONArray().put(id)).put("stage", stage))
     fun updateSaleStatus(id: Int, status: String) = write("/v1/sales/$id/status", "POST", JSONObject().put("operation_id", java.util.UUID.randomUUID().toString()).put("status", status))
-    fun changePassword(current: String, next: String) = write("/v1/auth/change-password", "POST", JSONObject().put("current_password", current).put("new_password", next)).also { TokenVault.save(context, it.getString("token")) }
+    fun changePassword(current: String, next: String) = write("/v1/auth/change-password", "POST", JSONObject().put("current_password", current).put("new_password", next)).also { sessionWriter(it.getString("token"), null, null) }
     fun changeUsername(next: String) = write("/v1/auth/change-username", "POST", JSONObject().put("new_username", next)).also { TokenVault.updateBiometricUsername(context, it.optString("username")) }
     fun updateSettings(values: JSONObject) = write("/v1/settings", "PUT", values.put("operation_id", java.util.UUID.randomUUID().toString()))
     fun updateUser(id: Int, values: JSONObject) = write("/v1/users/$id", "PATCH", values.put("operation_id", java.util.UUID.randomUUID().toString()))
