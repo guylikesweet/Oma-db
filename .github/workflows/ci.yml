@@ -360,31 +360,3 @@ jobs:
           name: OmaSales-Next-Web-${{ github.run_number }}
           if-no-files-found: error
           path: web-next/out
-
-      - name: Publish static bundle to migration branch for isolated staging
-        if: github.event_name == 'push' && github.ref == 'refs/heads/native-android-migration'
-        shell: bash
-        run: |
-          set -euo pipefail
-          mkdir -p "$RUNNER_TEMP/oma-next-out"
-          cp -R "$GITHUB_WORKSPACE/web-next/out/." "$RUNNER_TEMP/oma-next-out/"
-          git fetch origin "$GITHUB_REF_NAME"
-          git switch -C "$GITHUB_REF_NAME" "origin/$GITHUB_REF_NAME"
-          if [ "$(git rev-parse HEAD)" != "$GITHUB_SHA" ]; then
-            echo "A newer source commit exists; its CI run will publish the matching web bundle."
-            exit 0
-          fi
-          rm -rf "$GITHUB_WORKSPACE/web-next/app/static/next-web"
-          rm -rf "$GITHUB_WORKSPACE/app/static/next-web"
-          mkdir -p "$GITHUB_WORKSPACE/app/static/next-web"
-          cp -R "$RUNNER_TEMP/oma-next-out/." "$GITHUB_WORKSPACE/app/static/next-web/"
-          cd "$GITHUB_WORKSPACE"
-          git add -A app/static/next-web
-          if git diff --cached --quiet; then
-            echo "Static web bundle is already current."
-            exit 0
-          fi
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -m "build(web): publish Next.js static bundle for staging"
-          git push origin "HEAD:$GITHUB_REF_NAME"
