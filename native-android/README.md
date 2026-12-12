@@ -9,7 +9,7 @@ This branch contains the Android-only native OmaSales application. iPhone/iOS ap
 - Backend and source of truth: existing Flask API and PostgreSQL on Render.
 - Android package: `com.omagroup.salesapp`.
 - Minimum Android version: API 34 (Android 14).
-- No emulator or simulator is created or run. CI executes shared and Android JVM tests and compiles Compose/API instrumentation tests; device-dependent instrumentation methods are not executed.
+- No emulator is created or run. Automatic CI executes shared and Android JVM tests and compiles Compose/API instrumentation test sources without packaging an app or instrumentation APK.
 
 ## Implemented functionality
 
