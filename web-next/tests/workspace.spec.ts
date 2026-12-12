@@ -88,10 +88,10 @@ test("product detail view exposes shipping measurements without leaking internal
   await signIn(page);
   await page.getByRole("button", { name: "Products" }).click();
   await page.getByText("View product details").first().click();
-  await expect(page.getByText("Dimensions")).toBeVisible();
-  await expect(page.getByText("10 × 20 × 30 cm")).toBeVisible();
-  await expect(page.getByText("Volumetric weight")).toBeVisible();
-  await expect(page.getByText("Supplier cost")).toHaveCount(0);
+  await expect(page.getByText("Dimensions").first()).toBeVisible();
+  await expect(page.getByText("10 × 20 × 30 cm").first()).toBeVisible();
+  await expect(page.getByText("Volumetric weight").first()).toBeVisible();
+  await expect(page.getByText("Supplier cost").first()).toHaveCount(0);
 });
 
 test("administrator product details include internal cost fields", async ({ page }) => {
@@ -99,9 +99,9 @@ test("administrator product details include internal cost fields", async ({ page
   await signIn(page);
   await page.getByRole("button", { name: "Products" }).click();
   await page.getByText("View product details").first().click();
-  await expect(page.getByText("Supplier cost")).toBeVisible();
-  await expect(page.getByText("Inbound shipping")).toBeVisible();
-  await expect(page.getByText("Landed cost")).toBeVisible();
+  await expect(page.getByText("Supplier cost").first()).toBeVisible();
+  await expect(page.getByText("Inbound shipping").first()).toBeVisible();
+  await expect(page.getByText("Landed cost").first()).toBeVisible();
 });
 
 test("sale entry supports multiple item lines and customer delivery details", async ({ page }) => {
