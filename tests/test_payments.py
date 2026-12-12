@@ -544,3 +544,76 @@ def test_delivery_creation_replay_does_not_assign_a_sale_twice(monkeypatch):
         assert Delivery.query.filter_by(id=delivery_id).count() == 1
         assert Delivery.query.count() == 1
         assert db.session.get(Sale, sale_id).delivery_id == delivery_id
+
+
+def test_rejected_payment_attempts_leave_the_ledger_and_balance_unchanged():
+    """Validation failures must be side-effect free, not merely return an error."""
+    from app import db
+    from app.models import SalePayment, Sale
+
+    client, headers, sale_ids, _admin_headers = _payment_api_client()
+    first_sale, second_sale = sale_ids
+
+    def payment_count(sale_id):
+        with client.application.app_context():
+            return SalePayment.query.filter_by(sale_id=sale_id).count()
+
+    def paid_total(sale_id):
+        with client.application.app_context():
+            sale = db.session.get(Sale, sale_id)
+            return sum(
+                (row.amount for row in sale.payments if row.voided_at is None),
+                Decimal("0"),
+            )
+
+    invalid_attempts = [
+        (first_sale, {
+            "amount": "4999.99", "transaction_reference": "SIDE-EFFECT-MIN",
+            "verification_confirmed": True,
+        }, 400),
+        (first_sale, {
+            "amount": "5000.001", "transaction_reference": "SIDE-EFFECT-PRECISION",
+            "verification_confirmed": True,
+        }, 400),
+        (first_sale, {
+            "amount": "20000.01", "transaction_reference": "SIDE-EFFECT-OVER",
+            "verification_confirmed": True,
+        }, 400),
+    ]
+    for sale_id, payload, expected_status in invalid_attempts:
+        response = client.post(
+            f"/api/v1/sales/{sale_id}/payments",
+            headers=headers,
+            json=payload,
+        )
+        assert response.status_code == expected_status
+        assert payment_count(first_sale) == 0
+        assert payment_count(second_sale) == 0
+        assert paid_total(first_sale) == Decimal("0")
+        assert paid_total(second_sale) == Decimal("0")
+
+    valid = {
+        "amount": "5000.00",
+        "transaction_reference": "SIDE-EFFECT-DUPLICATE",
+        "session_id": "SIDE-EFFECT-SESSION",
+        "verification_confirmed": True,
+    }
+    created = client.post(
+        f"/api/v1/sales/{first_sale}/payments",
+        headers=headers,
+        json=valid,
+    )
+    assert created.status_code == 201
+    assert payment_count(first_sale) == 1
+    assert paid_total(first_sale) == Decimal("5000.00")
+
+    cross_sale_duplicate = client.post(
+        f"/api/v1/sales/{second_sale}/payments",
+        headers=headers,
+        json=valid,
+    )
+    assert cross_sale_duplicate.status_code == 409
+    assert payment_count(first_sale) == 1
+    assert payment_count(second_sale) == 0
+    assert paid_total(first_sale) == Decimal("5000.00")
+    assert paid_total(second_sale) == Decimal("0")
