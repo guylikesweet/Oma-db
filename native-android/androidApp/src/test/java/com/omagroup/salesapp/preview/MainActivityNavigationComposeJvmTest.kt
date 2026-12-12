@@ -8,6 +8,8 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.hasText
 import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
@@ -126,12 +128,12 @@ class MainActivityNavigationComposeJvmTest {
             "Reports screen did not request the sales report. Requests observed: ${requestPaths.joinToString()}",
             requestPaths.any { it.contains("/v1/reports/sales") }
         )
-        // The dispatcher records a request before the response is applied to Compose state.
-        // Wait for the response-backed metric to exist before asking LazyColumn to scroll.
-        composeRule.waitUntil(timeoutMillis = 10_000) {
-            composeRule.onAllNodesWithText("Sales subtotal").fetchSemanticsNodes().isNotEmpty()
-        }
-        composeRule.onNodeWithText("Sales subtotal").performScrollTo().assertIsDisplayed()
+        // Reports are rendered in a LazyColumn, so off-screen metrics are not
+        // composed yet. Scroll the list by its item semantics rather than waiting
+        // for an off-screen node to enter the semantics tree.
+        composeRule.onNodeWithTag("reports_list")
+            .performScrollToNode(hasText("Sales subtotal"))
+        composeRule.onNodeWithText("Sales subtotal").assertIsDisplayed()
     }
 
 }
