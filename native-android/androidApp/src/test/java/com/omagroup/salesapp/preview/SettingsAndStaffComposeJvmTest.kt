@@ -84,6 +84,11 @@ class SettingsAndStaffComposeJvmTest {
         composeRule.waitUntil(timeoutMillis = 10_000) {
             composeRule.onAllNodesWithText("Workspace settings").fetchSemanticsNodes().isNotEmpty()
         }
+        // Settings sections are conditional on the settings API response. The page
+        // heading renders before that request completes, so wait for its loaded metric.
+        composeRule.waitUntil(timeoutMillis = 10_000) {
+            composeRule.onAllNodesWithText("Current business").fetchSemanticsNodes().isNotEmpty()
+        }
         composeRule.onNodeWithTag("settings_list").performScrollToNode(hasText("Company profile"))
         composeRule.onNodeWithText("Company profile").assertIsDisplayed()
         composeRule.onNodeWithText("Business name").assertIsDisplayed()
