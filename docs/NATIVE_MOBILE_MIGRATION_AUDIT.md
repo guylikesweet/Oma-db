@@ -28,8 +28,8 @@
 
 1. Kotlin Multiplatform holds platform-neutral mobile domain models, validation, API contracts and sync rules.
 2. Android UI is native Jetpack Compose.
-3. iOS UI is native SwiftUI, consuming the shared Kotlin framework.
-4. Web becomes a separate React / Next.js client in a later workstream.
+3. The current migration scope is Android only; no iOS target or iOS build is part of this project.
+4. Web is a separate Next.js client under `web-next/` and is validated independently.
 5. Flask + PostgreSQL remain the single backend and source of truth.
 
 ## Migration safety requirements
@@ -40,8 +40,8 @@
 - Do not point experimental write operations at production until a staging API/database is available.
 - Do not migrate money calculations into UI code; use the existing server rules and tested shared domain logic.
 - Require parity tests for sale creation, payment recording, receipts, Pay Small Small, stock, shipping calculations, batch locks, arrival-month rates, discounts and delivery completion.
-- Retain the Flutter client until native Android and iOS clients pass user acceptance and regression testing.
+- Retain the Flutter client until the native Android replacement passes all milestone gates and user acceptance.
 
 ## Current milestone outcome
 
-The native project shell is added in `native-android/`. It contains a Kotlin Multiplatform shared module and a separate Android Jetpack Compose app. The current dashboard uses conspicuously labelled sample values and does not connect to production authentication or data.
+The native Android implementation is in `native-android/`. It contains a Kotlin Multiplatform shared validation module and a Jetpack Compose app using the existing authenticated `/api/v1/*` backend. Production writes are blocked by default for the production API URL. The native package remains `com.omagroup.salesapp.preview` so it can coexist with the existing Flutter package during migration.
