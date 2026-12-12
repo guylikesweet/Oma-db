@@ -34,6 +34,8 @@ projects:
                 value: https://oma-db-m2-staging-2kjz.onrender.com
               - key: OMA_CORS_ORIGINS
                 value: https://oma-db-m2-staging-2kjz.onrender.com
+              - key: OMA_STAGING_RESET_ADMIN_ONCE
+                value: "false"
               - key: FIREBASE_CREDENTIALS_JSON
                 sync: false
         databases:
