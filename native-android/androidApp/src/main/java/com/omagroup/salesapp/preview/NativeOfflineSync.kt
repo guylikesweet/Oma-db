@@ -30,7 +30,10 @@ internal object NativeOfflineStore {
         val queue = queue(context)
         val operationId = payload.optString("operation_id")
         require(operationId.length in 8..64) { "Offline sale needs a stable server idempotency key." }
-        if ((0 until queue.length()).any { queue.optJSONObject(it)?.optString("operation_id") == operationId }) return
+        if ((0 until queue.length()).any {
+                val existing = queue.optJSONObject(it)
+                existing?.optInt("owner_user_id") == ownerUserId && existing.optString("operation_id") == operationId
+            }) return
         val safePayload = JSONObject(payload.toString()).put("offline_origin", true)
         queue.put(JSONObject()
             .put("operation_id", operationId)
@@ -71,16 +74,18 @@ internal object NativeOfflineStore {
     }
 
     fun saveSnapshot(context: Context, snapshot: JSONObject) {
-        TokenVault.saveSecureValueDurable(context, SNAPSHOT_KEY, snapshot.toString())
         val ownerUserId = snapshot.optInt("owner_user_id", 0)
-        if (ownerUserId > 0) TokenVault.saveSecureValueDurable(context, scopedKey(LAST_SYNC_KEY, ownerUserId), System.currentTimeMillis().toString())
+        require(ownerUserId > 0) { "Offline snapshots must be scoped to a signed-in staff account." }
+        TokenVault.saveSecureValueDurable(context, scopedKey(SNAPSHOT_KEY, ownerUserId), snapshot.toString())
+        TokenVault.saveSecureValueDurable(context, scopedKey(LAST_SYNC_KEY, ownerUserId), System.currentTimeMillis().toString())
     }
 
     fun snapshot(context: Context, ownerUserId: Int): JSONObject {
         if (ownerUserId <= 0) return JSONObject()
-        val snapshot = runCatching { JSONObject(TokenVault.readSecureValue(context, SNAPSHOT_KEY) ?: "{}") }
-            .getOrElse { JSONObject() }
-        return if (snapshot.optInt("owner_user_id", 0) == ownerUserId) snapshot else JSONObject()
+        return runCatching {
+            val snapshot = JSONObject(TokenVault.readSecureValue(context, scopedKey(SNAPSHOT_KEY, ownerUserId)) ?: "{}")
+            if (snapshot.optInt("owner_user_id", 0) == ownerUserId) snapshot else JSONObject()
+        }.getOrElse { JSONObject() }
     }
 
     fun lastSync(context: Context, ownerUserId: Int): Long =
