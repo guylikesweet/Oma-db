@@ -126,9 +126,8 @@ class MainActivityNavigationComposeJvmTest {
             "Reports screen did not request the sales report. Requests observed: ${requestPaths.joinToString()}",
             requestPaths.any { it.contains("/v1/reports/sales") }
         )
-        composeRule.waitUntil(timeoutMillis = 10_000) {
-            composeRule.onAllNodesWithText("Sales subtotal").fetchSemanticsNodes().isNotEmpty()
-        }
+        // LazyColumn only composes visible items. Scroll to the metric directly
+        // instead of waiting for an off-screen item to enter the semantics tree.
         composeRule.onNodeWithText("Sales subtotal").performScrollTo().assertIsDisplayed()
     }
 
