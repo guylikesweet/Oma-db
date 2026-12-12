@@ -1,6 +1,7 @@
 package com.omagroup.salesapp.preview
 
 import android.content.Context
+import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -59,6 +60,17 @@ class MainActivityAuthenticatedNavigationTest {
         OmaApiProvider.testFactory = null
         TokenVault.clear(context)
         server.shutdown()
+    }
+
+
+    @Test
+    fun primaryNavigationItemsExposeAccessibleLabelsAndClickActions() {
+        composeRule.waitUntil(timeoutMillis = 20_000) {
+            composeRule.onAllNodesWithText("Your business, at a glance").fetchSemanticsNodes().isNotEmpty()
+        }
+        listOf("nav_home", "nav_sales", "nav_products", "nav_operations", "nav_reports", "nav_settings").forEach { tag ->
+            composeRule.onNodeWithTag(tag).assertIsDisplayed().assertHasClickAction()
+        }
     }
 
     @Test
