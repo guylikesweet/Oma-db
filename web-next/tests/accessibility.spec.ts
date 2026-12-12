@@ -56,7 +56,7 @@ test("staff operational views have no WCAG A/AA accessibility violations", async
     const results = await new AxeBuilder({ page })
       .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
       .analyze();
-    expect(results.violations, tab + " accessibility violations").toEqual([]);
+    expect(results.violations).toEqual([]);
   }
 });
 
