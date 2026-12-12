@@ -291,7 +291,7 @@ def test_due_payment_reminder_scheduler_is_idempotent_across_repeated_runs(monke
 
         monkeypatch.setattr(annie.ShipmentBatch, "query", BatchQuery(), raising=False)
         monkeypatch.setattr(annie.ChatMessage, "query", ChatQuery(), raising=False)
-        monkeypatch.setattr(annie, "build_batch_payment_reminders", lambda batch, now: [
+        monkeypatch.setattr("app.services.payments.build_batch_payment_reminders", lambda batch, now: [
             {"product_outstanding": "12000", "estimated_shipping": "3000", "piece_count": 2}
         ])
         monkeypatch.setattr(annie, "_active_staff_ids", lambda: [7, 8])
