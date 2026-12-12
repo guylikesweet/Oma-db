@@ -44,3 +44,45 @@ test("business overview has no WCAG A/AA accessibility violations", async ({ pag
     .analyze();
   expect(results.violations).toEqual([]);
 });
+
+
+test("staff operational views have no WCAG A/AA accessibility violations", async ({ page }) => {
+  await mockApi(page);
+  await signIn(page);
+  const tabs = ["Products", "Sales", "Payments", "Shipping", "Shipment batches", "Deliveries", "Reports", "Team chat", "Notifications"];
+  for (const tab of tabs) {
+    await page.getByRole("button", { name: new RegExp("^" + tab + "$") }).click();
+    await expect(page.locator(".welcome h1")).toBeVisible();
+    const results = await new AxeBuilder({ page })
+      .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
+      .analyze();
+    expect(results.violations, tab + " accessibility violations").toEqual([]);
+  }
+});
+
+test("administrator-only views have no WCAG A/AA accessibility violations", async ({ page }) => {
+  await mockApi(page, { id: 1, username: "owner", role: "admin", is_admin: true, is_primary_admin: true });
+  await signIn(page);
+  for (const tab of ["Annie assistant", "Staff", "Audit log"]) {
+    await page.getByRole("button", { name: new RegExp("^" + tab + "$") }).click();
+    await expect(page.locator(".welcome h1")).toBeVisible();
+    const results = await new AxeBuilder({ page })
+      .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
+      .analyze();
+    expect(results.violations, tab + " accessibility violations").toEqual([]);
+  }
+});
+
+test("critical operational views have no horizontal overflow at phone tablet and desktop widths", async ({ page }) => {
+  await mockApi(page);
+  await signIn(page);
+  for (const tab of ["Products", "Sales", "Payments", "Shipping", "Shipment batches", "Deliveries", "Reports", "Team chat"]) {
+    await page.getByRole("button", { name: new RegExp("^" + tab + "$") }).click();
+    for (const width of [375, 768, 1440]) {
+      await page.setViewportSize({ width, height: 900 });
+      await expect(page.locator(".welcome h1")).toBeVisible();
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
+      expect(overflow, tab + " overflows at " + width + "px").toBe(false);
+    }
+  }
+});
