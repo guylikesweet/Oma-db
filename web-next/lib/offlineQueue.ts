@@ -19,7 +19,7 @@ type EncryptedOfflineSale = {
 type StoredOfflineSale = EncryptedOfflineSale | OfflineSaleRecord;
 
 const DB_NAME = "oma-sales-offline-v1";
-const DB_VERSION = 2;
+const DB_VERSION = 3;
 const STORE_NAME = "sales";
 const KEY_STORE_NAME = "cryptoKeys";
 const KEY_ID = "offline-sales-aes-gcm-v1";
@@ -34,7 +34,25 @@ function openDatabase(): Promise<IDBDatabase> {
     request.onupgradeneeded = () => {
       const db = request.result;
       if (!db.objectStoreNames.contains(STORE_NAME)) {
-        db.createObjectStore(STORE_NAME, { keyPath: "operationId" });
+        db.createObjectStore(STORE_NAME, { keyPath: ["accountId", "operationId"] });
+      } else {
+        const current = request.transaction!.objectStore(STORE_NAME);
+        const keyPath = current.keyPath;
+        if (!Array.isArray(keyPath) || keyPath.join("|") !== "accountId|operationId") {
+          const legacyRows: StoredOfflineSale[] = [];
+          const cursor = current.openCursor();
+          cursor.onsuccess = () => {
+            const row = cursor.result;
+            if (row) {
+              legacyRows.push(row.value as StoredOfflineSale);
+              row.continue();
+              return;
+            }
+            db.deleteObjectStore(STORE_NAME);
+            const upgraded = db.createObjectStore(STORE_NAME, { keyPath: ["accountId", "operationId"] });
+            for (const legacy of legacyRows) upgraded.put(legacy);
+          };
+        }
       }
       if (!db.objectStoreNames.contains(KEY_STORE_NAME)) {
         db.createObjectStore(KEY_STORE_NAME, { keyPath: "id" });
@@ -180,24 +198,24 @@ export async function listOfflineSales(accountId: number): Promise<OfflineSaleRe
   }
 }
 
-export async function removeOfflineSale(operationId: string): Promise<void> {
+export async function removeOfflineSale(accountId: number, operationId: string): Promise<void> {
   const db = await openDatabase();
   try {
     const transaction = db.transaction(STORE_NAME, "readwrite");
     const done = transactionDone(transaction);
-    transaction.objectStore(STORE_NAME).delete(operationId);
+    transaction.objectStore(STORE_NAME).delete([accountId, operationId]);
     await done;
   } finally {
     db.close();
   }
 }
 
-export async function markOfflineSaleConflict(operationId: string, error: string): Promise<void> {
+export async function markOfflineSaleConflict(accountId: number, operationId: string, error: string): Promise<void> {
   const db = await openDatabase();
   try {
     const read = db.transaction(STORE_NAME, "readonly");
     const readDone = transactionDone(read);
-    const stored = await requestResult(read.objectStore(STORE_NAME).get(operationId)) as StoredOfflineSale | undefined;
+    const stored = await requestResult(read.objectStore(STORE_NAME).get([accountId, operationId])) as StoredOfflineSale | undefined;
     await readDone;
     if (!stored) return;
     const record = await decryptRecord(db, stored);
