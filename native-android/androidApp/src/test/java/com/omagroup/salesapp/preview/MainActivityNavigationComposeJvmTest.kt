@@ -97,6 +97,9 @@ class MainActivityNavigationComposeJvmTest {
         }
         composeRule.onNodeWithTag("nav_settings").performClick()
         composeRule.onNodeWithText("Workspace settings").assertIsDisplayed()
+        composeRule.waitUntil(timeoutMillis = 10_000) {
+            composeRule.onAllNodesWithText("Company profile").fetchSemanticsNodes().isNotEmpty()
+        }
         composeRule.onNodeWithText("Company profile").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("Business name").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("Push notification diagnostics").performScrollTo().assertIsDisplayed()
@@ -112,6 +115,9 @@ class MainActivityNavigationComposeJvmTest {
         composeRule.onNodeWithText("Manage staff accounts").performScrollTo().performClick()
         composeRule.onNodeWithText("Staff accounts").assertIsDisplayed()
         composeRule.onNodeWithText("Create staff account").assertIsDisplayed()
+        composeRule.waitUntil(timeoutMillis = 10_000) {
+            composeRule.onAllNodesWithText("sales-handler").fetchSemanticsNodes().isNotEmpty()
+        }
         composeRule.onNodeWithText("sales-handler").assertIsDisplayed()
         composeRule.onNodeWithText("Audit log").performClick()
         composeRule.onNodeWithText("Recent administrative activity").assertIsDisplayed()
