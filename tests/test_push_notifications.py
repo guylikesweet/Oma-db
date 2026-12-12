@@ -40,6 +40,12 @@ def push_app(monkeypatch):
                     "token_hash": hashlib.sha256(token.encode()).hexdigest(),
                 },
             )
+        db.session.execute(
+            text("""
+                INSERT INTO users (username, password_hash, role, is_active, is_system)
+                VALUES ('annie-system', 'unused', 'staff', TRUE, TRUE)
+            """)
+        )
         db.session.commit()
     yield app
     with app.app_context():
