@@ -303,4 +303,75 @@ class NativeOfflineStoreJvmTest {
         }
         assertEquals(0, NativeOfflineStore.queue(context).length())
     }
+
+
+    @Test
+    fun transientSaleFailureRetriesAfterReconnectAndUsesSavedChangeCursor() {
+        val server = MockWebServer()
+        var saleAttempts = 0
+        val syncPaths = mutableListOf<String>()
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                val path = request.path ?: ""
+                return when {
+                    path.substringBefore("?") == "/api/v1/auth/me" ->
+                        MockResponse().setHeader("Content-Type", "application/json").setBody("""{"id":42}""")
+                    path.substringBefore("?") == "/api/v1/sales" && request.method == "POST" -> {
+                        saleAttempts++
+                        if (saleAttempts == 1) {
+                            MockResponse().setResponseCode(503)
+                                .setHeader("Content-Type", "application/json")
+                                .setBody("""{"error":"temporary outage"}""")
+                        } else {
+                            MockResponse().setResponseCode(201)
+                                .setHeader("Content-Type", "application/json")
+                                .setBody("""{"id":990,"order_id":"OMB-990"}""")
+                        }
+                    }
+                    path.substringBefore("?") == "/api/v1/sync" -> {
+                        syncPaths.add(path)
+                        MockResponse().setHeader("Content-Type", "application/json")
+                            .setBody("""{"changes":[],"next_cursor":1,"has_more":false}""")
+                    }
+                    path.substringBefore("?") == "/api/v1/dashboard" ||
+                        path.substringBefore("?") == "/api/v1/profile" ||
+                        path.substringBefore("?") == "/api/v1/settings" ->
+                        MockResponse().setHeader("Content-Type", "application/json").setBody("{}")
+                    else -> MockResponse().setHeader("Content-Type", "application/json").setBody("[]")
+                }
+            }
+        }
+        server.start()
+        try {
+            NativeOfflineStore.enqueueSale(
+                context,
+                JSONObject().put("operation_id", "offline-reconnect-operation-001").put("customer_name", "Reconnect customer"),
+                ownerUserId = 42
+            )
+            fun api() = OmaApi(
+                context,
+                server.url("/api").toString().removeSuffix("/"),
+                tokenProvider = { "offline-reconnect-token" },
+                sessionClearer = {}
+            )
+
+            val first = runBlocking { NativeOfflineSync.run(context, api()) }
+            assertTrue(first.retryable)
+            assertEquals(1, first.pendingSales)
+            assertEquals(0, first.syncedSales)
+
+            val second = runBlocking { NativeOfflineSync.run(context, api()) }
+            assertEquals(1, second.syncedSales)
+            assertEquals(0, second.pendingSales)
+            assertFalse(second.retryable)
+            assertEquals(2, saleAttempts)
+            assertEquals(2, syncPaths.size)
+            assertTrue(syncPaths[0].contains("cursor=0"))
+            assertTrue(syncPaths[1].contains("cursor=1"))
+        } finally {
+            server.shutdown()
+            NativeOfflineStore.saveQueue(context, JSONArray())
+        }
+    }
+
 }
