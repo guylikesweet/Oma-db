@@ -56,7 +56,7 @@ Milestone 1 is complete when the applicable Android foundation, parity, permissi
 - [ ] Confirm the manual-only APK workflow remains isolated from automatic CI. Run it only after all three milestones are complete.
 - [ ] After the post-milestone APK build, verify package separation, app launch, login, navigation and core flows on a physical Android device.
 - [ ] No production database migrations or schema changes required solely by the native client.
-- [ ] No claim of milestone completion until the APK build and device verification pass.
+- [ ] No claim of milestone completion until automated implementation, test and accessibility gates pass. APK build and physical-device verification are post-milestone release acceptance.
 
 ## Explicitly outside Milestone 1
 These remain in Milestone 2 or 3 of the agreed three-milestone plan:
