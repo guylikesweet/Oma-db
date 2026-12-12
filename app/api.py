@@ -1346,7 +1346,7 @@ def register_push_device():
     channel_version = str(data.get("notification_channel_version") or "").strip()[:20] or None
     if not token:
         return jsonify({"error": "Push token is required."}), 400
-    if platform not in {"android", "ios", "web"}:
+    if platform not in {"android", "web"}:
         return jsonify({"error": "Unsupported notification platform."}), 400
 
     device = PushDevice.query.filter_by(token=token).first()
