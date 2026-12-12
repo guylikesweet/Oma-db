@@ -51,7 +51,7 @@ test("staff operational views have no WCAG A/AA accessibility violations", async
   await signIn(page);
   const tabs = ["Products", "Sales", "Payments", "Shipping", "Shipment batches", "Deliveries", "Reports", "Team chat", "Notifications"];
   for (const tab of tabs) {
-    await page.getByRole("button", { name: new RegExp("^" + tab + "$") }).click();
+    await page.getByRole("button", { name: new RegExp(tab + "$") }).click();
     await expect(page.locator(".welcome h1")).toBeVisible();
     const results = await new AxeBuilder({ page })
       .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
