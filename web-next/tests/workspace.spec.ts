@@ -342,7 +342,7 @@ test("pending offline sale syncs automatically after the original staff account 
   await expect(page.getByText(/Offline sales awaiting sync/)).toBeVisible();
   const encryptedRows = await page.evaluate(async () => {
     const db = await new Promise<IDBDatabase>((resolve, reject) => {
-      const request = indexedDB.open("oma-sales-offline-v1", 2);
+      const request = indexedDB.open("oma-sales-offline-v1", 3);
       request.onsuccess = () => resolve(request.result);
       request.onerror = () => reject(request.error);
     });
@@ -406,7 +406,7 @@ test("legacy plaintext offline records are encrypted when the staff account open
 
   const stored = await page.evaluate(async () => {
     const db = await new Promise<IDBDatabase>((resolve, reject) => {
-      const request = indexedDB.open("oma-sales-offline-v1", 2);
+      const request = indexedDB.open("oma-sales-offline-v1", 3);
       request.onsuccess = () => resolve(request.result);
       request.onerror = () => reject(request.error);
     });
