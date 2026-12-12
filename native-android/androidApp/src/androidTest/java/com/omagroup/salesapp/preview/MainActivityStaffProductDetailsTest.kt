@@ -2,6 +2,7 @@ package com.omagroup.salesapp.preview
 
 import android.content.Context
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertDoesNotExist
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
@@ -64,8 +65,8 @@ class MainActivityStaffProductDetailsTest {
         composeRule.onNodeWithText("SKU").assertIsDisplayed()
         composeRule.onNodeWithText("Selling price").assertIsDisplayed()
         composeRule.onNodeWithText("Volumetric weight").assertIsDisplayed()
-        composeRule.onAllNodesWithText("Internal costing · administrator only").assertCountEquals(0)
-        composeRule.onAllNodesWithText("Supplier cost").assertCountEquals(0)
-        composeRule.onAllNodesWithText("Landed cost").assertCountEquals(0)
+        composeRule.onNodeWithText("Internal costing · administrator only").assertDoesNotExist()
+        composeRule.onNodeWithText("Supplier cost").assertDoesNotExist()
+        composeRule.onNodeWithText("Landed cost").assertDoesNotExist()
     }
 }

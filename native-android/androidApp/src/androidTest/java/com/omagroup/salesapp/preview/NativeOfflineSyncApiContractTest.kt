@@ -113,8 +113,6 @@ class NativeOfflineSyncApiContractTest {
         assertEquals("native-1", body.getString("notification_channel_version"))
         assertEquals("fcm-token-123", body.getString("token"))
     }
-}
-
 
     @Test
     fun pushUnregistrationUsesAuthenticatedDeviceTokenContract() {
@@ -142,3 +140,4 @@ class NativeOfflineSyncApiContractTest {
         assertEquals(2, result.getInt("pending_outbox"))
         assertFalse(result.getJSONArray("devices").getJSONObject(0).has("token"))
     }
+}
