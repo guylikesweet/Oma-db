@@ -218,3 +218,33 @@ def test_process_annie_question_posts_a_database_answer_without_reply_queue(monk
     assert posted["kwargs"]["event_key"] == "annie-reply-321"
     assert posted["kwargs"]["recipient_user_ids"] == []
     assert commits
+
+def test_process_annie_question_duplicate_delivery_posts_only_one_reply(monkeypatch):
+    import app.services.annie as annie
+
+    message = SimpleNamespace(
+        id=654, sender_user_id=7, content="@Annie how do I check a sale?", deleted_at=None,
+    )
+    asker = SimpleNamespace(id=7, is_active=True)
+    monkeypatch.setattr(annie.db.session, "get", lambda model, key: message if model is annie.ChatMessage else asker)
+    sent_events = set()
+    replies = []
+    def post_once(content, **kwargs):
+        event_key = kwargs["event_key"]
+        created = event_key not in sent_events
+        sent_events.add(event_key)
+        replies.append((content, kwargs, created))
+        return SimpleNamespace(id=1001), created
+    monkeypatch.setattr(annie, "post_annie_message", post_once)
+    commits = []
+    monkeypatch.setattr(annie.db.session, "commit", lambda: commits.append(True))
+    monkeypatch.setattr(annie, "_active_staff_ids", lambda: [])
+
+    first = annie.process_annie_question(654, 7)
+    second = annie.process_annie_question(654, 7)
+
+    assert first.id == second.id == 1001
+    assert len(replies) == 2
+    assert replies[0][1]["event_key"] == replies[1][1]["event_key"] == "annie-reply-654"
+    assert [row[2] for row in replies] == [True, False]
+    assert len(commits) == 1
