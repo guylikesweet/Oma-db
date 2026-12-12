@@ -114,3 +114,31 @@ class NativeOfflineSyncApiContractTest {
         assertEquals("fcm-token-123", body.getString("token"))
     }
 }
+
+
+    @Test
+    fun pushUnregistrationUsesAuthenticatedDeviceTokenContract() {
+        server.enqueue(MockResponse().setHeader("Content-Type", "application/json")
+            .setBody("""{"registered":false}"""))
+        api.unregisterPushDevice("fcm-token-to-remove")
+        val request = server.takeRequest()
+        val body = JSONObject(request.body.readUtf8())
+        assertEquals("POST", request.method)
+        assertEquals("/api/v1/notifications/unregister-device", request.path)
+        assertEquals("Bearer offline-contract-token", request.getHeader("Authorization"))
+        assertEquals("fcm-token-to-remove", body.getString("token"))
+    }
+
+    @Test
+    fun pushDiagnosticsExposeDeviceHealthWithoutReturningRegistrationTokens() {
+        server.enqueue(MockResponse().setHeader("Content-Type", "application/json")
+            .setBody("""{"firebase_configured":true,"devices":[{"id":7,"platform":"android","enabled":true,"channel_version":"native-1"}],"pending_outbox":2,"failed_outbox":0,"recent_errors":[]}"""))
+        val result = api.notificationDiagnostic()
+        val request = server.takeRequest()
+        assertEquals("GET", request.method)
+        assertEquals("/api/v1/notifications/diagnostic", request.path)
+        assertEquals("Bearer offline-contract-token", request.getHeader("Authorization"))
+        assertTrue(result.getBoolean("firebase_configured"))
+        assertEquals(2, result.getInt("pending_outbox"))
+        assertFalse(result.getJSONArray("devices").getJSONObject(0).has("token"))
+    }
