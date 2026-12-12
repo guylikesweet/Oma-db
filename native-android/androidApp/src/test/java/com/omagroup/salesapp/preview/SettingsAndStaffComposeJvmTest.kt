@@ -15,7 +15,9 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.test.core.app.ApplicationProvider
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
@@ -69,12 +71,13 @@ class SettingsAndStaffComposeJvmTest {
     @Test
     fun settingsScreenShowsBusinessProfileNotificationAndAppearanceControls() {
         composeRule.setContent {
-            val scope = rememberCoroutineScope()
             MaterialTheme {
                 SettingsPage(
                     api = api,
                     user = admin,
-                    runTask = { _, task -> scope.launch { task() } },
+                    // Settings/profile loading is synchronous in this rendering test so
+                    // the lazy-list assertions inspect the fully loaded state.
+                    runTask = { _, task -> runBlocking(Dispatchers.IO) { task() } },
                     darkTheme = false,
                     onThemeChanged = {},
                     onStaff = {},
@@ -86,10 +89,7 @@ class SettingsAndStaffComposeJvmTest {
             composeRule.onAllNodesWithText("Workspace settings").fetchSemanticsNodes().isNotEmpty()
         }
         // LazyColumn does not compose off-screen rows until they are brought into view.
-        // Wait for both initial API requests, then scroll to the loaded settings section.
-        composeRule.waitUntil(timeoutMillis = 10_000) { server.requestCount >= 2 }
-        // The second request is issued only after settings state has been assigned,
-        // but Compose may still need one frame to publish the new lazy-list item.
+        // The test task has completed both local API calls; allow Compose to publish them.
         composeRule.waitForIdle()
         // The loaded list has heading (0), profile (1), business metric (2),
         // then the admin company-profile section (3). Index scrolling avoids
