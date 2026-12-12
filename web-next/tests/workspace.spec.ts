@@ -149,6 +149,57 @@ test("an expired restored session returns to sign-in", async ({ page }) => {
   await expect(page.getByText("Session expired.")).toBeVisible();
 });
 
+test("same offline operation ID is stored independently for two staff accounts", async ({ page }) => {
+  await page.addInitScript(() => { Date.now = () => 123456789; Math.random = () => 0.25; });
+  await page.route("**/api/v1/**", async route => {
+    const request = route.request();
+    const path = new URL(request.url()).pathname.replace("/api/v1", "");
+    if (path === "/auth/login") {
+      const second = request.postDataJSON()?.username === "second";
+      const account = second ? { ...staff, id: 8, username: "second" } : staff;
+      return route.fulfill({ json: { token: "account-token-" + account.id, user: account } });
+    }
+    if (path === "/auth/me") {
+      const second = (request.headers()["authorization"] || "").endsWith("8");
+      return route.fulfill({ json: second ? { ...staff, id: 8, username: "second" } : staff });
+    }
+    if (path === "/dashboard") return route.fulfill({ json: dashboard });
+    if (path === "/products") return route.fulfill({ json: [{ id: 1, name: "Product A", sku: "A-1", selling_price: 1000, stock: 20 }] });
+    if (path === "/sales" && request.method() === "POST") return route.abort();
+    return route.fulfill({ json: [] });
+  });
+  async function login(username: string) {
+    await page.getByLabel("Username").fill(username);
+    await page.getByLabel("Password").fill("password123");
+    await page.getByRole("button", { name: "Continue to workspace" }).click();
+    await expect(page.getByText("Business overview")).toBeVisible();
+  }
+  async function queueSale(customer: string) {
+    await page.getByRole("button", { name: /Sales/ }).first().click();
+    await page.getByPlaceholder("Customer name").fill(customer);
+    await page.getByPlaceholder("Customer phone").fill("08000000001");
+    await page.getByRole("combobox").nth(1).selectOption("1");
+    await page.getByPlaceholder("Quantity").fill("1");
+    await page.getByRole("button", { name: "Add item to sale" }).click();
+    await page.getByRole("button", { name: "Create sale" }).click();
+    await expect(page.getByText("Unpaid sale saved on this device. It will sync when the connection returns.")).toBeVisible();
+    await expect(page.getByText("Offline sales awaiting sync · 1")).toBeVisible();
+  }
+  await page.goto("/webapp/");
+  await login("operator");
+  await queueSale("First account sale");
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await login("second");
+  await queueSale("Second account sale");
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await login("operator");
+  await expect(page.getByText("First account sale")).toBeVisible();
+  await expect(page.getByText("Second account sale")).toHaveCount(0);
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await login("second");
+  await expect(page.getByText("Second account sale")).toBeVisible();
+  await expect(page.getByText("First account sale")).toHaveCount(0);
+});
 test("unpaid sales queue offline and remain scoped to the original staff account", async ({ page, context }) => {
   await mockApi(page);
   await signIn(page);
