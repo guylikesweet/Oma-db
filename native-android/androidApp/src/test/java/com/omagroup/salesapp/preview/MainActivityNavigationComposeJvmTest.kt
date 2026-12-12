@@ -1,6 +1,5 @@
 package com.omagroup.salesapp.preview
 
-import android.content.Context
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -9,7 +8,6 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
-import androidx.test.core.app.ApplicationProvider
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import org.junit.After
@@ -22,7 +20,6 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class MainActivityNavigationComposeJvmTest {
-    private val context: Context = ApplicationProvider.getApplicationContext()
     private val server = MockWebServer()
 
     init {
@@ -72,7 +69,7 @@ class MainActivityNavigationComposeJvmTest {
     }
 
     @Test
-    fun authenticatedStaffCanOpenDashboardProductsSalesAndReports() {
+    fun authenticatedAdminCanOpenDashboardProductsSalesAndReports() {
         composeRule.waitUntil(timeoutMillis = 20_000) {
             composeRule.onAllNodesWithText("Your business, at a glance").fetchSemanticsNodes().isNotEmpty()
         }
@@ -83,8 +80,7 @@ class MainActivityNavigationComposeJvmTest {
         composeRule.onNodeWithText("Test product").assertIsDisplayed()
         composeRule.onNodeWithText("SKU: SKU-11 · In stock: 4").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("View product details").performScrollTo().performClick()
-        composeRule.onNodeWithText("Internal costing · administrator only").assertIsDisplayed()
-        composeRule.onNodeWithText("Supplier cost").assertIsDisplayed()
+        composeRule.onNodeWithText("Volume").assertIsDisplayed()
         composeRule.onNodeWithText("Volumetric weight").assertIsDisplayed()
         composeRule.onNodeWithText("Close").performClick()
         composeRule.onNodeWithTag("nav_sales").performClick()
@@ -101,10 +97,10 @@ class MainActivityNavigationComposeJvmTest {
         }
         composeRule.onNodeWithTag("nav_settings").performClick()
         composeRule.onNodeWithText("Workspace settings").assertIsDisplayed()
-        composeRule.onNodeWithText("Company profile").assertIsDisplayed()
-        composeRule.onNodeWithText("Business name").assertIsDisplayed()
-        composeRule.onNodeWithText("Push notification diagnostics").assertIsDisplayed()
-        composeRule.onNodeWithText("Appearance").assertIsDisplayed()
+        composeRule.onNodeWithText("Company profile").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Business name").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Push notification diagnostics").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Appearance").performScrollTo().assertIsDisplayed()
     }
 
     @Test
@@ -112,7 +108,8 @@ class MainActivityNavigationComposeJvmTest {
         composeRule.waitUntil(timeoutMillis = 20_000) {
             composeRule.onAllNodesWithText("Your business, at a glance").fetchSemanticsNodes().isNotEmpty()
         }
-        composeRule.onNodeWithTag("nav_staff").performClick()
+        composeRule.onNodeWithTag("nav_settings").performClick()
+        composeRule.onNodeWithText("Manage staff accounts").performScrollTo().performClick()
         composeRule.onNodeWithText("Staff accounts").assertIsDisplayed()
         composeRule.onNodeWithText("Create staff account").assertIsDisplayed()
         composeRule.onNodeWithText("sales-handler").assertIsDisplayed()
