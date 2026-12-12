@@ -433,11 +433,15 @@ test("forbidden administrator API response is shown without clearing the authent
   await page.route("**/api/v1/users", route => route.fulfill({
     status: 403,
     contentType: "application/json",
-    body: JSON.stringify({ error: "Administrator access required." }),
+    body: JSON.stringify({
+      error: "Administrator access required.",
+      users: [{ username: "private-account-marker" }],
+    }),
   }));
   await signIn(page);
   await page.getByRole("button", { name: "Staff" }).click();
   await expect(page.getByText("Administrator access required.")).toBeVisible();
+  await expect(page.getByText("private-account-marker")).toHaveCount(0);
   expect(await page.evaluate(() => sessionStorage.getItem("oma_web_session_token"))).toBe("test-token");
   await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
 });
@@ -514,4 +518,121 @@ test("shipment batch arrival and reversal use the protected server transitions",
   await page.getByRole("button", { name: "Undo arrival" }).click();
   await expect(page.getByRole("cell", { name: "In Transit" })).toBeVisible();
   expect(transitions).toEqual(["arrive", "undo-arrival"]);
+});
+
+
+test("payment ledger records only verified transfers and preserves a reasoned void", async ({ page }) => {
+  await mockApi(page, admin);
+  let ledger: any = {
+    minimum_first_payment: 1000,
+    amount_paid: 0,
+    outstanding: 3000,
+    payments: [],
+  };
+  const writes: Array<{ path: string; body: any }> = [];
+  await page.route("**/api/v1/sales**", async route => {
+    const request = route.request();
+    const path = new URL(request.url()).pathname.replace("/api/v1", "");
+    if (path === "/sales" && request.method() === "GET") {
+      return route.fulfill({ json: [{
+        id: 1, order_id: "OMB-101", customer_name: "Payment parity customer",
+        product_balance: 3000, sale_type: "preorder",
+      }] });
+    }
+    if (path === "/sales/1/payments" && request.method() === "GET") {
+      return route.fulfill({ json: ledger });
+    }
+    if (path === "/sales/1/payments" && request.method() === "POST") {
+      const body = request.postDataJSON();
+      writes.push({ path, body });
+      ledger = {
+        minimum_first_payment: 1000,
+        amount_paid: 1000,
+        outstanding: 2000,
+        payments: [{
+          id: 99, amount: body.amount,
+          transaction_reference: body.transaction_reference,
+          received_at: "2026-12-12T10:00:00",
+          verified_at: "2026-12-12T10:01:00",
+          voided_at: null,
+        }],
+      };
+      return route.fulfill({ json: { ok: true } });
+    }
+    if (path === "/sales/1/payments/99/void" && request.method() === "POST") {
+      const body = request.postDataJSON();
+      writes.push({ path, body });
+      ledger = {
+        ...ledger,
+        amount_paid: 0,
+        outstanding: 3000,
+        payments: [{ ...ledger.payments[0], voided_at: "2026-12-12T10:05:00", void_reason: body.reason }],
+      };
+      return route.fulfill({ json: { ok: true } });
+    }
+    return route.fallback();
+  });
+
+  await signIn(page);
+  await page.getByRole("button", { name: "Payments" }).click();
+  await page.getByRole("button", { name: /OMB-101/ }).click();
+  await expect(page.getByText(/Minimum first payment/)).toBeVisible();
+  const recordPayment = page.getByRole("button", { name: "Record payment" });
+  await expect(recordPayment).toBeDisabled();
+  await page.getByPlaceholder("Amount").fill("1000");
+  await page.getByPlaceholder("Bank transaction reference").fill("BANK-REF-101");
+  await page.getByLabel("I have checked and verified this transfer.").check();
+  await expect(recordPayment).toBeEnabled();
+  await recordPayment.click();
+  await expect(page.getByText("Verified")).toBeVisible();
+
+  page.on("dialog", dialog => dialog.accept("Duplicate bank transfer reference; correcting ledger."));
+  await page.getByRole("button", { name: "Void" }).click();
+  await expect(page.getByText("Voided")).toBeVisible();
+  expect(writes).toHaveLength(2);
+  expect(writes[0].body).toMatchObject({
+    amount: 1000,
+    transaction_reference: "BANK-REF-101",
+    verification_confirmed: true,
+  });
+  expect(writes[1].body.reason).toBe("Duplicate bank transfer reference; correcting ledger.");
+});
+
+test("delivery completion requires recipient and proof before sending the status change", async ({ page }) => {
+  await mockApi(page, staff);
+  const updates: any[] = [];
+  await page.route("**/api/v1/deliveries**", async route => {
+    const request = route.request();
+    const path = new URL(request.url()).pathname.replace("/api/v1", "");
+    if (path === "/deliveries" && request.method() === "GET") {
+      return route.fulfill({ json: [{
+        id: 55, method: "Courier", status: "Out for Delivery",
+        delivery_address: "12 Test Street", courier_name: "Oma Dispatch",
+        sale_ids: [101], status_history: [],
+      }] });
+    }
+    if (path === "/deliveries/ready" && request.method() === "GET") return route.fulfill({ json: [] });
+    if (path === "/deliveries/suggestions" && request.method() === "GET") return route.fulfill({ json: [] });
+    if (path === "/deliveries/55/status" && request.method() === "POST") {
+      updates.push(request.postDataJSON());
+      return route.fulfill({ json: { ok: true } });
+    }
+    return route.fallback();
+  });
+
+  await signIn(page);
+  await page.getByRole("button", { name: "Deliveries" }).click();
+  await page.getByLabel("Delivery status for 55").selectOption("Delivered");
+  await page.getByRole("button", { name: "Save" }).click();
+  expect(updates).toHaveLength(0);
+
+  await page.getByPlaceholder("Recipient name").fill("Ada Okafor");
+  await page.getByPlaceholder("Proof reference").fill("POD-OMA-101");
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect.poll(() => updates.length).toBe(1);
+  expect(updates[0]).toMatchObject({
+    status: "Delivered",
+    recipient_name: "Ada Okafor",
+    proof_reference: "POD-OMA-101",
+  });
 });
