@@ -15,7 +15,7 @@ Production branch: `main` (unchanged). Production app/database remain untouched.
 
 ### Regression evidence still required
 - [x] Backend unit coverage for first-payment minimum, stock-sale exclusion, voided-payment totals, receipt eligibility and 35-day reminder calculations exists.
-- [ ] Add/verify route-level cases for duplicate reference, duplicate session ID, same-sale idempotent replay, cross-sale duplicate rejection, overpayment, amount precision, stage cap and staff void denial.
+- [x] Route-level coverage verifies duplicate reference/session handling, same-sale idempotent replay, cross-sale duplicate rejection, overpayment, amount precision, three-stage cap and staff void denial (`tests/test_payments.py`).
 - [ ] Native payment API contract tests must pass on the final branch head; current instrumentation tests are compiled but not executed.
 
 Server-authoritative invariants:
@@ -36,7 +36,7 @@ Server-authoritative invariants:
 
 ### Regression evidence still required
 - [x] Existing backend tests cover sea/air discount formula boundaries in the core cases and transactional arrival/reversal behavior.
-- [ ] Add/verify route/service tests for missing/extra/invalid discount keys, 0% and 100%, ineligible items, multiple eligible items in one sale, multiple customers in one batch, duplicate arrival operation, missing arrival-month rate, locked-manifest add/remove, and undo after settlement/delivery.
+- [x] Route/service coverage verifies missing/unknown/invalid discount keys, 0%/100% boundaries, ineligible items, multiple customers, duplicate arrival replay, missing arrival-month rate, locked-manifest add/remove, and reversal after settlement/delivery (`tests/test_shared_space_shipping.py`, `tests/test_payments.py`).
 - [ ] Verify reminder boundary at day 34/day 35 and demurrage day 5/day 6.
 - [ ] Native shipping API contract tests must pass on the final branch head; instrumentation source is not execution evidence.
 
@@ -58,7 +58,8 @@ Business rules:
 
 ### Regression evidence still required
 - [x] Backend tests cover same-batch consolidation, cross-batch rejection and delivery-completion proof requirements.
-- [ ] Add/verify duplicate delivery operation, repeated status transition, unauthorized update, failed-delivery reason, notification enqueue and label-content cases.
+- [x] Coverage verifies duplicate delivery creation replay, repeated status-transition history suppression, staff denial of admin-only mutations, proof-of-delivery validation and delivery-related notification enqueue (`tests/test_payments.py`, `tests/test_api_permissions.py`, `tests/test_delivery_batch_scope.py`, `tests/test_push_notifications.py`).
+- [ ] Add/verify failed-delivery reason validation and server-generated delivery-label content/authorization cases.
 - [ ] Native delivery API contract tests and UI test sources must be checked against the final head; instrumentation tests have not run on a device.
 
 ## 2D. Annie, team chat and push notifications
@@ -73,8 +74,9 @@ Business rules:
 
 ### Regression evidence still required
 - [x] Backend tests cover Annie mention parsing, role-filtered business answers, scheduled reminder idempotency foundations and push device ownership/outbox behavior.
-- [ ] Add/verify one-answer-only behavior for duplicate Annie task processing, deleted/inactive asker, push failure after durable reply, staff/admin data boundaries and repeated scheduler execution.
-- [ ] Add/verify push token rotation, cross-account token reassignment, retry/backoff, duplicate outbox suppression, disabled-device routing and notification deep-link payloads.
+- [x] Backend coverage verifies duplicate Annie task delivery produces one reply, deleted/inactive asker handling, durable reply when push enqueue fails, staff/admin data boundaries and repeated scheduler idempotency (`tests/test_annie.py`).
+- [x] Backend coverage verifies authenticated token registration/ownership updates, owner-scoped unregister, transient retry/attempt limits, disabled-device handling and notification deep-link routing (`tests/test_push_notifications.py`).
+- [ ] Add/verify explicit FCM token-rotation lifecycle and duplicate outbox suppression under concurrent/repeated enqueue.
 - [ ] Native chat/Annie/push API contract tests must pass on the final branch head; the instrumentation workflow currently compiles, not executes, these tests.
 - [ ] Model download/resume/checksum and real on-device arm64 inference remain physical-device acceptance checks after the three milestone gates; no emulator run is planned.
 
@@ -88,7 +90,8 @@ Business rules:
 - [x] Fixed account isolation: Android snapshots now use per-account encrypted keys; duplicate operation IDs are unique within an account rather than globally.
 
 ### Regression evidence still required
-- [ ] Android instrumentation contract tests for encrypted persistence, per-account snapshots, identical operation IDs across accounts, account mismatch, cursor pagination and replay errors must be executed or otherwise covered by a no-emulator automated test path. The existing instrumentation source is compiled only.
+- [x] Android JVM tests verify per-account snapshots, account-scoped duplicate operation IDs, account mismatch protection, cursor/change-feed isolation, replay validation and retry behavior (`NativeOfflineStoreJvmTest`).
+- [ ] Verify Android Keystore-backed encrypted persistence and process-restart durability on a supported Android execution path; the current JVM adapter bypasses the real Keystore, and instrumentation sources are compiled but not executed.
 - [ ] Verify process restart, queue durability, network reconnect, repeated retry, stale cursor, 401/403, 409/business validation, 5xx and partial change-feed failures.
 - [ ] Verify backend replay idempotency for the same operation ID and that account switching never sends another staff member's queued sale.
 
