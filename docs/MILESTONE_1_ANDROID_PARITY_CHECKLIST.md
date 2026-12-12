@@ -90,4 +90,4 @@ The implementation branch now includes:
 5. **Post-milestone release acceptance:** only after Milestones 1–3 are complete, run the manual-only APK workflow, then perform physical-device installation and core-flow acceptance. Neither action is an earlier milestone prerequisite.
 6. **API limitations:** product categories, a distinct discount field, a dedicated retail/wholesale sale-type distinction, notification preferences and a global outstanding-balance dashboard KPI are not exposed by the current Flask API/model. The native client must not invent these fields or change production schema to simulate them.
 
-**Milestone 1 remains IN PROGRESS.** No APK build or emulator run has been performed.
+**Milestone 1 remains IN PROGRESS.** The manual/distributable APK workflow has not been run and no emulator has been used. A prior automatic CI job did assemble a transient debug app APK as a dependency of instrumentation packaging; that was unintended and has now been removed from the automatic validation workflow. The final manual APK build remains deferred until all three milestones are complete.
