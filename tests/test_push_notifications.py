@@ -262,3 +262,31 @@ def test_outbox_routes_only_to_enabled_devices_and_preserves_deep_link_data(push
         assert sent[0].android.notification.channel_id == "oma_arrival_sea_v3"
         db.session.refresh(row)
         assert row.status == "sent"
+
+
+def test_delivery_audit_event_enqueues_safe_change_notification(push_app):
+    from app.services.audit import record_audit
+
+    with push_app.app_context():
+        staff_id = db.session.execute(
+            text("SELECT id FROM users WHERE username='push-staff'")
+        ).scalar_one()
+        db.session.add(PushDevice(
+            user_id=staff_id, token="delivery-change-token",
+            platform="android", enabled=True,
+        ))
+        record_audit(
+            "delivery.status",
+            target_type="delivery",
+            target_id=71,
+            details={"from": "Out for Delivery", "to": "Returned"},
+        )
+        db.session.commit()
+
+        rows = NotificationOutbox.query.filter_by(
+            target_user_id=staff_id, event_type="delivery_change"
+        ).all()
+        assert len(rows) == 1
+        assert rows[0].title == "Delivery status changed"
+        assert rows[0].data_json["action"] == "delivery.status"
+        assert rows[0].data_json["target_id"] == "71"
