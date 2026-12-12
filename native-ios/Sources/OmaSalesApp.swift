@@ -1011,6 +1011,29 @@ struct OmaSalesApp: App {
     }
 }
 
+enum OmaNotificationRoute: Equatable {
+    case shipping(Int)
+    case chat(Int?)
+    case delivery
+    case dashboard
+
+    static func parse(_ payload: [String: Any]) -> OmaNotificationRoute {
+        let type = (payload["type"] as? String ?? payload["notification_type"] as? String ?? "").lowercased()
+        let batchID = (payload["batch_id"] as? Int)
+            ?? Int(payload["batch_id"] as? String ?? "")
+            ?? (payload["shipment_batch_id"] as? Int)
+            ?? Int(payload["shipment_batch_id"] as? String ?? "")
+        let messageID = (payload["message_id"] as? Int)
+            ?? Int(payload["message_id"] as? String ?? "")
+            ?? (payload["chat_message_id"] as? Int)
+            ?? Int(payload["chat_message_id"] as? String ?? "")
+        if let batchID { return .shipping(batchID) }
+        if messageID != nil || type.contains("chat") { return .chat(messageID) }
+        if type.contains("delivery") { return .delivery }
+        return .dashboard
+    }
+}
+
 private struct OmaRootView: View {
     @EnvironmentObject private var store: OmaStore
     @State private var selectedTab = "dashboard"
@@ -1047,20 +1070,16 @@ private struct OmaRootView: View {
     }
 
     private func routeNotification(_ data: [String: Any]) {
-        let type = (data["type"] as? String ?? data["notification_type"] as? String ?? "").lowercased()
-        let batchID = (data["batch_id"] as? Int) ?? Int(data["batch_id"] as? String ?? "") ??
-            (data["shipment_batch_id"] as? Int) ?? Int(data["shipment_batch_id"] as? String ?? "")
-        let messageID = (data["message_id"] as? Int) ?? Int(data["message_id"] as? String ?? "") ??
-            (data["chat_message_id"] as? Int) ?? Int(data["chat_message_id"] as? String ?? "")
-        if let batchID {
+        switch OmaNotificationRoute.parse(data) {
+        case .shipping(let batchID):
             store.notificationBatchID = batchID
             selectedTab = "shipping"
-        } else if messageID != nil || type.contains("chat") {
+        case .chat(let messageID):
             store.notificationChatMessageID = messageID
             selectedTab = "chat"
-        } else if type.contains("delivery") {
+        case .delivery:
             selectedTab = "delivery"
-        } else {
+        case .dashboard:
             selectedTab = "dashboard"
         }
         UserDefaults.standard.removeObject(forKey: "oma_pending_notification")
