@@ -120,6 +120,9 @@ class MainActivityNavigationComposeJvmTest {
             composeRule.onAllNodesWithText("Your business, at a glance").fetchSemanticsNodes().isNotEmpty()
         }
         composeRule.onNodeWithTag("nav_settings").performClick()
+        composeRule.waitUntil(timeoutMillis = 10_000) {
+            composeRule.onAllNodesWithText("Manage staff accounts").fetchSemanticsNodes().isNotEmpty()
+        }
         composeRule.onNodeWithText("Manage staff accounts").performScrollTo().performClick()
         composeRule.onNodeWithText("Staff accounts").assertIsDisplayed()
         composeRule.onNodeWithText("Create staff account").assertIsDisplayed()
