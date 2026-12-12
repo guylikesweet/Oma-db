@@ -496,8 +496,10 @@ def test_delivery_status_replay_and_repeated_transition_do_not_duplicate_history
         assert delivery.status == Delivery.STATUS_RETURNED
         assert delivery.failure_reason == "Recipient unavailable at the delivery address."
         assert sale.order_status == "Shipped"
+        # This fixture creates the delivery row directly; the route's create-delivery
+        # endpoint owns the initial Pending event. Only status transitions belong here.
         assert [event.to_status for event in events] == [
-            Delivery.STATUS_PENDING, Delivery.STATUS_OUT_FOR_DELIVERY,
+            Delivery.STATUS_OUT_FOR_DELIVERY,
             Delivery.STATUS_DELIVERED, Delivery.STATUS_RETURNED,
         ]
         assert events[-1].note == "Recipient unavailable at the delivery address."
