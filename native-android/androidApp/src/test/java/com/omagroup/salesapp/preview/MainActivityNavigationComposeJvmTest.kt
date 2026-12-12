@@ -49,6 +49,8 @@ class MainActivityNavigationComposeJvmTest {
         enqueue("""[{"id":91,"order_id":"TEST-ORDER-001","customer_name":"Ada Customer","customer_phone":"08000000000","subtotal_amount":12500,"payment_status":"Paid","sale_date":"2026-12-10","journey_label":"New"}]""")
         enqueue("""[{"id":11,"name":"Test product","sku":"SKU-11","stock":4,"selling_price":2500,"has_image":false}]""")
         enqueue("""{"totals":{"subtotal":12500,"estimated_shipping":0,"actual_shipping":0,"total":12500},"sales":[],"start_date":"2026-11-10","end_date":"2026-12-10"}""")
+        enqueue("""{"business_name":"Oma Group","business_phone":"08012345678","business_address":"Lagos","shipping_rate_per_kg":1115}""")
+        enqueue("""{"id":7,"username":"ui.admin","has_profile_photo":false}""")
     }
 
     @After
@@ -90,4 +92,17 @@ class MainActivityNavigationComposeJvmTest {
         composeRule.onNodeWithText("Business reports").assertIsDisplayed()
         composeRule.onNodeWithText("Sales subtotal").assertIsDisplayed()
     }
+    @Test
+    fun settingsScreenExposesBusinessProfileNotificationAndAppearanceSections() {
+        composeRule.waitUntil(timeoutMillis = 20_000) {
+            composeRule.onAllNodesWithText("Your business, at a glance").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithTag("nav_settings").performClick()
+        composeRule.onNodeWithText("Workspace settings").assertIsDisplayed()
+        composeRule.onNodeWithText("Company profile").assertIsDisplayed()
+        composeRule.onNodeWithText("Business name").assertIsDisplayed()
+        composeRule.onNodeWithText("Push notification diagnostics").assertIsDisplayed()
+        composeRule.onNodeWithText("Appearance").assertIsDisplayed()
+    }
+
 }
