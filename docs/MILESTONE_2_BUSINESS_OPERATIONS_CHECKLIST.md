@@ -43,7 +43,7 @@ Financial rules that must remain server-authoritative:
 
 ### Validation still required
 - [ ] Android shipping API contract tests pass on the current branch head.
-- [ ] Staging acceptance confirms backend rejects adding sales after batch creation and enforces administrator rate changes.
+- [ ] automated API acceptance confirms backend rejects adding sales after batch creation and enforces administrator rate changes.
 - [ ] Verify actual arrival-month rates, freight calculations, per-item discount application, original/discounted amount preservation and duplicate-discount prevention.
 - [ ] Verify reminder eligibility after 35 days and demurrage from day 6 (five days to pay).
 - [ ] Verify arrival reversal permissions and its effects on shipping settlement and notifications.
