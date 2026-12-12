@@ -1,133 +1,114 @@
 # OmaSales Milestone 2 — Android business operations
 
-Status: **IN PROGRESS — implementation present; release validation not yet accepted**  
+Status: **IN PROGRESS — implementation exists; regression and acceptance evidence remains open**  
 Implementation branch: `native-android-migration`  
-Production branch: `main` (unchanged)  
-Production Flutter app and production database remain untouched.
-
+Production branch: `main` (unchanged). Production app/database remain untouched.
 
 ## 2A. Payments and financial records
 
-### Implementation
-- [x] Authenticated native API methods for sale payment ledger, verified payment recording and administrator payment voiding.
-- [x] Sale-detail payment ledger showing server-derived sale total, verified paid amount, outstanding balance, payment stages, transaction reference and session ID.
-- [x] Explicit bank-transfer verification confirmation before recording.
-- [x] Financial writes remain online-only and respect the production read-only guard.
-- [x] Administrator correction/void requires a reason; server audit history is retained.
-- [x] Server-generated order receipt PDF and per-payment receipt PNG download/open flows are wired in the native Android client.
-- [x] Backend receipt routes include PDF, PNG/JPG, receipt data and individual verified-payment receipts.
+### Implemented in source
+- [x] Authenticated native payment ledger, verified payment recording and administrator payment void APIs.
+- [x] Sale-detail ledger displays server-derived total, verified paid amount, outstanding balance, stages, reference and session ID.
+- [x] Explicit transfer-verification confirmation; financial mutations remain online-only and respect the production read-only guard.
+- [x] Administrator correction requires a reason and preserves audit history.
+- [x] Server-generated order receipt PDF and per-payment receipt PNG download/open flows.
 
-### Validation still required
-- [ ] Android payment API contract tests pass on the current branch head.
+### Regression evidence still required
+- [x] Backend unit coverage for first-payment minimum, stock-sale exclusion, voided-payment totals, receipt eligibility and 35-day reminder calculations exists.
+- [ ] Add/verify route-level cases for duplicate reference, duplicate session ID, same-sale idempotent replay, cross-sale duplicate rejection, overpayment, amount precision, stage cap and staff void denial.
+- [ ] Native payment API contract tests must pass on the final branch head; current instrumentation tests are compiled but not executed.
 
-Financial rules that must remain server-authoritative:
+Server-authoritative invariants:
 - Pay Small Small applies only to preorder sales.
-- First payment minimum is supplier cost plus packing cost, rounded to the nearest ₦1,000; freight is excluded because shipping is paid separately on arrival.
-- No more than three active payment stages (first payment plus up to two further settlements).
-- Reject amounts above the outstanding product balance.
-- Reject duplicate transaction references and duplicate session IDs.
-- Incorrect records are voided with an administrator reason and audit history; never delete payment history.
+- First payment minimum is supplier cost plus packing cost, rounded to the nearest ₦1,000; freight is excluded.
+- Maximum three active payment stages. Reject overpayment and duplicate transaction references/session IDs.
+- Incorrect entries are voided with an administrator reason and audit history; never delete payment history.
 
 ## 2B. Shipping rates, batches and arrival
 
-### Implementation
-- [x] Native monthly sea and air rate views and administrator-gated rate creation.
-- [x] Air rate categories are Normal & Sensitive Air (one rate) and Express Air (separate rate).
-- [x] Create shipment batches from eligible unassigned preorder sales.
-- [x] Capture shared-space discount approval per eligible sale-item/product line at batch creation.
-- [x] Native UI treats created manifests as locked; only unassigned eligible sales are selectable for new batches.
-- [x] Mark arrival and undo arrival are wired to server endpoints with stable operation IDs.
-- [x] Batch detail shows actual freight, product balance, shipping-payment confirmation, 35-day reminders and arrival notices.
-- [x] Reminder and WhatsApp copy/open actions are present.
-- [x] Native arrival action checks that the applicable Air rate exists before arrival can be recorded.
+### Implemented in source
+- [x] Native monthly sea/air rate views and administrator-gated rate creation.
+- [x] Normal & Sensitive Air share one rate; Express Air has a separate rate.
+- [x] Batch creation from eligible unassigned preorder sales; the manifest is locked at creation.
+- [x] Per-item shared-space approval percentage is captured at batch creation.
+- [x] Arrival and reversal use stable operation IDs; batch details show actual freight, balances, reminders and arrival notices.
+- [x] Reminder and WhatsApp copy/open actions; Air arrival requires the applicable month’s rate.
 
-### Validation still required
-- [ ] Android shipping API contract tests pass on the current branch head.
-- [ ] automated API acceptance confirms backend rejects adding sales after batch creation and enforces administrator rate changes.
-- [ ] Verify actual arrival-month rates, freight calculations, per-item discount application, original/discounted amount preservation and duplicate-discount prevention.
-- [ ] Verify reminder eligibility after 35 days and demurrage from day 6 (five days to pay).
-- [ ] Verify arrival reversal permissions and its effects on shipping settlement and notifications.
+### Regression evidence still required
+- [x] Existing backend tests cover sea/air discount formula boundaries in the core cases and transactional arrival/reversal behavior.
+- [ ] Add/verify route/service tests for missing/extra/invalid discount keys, 0% and 100%, ineligible items, multiple eligible items in one sale, multiple customers in one batch, duplicate arrival operation, missing arrival-month rate, locked-manifest add/remove, and undo after settlement/delivery.
+- [ ] Verify reminder boundary at day 34/day 35 and demurrage day 5/day 6.
+- [ ] Native shipping API contract tests must pass on the final branch head; instrumentation source is not execution evidence.
 
-Shipping rules:
+Business rules:
 - Shared-space discount belongs to each eligible preorder sale item, not the whole sale or batch. Capture the approved percentage at batch creation and apply it once to that item's actual arrival-month volume freight only. Packing and other customers' goods remain undiscounted.
-- Sea freight = CBM × monthly sea rate + actual weight × packing rate.
-- Air freight = volumetric kg × monthly air rate + actual weight × packing rate.
-- Use server-calculated rates and totals; clients must not overwrite financial calculations.
-- Default sea rate and packing rate are server-side fallback rules; do not invent a client-side Air default.
+- Sea freight = CBM × monthly sea rate + actual weight × packing rate. Air freight = volumetric kg × monthly air rate + actual weight × packing rate.
+- Server-calculated rates/totals remain authoritative. No client-side Air default is permitted.
+- Batch creation locks the manifest; sales cannot be added or removed after departure.
+- Customer reminders become due after 35 days; demurrage starts on day 6 after five days to pay.
 
 ## 2C. Fulfilment and delivery
 
-### Implementation
-- [x] Native ready-for-delivery queue, delivery creation and delivery tracking views.
-- [x] Native consolidation suggestions and selection checks require a shared shipment batch and matching normalized customer identity attributes.
-- [x] Backend delivery service enforces same-batch consolidation; regression test added for cross-batch rejection.
-- [x] Delivery status history and courier fields are displayed.
-- [x] Server-generated delivery label PDF preparation/download/open flow is wired.
-- [x] Delivery API mapping includes sale IDs and status history.
+### Implemented in source
+- [x] Native ready-for-delivery queue, delivery creation, tracking and status history.
+- [x] Consolidation suggestions require a shared batch and matching normalized customer identity.
+- [x] Backend service rejects cross-batch and unbatched consolidation.
+- [x] Delivery completion requires recipient name and proof-of-delivery reference.
+- [x] Server-generated delivery-label PDF preparation/download/open flow.
 
-### Validation still required
-- [x] Backend delivery batch-scope regression tests pass in the latest backend CI run (57 tests passed).
-- [ ] Android delivery API contract and UI tests pass on the current branch head.
-- [ ] Verify customer notification behavior and server-generated label contents/print layout.
+### Regression evidence still required
+- [x] Backend tests cover same-batch consolidation, cross-batch rejection and delivery-completion proof requirements.
+- [ ] Add/verify duplicate delivery operation, repeated status transition, unauthorized update, failed-delivery reason, notification enqueue and label-content cases.
+- [ ] Native delivery API contract tests and UI test sources must be checked against the final head; instrumentation tests have not run on a device.
 
-## 2D. Annie and team communication
+## 2D. Annie, team chat and push notifications
 
-### Implementation
-- [x] Native Android  (out of scope) team chat message list, polling, pagination, replies, edit/delete, reactions and photo/voice attachment API wiring.
-- [x] @Annie mention detection and local reply routing.
-- [x] Permission-filtered business context is requested from Oma's API; local prompt explicitly limits Annie to the supplied snapshot and prohibits claiming writes or disclosing admin-only figures to staff.
-- [x] Deterministic server-side Annie fallback is called when local inference is unavailable or fails; no paid external model provider or web search is added to the native client.
-- [x] Operations → Resources page supports optional Annie model download, pause and resume.
-- [x] Model download uses HTTP Range resume, private app storage, minimum-size/header checks and SHA-256 validation.
-- [x] Native JNI/llama.cpp build integration and a runtime library smoke test are present.
-- [x] Chat API contract tests are present.
+### Implemented in source
+- [x] Native chat list, polling/pagination, replies, edit/delete, reactions and photo/voice attachment API wiring.
+- [x] `@Annie` mention detection and local answer routing, with permission-filtered server business context.
+- [x] Deterministic server-side fallback; no paid external model provider or web search is introduced.
+- [x] Optional Annie model resource download supports pause/resume, private app storage, minimum-size/header checks and SHA-256 validation.
+- [x] JNI/llama.cpp integration and native runtime smoke-test source are present.
+- [x] Push registration/unregistration, token refresh, notification channels and shipment/chat/delivery intent routing are implemented.
 
-### Validation still required
-- [ ] Verify actual model download/resume/checksum with the pinned model artifact on a real Android device and a weak/interrupted network.
-- [ ] Verify JNI library loads and generates a real answer on arm64 Android; emulator smoke test alone is not sufficient.
-- [ ] Verify server fallback posts exactly one answer when local inference is unavailable; verify duplicate suppression and mention permissions.
-- [ ] Test chat pagination, polling, reply, edit/delete permissions, reactions, photo/audio uploads, playback and attachment expiry.
-- [ ] Verify push token registration/rotation, notification permissions, shipment/chat/delivery routing, retries and duplicate suppression on Android  (out of scope).
+### Regression evidence still required
+- [x] Backend tests cover Annie mention parsing, role-filtered business answers, scheduled reminder idempotency foundations and push device ownership/outbox behavior.
+- [ ] Add/verify one-answer-only behavior for duplicate Annie task processing, deleted/inactive asker, push failure after durable reply, staff/admin data boundaries and repeated scheduler execution.
+- [ ] Add/verify push token rotation, cross-account token reassignment, retry/backoff, duplicate outbox suppression, disabled-device routing and notification deep-link payloads.
+- [ ] Native chat/Annie/push API contract tests must pass on the final branch head; the instrumentation workflow currently compiles, not executes, these tests.
+- [ ] Model download/resume/checksum and real on-device arm64 inference remain physical-device acceptance checks after the three milestone gates; no emulator run is planned.
 
 ## 2E. Offline queue and synchronisation
 
-### Implementation
-- [x] Encrypted device persistence for queued sales, account-scoped sync cursor and account-scoped change feed/cache.
-- [x] Durable sale operation IDs and duplicate enqueue protection.
-- [x] Retryable network failure handling and explicit conflict/account-mismatch states.
-- [x] Paginated cursor sync and snapshot refresh.
-- [x] WorkManager automatic sync scheduling and manual sync screen.
-- [x] Sensitive financial and operational actions remain online-only.
+### Implemented in source
+- [x] Encrypted device persistence for queued unpaid sales; stable operation IDs and duplicate enqueue protection.
+- [x] Staff-account-scoped sync cursors, change feeds, snapshots and queued sale ownership.
+- [x] Retryable network handling, conflict/account-mismatch states, paginated change-feed sync and WorkManager scheduling.
+- [x] Financial, shipment and delivery mutations remain online-only.
+- [x] Fixed account isolation: Android snapshots now use per-account encrypted keys; duplicate operation IDs are unique within an account rather than globally.
 
-### Validation still required
-- [ ] Android offline API contract tests pass on the current branch head.
-- [ ] Test process death, app restart, airplane mode, reconnect, repeated retries, stale cursors and conflicting server edits.
-- [ ] Verify account switching cannot expose or replay another staff member's queued sales, snapshot or change feed.
-- [ ] Verify duplicate replay is rejected safely by the backend using the same operation ID.
+### Regression evidence still required
+- [ ] Android instrumentation contract tests for encrypted persistence, per-account snapshots, identical operation IDs across accounts, account mismatch, cursor pagination and replay errors must be executed or otherwise covered by a no-emulator automated test path. The existing instrumentation source is compiled only.
+- [ ] Verify process restart, queue durability, network reconnect, repeated retry, stale cursor, 401/403, 409/business validation, 5xx and partial change-feed failures.
+- [ ] Verify backend replay idempotency for the same operation ID and that account switching never sends another staff member's queued sale.
 
-Only sale creation is queued offline. Payment verification, payment voids, shipment transitions and delivery status changes remain online-only unless a dedicated server idempotency contract is added.
-
-
-### Implementation
-- [x] Native secure token/biometric sign-in, role-aware navigation and business screens.
-- [x] Sales, products, shipping, delivery, chat, reports, profile/settings and offline queue source views.
-- [x] Receipt share/print source flow and server-generated receipt API wiring.
-- [x] Push notification registration/routing, including persistence of actionable notification payloads across sign-in.
-- [x] Biometric credential invalidation handling requires password sign-in and re-enrollment.
-- [x] Staff-account scoping for local cache and queued sales.
-
-### Validation still required
-- [ ] XcodeGen project generation succeeds on CI.
-- [ ] Review Swift concurrency, notification routing, Keychain and cache/queue lifecycle on simulator.
-- [ ] Confirm payment, shipping, delivery, chat and Annie workflows match the approved Android/server behavior.
+Only unpaid sale creation is queued offline. Payment verification/void, shipment transitions and delivery status changes remain online-only.
 
 ## Release and safety gates
+- [x] No production schema migration or production write was made for this milestone implementation.
+- [x] Automatic CI does not assemble or publish the native APK; APK generation is manual-only.
+- [ ] Backend and Android shared/JVM regression suites pass on the final Milestone 2 branch head.
+- [ ] Required Android instrumentation test coverage is compiled and the supported no-emulator execution/evidence path is documented; compilation alone is not a passing test.
+- [ ] Payment, shipping, delivery, Annie, push and offline edge-case inventories are reconciled to tests and source.
+- [ ] No Milestone 2 completion claim until all applicable implementation and automated evidence gates pass.
 
-- [ ] Android shared/unit tests pass on the final Milestone 2 commit.
-- [ ] Android Compose/API instrumentation tests pass on the final Milestone 2 commit.
-- [x] Backend payment, shipping, delivery and Annie regression tests pass (latest backend CI: 57 passed).
-- [x] No production schema migration or production write was made during this milestone implementation.
-- [x] All Flutter and native APK-producing steps are manual-only (`workflow_dispatch`); automatic CI runs tests/analysis/web build but skips APK compilation.
-- [ ] No Milestone 2 completion claim until Android implementation and required automated checks are complete.
-## Current implementation note
+## Explicit exclusions
+- iOS/iPhone targets and builds are removed from this project scope.
+- Staging environments, credentials, workflows and tests are excluded.
+- Android emulators/simulators are excluded. Automated JVM/backend/web tests remain required.
+- The manual Android APK build occurs only after Milestones 1, 2 and 3 are complete.
 
+## Current evidence note — 12 December 2026
+- Latest previously verified baseline on commit `00f957a`: backend suite 81 passed; web Playwright suite 23 passed; Android shared/JVM tests passed; Android instrumentation APK compilation passed. Those results do not validate later commits.
+- The current branch has new Android and web offline-account-isolation changes. Their new CI runs must pass against the final branch head before this checklist can be closed.
+- No manual APK has been built, no emulator has been used, and no production branch/deployment change has been made.
