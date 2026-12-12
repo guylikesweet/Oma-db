@@ -3411,7 +3411,7 @@ def mobile_clear_test_data():
 # PRIVATE ANNIE — owner-only executive assistant conversation.
 # ---------------------------------------------------------------------------
 def _require_primary_annie_admin():
-    if not g.api_user.is_primary_admin:
+    if not g.api_user.is_admin or not g.api_user.is_primary_admin:
         return jsonify({"error": "This private assistant is available only to the primary admin."}), 403
     return None
 
