@@ -1198,7 +1198,81 @@ private struct OmaProductsView: View {
             .refreshable { await store.refresh() }
             .sheet(isPresented: $showNewProduct) { OmaNewProductView() }
             .sheet(isPresented: Binding(get: { selectedProduct != nil }, set: { if !$0 { selectedProduct = nil } })) {
-                if let selectedProduct { OmaStockAdjustmentView(product: selectedProduct) }
+                if let selectedProduct { OmaProductDetailView(product: selectedProduct) }
+            }
+        }
+    }
+}
+
+private struct OmaProductDetailView: View {
+    @EnvironmentObject private var store: OmaStore
+    @Environment(\.dismiss) private var dismiss
+    let product: [String: Any]
+    @State private var imageData: Data?
+    @State private var showAdjustment = false
+
+    private var productID: Int { product["id"] as? Int ?? 0 }
+    private var numberFormatter: NumberFormatter {
+        let formatter = NumberFormatter()
+        formatter.numberStyle = .decimal
+        formatter.maximumFractionDigits = 2
+        return formatter
+    }
+    private func amount(_ key: String) -> String {
+        let value = (product[key] as? NSNumber)?.doubleValue
+            ?? Double(product[key] as? String ?? "") ?? 0
+        return "₦" + (numberFormatter.string(from: NSNumber(value: value)) ?? "0")
+    }
+    private func measurement(_ key: String, suffix: String) -> String {
+        let value = (product[key] as? NSNumber)?.doubleValue
+            ?? Double(product[key] as? String ?? "") ?? 0
+        return "\(numberFormatter.string(from: NSNumber(value: value)) ?? "0") \(suffix)"
+    }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                if let imageData, let image = UIImage(data: imageData) {
+                    Image(uiImage: image).resizable().scaledToFit().frame(maxWidth: .infinity).listRowInsets(EdgeInsets())
+                }
+                Section("Product") {
+                    LabeledContent("Name", value: product["name"] as? String ?? "—")
+                    LabeledContent("SKU", value: product["sku"] as? String ?? "—")
+                    LabeledContent("Selling price", value: amount("selling_price"))
+                    LabeledContent("Available stock", value: String(product["stock"] as? Int ?? 0))
+                    LabeledContent("Stock status", value: {
+                        let stock = product["stock"] as? Int ?? 0
+                        return stock <= 0 ? "Out of stock" : (stock <= 4 ? "Low stock" : "In stock")
+                    }())
+                }
+                Section("Shipping measurements") {
+                    LabeledContent("Dimensions", value: "\(measurement("length_cm", suffix: "cm")) × \(measurement("width_cm", suffix: "cm")) × \(measurement("height_cm", suffix: "cm"))")
+                    LabeledContent("Actual weight", value: measurement("actual_weight_kg", suffix: "kg"))
+                    LabeledContent("Volume", value: measurement("cbm", suffix: "CBM"))
+                    LabeledContent("Volumetric weight", value: measurement("volumetric_kg", suffix: "kg"))
+                }
+                if store.isAdmin {
+                    Section("Internal costing · administrator only") {
+                        LabeledContent("Supplier cost", value: amount("supplier_cost"))
+                        LabeledContent("Inbound shipping", value: amount("inbound_shipping_cost"))
+                        LabeledContent("Landed cost", value: amount("cost"))
+                        LabeledContent("Markup", value: measurement("markup_percent", suffix: "%"))
+                    }
+                }
+                Section {
+                    Button("Adjust stock") { showAdjustment = true }
+                        .disabled(!store.writesAllowed)
+                }
+            }
+            .navigationTitle("Product details")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Close") { dismiss() } } }
+            .task {
+                guard product["has_image"] as? Bool == true else { return }
+                imageData = try? await store.productImageData(productID)
+            }
+            .sheet(isPresented: $showAdjustment) {
+                OmaStockAdjustmentView(product: product)
             }
         }
     }
