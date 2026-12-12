@@ -50,7 +50,7 @@ Milestone 1 is complete when the applicable Android foundation, parity, permissi
 - [x] Theme preferences and app settings.
 
 ### G. Quality and release safety
-- [ ] Unit tests for validation, formatting, permissions, navigation and state handling.
+- [x] JVM tests cover shared validation, Android 13+ notification permission gating, microphone permission gating and WCAG AA contrast for the light/dark brand text palette. Full screen-state coverage remains open.
 - [ ] API contract tests/mocks for password login, encrypted token storage, bearer auth, PATCH/idempotency payloads, validation failure, expired token, forbidden, rate-limit, server and gateway errors.
 - [ ] Compose UI tests for login and critical flows. Login launch and required-field interaction tests are implemented; dashboard/product/sale UI flows still need broader automated coverage.
 - [ ] Confirm the manual-only APK workflow remains isolated from automatic CI. Run it only after all three milestones are complete.
@@ -84,8 +84,8 @@ The implementation branch now includes:
 
 ### Remaining acceptance blockers
 1. **Compose UI evidence:** login launch/required-field tests and authenticated dashboard/product/sales/reports navigation tests exist, alongside UI contract tests for the Milestone 2 screens. The current workflow compiles instrumentation tests but does not execute them because emulators are excluded. Broader automated UI assertions and executable no-emulator coverage remain open.
-2. **Permissions review:** manifest/runtime handling is present for internet, biometrics, microphone and Android 13+ notifications. Photo selection uses the system picker and file output uses scoped MediaStore APIs. Automated checks still need to verify permission-denied, permission-revoked and retry paths; no camera or broad storage permission is declared.
-3. **Accessibility review:** image descriptions and labelled navigation are present in key areas, but a full Compose semantics audit (touch target sizes, TalkBack labels/order, text scaling, contrast and keyboard/focus navigation) is not yet evidenced.
+2. **Permissions review:** manifest/runtime handling is present for internet, biometrics, microphone and Android 13+ notifications. Photo selection uses the system picker and file output uses scoped MediaStore APIs. JVM tests now verify the notification/microphone request policy. Permission-denied, permission-revoked and retry UI paths still need automated or physical-device evidence; no camera or broad storage permission is declared.
+3. **Accessibility review:** key images have content descriptions, primary navigation has visible labels/click semantics, and light/dark text palette contrast is now covered by WCAG AA JVM tests. Full Compose semantics, touch target, TalkBack order, text scaling and keyboard/focus review remains open.
 4. **Current automated validation:** Android shared and JVM unit tests must pass on the final milestone head. Instrumentation source compilation is not evidence that device-driven Compose tests ran. CI results must be checked against the exact final commit.
 5. **Post-milestone release acceptance:** only after Milestones 1–3 are complete, run the manual-only APK workflow, then perform physical-device installation and core-flow acceptance. Neither action is an earlier milestone prerequisite.
 6. **API limitations:** product categories, a distinct discount field, a dedicated retail/wholesale sale-type distinction, notification preferences and a global outstanding-balance dashboard KPI are not exposed by the current Flask API/model. The native client must not invent these fields or change production schema to simulate them.
