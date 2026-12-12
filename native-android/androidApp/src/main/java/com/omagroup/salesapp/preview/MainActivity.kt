@@ -325,7 +325,7 @@ private fun OmaSalesNative(api: OmaApi, activity: FragmentActivity, darkTheme: B
 /* The API wrapper intentionally exposes no token getter to UI; session restoration
    is handled through a small authenticated profile request after decrypting storage. */
 @Composable
-private fun LoginScreen(loading: Boolean, error: String?, biometricAvailable: Boolean, onBiometric: () -> Unit, onLogin: (String, String) -> Unit) {
+internal fun LoginScreen(loading: Boolean, error: String?, biometricAvailable: Boolean, onBiometric: () -> Unit, onLogin: (String, String) -> Unit) {
     var username by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     LazyColumn(
