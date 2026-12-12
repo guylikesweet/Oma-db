@@ -116,6 +116,9 @@ class MainActivityNavigationComposeJvmTest {
         composeRule.onNodeWithText("TEST-ORDER-001 · 2026-12-10").assertIsDisplayed()
         composeRule.onNodeWithTag("nav_reports").performClick()
         composeRule.onNodeWithText("Business reports").assertIsDisplayed()
+        // Trigger the visible report action explicitly so this test proves the
+        // report control dispatches the API request, independently of entry loading.
+        composeRule.onNodeWithText("Apply date range").performScrollTo().performClick()
         composeRule.waitUntil(timeoutMillis = 10_000) {
             requestPaths.any { it.contains("/v1/reports/sales") }
         }
