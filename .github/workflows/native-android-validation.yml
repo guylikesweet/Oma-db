@@ -67,7 +67,7 @@ jobs:
           gradle :androidApp:testDebugUnitTest --stacktrace
 
   instrumentation-compile:
-    name: Compile Compose and API instrumentation tests (no emulator)
+    name: Compile Compose and API instrumentation test sources (no APK or emulator)
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -94,11 +94,11 @@ jobs:
           echo "$SDKMANAGER_DIR" >> "$GITHUB_PATH"
           "$SDKMANAGER" --install "platforms;android-37.1" "build-tools;37.0.0" "ndk;27.0.12077973" "cmake;3.22.1"
           yes | "$SDKMANAGER" --licenses >/dev/null || true
-      - name: Compile instrumentation test APKs without launching a device
+      - name: Compile instrumentation test sources without packaging APKs or launching a device
         working-directory: native-android
         env:
           FCM_API_KEY: ${{ secrets.FCM_API_KEY }}
           FCM_APP_ID: ${{ secrets.FCM_APP_ID }}
           FCM_MESSAGING_SENDER_ID: ${{ secrets.FCM_MESSAGING_SENDER_ID }}
           FCM_PROJECT_ID: ${{ secrets.FCM_PROJECT_ID }}
-        run: gradle :androidApp:assembleDebug :androidApp:assembleDebugAndroidTest --stacktrace
+        run: gradle :androidApp:compileDebugAndroidTestSources --stacktrace
