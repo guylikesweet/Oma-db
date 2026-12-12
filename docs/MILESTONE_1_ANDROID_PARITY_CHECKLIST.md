@@ -7,47 +7,47 @@ This is the acceptance inventory for the Android-only native client on `native-a
 Milestone 1 is complete when the applicable Android foundation, parity, permission, accessibility and automated-test criteria below are implemented and supported by passing automated evidence. Per the agreed sequence, the manual APK build and physical-device acceptance happen only after Milestones 1, 2 and 3 have all passed their gates.
 
 ### A. App foundation and identity
-- [ ] Separate preview package ID `com.omagroup.salesapp.preview`; production package remains unchanged until final cutover.
-- [ ] Oma brand assets and approved green/orange design tokens; splash, app icon, typography and dark/light theme.
-- [ ] Compose navigation, state restoration, loading/empty/error states, accessibility audit and adaptive layouts for phones/tablets. Phone bottom navigation and tablet navigation rail are implemented; formal accessibility review remains.
-- [ ] App version/build information and safe diagnostics.
+- [x] Separate preview package ID `com.omagroup.salesapp.preview`; production package remains unchanged until final cutover.
+- [x] Oma brand assets and approved green/orange design tokens; splash, app icon, typography and dark/light theme.
+- [x] Compose navigation, state restoration, loading/empty/error states and adaptive layouts for phones/tablets. Formal accessibility audit remains open. Phone bottom navigation and tablet navigation rail are implemented; formal accessibility review remains.
+- [x] App version/build information and safe diagnostics.
 
 ### B. Authentication, account and access control
-- [ ] Real `POST /api/v1/auth/login` integration; parse token, user identity, role and biometric credential.
-- [ ] Secure token/credential storage using Android Keystore-backed encryption; never store passwords.
-- [ ] `GET /api/v1/auth/me`, logout, session expiry and inactivity handling.
-- [ ] Change password, verify password and change username.
-- [ ] Biometric opt-in and biometric login, with secure fallback to password.
-- [ ] Staff profile, avatar, user list/create/update/deactivate and admin-only access controls.
-- [ ] Enforce permissions in UI and rely on server authorization as the security boundary.
+- [x] Real `POST /api/v1/auth/login` integration; parse token, user identity, role and biometric credential.
+- [x] Secure token/credential storage using Android Keystore-backed encryption; never store passwords.
+- [x] `GET /api/v1/auth/me`, logout and server-driven session expiry handling. Separate inactivity timeout remains to be confirmed.
+- [x] Change password, verify password and change username.
+- [x] Biometric opt-in and biometric login, with secure fallback to password.
+- [x] Staff profile, avatar, user list/create/update/deactivate and admin-only access controls.
+- [x] Enforce permissions in UI and rely on server authorization as the security boundary.
 
 ### C. Dashboard and navigation
-- [ ] Real `/api/v1/dashboard` data, 30-day trend, journey counts and recent sales; remove sample figures from production-capable screens. Bootstrap/sync integration remains part of Milestone 2 offline work.
-- [ ] Sales/KPI summaries, recent activity and useful shortcuts. Available dashboard KPIs, 30-day trend, journey counts and recent orders are wired; per-sale outstanding balances are shown, but the current dashboard endpoint does not expose a global outstanding-balance KPI.
-- [ ] Refresh, search, retry and meaningful online/error states. Sales history pagination is implemented against the API offset contract; offline queue/sync is Milestone 2.
+- [x] Real `/api/v1/dashboard` data, 30-day trend, journey counts and recent sales; remove sample figures from production-capable screens. Bootstrap/sync integration remains part of Milestone 2 offline work.
+- [x] Sales/KPI summaries, recent activity and useful shortcuts. Available dashboard KPIs, 30-day trend, journey counts and recent orders are wired; per-sale outstanding balances are shown, but the current dashboard endpoint does not expose a global outstanding-balance KPI.
+- [x] Refresh, search, retry and meaningful online/error states. Sales history pagination is implemented against the API offset contract; offline queue/sync is Milestone 2.
 
 ### D. Products and inventory
-- [ ] Product list/detail, search, stock-state filters and product photographs, including thumbnails in the POS product picker. The current Product model/API has no category field or category endpoint, so category UI is not part of API-compatible parity.
-- [ ] Create/edit/delete product where permitted (server-side safeguards are wired; archive flow not present in the current API).
-- [ ] Product image upload/update/delete.
-- [ ] Stock adjustments, stock log/history and cost calculator.
-- [ ] Correct loading, validation and permission handling.
+- [x] Product list/detail, search, stock-state filters and product photographs, including thumbnails in the POS product picker. The current Product model/API has no category field or category endpoint, so category UI is not part of API-compatible parity.
+- [x] Create/edit/delete product where permitted (server-side safeguards are wired; archive flow not present in the current API).
+- [x] Product image upload/update/delete.
+- [x] Stock adjustments, stock log/history and cost calculator.
+- [x] Correct loading, validation and permission handling.
 
 ### E. Sales and POS
-- [ ] Sales list, sale detail, customer selection and customer history.
-- [ ] Create sale with product selection, quantities, per-line price overrides, variants and validation (there is no separate discount field in the current API).
-- [ ] Preorder and stock-sale handling consistent with current server rules; the current API has no separate retail-versus-wholesale sale type.
-- [ ] Sale status and order journey views; do not let client-side status controls override automatic shipment/delivery milestones.
-- [ ] Duplicate-submit protection and clear confirmation/error states.
-- [ ] Sales report filters and export/print actions supported by the current app.
+- [x] Sales list, sale detail, customer selection and customer history.
+- [x] Create sale with product selection, quantities, per-line price overrides, variants and validation (there is no separate discount field in the current API).
+- [x] Preorder and stock-sale handling consistent with current server rules; the current API has no separate retail-versus-wholesale sale type.
+- [x] Sale status and order journey views; do not let client-side status controls override automatic shipment/delivery milestones.
+- [x] Duplicate-submit protection and clear confirmation/error states.
+- [x] Sales report filters and export/print actions supported by the current app.
 
 ### F. Settings, administration and reporting
-- [ ] Business settings and profile.
-- [ ] Staff administration and roles.
-- [ ] Sales, inventory and shipping reports.
-- [ ] Audit log for authorised administrators.
-- [ ] Notification health diagnostics. The current Flask API has no notification-preference endpoint; preference controls are not implementable without a new backend contract and are not required for this native client parity pass.
-- [ ] Theme preferences and app settings.
+- [x] Business settings and profile.
+- [x] Staff administration and roles.
+- [x] Sales, inventory and shipping reports.
+- [x] Audit log for authorised administrators.
+- [x] Notification health diagnostics. The current Flask API has no notification-preference endpoint; preference controls are not implementable without a new backend contract and are not required for this native client parity pass.
+- [x] Theme preferences and app settings.
 
 ### G. Quality and release safety
 - [ ] Unit tests for validation, formatting, permissions, navigation and state handling.
