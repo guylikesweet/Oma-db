@@ -20,10 +20,7 @@ internal object NativeOfflineStore {
     private const val SNAPSHOT_KEY = "native_offline_sync_snapshot_v1"
     private const val LAST_SYNC_KEY = "native_offline_sync_last_at_v1"
 
-    private fun scopedKey(base: String, ownerUserId: Int): String {
-        require(ownerUserId > 0) { "Offline sync data must be scoped to a signed-in staff account." }
-        return "${base}_${ownerUserId}"
-    }
+    private fun scopedKey(base: String, ownerUserId: Int): String = NativeOfflineIdentity.scopedKey(base, ownerUserId)
 
     fun enqueueSale(context: Context, payload: JSONObject, ownerUserId: Int) {
         require(ownerUserId > 0) { "Offline sale must be bound to the signed-in staff account." }
@@ -32,7 +29,7 @@ internal object NativeOfflineStore {
         require(operationId.length in 8..64) { "Offline sale needs a stable server idempotency key." }
         if ((0 until queue.length()).any {
                 val existing = queue.optJSONObject(it)
-                existing != null && existing.optInt("owner_user_id") == ownerUserId && existing.optString("operation_id") == operationId
+                existing != null && NativeOfflineIdentity.isDuplicateOperation(ownerUserId, existing.optInt("owner_user_id"), operationId, existing.optString("operation_id"))
             }) return
         val safePayload = JSONObject(payload.toString()).put("offline_origin", true)
         queue.put(JSONObject()
