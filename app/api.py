@@ -2565,6 +2565,7 @@ def mobile_user_avatar(user_id):
 
 @api_bp.route("/v1/users", methods=("GET",))
 @require_api_token
+@require_admin_api
 def mobile_users():
     return jsonify([{
         'id': u.id, 'username': u.username, 'role': u.role,
