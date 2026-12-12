@@ -172,7 +172,7 @@ internal class OmaApi(private val context: Context, private val baseUrl: String 
 
     private fun write(path: String, method: String, body: JSONObject): JSONObject {
         if(!writesAllowed()) {
-            throw ApiException("This preview is connected to production in read-only mode. Configure a staging API before testing changes.", 403)
+            throw ApiException("This preview is connected to production in read-only mode. Configure an approved API base URL before testing changes.", 403)
         }
         return request(path, method, body)
     }
