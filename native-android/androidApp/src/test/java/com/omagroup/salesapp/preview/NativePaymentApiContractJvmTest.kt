@@ -117,4 +117,24 @@ class NativePaymentApiContractJvmTest {
         assertEquals("Bearer payment-contract-token", request.getHeader("Authorization"))
         assertEquals("server-png-bytes", String(bytes, Charsets.UTF_8))
     }
+
+    @Test
+    fun duplicateBankReferenceConflictIsNotReportedAsSuccessfulPayment() {
+        server.enqueue(
+            MockResponse().setResponseCode(409)
+                .setHeader("Content-Type", "application/json")
+                .setBody("""{"error":"This transaction reference or session ID has already been used."}""")
+        )
+        val failure = try {
+            api.recordSalePayment(19, "5000.00", "DUPLICATE-REF", "DUPLICATE-SESSION", "Verified")
+            throw AssertionError("Expected duplicate-payment conflict")
+        } catch (error: ApiException) {
+            error
+        }
+        assertEquals(409, failure.statusCode)
+        assertTrue(failure.message!!.contains("already been used"))
+        val request = server.takeRequest()
+        assertEquals("/api/v1/sales/19/payments", request.path)
+    }
+
 }
