@@ -2152,6 +2152,38 @@ private struct OmaDeliveryView: View {
     }
 }
 
+enum OmaDeliveryConsolidationRules {
+    static func sameBatch(_ batchIDs: [Int?]) -> Bool {
+        guard batchIDs.count > 1 else { return true }
+        guard let first = batchIDs.first ?? nil, first > 0 else { return false }
+        return batchIDs.allSatisfy { $0 == first }
+    }
+
+    static func sameCustomerAttribute(
+        phones: [String],
+        names: [String],
+        cities: [String],
+        states: [String]
+    ) -> Bool {
+        guard phones.count > 1 else { return true }
+        let attributes = [
+            phones.map { SharedNativeRules.shared.normalizeNigerianPhone(raw: $0) },
+            names.map(normalizedText),
+            cities.map(normalizedText),
+            states.map(normalizedText)
+        ]
+        return attributes.contains { values in
+            guard let first = values.first, !first.isEmpty else { return false }
+            return Set(values).count == 1
+        }
+    }
+
+    private static func normalizedText(_ value: String) -> String {
+        value.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            .split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
+    }
+}
+
 private struct OmaNewDeliveryView: View {
     @EnvironmentObject private var store: OmaStore
     @Environment(\.dismiss) private var dismiss
@@ -2169,28 +2201,16 @@ private struct OmaNewDeliveryView: View {
     }
 
     private var sameBatch: Bool {
-        if selectedSales.count < 2 { return true }
-        let ids = Set(selectedSales.map { $0["batch_id"] as? Int ?? 0 })
-        return ids.count == 1 && (ids.first ?? 0) > 0
-    }
-
-    private func normalizedText(_ value: String) -> String {
-        value.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-            .split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
+        OmaDeliveryConsolidationRules.sameBatch(selectedSales.map { $0["batch_id"] as? Int })
     }
 
     private var sameCustomerAttribute: Bool {
-        if selectedSales.count < 2 { return true }
-        let attributes = [
-            selectedSales.map { SharedNativeRules.shared.normalizeNigerianPhone(raw: $0["customer_phone"] as? String ?? "") },
-            selectedSales.map { normalizedText($0["customer_name"] as? String ?? "") },
-            selectedSales.map { normalizedText($0["customer_city"] as? String ?? "") },
-            selectedSales.map { normalizedText($0["customer_state"] as? String ?? "") }
-        ]
-        return attributes.contains { values in
-            guard let first = values.first, !first.isEmpty else { return false }
-            return Set(values).count == 1
-        }
+        OmaDeliveryConsolidationRules.sameCustomerAttribute(
+            phones: selectedSales.map { $0["customer_phone"] as? String ?? "" },
+            names: selectedSales.map { $0["customer_name"] as? String ?? "" },
+            cities: selectedSales.map { $0["customer_city"] as? String ?? "" },
+            states: selectedSales.map { $0["customer_state"] as? String ?? "" }
+        )
     }
 
     private var canCreate: Bool {
