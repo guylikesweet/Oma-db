@@ -37,6 +37,7 @@ def test_staff_cannot_access_admin_only_api_mutations():
         ("GET", "/api/v1/users", {}),
         ("GET", "/api/v1/audit", {}),
         ("GET", "/api/v1/annie/private-chat", {}),
+        ("POST", "/api/v1/annie/private-chat", {"content": "attempt private prompt"}),
         ("POST", "/api/v1/products/cost-calculator", {"supplier_cost": 1000}),
         ("POST", "/api/v1/settings", {}),
         ("POST", "/api/v1/users", {"username": "another", "password": "long-enough-password"}),
