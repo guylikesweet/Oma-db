@@ -412,7 +412,7 @@ private fun DashboardPage(api: OmaApi, user: JSONObject, runTask: (String?, susp
             item {
                 Card(colors = CardDefaults.cardColors(containerColor = DeepGreen), shape = RoundedCornerShape(24.dp)) {
                     Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("SALES TODAY", color = Color(0xFFB8D7C6), fontSize = 10.sp, letterSpacing = 1.5.sp)
+                        Text("SALES TODAY", color = Color(NativeBrandPalette.DASHBOARD_LABEL_ON_GREEN), fontSize = 10.sp, letterSpacing = 1.5.sp)
                         Text(naira(data!!.optDouble("sales_today")), color = Color.White, fontSize = 31.sp, fontWeight = FontWeight.Bold)
                         Text("Profit today: ${naira(data!!.optDouble("profit_today"))}", color = Color(0xFFB9F0CD), fontSize = 12.sp)
                     }
