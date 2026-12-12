@@ -289,9 +289,89 @@ test("pending offline sale syncs automatically after the original staff account 
   await page.getByRole("button", { name: "Create sale" }).click();
   await expect(page.getByText("Unpaid sale saved on this device. It will sync when the connection returns.")).toBeVisible();
   await expect(page.getByText(/Offline sales awaiting sync/)).toBeVisible();
+  const encryptedRows = await page.evaluate(async () => {
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const request = indexedDB.open("oma-sales-offline-v1", 2);
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    try {
+      const tx = db.transaction("sales", "readonly");
+      const rows = await new Promise<unknown[]>((resolve, reject) => {
+        const request = tx.objectStore("sales").getAll();
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+      return JSON.stringify(rows);
+    } finally {
+      db.close();
+    }
+  });
+  expect(encryptedRows).not.toContain("Reconnect Customer");
+  expect(encryptedRows).not.toContain("08000000002");
+  expect(encryptedRows).toContain('"encrypted":true');
 
   await page.unroute("**/api/v1/sales");
   await context.setOffline(false);
   await expect(page.getByText(/Offline sales awaiting sync/)).toHaveCount(0, { timeout: 20000 });
   await expect.poll(() => requests.includes("POST /sales"), { timeout: 20000 }).toBe(true);
+});
+
+
+test("legacy plaintext offline records are encrypted when the staff account opens the queue", async ({ page }) => {
+  await mockApi(page);
+  await page.goto("/webapp/");
+  await page.evaluate(async () => {
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const request = indexedDB.open("oma-sales-offline-v1", 1);
+      request.onupgradeneeded = () => request.result.createObjectStore("sales", { keyPath: "operationId" });
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    try {
+      const tx = db.transaction("sales", "readwrite");
+      tx.objectStore("sales").put({
+        operationId: "legacy-plain-record-1",
+        accountId: 7,
+        payload: { operation_id: "legacy-plain-record-1", customer_name: "Legacy Plaintext Customer", customer_phone: "08012345678" },
+        createdAt: "2026-12-11T10:00:00.000Z",
+        state: "pending",
+      });
+      await new Promise<void>((resolve, reject) => {
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+        tx.onabort = () => reject(tx.error);
+      });
+    } finally {
+      db.close();
+    }
+  });
+
+  await page.getByLabel("Username").fill("operator");
+  await page.getByLabel("Password").fill("password123");
+  await page.getByRole("button", { name: "Continue to workspace" }).click();
+  await expect(page.getByText(/Offline sales awaiting sync/)).toBeVisible();
+  await expect(page.getByText("Legacy Plaintext Customer")).toBeVisible();
+
+  const stored = await page.evaluate(async () => {
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const request = indexedDB.open("oma-sales-offline-v1", 2);
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    try {
+      const tx = db.transaction("sales", "readonly");
+      const rows = await new Promise<unknown[]>((resolve, reject) => {
+        const request = tx.objectStore("sales").getAll();
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+      return JSON.stringify(rows);
+    } finally {
+      db.close();
+    }
+  });
+  expect(stored).not.toContain("Legacy Plaintext Customer");
+  expect(stored).not.toContain("08012345678");
+  expect(stored).toContain('"encrypted":true');
 });
