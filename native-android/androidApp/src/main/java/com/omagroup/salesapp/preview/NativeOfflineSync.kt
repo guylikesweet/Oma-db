@@ -32,7 +32,7 @@ internal object NativeOfflineStore {
         require(operationId.length in 8..64) { "Offline sale needs a stable server idempotency key." }
         if ((0 until queue.length()).any {
                 val existing = queue.optJSONObject(it)
-                existing?.optInt("owner_user_id") == ownerUserId && existing.optString("operation_id") == operationId
+                existing != null && existing.optInt("owner_user_id") == ownerUserId && existing.optString("operation_id") == operationId
             }) return
         val safePayload = JSONObject(payload.toString()).put("offline_origin", true)
         queue.put(JSONObject()
