@@ -502,6 +502,7 @@ private fun SalesPage(api: OmaApi, currentUser: JSONObject, runTask: (String?, s
     var selectedJourney by remember { mutableStateOf<JSONObject?>(null) }
     val cart = remember { mutableStateListOf<CartLine>() }
     var searchQuery by remember { mutableStateOf("") }
+    var salesLoaded by remember { mutableStateOf(false) }
     var showCreate by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         runTask(null) {
@@ -509,13 +510,26 @@ private fun SalesPage(api: OmaApi, currentUser: JSONObject, runTask: (String?, s
                 rows = withContext(Dispatchers.IO) { api.sales() }
                 hasMoreSales = rows.length() == 100
                 products = withContext(Dispatchers.IO) { api.products() }
+                salesLoaded = true
             } catch (_: Exception) {
                 val cached = NativeOfflineStore.snapshot(context, currentUser.optInt("id"))
                 rows = cached.optJSONArray("sales") ?: JSONArray()
                 products = cached.optJSONArray("products") ?: JSONArray()
                 hasMoreSales = false
+                salesLoaded = true
                 saleSyncNotice = "Offline mode: showing the last securely cached business records."
             }
+        }
+    }
+    LaunchedEffect(searchQuery, salesLoaded) {
+        if (!salesLoaded) return@LaunchedEffect
+        kotlinx.coroutines.delay(350)
+        runTask(null) {
+            val page = withContext(Dispatchers.IO) { api.sales(query = searchQuery.trim()) }
+            rows = page
+            hasMoreSales = page.length() == 100
+            selectedSale = null
+            selectedJourney = null
         }
     }
     LaunchedEffect(saleType, selectedProduct) {
@@ -531,7 +545,7 @@ private fun SalesPage(api: OmaApi, currentUser: JSONObject, runTask: (String?, s
         }
     }
     val saleRecords = (0 until rows.length()).mapNotNull { rows.optJSONObject(it) }
-    val filteredSales = saleRecords.filter { it.optString("customer_name").contains(searchQuery, true) || it.optString("order_id").contains(searchQuery, true) || it.optString("customer_phone").contains(searchQuery, true) }
+    val filteredSales = saleRecords
     val knownCustomers = saleRecords.filter { it.optString("customer_name").isNotBlank() }
         .distinctBy { it.optString("customer_phone").ifBlank { it.optString("customer_name") } }
     val retryLocked = pendingSaleOperationId != null && !creatingSale
@@ -780,12 +794,12 @@ private fun SalesPage(api: OmaApi, currentUser: JSONObject, runTask: (String?, s
         }
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { runTask(null) { rows = withContext(Dispatchers.IO) { api.sales() }; hasMoreSales = rows.length() == 100 } }) { Text("Refresh sales") }
+                OutlinedButton(onClick = { runTask(null) { rows = withContext(Dispatchers.IO) { api.sales(query = searchQuery.trim()) }; hasMoreSales = rows.length() == 100 } }) { Text("Refresh sales") }
                 if(hasMoreSales) OutlinedButton(enabled = !loadingMoreSales, onClick = {
                     loadingMoreSales = true
                     runTask(null) {
                         try {
-                            val next = withContext(Dispatchers.IO) { api.sales(offset = rows.length()) }
+                            val next = withContext(Dispatchers.IO) { api.sales(offset = rows.length(), query = searchQuery.trim()) }
                             val known = (0 until rows.length()).mapNotNull { rows.optJSONObject(it)?.optInt("id") }.toSet()
                             val merged = JSONArray()
                             for(i in 0 until rows.length()) merged.put(rows.opt(i))
