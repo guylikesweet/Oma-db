@@ -85,7 +85,21 @@ def shipping_app(monkeypatch):
     app = create_app(ShippingBatchTestConfig)
     monkeypatch.setattr(batches, "record_audit", lambda *args, **kwargs: None)
     with app.app_context():
+        from sqlalchemy import text
         db.create_all()
+        # SQLite needs an INTEGER rowid for the production BIGINT change-feed key.
+        db.session.execute(text("DROP TABLE mobile_changes"))
+        db.session.execute(text("""
+            CREATE TABLE mobile_changes (
+                sequence INTEGER PRIMARY KEY AUTOINCREMENT,
+                entity_type VARCHAR(50) NOT NULL,
+                entity_id VARCHAR(100) NOT NULL,
+                operation VARCHAR(20) NOT NULL,
+                payload JSON,
+                created_at DATETIME NOT NULL
+            )
+        """))
+        db.session.commit()
     yield app
     with app.app_context():
         db.session.remove()
