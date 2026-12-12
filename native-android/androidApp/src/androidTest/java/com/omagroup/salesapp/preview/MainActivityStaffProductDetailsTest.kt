@@ -2,7 +2,6 @@ package com.omagroup.salesapp.preview
 
 import android.content.Context
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertDoesNotExist
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
@@ -14,6 +13,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import org.junit.After
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -65,8 +65,8 @@ class MainActivityStaffProductDetailsTest {
         composeRule.onNodeWithText("SKU").assertIsDisplayed()
         composeRule.onNodeWithText("Selling price").assertIsDisplayed()
         composeRule.onNodeWithText("Volumetric weight").assertIsDisplayed()
-        composeRule.onNodeWithText("Internal costing · administrator only").assertDoesNotExist()
-        composeRule.onNodeWithText("Supplier cost").assertDoesNotExist()
-        composeRule.onNodeWithText("Landed cost").assertDoesNotExist()
+        assertTrue(composeRule.onAllNodesWithText("Internal costing · administrator only").fetchSemanticsNodes().isEmpty())
+        assertTrue(composeRule.onAllNodesWithText("Supplier cost").fetchSemanticsNodes().isEmpty())
+        assertTrue(composeRule.onAllNodesWithText("Landed cost").fetchSemanticsNodes().isEmpty())
     }
 }
