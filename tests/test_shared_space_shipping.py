@@ -314,3 +314,24 @@ def test_arrival_cannot_be_reversed_after_shipping_settlement(shipping_app, monk
         db.session.commit()
         with pytest.raises(batches.BatchValidationError, match="settled"):
             batches.mark_unarrived(batch.id)
+
+
+def test_arrival_cannot_be_reversed_after_delivery_assignment(shipping_app, monkeypatch):
+    from app import db
+    from app.models import Delivery, Sale
+    import app.services.shipment_batches as batches
+
+    sale_id, _ = _make_preorder_sales(shipping_app, [[(False, 1, 5, 2)]])[0]
+    with shipping_app.app_context():
+        batch = batches.create_batch("Delivered arrival", sale_ids=[sale_id])
+        monkeypatch.setattr(batches, "get_volume_rate", lambda mode, day: Decimal("1000"))
+        monkeypatch.setattr(batches, "get_rate_per_kg", lambda: Decimal("100"))
+        batches.mark_arrived(batch.id)
+        sale = db.session.get(Sale, sale_id)
+        delivery = Delivery(method="Dispatch", status=Delivery.STATUS_PENDING)
+        db.session.add(delivery)
+        db.session.flush()
+        sale.delivery_id = delivery.id
+        db.session.commit()
+        with pytest.raises(batches.BatchValidationError, match="assigned to a delivery"):
+            batches.mark_unarrived(batch.id)
