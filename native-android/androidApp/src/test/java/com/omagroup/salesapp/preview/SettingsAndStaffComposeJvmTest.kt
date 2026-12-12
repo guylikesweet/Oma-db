@@ -82,8 +82,9 @@ class SettingsAndStaffComposeJvmTest {
             }
         }
         composeRule.waitUntil(timeoutMillis = 10_000) {
-            composeRule.onAllNodesWithText("Company profile").fetchSemanticsNodes().isNotEmpty()
+            composeRule.onAllNodesWithText("Workspace settings").fetchSemanticsNodes().isNotEmpty()
         }
+        composeRule.onNodeWithTag("settings_list").performScrollToNode(hasText("Company profile"))
         composeRule.onNodeWithText("Company profile").assertIsDisplayed()
         composeRule.onNodeWithText("Business name").assertIsDisplayed()
         composeRule.onNodeWithTag("settings_list").performScrollToNode(hasText("Push notification diagnostics"))
