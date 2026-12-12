@@ -242,10 +242,12 @@ def test_process_annie_question_duplicate_delivery_posts_only_one_reply(monkeypa
     monkeypatch.setattr(annie, "_active_staff_ids", lambda: [])
 
     first = annie.process_annie_question(654, 7)
+    commits_after_first_reply = len(commits)
     second = annie.process_annie_question(654, 7)
 
     assert first.id == second.id == 1001
     assert len(replies) == 2
     assert replies[0][1]["event_key"] == replies[1][1]["event_key"] == "annie-reply-654"
     assert [row[2] for row in replies] == [True, False]
-    assert len(commits) == 1
+    assert commits_after_first_reply == 2  # durable reply, then best-effort push outbox transaction
+    assert len(commits) == commits_after_first_reply  # duplicate mention does not commit a second reply
