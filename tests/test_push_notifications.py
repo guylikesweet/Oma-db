@@ -74,6 +74,14 @@ def test_register_push_device_is_authenticated_and_updates_token_owner(push_app)
         assert device.notification_channel_version == "web-v1"
         assert device.enabled is True
 
+    removed_platform = client.post(
+        "/api/v1/notifications/register-device",
+        json={"token": "removed-ios-token", "platform": "ios"},
+        headers=staff_headers,
+    )
+    assert removed_platform.status_code == 400
+    assert removed_platform.get_json()["error"] == "Unsupported notification platform."
+
 
 def test_unregister_device_is_scoped_to_the_authenticated_owner(push_app):
     client = push_app.test_client()
