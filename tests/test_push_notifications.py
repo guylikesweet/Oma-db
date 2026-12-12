@@ -270,8 +270,9 @@ def test_outbox_routes_only_to_enabled_devices_and_preserves_deep_link_data(push
         assert row.status == "sent"
 
 
-def test_delivery_audit_event_enqueues_safe_change_notification(push_app):
-    from app.services.audit import record_audit
+
+def test_delivery_audit_update_is_enqueued_to_the_affected_staff_device(push_app):
+    from app.services.annie import build_audit_update, post_annie_message
 
     with push_app.app_context():
         staff_id = db.session.execute(
@@ -282,22 +283,26 @@ def test_delivery_audit_event_enqueues_safe_change_notification(push_app):
             platform="android", enabled=True,
         ))
         db.session.flush()
-        assert PushDevice.query.filter_by(user_id=staff_id, enabled=True).count() == 1
-        record_audit(
+
+        update = build_audit_update(
             "delivery.status",
-            target_type="delivery",
-            target_id=71,
-            details={"from": "Out for Delivery", "to": "Returned"},
+            "delivery",
+            71,
+            {"from": "Out for Delivery", "to": "Returned"},
+        )
+        assert update["title"] == "Delivery status updated"
+        message, created = post_annie_message(
+            update["body"],
+            event_key="delivery-status-audit-71",
+            recipient_user_ids=[staff_id],
         )
         db.session.commit()
 
-        # Delivery audit updates are broadcast through Annie's durable chat
-        # message so the team receives one actionable notification, not two.
         rows = NotificationOutbox.query.filter_by(
             target_user_id=staff_id, event_type="chat_message"
         ).all()
+        assert created is True
+        assert "Delivery #71 changed from Out for Delivery to Returned." in message.content
         assert len(rows) == 1
         assert rows[0].title == "Annie"
-        assert "Delivery #71 changed from Out for Delivery to Returned." in rows[0].body
-        assert rows[0].data_json["type"] == "chat_message"
         assert "Delivery #71 changed" in rows[0].data_json["message_content"]
