@@ -1376,12 +1376,33 @@ private struct OmaSalesView: View {
     @State private var ledger: [String: Any]?
     @State private var receiptURL: URL?
     @State private var error: String?
+    @State private var searchText = ""
+
+    private var filteredSales: [[String: Any]] {
+        let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !query.isEmpty else { return store.sales }
+        return store.sales.filter { sale in
+            let directFields = [
+                sale["order_id"] as? String ?? "",
+                sale["customer_name"] as? String ?? "",
+                sale["customer_phone"] as? String ?? "",
+                sale["customer_address"] as? String ?? "",
+                sale["customer_city"] as? String ?? "",
+                sale["customer_state"] as? String ?? ""
+            ]
+            let itemMatch = (sale["items"] as? [[String: Any]] ?? []).contains {
+                ($0["product_name"] as? String ?? "").localizedCaseInsensitiveContains(query)
+            }
+            return directFields.contains { $0.localizedCaseInsensitiveContains(query) } || itemMatch
+        }
+    }
+
     var body: some View {
         NavigationStack {
             List {
                 if let error { Text(error).foregroundStyle(.red) }
-                ForEach(store.sales.indices, id: \.self) { index in
-                    let sale = store.sales[index]
+                ForEach(filteredSales.indices, id: \.self) { index in
+                    let sale = filteredSales[index]
                     let orderID = sale["order_id"] as? String ?? "Order"
                     VStack(alignment: .leading, spacing: 5) {
                         HStack {
@@ -1421,6 +1442,7 @@ private struct OmaSalesView: View {
                 }
             }
             .navigationTitle("Sales")
+            .searchable(text: $searchText, prompt: "Customer, phone, order or product")
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button { showNewSale = true } label: { Image(systemName: "plus") }
