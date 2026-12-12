@@ -259,8 +259,6 @@ class NativeOfflineStoreJvmTest {
         }
     }
 
-}
-
 
     @Test
     fun cursorsAndChangeFeedsAreIsolatedByStaffAccount() {
@@ -305,3 +303,4 @@ class NativeOfflineStoreJvmTest {
         }
         assertEquals(0, NativeOfflineStore.queue(context).length())
     }
+}
