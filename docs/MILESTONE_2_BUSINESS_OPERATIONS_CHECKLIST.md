@@ -109,6 +109,6 @@ Only unpaid sale creation is queued offline. Payment verification/void, shipment
 - The manual Android APK build occurs only after Milestones 1, 2 and 3 are complete.
 
 ## Current evidence note — 12 December 2026
-- Latest previously verified baseline on commit `00f957a`: backend suite 81 passed; web Playwright suite 23 passed; Android shared/JVM tests passed; Android instrumentation APK compilation passed. Those results do not validate later commits.
+- Latest previously verified baseline on commit `00f957a`: backend suite 81 passed; web Playwright suite 23 passed; Android shared/JVM tests passed. The Android validation job also packaged instrumentation and a transient debug app APK because `assembleDebug` was a dependency; that automatic app packaging violated the requested sequence and has now been removed. These results do not validate later commits.
 - The current branch has new Android and web offline-account-isolation changes. Their new CI runs must pass against the final branch head before this checklist can be closed.
 - No manual APK has been built, no emulator has been used, and no production branch/deployment change has been made.
