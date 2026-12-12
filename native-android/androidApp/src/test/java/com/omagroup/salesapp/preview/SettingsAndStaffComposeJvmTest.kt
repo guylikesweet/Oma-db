@@ -1,0 +1,110 @@
+package com.omagroup.salesapp.preview
+
+import android.content.Context
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.test.core.app.ApplicationProvider
+import kotlinx.coroutines.launch
+import okhttp3.mockwebserver.Dispatcher
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.RecordedRequest
+import org.json.JSONObject
+import org.junit.After
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class SettingsAndStaffComposeJvmTest {
+    private val context: Context = ApplicationProvider.getApplicationContext()
+    private val server = MockWebServer()
+    private lateinit var api: OmaApi
+    private val admin = JSONObject().put("id", 7).put("username", "ui.admin").put("role", "admin").put("is_admin", true).put("is_primary_admin", true)
+
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    @Before
+    fun setUp() {
+        server.start()
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                val body = when {
+                    request.path?.contains("/settings") == true ->
+                        """{"business_name":"Oma Group","business_phone":"08012345678","business_address":"Lagos","shipping_rate_per_kg":1115,"packing_rate_per_kg":100}"""
+                    request.path?.contains("/profile") == true ->
+                        """{"id":7,"username":"ui.admin","has_profile_photo":false}"""
+                    request.path?.contains("/users") == true ->
+                        """[{"id":8,"username":"sales-handler","role":"staff","is_admin":false,"is_active":true}]"""
+                    else -> "[]"
+                }
+                return MockResponse().setResponseCode(200).setHeader("Content-Type", "application/json").setBody(body)
+            }
+        }
+        api = OmaApi(context, server.url("/api").toString().removeSuffix("/"), tokenProvider = { "settings-ui-token" })
+    }
+
+    @After
+    fun tearDown() {
+        server.shutdown()
+    }
+
+    @Test
+    fun settingsScreenShowsBusinessProfileNotificationAndAppearanceControls() {
+        composeRule.setContent {
+            val scope = rememberCoroutineScope()
+            MaterialTheme {
+                SettingsPage(
+                    api = api,
+                    user = admin,
+                    runTask = { _, task -> scope.launch { task() } },
+                    darkTheme = false,
+                    onThemeChanged = {},
+                    onStaff = {},
+                    onUsernameChanged = {},
+                )
+            }
+        }
+        composeRule.waitUntil(timeoutMillis = 10_000) {
+            composeRule.onAllNodesWithText("Company profile").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText("Company profile").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Business name").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Push notification diagnostics").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Appearance").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Manage staff accounts").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun staffManagementShowsMembersAndAuditHistoryForAdmin() {
+        composeRule.setContent {
+            val scope = rememberCoroutineScope()
+            MaterialTheme {
+                StaffPage(
+                    api = api,
+                    user = admin,
+                    runTask = { _, task -> scope.launch { task() } },
+                )
+            }
+        }
+        composeRule.onNodeWithText("Staff accounts").assertIsDisplayed()
+        composeRule.waitUntil(timeoutMillis = 10_000) {
+            composeRule.onAllNodesWithText("sales-handler").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText("sales-handler").assertIsDisplayed()
+        composeRule.onNodeWithText("Audit log").performScrollTo().performClick()
+        composeRule.onNodeWithText("Recent administrative activity").assertIsDisplayed()
+    }
+}
