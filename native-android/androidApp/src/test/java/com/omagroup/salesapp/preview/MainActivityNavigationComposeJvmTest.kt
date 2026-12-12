@@ -1,0 +1,93 @@
+package com.omagroup.salesapp.preview
+
+import android.content.Context
+import androidx.compose.ui.test.assertHasClickAction
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.test.core.app.ApplicationProvider
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
+import org.junit.After
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class MainActivityNavigationComposeJvmTest {
+    private val context: Context = ApplicationProvider.getApplicationContext()
+    private val server = MockWebServer()
+
+    init {
+        server.start()
+        val apiBaseUrl = server.url("/api").toString().removeSuffix("/")
+        enqueueAuthenticatedScreenFixtures()
+        OmaApiProvider.testFactory = { appContext ->
+            OmaApi(appContext, apiBaseUrl, tokenProvider = { "ui-navigation-token" })
+        }
+    }
+
+    @get:Rule
+    val composeRule = createAndroidComposeRule<MainActivity>()
+
+    private fun enqueue(body: String, code: Int = 200) {
+        server.enqueue(MockResponse().setResponseCode(code).setHeader("Content-Type", "application/json").setBody(body))
+    }
+
+    private fun enqueueAuthenticatedScreenFixtures() {
+        enqueue("""{"id":7,"username":"ui.admin","role":"admin","is_admin":true,"is_active":true}""")
+        enqueue("""{"sales_today":12500,"profit_today":3200,"pending_shipments":2,"shipping_owed":4500,"low_stock_count":1,"batches_in_transit":3,"sync_exceptions":0,"sales_last_30_days":{"values":[1000,2500,3000]},"journey_counts":{"new":2,"packed":1}}""")
+        enqueue("""[{"id":91,"order_id":"TEST-ORDER-001","customer_name":"Ada Customer","customer_phone":"08000000000","subtotal_amount":12500,"payment_status":"Paid","sale_date":"2026-12-10","journey_label":"New"}]""")
+        enqueue("""[{"id":11,"name":"Test product","sku":"SKU-11","stock":4,"selling_price":2500,"has_image":false,"length_cm":10,"width_cm":20,"height_cm":30,"actual_weight_kg":2,"cbm":0.006,"volumetric_kg":1.2,"supplier_cost":500,"inbound_shipping_cost":100,"cost":600,"markup_percent":40}]""")
+        enqueue("""[{"id":91,"order_id":"TEST-ORDER-001","customer_name":"Ada Customer","customer_phone":"08000000000","subtotal_amount":12500,"payment_status":"Paid","sale_date":"2026-12-10","journey_label":"New"}]""")
+        enqueue("""[{"id":11,"name":"Test product","sku":"SKU-11","stock":4,"selling_price":2500,"has_image":false}]""")
+        enqueue("""{"totals":{"subtotal":12500,"estimated_shipping":0,"actual_shipping":0,"total":12500},"sales":[],"start_date":"2026-11-10","end_date":"2026-12-10"}""")
+    }
+
+    @After
+    fun tearDown() {
+        OmaApiProvider.testFactory = null
+        server.shutdown()
+    }
+
+    @Test
+    fun primaryNavigationItemsExposeAccessibleLabelsAndClickActions() {
+        composeRule.waitUntil(timeoutMillis = 20_000) {
+            composeRule.onAllNodesWithText("Your business, at a glance").fetchSemanticsNodes().isNotEmpty()
+        }
+        listOf("nav_home", "nav_sales", "nav_products", "nav_operations", "nav_reports", "nav_settings").forEach { tag ->
+            composeRule.onNodeWithTag(tag).assertIsDisplayed().assertHasClickAction()
+        }
+    }
+
+    @Test
+    fun authenticatedStaffCanOpenDashboardProductsSalesAndReports() {
+        composeRule.waitUntil(timeoutMillis = 20_000) {
+            composeRule.onAllNodesWithText("Your business, at a glance").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText("SALES TODAY").assertIsDisplayed()
+        composeRule.onNodeWithText("₦12,500").assertIsDisplayed()
+        composeRule.onNodeWithTag("nav_products").performClick()
+        composeRule.onNodeWithText("Catalogue and inventory levels").assertIsDisplayed()
+        composeRule.onNodeWithText("Test product").assertIsDisplayed()
+        composeRule.onNodeWithText("SKU: SKU-11 · In stock: 4").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("View product details").performScrollTo().performClick()
+        composeRule.onNodeWithText("Internal costing · administrator only").assertIsDisplayed()
+        composeRule.onNodeWithText("Supplier cost").assertIsDisplayed()
+        composeRule.onNodeWithText("Volumetric weight").assertIsDisplayed()
+        composeRule.onNodeWithText("Close").performClick()
+        composeRule.onNodeWithTag("nav_sales").performClick()
+        composeRule.onNodeWithText("Orders and recent transactions").assertIsDisplayed()
+        composeRule.onNodeWithText("TEST-ORDER-001 · 2026-12-10").assertIsDisplayed()
+        composeRule.onNodeWithTag("nav_reports").performClick()
+        composeRule.onNodeWithText("Business reports").assertIsDisplayed()
+        composeRule.onNodeWithText("Sales subtotal").assertIsDisplayed()
+    }
+}
