@@ -94,9 +94,10 @@ dependencies {
     androidTestImplementation("androidx.test.espresso:espresso-core:3.7.0")
     androidTestImplementation("androidx.compose.ui:ui-test-junit4")
 }
-// Robolectric's runtime SDK fetcher defaults to repo1.maven.org; use the canonical
-// Maven Central host used by Gradle so JVM tests work in restricted CI runners.
+// Robolectric fetches its instrumented Android SDK jars at test runtime. Use the
+// Google-hosted Maven Central mirror to avoid intermittent Maven Central fetch failures
+// on CI; this affects test dependencies only, not application runtime dependencies.
 tasks.withType<Test>().configureEach {
-    systemProperty("robolectric.dependency.repo.url", "https://repo.maven.apache.org/maven2")
-    systemProperty("robolectric.dependency.repo.id", "central")
+    systemProperty("robolectric.dependency.repo.url", "https://maven-central.storage-download.googleapis.com/maven2/")
+    systemProperty("robolectric.dependency.repo.id", "google-maven-central")
 }
