@@ -15,7 +15,16 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
+internal interface SecureValueTestAdapter {
+    fun put(key: String, value: String)
+    fun get(key: String): String?
+    fun remove(key: String)
+    fun clear()
+}
+
 internal object TokenVault {
+    @Volatile
+    internal var secureValueTestAdapter: SecureValueTestAdapter? = null
     private const val PREFS = "oma_secure_session"
     private const val TOKEN = "access_token"
     private const val BIOMETRIC = "biometric_credential"
@@ -101,23 +110,29 @@ internal object TokenVault {
     }
 
     fun saveSecureValue(context: Context, key: String, value: String) {
+        secureValueTestAdapter?.let { it.put(key, value); return }
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putString("secure_$key", encrypt(value)).apply()
     }
 
     fun saveSecureValueDurable(context: Context, key: String, value: String) {
+        secureValueTestAdapter?.let { it.put(key, value); return }
         check(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putString("secure_$key", encrypt(value)).commit()) { "Could not persist encrypted offline data." }
     }
 
-    fun readSecureValue(context: Context, key: String): String? =
-        decrypt(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("secure_$key", null))
+    fun readSecureValue(context: Context, key: String): String? {
+        secureValueTestAdapter?.let { return it.get(key) }
+        return decrypt(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("secure_$key", null))
+    }
 
     fun removeSecureValue(context: Context, key: String) {
+        secureValueTestAdapter?.let { it.remove(key); return }
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove("secure_$key").apply()
     }
 
     fun clear(context: Context) {
+        secureValueTestAdapter?.let { it.clear(); return }
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().clear().apply()
     }
 }
