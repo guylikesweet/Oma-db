@@ -12,7 +12,6 @@ on:
       - "tests/**"
       - "docs/**"
       - "scripts/**"
-      - "render.staging.yaml"
       - "config.py"
       - "run.py"
       - "render.yaml"
