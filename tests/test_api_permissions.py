@@ -29,8 +29,14 @@ def test_staff_cannot_access_admin_only_api_mutations():
     client, headers = _staff_client()
     admin_only_requests = [
         ("POST", "/api/v1/monthly-shipping-rates", {}),
+        ("PATCH", "/api/v1/monthly-shipping-rates/1", {}),
         ("POST", "/api/v1/monthly-air-rates", {}),
+        ("PATCH", "/api/v1/monthly-air-rates/1", {}),
         ("POST", "/api/v1/courier-rates", {}),
+        ("PATCH", "/api/v1/courier-rates/1", {}),
+        ("GET", "/api/v1/users", {}),
+        ("GET", "/api/v1/audit", {}),
+        ("GET", "/api/v1/annie/private-chat", {}),
         ("POST", "/api/v1/products/cost-calculator", {"supplier_cost": 1000}),
         ("POST", "/api/v1/settings", {}),
         ("POST", "/api/v1/users", {"username": "another", "password": "long-enough-password"}),
