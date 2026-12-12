@@ -19,7 +19,7 @@ private struct OmaAPIError: Error, LocalizedError {
     var errorDescription: String? { message }
 }
 
-private enum SecureStore {
+enum SecureStore {
     static let service = "com.omagroup.salesapp.iospreview"
 
     static func save(_ value: Data, account: String) throws {
@@ -120,10 +120,14 @@ final class OmaStore: ObservableObject {
     @Published var offlineMode = false
     @Published var cachedChangeCount = 0
 
-    private let baseURL: URL = {
+    let baseURL: URL
+    private let urlSession: URLSession
+
+    init(baseURL: URL? = nil, urlSession: URLSession = .shared) {
         let raw = ProcessInfo.processInfo.environment["OMA_API_BASE_URL"] ?? "https://oma-db.onrender.com/api"
-        return URL(string: raw)!
-    }()
+        self.baseURL = baseURL ?? URL(string: raw)!
+        self.urlSession = urlSession
+    }
 
     var isAdmin: Bool { user?["is_admin"] as? Bool ?? false }
     var canUseBiometrics: Bool {
@@ -206,7 +210,7 @@ final class OmaStore: ObservableObject {
             request.setValue("application/json; charset=utf-8", forHTTPHeaderField: "Content-Type")
             request.httpBody = try JSONSerialization.data(withJSONObject: body)
         }
-        let (data, response) = try await URLSession.shared.data(for: request)
+        let (data, response) = try await urlSession.data(for: request)
         guard let http = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
         guard (200..<300).contains(http.statusCode) else {
             let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
@@ -440,7 +444,7 @@ final class OmaStore: ObservableObject {
         guard let token else { throw OmaAPIError(message: "Sign in again to view this attachment.", statusCode: 401) }
         var request = URLRequest(url: url(for: "/v1/chat/messages/\(messageID)/attachment"))
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-        let (data, response) = try await URLSession.shared.data(for: request)
+        let (data, response) = try await urlSession.data(for: request)
         guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
             throw OmaAPIError(message: "This photo has expired or is unavailable.", statusCode: (response as? HTTPURLResponse)?.statusCode ?? 502)
         }
@@ -530,7 +534,7 @@ final class OmaStore: ObservableObject {
         guard let token else { throw OmaAPIError(message: "Sign in again to download a receipt.", statusCode: 401) }
         var request = URLRequest(url: url(for: "/v1/sales/\(saleID)/receipt.pdf"))
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-        let (data, response) = try await URLSession.shared.data(for: request)
+        let (data, response) = try await urlSession.data(for: request)
         guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
             throw OmaAPIError(message: "The server could not generate this receipt.", statusCode: (response as? HTTPURLResponse)?.statusCode ?? 502)
         }
@@ -544,7 +548,7 @@ final class OmaStore: ObservableObject {
         let path = "/v1/sales/\(saleID)/payments/\(paymentID)/receipt.png"
         var request = URLRequest(url: url(for: path))
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-        let (data, response) = try await URLSession.shared.data(for: request)
+        let (data, response) = try await urlSession.data(for: request)
         guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
             throw OmaAPIError(message: "The server could not generate this payment receipt.", statusCode: (response as? HTTPURLResponse)?.statusCode ?? 502)
         }
@@ -767,7 +771,7 @@ final class OmaStore: ObservableObject {
         guard let token else { throw OmaAPIError(message: "Sign in again to view product photos.", statusCode: 401) }
         var imageRequest = URLRequest(url: url(for: "/v1/products/\(id)/image"))
         imageRequest.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-        let (data, response) = try await URLSession.shared.data(for: imageRequest)
+        let (data, response) = try await urlSession.data(for: imageRequest)
         guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
             throw OmaAPIError(message: "This product photo is unavailable.", statusCode: (response as? HTTPURLResponse)?.statusCode ?? 502)
         }
@@ -898,7 +902,7 @@ final class OmaStore: ObservableObject {
         guard let token else { throw OmaAPIError(message: "Sign in again to download the delivery label.", statusCode: 401) }
         var download = URLRequest(url: url(for: "/v1/deliveries/\(id)/label.pdf"))
         download.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-        let (data, response) = try await URLSession.shared.data(for: download)
+        let (data, response) = try await urlSession.data(for: download)
         guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
             throw OmaAPIError(message: "The server could not generate this delivery label.", statusCode: (response as? HTTPURLResponse)?.statusCode ?? 502)
         }
