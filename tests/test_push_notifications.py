@@ -61,7 +61,7 @@ def test_register_push_device_is_authenticated_and_updates_token_owner(push_app)
 
     response = client.post(
         "/api/v1/notifications/register-device",
-        json={"token": "same-fcm-token", "platform": "ios", "notification_channel_version": "native-ios-1"},
+        json={"token": "same-fcm-token", "platform": "web", "notification_channel_version": "web-v1"},
         headers=other_headers,
     )
     assert response.status_code == 200
@@ -70,8 +70,8 @@ def test_register_push_device_is_authenticated_and_updates_token_owner(push_app)
         device = PushDevice.query.filter_by(token="same-fcm-token").one()
         owner = db.session.execute(text("SELECT username FROM users WHERE id=:id"), {"id": device.user_id}).scalar_one()
         assert owner == "push-other"
-        assert device.platform == "ios"
-        assert device.notification_channel_version == "native-ios-1"
+        assert device.platform == "web"
+        assert device.notification_channel_version == "web-v1"
         assert device.enabled is True
 
 
