@@ -90,7 +90,10 @@ class MainActivityNavigationComposeJvmTest {
         }
         composeRule.onNodeWithText("Test product").assertIsDisplayed()
         composeRule.onNodeWithText("SKU: SKU-11 · In stock: 4").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithText("View product details").performScrollTo().performClick()
+        composeRule.onNodeWithText("View product details").performScrollTo().assertHasClickAction().performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithText("Dimensions").fetchSemanticsNodes().isNotEmpty()
+        }
         composeRule.onNodeWithText("Dimensions").assertIsDisplayed()
         composeRule.onNodeWithText("Actual weight").assertIsDisplayed()
         composeRule.onNodeWithText("Close").performClick()
