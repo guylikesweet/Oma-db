@@ -13,6 +13,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.launch
 import okhttp3.mockwebserver.Dispatcher
@@ -90,14 +91,17 @@ class SettingsAndStaffComposeJvmTest {
         // The second request is issued only after settings state has been assigned,
         // but Compose may still need one frame to publish the new lazy-list item.
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("settings_list").performScrollToNode(hasText("Current business"))
+        // The loaded list has heading (0), profile (1), business metric (2),
+        // then the admin company-profile section (3). Index scrolling avoids
+        // relying on off-screen semantics text matching before lazy composition.
+        composeRule.onNodeWithTag("settings_list").performScrollToIndex(2)
         composeRule.onNodeWithText("Current business").assertIsDisplayed()
-        composeRule.onNodeWithTag("settings_list").performScrollToNode(hasText("Company profile"))
+        composeRule.onNodeWithTag("settings_list").performScrollToIndex(3)
         composeRule.onNodeWithText("Company profile").assertIsDisplayed()
         composeRule.onNodeWithText("Business name").assertIsDisplayed()
-        composeRule.onNodeWithTag("settings_list").performScrollToNode(hasText("Push notification diagnostics"))
+        composeRule.onNodeWithTag("settings_list").performScrollToIndex(4)
         composeRule.onNodeWithText("Push notification diagnostics").assertIsDisplayed()
-        composeRule.onNodeWithTag("settings_list").performScrollToNode(hasText("Appearance"))
+        composeRule.onNodeWithTag("settings_list").performScrollToIndex(5)
         composeRule.onNodeWithText("Appearance").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("Appearance theme").assertIsDisplayed().assertHasClickAction()
         composeRule.onNodeWithTag("settings_list").performScrollToNode(hasText("Manage staff accounts"))
