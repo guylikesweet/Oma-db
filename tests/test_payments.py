@@ -390,3 +390,114 @@ def test_payment_void_requires_admin_reason_and_preserves_audited_history():
         assert stored.void_reason == "Bank transfer was matched to the wrong customer order."
         audit = AuditLog.query.filter_by(action="sale.payment.voided", target_id=str(sale_id)).one()
         assert "wrong customer order" in audit.details_json
+
+
+def test_batch_arrival_operation_replay_does_not_apply_arrival_twice(monkeypatch):
+    from types import SimpleNamespace
+    import app.api as api
+    from app import db
+    from app.models import ShipmentBatch
+
+    client, staff_headers, _sale_ids, admin_headers = _payment_api_client()
+    with client.application.app_context():
+        batch = ShipmentBatch(
+            name="Idempotent arrival batch",
+            transport_mode=ShipmentBatch.MODE_SEA,
+            status=ShipmentBatch.STATUS_IN_TRANSIT,
+        )
+        db.session.add(batch)
+        db.session.commit()
+        batch_id = batch.id
+
+    calls = []
+    monkeypatch.setattr(api, "mark_arrived", lambda batch_id, commit=False: calls.append(batch_id) or SimpleNamespace(id=batch_id))
+    monkeypatch.setattr(api, "_batch_json", lambda batch: {"id": batch.id, "status": "Arrived"})
+    monkeypatch.setattr(api, "flush_outbox", lambda: 0)
+
+    denied = client.post(
+        f"/api/v1/batches/{batch_id}/arrive",
+        headers=staff_headers,
+        json={"operation_id": "arrival-operation-001"},
+    )
+    assert denied.status_code == 403
+
+    first = client.post(
+        f"/api/v1/batches/{batch_id}/arrive",
+        headers=admin_headers,
+        json={"operation_id": "arrival-operation-001"},
+    )
+    replay = client.post(
+        f"/api/v1/batches/{batch_id}/arrive",
+        headers=admin_headers,
+        json={"operation_id": "arrival-operation-001"},
+    )
+    assert first.status_code == replay.status_code == 200
+    assert first.get_json() == replay.get_json() == {"id": batch_id, "status": "Arrived"}
+    assert calls == [batch_id]
+
+
+def test_delivery_status_replay_and_repeated_transition_do_not_duplicate_history(monkeypatch):
+    import app.api as api
+    from app import db
+    from app.models import Delivery, DeliveryStatusEvent, Sale
+
+    client, staff_headers, sale_ids, _admin_headers = _payment_api_client()
+    sale_id = sale_ids[0]
+    with client.application.app_context():
+        sale = db.session.get(Sale, sale_id)
+        sale.shipping_payment_settled = True
+        delivery = Delivery(method="Dispatch", status=Delivery.STATUS_PENDING)
+        db.session.add(delivery)
+        db.session.flush()
+        delivery_id = delivery.id
+        sale.delivery_id = delivery_id
+        db.session.commit()
+
+    monkeypatch.setattr(api, "record_audit", lambda *args, **kwargs: None)
+    monkeypatch.setattr(api, "_delivery_json", lambda delivery: {"id": delivery.id, "status": delivery.status})
+    monkeypatch.setattr(api, "flush_outbox", lambda: 0)
+
+    def update(status, operation_id, **extra):
+        payload = {"status": status, "operation_id": operation_id, **extra}
+        return client.post(
+            f"/api/v1/deliveries/{delivery_id}/status",
+            headers=staff_headers,
+            json=payload,
+        )
+
+    first = update("Out for Delivery", "delivery-status-001")
+    same_status = update("Out for Delivery", "delivery-status-002")
+    assert first.status_code == same_status.status_code == 200
+
+    missing_proof = update("Delivered", "delivery-status-003")
+    assert missing_proof.status_code == 400
+    assert "Proof of delivery" in missing_proof.get_json()["error"]
+
+    delivered = update(
+        "Delivered", "delivery-status-004",
+        recipient_name="Ada Customer", proof_reference="POD-DELIVERY-004",
+    )
+    delivered_replay = update(
+        "Delivered", "delivery-status-004",
+        recipient_name="Ada Customer", proof_reference="POD-DELIVERY-004",
+    )
+    assert delivered.status_code == delivered_replay.status_code == 200
+
+    returned = update(
+        "Returned", "delivery-status-005",
+        failure_reason="Recipient unavailable at the delivery address.",
+    )
+    assert returned.status_code == 200
+
+    with client.application.app_context():
+        delivery = db.session.get(Delivery, delivery_id)
+        sale = db.session.get(Sale, sale_id)
+        events = DeliveryStatusEvent.query.filter_by(delivery_id=delivery_id).order_by(DeliveryStatusEvent.id).all()
+        assert delivery.status == Delivery.STATUS_RETURNED
+        assert delivery.failure_reason == "Recipient unavailable at the delivery address."
+        assert sale.order_status == "Shipped"
+        assert [event.to_status for event in events] == [
+            Delivery.STATUS_PENDING, Delivery.STATUS_OUT_FOR_DELIVERY,
+            Delivery.STATUS_DELIVERED, Delivery.STATUS_RETURNED,
+        ]
+        assert events[-1].note == "Recipient unavailable at the delivery address."
