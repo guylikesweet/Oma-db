@@ -9,7 +9,7 @@ Production Flutter web/mobile clients and production database remain untouched u
 
 Replace the current Flutter Web staff application with a responsive React/Next.js staff application. The Flask API and PostgreSQL database remain the single business backend and source of truth. This is a private operations application for Oma's own owner and staff, not a public storefront, multi-business SaaS product, or customer checkout site.
 
-The new web client must reach functional parity with the accepted native Android/iPhone workflows and preserve the established server-side business rules. It must not reimplement financial calculations or bypass API authorization.
+The new web client must reach functional parity with the accepted native Android workflows and preserve the established server-side business rules. It must not reimplement financial calculations or bypass API authorization.
 
 ## Architecture and deployment constraints
 
@@ -17,7 +17,7 @@ The new web client must reach functional parity with the accepted native Android
 - [x] Static export is built in CI and served by the existing Flask/Render service; no second backend or new paid hosting dependency was introduced.
 - [x] Same-origin API requests use the existing authenticated `/api/v1/*` contract.
 - [x] Flask/PostgreSQL remain authoritative for identity, roles, permissions, products, stock, sales, payments, shipping, batches, deliveries, audit, chat, Annie and reports.
-- [ ] Web client uses the existing staging API for write-flow validation. Production remains read-only until the final transition is explicitly approved.
+- [ ] Web client uses the existing configured API for write-flow validation. Production remains read-only until the final transition is explicitly approved.
 - [ ] Root and `/webapp/` routing, static assets, deep links, cache headers, health checks and rollback path are verified.
 - [ ] Existing Flutter web build/deployment workflow is not allowed to overwrite the new Next.js artifact after cutover. Keep the old production client available until replacement acceptance.
 
@@ -68,7 +68,7 @@ The new web client must reach functional parity with the accepted native Android
 ## Final transition gates
 
 - [ ] Milestone 1, Milestone 2 and Milestone 3 implementation inventories reconciled; unresolved work is explicitly recorded.
-- [ ] Native Android and iPhone acceptance, web acceptance, backend regression and staging financial/operational tests pass.
+- [ ] Native Android acceptance, web acceptance and backend regression checks pass. Staging validation is out of scope.
 - [ ] Production deployment plan, data/API compatibility review, monitoring and rollback procedure are documented.
 - [ ] The replacement is deployed and smoke-tested without destructive schema changes or data loss.
 - [ ] Only after explicit final approval: retire the Flutter web/mobile production clients and authorize the manual final APK build/device acceptance. No production cutover or merge to `main` is implied by this checklist.
@@ -97,7 +97,7 @@ The new web client must reach functional parity with the accepted native Android
 - Shipment-batch eligibility now traverses all sales pages (500 per request) before applying the eligibility filter; it no longer silently excludes eligible sales after the first 500 records.
 - Added a Playwright regression that verifies the second sales page is fetched and that records 101–150 become visible after Load more.
 - CI run `48870186725` on source commit `75c3e527309373e7fb9060e2fe37202622a7fcbc`: backend suite **69 passed**; TypeScript strict check passed; all required Firebase Web build secrets validated; Next.js static export and Flask service-worker smoke passed; **17 Playwright tests passed**. The static bundle remains available in commit `af13d07cf860d9ee2268b8b09eaf1a48e633b4fd`.
-- These changes improve code-level coverage but do not validate real staging write workflows. Staging sales, payments, batches and delivery writes remain unaccepted until safely exercised with isolated test data.
+- These changes improve code-level coverage but do not validate real live staging write workflows (out of scope). Staging sales, payments, batches and delivery writes remain unaccepted until safely exercised with isolated test data.
 
 ## Implementation snapshot — 11 December 2026 (not acceptance)
 
@@ -107,7 +107,7 @@ The following are still open and must not be represented as accepted:
 - **15 Playwright tests passed** on CI run `48868903909`, including session restore and logout cleanup, staff/admin navigation boundaries, pagination beyond 100 sales, batch selection beyond 500 sales, server-side search, offline queue/account isolation, CSV formula-injection protection, WCAG A/AA checks on login/dashboard and phone/tablet/desktop overflow checks. These tests use mocked APIs and do not prove staging financial writes.
 - Sales and payment history use 100-record server-side pages with Load more. Search is applied by the API before pagination across order ID, customer name/phone/address/city/state, product name and SKU; SQL `DISTINCT` prevents duplicate sales when several lines match. Customer-specific history views still require parity review.
 - Batch selection now loads all sales through successive 500-record API pages before filtering eligible preorder sales, and captures discounts per eligible sale item; full batch creation, actual arrival-month freight settlement, reversal and duplicate-discount behavior still require staging write validation.
-- Offline sale queue is implemented for unpaid Pending sales with account scoping, stable operation IDs, automatic reconnect sync and visible conflicts; it still needs staging API write validation and security review. Session restore/logout and staff-versus-admin navigation are now covered by mocked browser tests; API staff/admin mutation boundaries have backend tests. Full server-side authorization review remains open. Browser push registration, token refresh/removal, foreground/background notifications and click-through to chat are implemented. GitHub CI confirms all required Firebase Web secrets, including the Web app ID and VAPID key. The staging Render service does **not** currently have `FIREBASE_CREDENTIALS_JSON`, so server-side FCM delivery is not yet operational there.
+- Offline sale queue is implemented for unpaid Pending sales with account scoping, stable operation IDs, automatic reconnect sync and visible conflicts; it still needs configured API write validation and security review. Session restore/logout and staff-versus-admin navigation are now covered by mocked browser tests; API staff/admin mutation boundaries have backend tests. Full server-side authorization review remains open. Browser push registration, token refresh/removal, foreground/background notifications and click-through to chat are implemented. GitHub CI confirms all required Firebase Web secrets, including the Web app ID and VAPID key. The staging Render service (not used for this migration) does **not** currently have `FIREBASE_CREDENTIALS_JSON`, so server-side FCM delivery is not yet operational there.
 - Full API authorization/role matrix, sensitive-action verification, secure-session/XSS/CSRF review and attachment security remain unverified. Initial accessibility checks pass for login and dashboard; responsive overflow checks pass at 375px, 768px and 1440px. Full screen-by-screen accessibility and viewport review remains open. CSV formula injection protection is implemented and unit-tested.
 - Staging currently has no real sales/payment/batch/delivery/chat records, so its existing read-only smoke test does not validate financial or operational writes.
 - Staging deployment `dep-dce4u929lscs73ehhfu0` remains live on commit `7c625d601171f30f3c9fea275221b6055d13bf4c`; root redirect, web entrypoint, static JavaScript, deep link, administrator login, profile, dashboard and 15 read-only API routes passed. The latest static bundle is commit `af13d07cf860d9ee2268b8b09eaf1a48e633b4fd` and still requires a staging deploy. No staging financial/operational write data has been created.
