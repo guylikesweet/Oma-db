@@ -177,6 +177,54 @@ class NativeOfflineStoreJvmTest {
         assertReplayFailure(status = 503, expectedPending = 1, expectedConflicts = 0, expectedRetryable = true)
     }
 
+
+
+    @Test
+    fun partialChangeFeedFailureKeepsCommittedPageAndCursorForTheNextSync() {
+        val server = MockWebServer()
+        var feedRequests = 0
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                return when (request.path?.substringBefore("?")) {
+                    "/api/v1/auth/me" ->
+                        MockResponse().setHeader("Content-Type", "application/json").setBody("""{"id":42}""")
+                    "/api/v1/sync" -> {
+                        feedRequests++
+                        if (feedRequests == 1) {
+                            MockResponse().setHeader("Content-Type", "application/json")
+                                .setBody("""{"changes":[{"sequence":7,"entity_type":"sale"}],"next_cursor":7,"has_more":true}""")
+                        } else {
+                            MockResponse().setResponseCode(503)
+                                .setHeader("Content-Type", "application/json")
+                                .setBody("""{"error":"change feed temporarily unavailable"}""")
+                        }
+                    }
+                    else -> MockResponse().setHeader("Content-Type", "application/json").setBody("[]")
+                }
+            }
+        }
+        server.start()
+        try {
+            val api = OmaApi(
+                context,
+                server.url("/api").toString().removeSuffix("/"),
+                tokenProvider = { "offline-sync-token" },
+                sessionClearer = {}
+            )
+            val result = runBlocking { NativeOfflineSync.run(context, api) }
+
+            assertTrue(result.retryable)
+            assertEquals(1, result.changesReceived)
+            assertEquals(7L, result.cursor)
+            assertEquals(7L, NativeOfflineStore.cursor(context, 42))
+            assertEquals(1, NativeOfflineStore.changes(context, 42).length())
+            assertEquals(7, NativeOfflineStore.changes(context, 42).getJSONObject(0).getInt("sequence"))
+            assertEquals(2, feedRequests)
+        } finally {
+            server.shutdown()
+        }
+    }
+
 }
 
 
