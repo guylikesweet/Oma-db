@@ -125,4 +125,27 @@ class NativeDeliveryApiContractJvmTest {
         assertEquals(1, suggestions.length())
         assertTrue(suggestions.getJSONObject(0).getJSONArray("sale_ids").length() == 2)
     }
+
+    @Test
+    fun deliveredStatusWithoutProofIsSurfacedAsValidationFailure() {
+        server.enqueue(
+            MockResponse().setResponseCode(400)
+                .setHeader("Content-Type", "application/json")
+                .setBody("""{"error":"Proof of delivery reference is required to confirm delivery."}""")
+        )
+        val failure = try {
+            api.updateDeliveryStatus(
+                71, "Delivered", "delivery-missing-proof-operation",
+                "Courier One", "08012345678", "", "", "", "Attempted completion without proof"
+            )
+            throw AssertionError("Expected proof-of-delivery validation failure")
+        } catch (error: ApiException) {
+            error
+        }
+        assertEquals(400, failure.statusCode)
+        assertTrue(failure.message!!.contains("Proof of delivery"))
+        val request = server.takeRequest()
+        assertEquals("/api/v1/deliveries/71/status", request.path)
+    }
+
 }
