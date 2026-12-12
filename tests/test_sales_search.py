@@ -66,6 +66,7 @@ def test_sales_search_filters_before_pagination_and_deduplicates_joined_items():
             {"sale_id": ordinary_one, "product_id": ordinary, "qty": 1, "unit_price": Decimal("1000")},
             {"sale_id": ordinary_two, "product_id": ordinary, "qty": 1, "unit_price": Decimal("1000")},
         ])
+        db.session.commit()
 
 
     client = app.test_client()
