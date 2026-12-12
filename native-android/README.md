@@ -1,6 +1,6 @@
 # OmaSales Native Android
 
-This branch contains the Android-only native OmaSales application. iPhone/iOS app builds are out of scope and are no longer part of CI.
+This branch contains the Android-only native OmaSales application.
 
 ## Architecture
 
