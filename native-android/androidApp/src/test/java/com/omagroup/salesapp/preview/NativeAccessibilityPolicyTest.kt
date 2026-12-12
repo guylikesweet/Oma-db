@@ -11,6 +11,8 @@ class NativeAccessibilityPolicyTest {
         assertTrue(NativeAccessibilityPolicy.meetsNormalTextContrast(NativeBrandPalette.ORANGE_TEXT_LIGHT, white))
         assertTrue(NativeAccessibilityPolicy.meetsNormalTextContrast(NativeBrandPalette.MUTED_TEXT_LIGHT, white))
         assertTrue(NativeAccessibilityPolicy.meetsNormalTextContrast(NativeBrandPalette.MUTED_TEXT_LIGHT, canvas))
+        val green = 0xFF08734A.toInt()
+        assertTrue(NativeAccessibilityPolicy.meetsNormalTextContrast(NativeBrandPalette.DASHBOARD_LABEL_ON_GREEN, green))
     }
 
     @Test
