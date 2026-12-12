@@ -371,3 +371,76 @@ def test_annie_reply_remains_durable_when_push_enqueue_fails(monkeypatch, annie_
         assert result is reply
         assert len(commits) == 1
         assert len(rollbacks) == 1
+
+
+def test_queued_annie_reply_is_processed_once_even_when_worker_runs_again(monkeypatch, annie_app):
+    with annie_app.app_context():
+        import app.services.annie as annie
+
+        message = SimpleNamespace(id=880, content="@Annie how do I check a sale?", deleted_at=None)
+        asker = SimpleNamespace(id=7, is_active=True)
+        task = SimpleNamespace(
+            id=880, status="pending", attempts=0, created_at=annie.datetime.utcnow(),
+            message=message, asker=asker, processed_at=None, last_error=None,
+        )
+
+        class TaskQuery:
+            def filter(self, *args, **kwargs): return self
+            def update(self, *args, **kwargs): return 0
+            def order_by(self, *args, **kwargs): return self
+            def with_for_update(self, **kwargs): return self
+            def first(self): return task if task.status == "pending" else None
+
+        monkeypatch.setattr(annie.AnnieReplyTask, "query", TaskQuery(), raising=False)
+        monkeypatch.setattr(annie.db.session, "get", lambda model, key: task)
+        monkeypatch.setattr(annie, "answer_question", lambda user, question: "A single queued answer.")
+        monkeypatch.setattr(annie, "_active_staff_ids", lambda: [7])
+        posted = []
+        monkeypatch.setattr(
+            annie, "post_annie_message",
+            lambda content, **kwargs: (posted.append(kwargs["event_key"]) or SimpleNamespace(id=1003), True),
+        )
+        monkeypatch.setattr("app.services.audit._schedule_outbox_flush", lambda: None)
+        monkeypatch.setattr(annie.db.session, "commit", lambda: None)
+
+        first = annie.process_pending_annie_replies(limit=1)
+        second = annie.process_pending_annie_replies(limit=1)
+
+        assert first == 1
+        assert second == 0
+        assert task.status == "completed"
+        assert task.attempts == 1
+        assert posted == ["annie-reply-880"]
+
+
+def test_queued_annie_reply_retries_failures_then_marks_task_failed(monkeypatch, annie_app):
+    with annie_app.app_context():
+        import app.services.annie as annie
+
+        message = SimpleNamespace(id=881, content="@Annie retry this answer", deleted_at=None)
+        asker = SimpleNamespace(id=7, is_active=True)
+        task = SimpleNamespace(
+            id=881, status="pending", attempts=0, created_at=annie.datetime.utcnow(),
+            message=message, asker=asker, processed_at=None, last_error=None,
+        )
+
+        class TaskQuery:
+            def filter(self, *args, **kwargs): return self
+            def update(self, *args, **kwargs): return 0
+            def order_by(self, *args, **kwargs): return self
+            def with_for_update(self, **kwargs): return self
+            def first(self): return task if task.status == "pending" else None
+
+        monkeypatch.setattr(annie.AnnieReplyTask, "query", TaskQuery(), raising=False)
+        monkeypatch.setattr(annie.db.session, "get", lambda model, key: task)
+        monkeypatch.setattr(annie, "answer_question", lambda user, question: (_ for _ in ()).throw(RuntimeError("answer engine unavailable")))
+        monkeypatch.setattr(annie, "_active_staff_ids", lambda: [])
+        monkeypatch.setattr(annie.db.session, "commit", lambda: None)
+        monkeypatch.setattr(annie.db.session, "rollback", lambda: None)
+
+        for expected_attempt in (1, 2, 3):
+            assert annie.process_pending_annie_replies(limit=1) == 0
+            assert task.attempts == expected_attempt
+            assert task.status == ("failed" if expected_attempt == 3 else "pending")
+            assert task.last_error == "answer engine unavailable"
+        assert task.processed_at is not None
