@@ -15,10 +15,6 @@ kotlin {
         }
     }
 
-    iosArm64().binaries.framework { baseName = "OmaSalesShared"; isStatic = true }
-    iosSimulatorArm64().binaries.framework { baseName = "OmaSalesShared"; isStatic = true }
-    iosX64().binaries.framework { baseName = "OmaSalesShared"; isStatic = true }
-
     sourceSets {
         commonMain.dependencies {
         }
