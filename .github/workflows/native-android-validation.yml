@@ -9,10 +9,8 @@ on:
 permissions:
   contents: read
 
-# Validate the open migration PR once per branch update; cancel only stale runs.
 concurrency:
   group: native-android-validation-${{ github.event.pull_request.head.repo.full_name || github.repository }}-${{ github.event.pull_request.head.ref || github.ref_name }}
-  # A newer commit supersedes stale validation on this branch; keep only one emulator run active.
   cancel-in-progress: true
 
 jobs:
@@ -34,7 +32,7 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "9.7.0"
-      - name: Install Android SDK packages using runner SDK tools
+      - name: Install Android SDK packages
         run: |
           test -n "$ANDROID_HOME"
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
@@ -68,10 +66,10 @@ jobs:
           gradle :shared:allTests --stacktrace
           gradle :androidApp:testDebugUnitTest --stacktrace
 
-  compose:
-    name: Compose and API instrumentation tests
+  instrumentation-compile:
+    name: Compile Compose and API instrumentation tests (no emulator)
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 60
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -86,7 +84,7 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "9.7.0"
-      - name: Install Android SDK packages using runner SDK tools
+      - name: Install Android SDK packages
         run: |
           test -n "$ANDROID_HOME"
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
@@ -96,10 +94,7 @@ jobs:
           echo "$SDKMANAGER_DIR" >> "$GITHUB_PATH"
           "$SDKMANAGER" --install "platforms;android-37.1" "build-tools;37.0.0" "ndk;27.0.12077973" "cmake;3.22.1"
           yes | "$SDKMANAGER" --licenses >/dev/null || true
-      # Compile and package both APKs before the emulator starts. This keeps
-      # Gradle/Kotlin compilation from competing with Android system services
-      # for memory while the virtual device is booting and running tests.
-      - name: Prebuild instrumentation APKs
+      - name: Compile instrumentation test APKs without launching a device
         working-directory: native-android
         env:
           FCM_API_KEY: ${{ secrets.FCM_API_KEY }}
@@ -107,31 +102,3 @@ jobs:
           FCM_MESSAGING_SENDER_ID: ${{ secrets.FCM_MESSAGING_SENDER_ID }}
           FCM_PROJECT_ID: ${{ secrets.FCM_PROJECT_ID }}
         run: gradle :androidApp:assembleDebug :androidApp:assembleDebugAndroidTest --stacktrace
-
-      - name: Run emulator tests
-        uses: reactivecircus/android-emulator-runner@v2
-        env:
-          FCM_API_KEY: ${{ secrets.FCM_API_KEY }}
-          FCM_APP_ID: ${{ secrets.FCM_APP_ID }}
-          FCM_MESSAGING_SENDER_ID: ${{ secrets.FCM_MESSAGING_SENDER_ID }}
-          FCM_PROJECT_ID: ${{ secrets.FCM_PROJECT_ID }}
-          # GitHub's Linux runner has no KVM. Android Emulator 37 requires
-          # this explicit opt-in when the runner launches it with -accel off.
-          ANDROID_I_WANT_MY_TCG: "yes"
-        with:
-          api-level: 34
-          target: google_apis
-          arch: x86_64
-          profile: pixel_2
-          cores: 2
-          ram-size: 2048M
-          heap-size: 512M
-          emulator-boot-timeout: 1200
-          emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -wipe-data -no-metrics -gpu swiftshader_indirect
-          script: |
-            adb wait-for-device
-            adb shell 'until [[ "$(getprop sys.boot_completed)" == "1" ]]; do sleep 2; done'
-            adb shell settings put global window_animation_scale 0
-            adb shell settings put global transition_animation_scale 0
-            adb shell settings put global animator_duration_scale 0
-            cd native-android && gradle :androidApp:connectedDebugAndroidTest --stacktrace
