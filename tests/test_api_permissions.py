@@ -92,9 +92,15 @@ def test_staff_self_update_cannot_escalate_role_or_admin_flags():
     client, headers = _staff_client()
 
     with client.application.app_context():
-        staff_id = db.session.execute(
-            text("SELECT id FROM users WHERE username = 'permission-staff'")
-        ).scalar_one()
+        staff_row = db.session.execute(
+            text("SELECT id, is_system FROM users WHERE username = 'permission-staff'")
+        ).one()
+        staff_id = staff_row.id
+        assert staff_row.is_system is False
+
+    identity = client.get("/api/v1/auth/me", headers=headers)
+    assert identity.status_code == 200
+    assert identity.get_json()["id"] == staff_id
 
     response = client.patch(
         f"/api/v1/users/{staff_id}",
@@ -108,7 +114,7 @@ def test_staff_self_update_cannot_escalate_role_or_admin_flags():
         },
     )
 
-    assert response.status_code == 200
+    assert response.status_code == 200, response.get_json()
     with client.application.app_context():
         row = db.session.execute(
             text("SELECT role, is_active FROM users WHERE username = 'permission-staff'")
