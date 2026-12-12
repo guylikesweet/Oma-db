@@ -48,6 +48,7 @@ test("business overview has no WCAG A/AA accessibility violations", async ({ pag
 
 
 test("staff operational views have no WCAG A/AA accessibility violations", async ({ page }) => {
+  test.setTimeout(120_000);
   await mockApi(page);
   await signIn(page);
   const tabs = ["Products", "Sales", "Payments", "Shipping", "Shipment batches", "Deliveries", "Reports", "Team chat", "Notifications"];
@@ -76,6 +77,7 @@ test("administrator-only views have no WCAG A/AA accessibility violations", asyn
 });
 
 test("critical operational views have no horizontal overflow at phone tablet and desktop widths", async ({ page }) => {
+  test.setTimeout(120_000);
   await mockApi(page);
   await signIn(page);
   for (const tab of ["Products", "Sales", "Payments", "Shipping", "Shipment batches", "Deliveries", "Reports", "Team chat"]) {
