@@ -51,6 +51,8 @@ class MainActivityNavigationComposeJvmTest {
         enqueue("""{"totals":{"subtotal":12500,"estimated_shipping":0,"actual_shipping":0,"total":12500},"sales":[],"start_date":"2026-11-10","end_date":"2026-12-10"}""")
         enqueue("""{"business_name":"Oma Group","business_phone":"08012345678","business_address":"Lagos","shipping_rate_per_kg":1115}""")
         enqueue("""{"id":7,"username":"ui.admin","has_profile_photo":false}""")
+        enqueue("""[{"id":8,"username":"sales-handler","role":"staff","is_admin":false,"is_active":true}]""")
+        enqueue("[]")
     }
 
     @After
@@ -103,6 +105,19 @@ class MainActivityNavigationComposeJvmTest {
         composeRule.onNodeWithText("Business name").assertIsDisplayed()
         composeRule.onNodeWithText("Push notification diagnostics").assertIsDisplayed()
         composeRule.onNodeWithText("Appearance").assertIsDisplayed()
+    }
+
+    @Test
+    fun administratorCanOpenStaffManagementAndAuditViews() {
+        composeRule.waitUntil(timeoutMillis = 20_000) {
+            composeRule.onAllNodesWithText("Your business, at a glance").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithTag("nav_staff").performClick()
+        composeRule.onNodeWithText("Staff accounts").assertIsDisplayed()
+        composeRule.onNodeWithText("Create staff account").assertIsDisplayed()
+        composeRule.onNodeWithText("sales-handler").assertIsDisplayed()
+        composeRule.onNodeWithText("Audit log").performClick()
+        composeRule.onNodeWithText("Recent administrative activity").assertIsDisplayed()
     }
 
 }
