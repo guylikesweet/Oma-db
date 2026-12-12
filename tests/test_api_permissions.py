@@ -376,3 +376,43 @@ def test_staff_notification_diagnostics_are_scoped_to_the_authenticated_account(
     assert [row["event_type"] for row in data["recent_errors"]] == ["staff-private-error"]
     assert "other user's private delivery detail" not in response.get_data(as_text=True)
 
+def test_staff_cannot_edit_or_delete_another_staff_members_chat_message():
+    client, headers = _staff_client()
+    with client.application.app_context():
+        db.session.execute(text("""
+            INSERT INTO users (
+                username, password_hash, role, is_active, is_primary_admin, is_system
+            )
+            VALUES ('permission-chat-owner', 'unused', 'staff', TRUE, FALSE, FALSE)
+        """))
+        db.session.commit()
+        other_id = db.session.execute(
+            text("SELECT id FROM users WHERE username = 'permission-chat-owner'")
+        ).scalar_one()
+        message = ChatMessage(
+            sender_user_id=other_id,
+            content="Message belonging to another staff member",
+        )
+        db.session.add(message)
+        db.session.commit()
+        message_id = message.id
+
+    edit = client.put(
+        f"/api/v1/chat/messages/{message_id}",
+        headers=headers,
+        json={"content": "unauthorized edit"},
+    )
+    assert edit.status_code == 403
+
+    delete = client.delete(
+        f"/api/v1/chat/messages/{message_id}",
+        headers=headers,
+    )
+    assert delete.status_code == 403
+
+    with client.application.app_context():
+        stored = db.session.get(ChatMessage, message_id)
+        assert stored is not None
+        assert stored.content == "Message belonging to another staff member"
+        assert stored.deleted_at is None
+
