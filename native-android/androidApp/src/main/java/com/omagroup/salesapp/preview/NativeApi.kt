@@ -188,7 +188,7 @@ internal class OmaApi(
             val raw = response.body?.string().orEmpty()
             val parsed = runCatching { JSONObject(raw) }.getOrElse { JSONObject().put("message", raw) }
             if(!response.isSuccessful) {
-                if(response.code == 401) TokenVault.clearSession(context)
+                if(response.code == 401) sessionClearer()
                 throw ApiException(parsed.optString("error").ifBlank {
                     parsed.optString("message").ifBlank { "Request failed (${response.code})." }
                 }, response.code)
@@ -202,7 +202,7 @@ internal class OmaApi(
             val raw = response.body?.string().orEmpty()
             if(!response.isSuccessful) {
                 val message = runCatching { JSONObject(raw).optString("error") }.getOrNull().orEmpty()
-                if(response.code == 401) TokenVault.clearSession(context)
+                if(response.code == 401) sessionClearer()
                 throw ApiException(message.ifBlank { "Request failed (${response.code})." }, response.code)
             }
             return JSONArray(raw)
@@ -211,7 +211,7 @@ internal class OmaApi(
 
     private fun requestBytes(path: String): ByteArray? {
         client.newCall(buildRequest(path, "GET", null, true)).execute().use { response ->
-            if(response.code == 401) TokenVault.clearSession(context)
+            if(response.code == 401) sessionClearer()
             if(!response.isSuccessful) return null
             return response.body?.bytes()
         }
@@ -221,7 +221,7 @@ internal class OmaApi(
         client.newCall(buildRequest(path, "GET", null, true)).execute().use { response ->
             val bytes = response.body?.bytes() ?: ByteArray(0)
             if(!response.isSuccessful) {
-                if(response.code == 401) TokenVault.clearSession(context)
+                if(response.code == 401) sessionClearer()
                 val raw = String(bytes, Charsets.UTF_8)
                 val parsed = runCatching { JSONObject(raw) }.getOrElse { JSONObject().put("message", raw) }
                 throw ApiException(parsed.optString("error").ifBlank {
@@ -508,7 +508,7 @@ internal class OmaApi(
         }
         runCatching { request("/v1/auth/logout", "POST", JSONObject()) }
         TokenVault.saveSecureValueDurable(context, "push_fcm_token", "")
-        TokenVault.clearSession(context)
+        sessionClearer()
     }
 }
 
