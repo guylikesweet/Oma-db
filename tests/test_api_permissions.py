@@ -4,7 +4,7 @@ from datetime import datetime, timedelta
 from sqlalchemy import text
 
 from app import create_app, db
-from app.models import ChatMessage
+from app.models import ChatMessage, NotificationOutbox, PushDevice
 
 
 class TestConfig:
@@ -328,4 +328,51 @@ def test_staff_cannot_retrieve_chat_media_created_before_their_account():
         headers=headers,
     )
     assert audio_token.status_code == 403
+
+def test_staff_notification_diagnostics_are_scoped_to_the_authenticated_account():
+    client, headers = _staff_client()
+    with client.application.app_context():
+        staff_id = db.session.execute(
+            text("SELECT id FROM users WHERE username = 'permission-staff'")
+        ).scalar_one()
+        db.session.execute(text("""
+            INSERT INTO users (
+                username, password_hash, role, is_active, is_primary_admin, is_system
+            )
+            VALUES ('permission-other-notifications', 'unused', 'staff', TRUE, FALSE, FALSE)
+        """))
+        db.session.commit()
+        other_id = db.session.execute(
+            text("SELECT id FROM users WHERE username = 'permission-other-notifications'")
+        ).scalar_one()
+        db.session.add_all([
+            PushDevice(user_id=staff_id, token="staff-device-token", platform="android"),
+            PushDevice(user_id=other_id, token="other-device-token", platform="ios"),
+            NotificationOutbox(
+                event_type="staff-private-error",
+                target_user_id=staff_id,
+                title="Staff notification",
+                body="Staff body",
+                status="pending",
+                last_error="staff delivery detail",
+            ),
+            NotificationOutbox(
+                event_type="other-private-error",
+                target_user_id=other_id,
+                title="Other notification",
+                body="Other body",
+                status="failed",
+                last_error="other user's private delivery detail",
+            ),
+        ])
+        db.session.commit()
+
+    response = client.get("/api/v1/notifications/diagnostic", headers=headers)
+    assert response.status_code == 200
+    data = response.get_json()
+    assert [device["platform"] for device in data["devices"]] == ["android"]
+    assert data["pending_outbox"] == 1
+    assert data["failed_outbox"] == 0
+    assert [row["event_type"] for row in data["recent_errors"]] == ["staff-private-error"]
+    assert "other user's private delivery detail" not in response.get_data(as_text=True)
 
