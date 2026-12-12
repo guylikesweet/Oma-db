@@ -51,7 +51,7 @@ jobs:
           "$SDKMANAGER" --install 'platforms;android-37.1' 'build-tools;37.0.0'
       - name: Install XcodeGen
         run: brew install xcodegen
-      - name: Install and validate required Firebase iOS configuration
+      - name: Install Firebase iOS configuration when available
         env:
           GOOGLE_SERVICE_INFO_BASE64: ${{ secrets.IOS_GOOGLE_SERVICE_INFO_BASE64 }}
           GOOGLE_SERVICE_INFO_PLIST: ${{ secrets.IOS_GOOGLE_SERVICE_INFO_PLIST }}
@@ -62,6 +62,19 @@ jobs:
           elif [ -n "$GOOGLE_SERVICE_INFO_BASE64" ]; then
             echo "$GOOGLE_SERVICE_INFO_BASE64" | base64 --decode > native-ios/Resources/GoogleService-Info.plist
           else
+            echo "::warning::iOS Firebase plist is missing; simulator build/tests will run, but push-readiness validation will fail."
+          fi
+      - name: Generate Xcode project
+        run: xcodegen generate --spec native-ios/project.yml --project native-ios
+      - name: Build and test iOS simulator
+        run: |
+          xcodebuild test -project native-ios/OmaSales.xcodeproj -scheme OmaSales -destination 'platform=iOS Simulator,name=iPhone 16 Pro' CODE_SIGNING_ALLOWED=NO -derivedDataPath /tmp/omasales-derived
+      - name: Validate required Firebase iOS push configuration
+        env:
+          GOOGLE_SERVICE_INFO_BASE64: ${{ secrets.IOS_GOOGLE_SERVICE_INFO_BASE64 }}
+          GOOGLE_SERVICE_INFO_PLIST: ${{ secrets.IOS_GOOGLE_SERVICE_INFO_PLIST }}
+        run: |
+          if [ ! -f native-ios/Resources/GoogleService-Info.plist ]; then
             echo "::error::Set IOS_GOOGLE_SERVICE_INFO_PLIST (raw plist XML) or IOS_GOOGLE_SERVICE_INFO_BASE64 for the preview iOS Firebase app."
             exit 1
           fi
@@ -77,8 +90,3 @@ jobs:
               raise SystemExit(f"Firebase iOS BUNDLE_ID must be {expected}; got {actual!r}")
           print("Firebase iOS preview configuration validated.")
           PY
-      - name: Generate Xcode project
-        run: xcodegen generate --spec native-ios/project.yml --project native-ios
-      - name: Build and test iOS simulator
-        run: |
-          xcodebuild test -project native-ios/OmaSales.xcodeproj -scheme OmaSales -destination 'platform=iOS Simulator,name=iPhone 16 Pro' CODE_SIGNING_ALLOWED=NO -derivedDataPath /tmp/omasales-derived
