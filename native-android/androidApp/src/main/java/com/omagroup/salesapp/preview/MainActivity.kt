@@ -36,6 +36,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -1319,7 +1321,7 @@ internal fun SettingsPage(api: OmaApi, user: JSONObject, runTask: (String?, susp
                         Text("Appearance", fontWeight = FontWeight.Bold)
                         Text(if(darkTheme) "Dark theme" else "Light theme", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
                     }
-                    Switch(checked = darkTheme, onCheckedChange = onThemeChanged)
+                    Switch(checked = darkTheme, onCheckedChange = onThemeChanged, modifier = Modifier.semantics { contentDescription = "Appearance theme" })
                 }
             }
         }
