@@ -80,4 +80,4 @@ The React/Next.js application is a private staff workspace for Oma's own owner a
 ## Evidence baseline — 12 December 2026
 - On commit `00f957a`, CI reported backend 81 passed, web Playwright 23 passed and Android shared/JVM tests passed. The Android validation job also packaged instrumentation and a transient debug app APK as an unintended Gradle dependency; the automatic workflow has since been changed to compile test sources only. These baseline results do not validate later commits.
 - Subsequent changes fixed staff-account isolation in Android and web offline stores and added account-collision regression tests. Their CI runs must be verified on the exact final head.
-- No staging, emulator, APK build, production deploy or merge to `main` has been performed.
+- No manual APK workflow, emulator run, production deploy or merge to `main` has been performed. A transient debug app APK was assembled by an earlier automatic CI job; that behavior has been removed from the validation workflow.
