@@ -88,4 +88,24 @@ class NativeShippingApiContractJvmTest {
         assertEquals("/api/v1/monthly-air-rates", express.path)
         assertEquals("express", JSONObject(express.body.readUtf8()).getString("rate_type"))
     }
+
+    @Test
+    fun lockedManifestRejectionIsSurfacedWithoutRetryingAsSuccess() {
+        server.enqueue(
+            MockResponse().setResponseCode(400)
+                .setHeader("Content-Type", "application/json")
+                .setBody("""{"error":"Shipment contents are locked when the batch is created."}""")
+        )
+        val failure = try {
+            api.createBatch("Locked batch", "sea", "", listOf(19), JSONObject(), "locked-manifest-operation")
+            throw AssertionError("Expected locked-manifest rejection")
+        } catch (error: ApiException) {
+            error
+        }
+        assertEquals(400, failure.statusCode)
+        assertTrue(failure.message!!.contains("locked"))
+        val request = server.takeRequest()
+        assertEquals("/api/v1/batches", request.path)
+    }
+
 }
