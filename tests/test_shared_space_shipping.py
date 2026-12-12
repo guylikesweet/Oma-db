@@ -163,7 +163,7 @@ def test_batch_captures_per_item_discount_for_multiple_customers_and_ignores_ine
     from app.services.shipment_batches import create_batch
 
     sales = _make_preorder_sales(shipping_app, [
-        [(True, 1, 5, 2), (False, 2, 8, 3)],
+        [(True, 1, 5, 2), (False, 2, 8, 3), (True, 4, 12, 5)],
         [(True, 3, 10, 4)],
     ])
     first_sale, first_items = sales[0]
@@ -173,15 +173,17 @@ def test_batch_captures_per_item_discount_for_multiple_customers_and_ignores_ine
         batch = create_batch(
             "Per-item discount batch",
             sale_ids=[first_sale, second_sale],
-            shared_space_discounts={str(first_items[0]): "0", str(second_items[0]): "100"},
+            shared_space_discounts={str(first_items[0]): "0", str(first_items[2]): "25", str(second_items[0]): "100"},
         )
         assert batch.status == ShipmentBatch.STATUS_IN_TRANSIT
         assert batch.sales and {sale.id for sale in batch.sales} == {first_sale, second_sale}
         first_eligible = db.session.get(SaleItem, first_items[0])
         first_ineligible = db.session.get(SaleItem, first_items[1])
+        first_second_eligible = db.session.get(SaleItem, first_items[2])
         second_eligible = db.session.get(SaleItem, second_items[0])
         assert first_eligible.shared_space_discount_percent == Decimal("0")
         assert first_ineligible.shared_space_discount_percent is None
+        assert first_second_eligible.shared_space_discount_percent == Decimal("25")
         assert second_eligible.shared_space_discount_percent == Decimal("100")
 
 
