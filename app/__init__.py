@@ -240,21 +240,13 @@ def register_cli(app):
     @click.option(
         "--reset",
         is_flag=True,
-        help="Reset the existing configured admin password and invalidate its sessions.",
+        help="Explicitly reset the configured admin password and invalidate its existing credentials.",
     )
     def seed_admin(reset=False):
-        """Create the configured admin; permit a one-time reset only on isolated staging."""
+        """Create the configured admin; only reset an existing account when explicitly requested."""
         from werkzeug.security import generate_password_hash
         from app.models import User
 
-        staging_reset = os.environ.get("OMA_STAGING_RESET_ADMIN_ONCE", "").strip().lower() in {"1", "true", "yes"}
-        if staging_reset:
-            public_base_url = os.environ.get("OMA_PUBLIC_BASE_URL", "").strip().lower()
-            if public_base_url != "https://oma-db-m2-staging-2kjz.onrender.com":
-                raise click.ClickException(
-                    "OMA_STAGING_RESET_ADMIN_ONCE is restricted to the isolated Oma migration staging service."
-                )
-            reset = True
 
         username = app.config["ADMIN_USERNAME"]
         password = app.config["ADMIN_PASSWORD"]
