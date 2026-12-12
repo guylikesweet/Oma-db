@@ -65,7 +65,7 @@ These remain in Milestone 2 or 3 of the agreed three-milestone plan:
 - Shipping rates, shipment batches, shared-space discounting, arrival and delivery workflows.
 - Annie AI, team chat, voice notes, attachments, reactions and push-notification workflows.
 - Offline transaction queue, background synchronisation and conflict resolution.
-- Native SwiftUI iPhone application.
+- iPhone application (removed from scope).
 - React/Next.js web replacement and final Flutter retirement.
 
 ## Baseline feature inventory observed on `main`
@@ -89,7 +89,7 @@ The implementation branch now includes:
 2. **Manual APK build:** the APK workflow must be run manually from GitHub Actions on native-android-migration; the workflow is not automatically triggered by pushes or pull requests.
 3. **Physical-device verification:** install the preview beside Flutter on the Samsung S22 Ultra and verify launch, authentication, navigation, products, inventory, sales, reports, settings and staff permissions. This cannot be truthfully marked done without the device test.
 4. **Broader automated UI coverage and accessibility review:** login UI coverage exists, but dashboard/product/sale UI journeys and a formal accessibility pass remain open.
-5. **Production data safety:** the native preview blocks all business mutations when pointed at the production API. The manual APK workflow defaults to production read-only and accepts a staging API base URL for write-flow testing.
+5. **Production data safety:** the native preview blocks all business mutations when pointed at the production API. The manual APK workflow defaults to production read-only and accepts a configured API base URL for write-flow testing.
 6. **Backend contract limitations:** Product categories, a distinct discount field, a dedicated retail/wholesale sale-type distinction, notification preferences and a global outstanding-balance dashboard KPI are not exposed by the current Flask API/model. The native client does not invent these fields or change production schema for them.
 
-**Milestone 1 remains IN PROGRESS until the CI run succeeds, the manual APK is built, and physical-device acceptance is completed.** The unchecked exit criteria above are deliberately not represented as verified.
+**Milestone 1 remains IN PROGRESS until the CI run succeeds, the manual APK is built. Physical-device acceptance remains a final release check; emulator testing is excluded.** The unchecked exit criteria above are deliberately not represented as verified.
