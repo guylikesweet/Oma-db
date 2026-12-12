@@ -1,106 +1,83 @@
-# OmaSales Milestone 3 — React/Next.js web replacement and production transition
+# OmaSales Milestone 3 — Web platform parity and security
 
-Status: **IN PROGRESS — implementation is present; functional parity, automated browser coverage and production transition gates remain open**  
+Status: **IN PROGRESS — application source and baseline browser tests exist; security, accessibility and parity acceptance remain open**  
 Implementation branch: `native-android-migration`  
-Production branch: `main` (must remain unchanged during implementation)  
-Production Flutter web/mobile clients and production database remain untouched until final cutover approval.
+Production branch: `main` (unchanged). Production client and database remain untouched.
 
-## Objective
+## Objective and scope
+The React/Next.js application is a private staff workspace for Oma's own owner and staff. It is not a public storefront, customer checkout site or multi-business SaaS. Flask/PostgreSQL remain the sole business backend and source of truth. The web client must use existing API contracts and preserve server-side business rules.
 
-Replace the current Flutter Web staff application with a responsive React/Next.js staff application. The Flask API and PostgreSQL database remain the single business backend and source of truth. This is a private operations application for Oma's own owner and staff, not a public storefront, multi-business SaaS product, or customer checkout site.
+## Architecture and hosting
+- [x] React + Next.js + TypeScript source lives in `web-next/`.
+- [x] Static export is served through the existing Flask/Render application; no second backend or new hosting service was introduced.
+- [x] Authenticated same-origin `/api/v1/*` requests use the existing bearer-token API.
+- [x] Root and `/webapp/` routes, static export and Flask-compatible asset fallback have automated checks.
+- [ ] Reconcile the legacy Flutter web build workflow with the future cutover plan before any production transition; no production workflow or deployment is changed in this milestone work.
 
-The new web client must reach functional parity with the accepted native Android workflows and preserve the established server-side business rules. It must not reimplement financial calculations or bypass API authorization.
+## Feature-parity inventory
+### Implemented in source
+- [x] Staff password sign-in, session restore, sign-out and invalid-session handling.
+- [x] Role-aware navigation and staff/admin presentation.
+- [x] Dashboard, product catalogue, search, stock history, product photos and landed-cost calculator.
+- [x] Sales entry/history/detail, server-side search and pagination, customer delivery details and journey.
+- [x] Payment ledger, verification/void actions, server-generated receipt download and print/share paths.
+- [x] Shipping rates, locked batch creation, per-item shared-space discount inputs, arrival/reversal, reminders and settlement.
+- [x] Delivery queue, same-batch consolidation suggestions, status/proof fields and server-generated labels.
+- [x] Team chat, pagination/polling, replies, edits/deletes, reactions, photo/voice attachments and @Annie interaction.
+- [x] Annie business context through Oma's server; no paid external AI API or web search.
+- [x] Browser push registration/unregistration and notification diagnostics when Firebase/browser support is configured.
+- [x] Reports, CSV export/print, settings, profile, staff administration and audit views.
+- [x] Encrypted IndexedDB offline queue for unpaid Pending sales, account scoping, stable operation IDs, reconnect sync and visible conflict state.
+- [x] Fixed the offline IndexedDB key to include both account ID and operation ID; version-3 upgrade migrates existing records without exposing their encrypted payloads.
 
-## Architecture and deployment constraints
+### Feature-parity checks still open
+- [ ] Complete a screen-by-screen comparison against accepted native Android behavior, especially customer-specific history, offline conflict recovery, notification routing, chat attachment expiry/playback and all payment/shipping/delivery edge cases.
+- [ ] Verify sensitive actions request the same server-side verification/reason requirements as Android.
+- [ ] Confirm any unsupported native-only capability is explicitly recorded rather than represented by a placeholder or false parity claim.
 
-- [x] React + Next.js + TypeScript application maintained as source in this repository.
-- [x] Static export is built in CI and served by the existing Flask/Render service; no second backend or new paid hosting dependency was introduced.
-- [x] Same-origin API requests use the existing authenticated `/api/v1/*` contract.
-- [x] Flask/PostgreSQL remain authoritative for identity, roles, permissions, products, stock, sales, payments, shipping, batches, deliveries, audit, chat, Annie and reports.
-- [ ] Web client uses the existing configured API for write-flow validation. Production remains read-only until the final transition is explicitly approved.
-- [ ] Root and `/webapp/` routing, static assets, deep links, cache headers, health checks and rollback path are verified.
-- [ ] Existing Flutter web build/deployment workflow is not allowed to overwrite the new Next.js artifact after cutover. Keep the old production client available until replacement acceptance.
+## Web security and authorization audit
+### Source findings
+- Bearer token is held in `sessionStorage`, not `localStorage`; it is cleared on sign-out and HTTP 401. This is still JavaScript-readable and remains an XSS exposure if an injection flaw is introduced.
+- API requests set `Authorization: Bearer ...`, use `cache: no-store`, and do not opt into cookie credentials. The bearer-only API design reduces classic cookie-CSRF exposure; it does not replace server authorization.
+- The React workspace renders ordinary values through React text nodes; no `dangerouslySetInnerHTML` or direct `innerHTML` sink was found in the reviewed workspace source.
+- UI navigation hides administrator-only sections for staff, but the Flask API remains the security boundary. Existing backend permission tests assert 403 for selected administrator-only endpoints.
+- Binary/document requests attach the bearer token and clear the session on 401. Attachment URLs, upload size/type checks, authorization and content handling still need an endpoint-by-endpoint audit.
 
-## Feature parity inventory
+### Automated security evidence still required
+- [ ] Expand the backend role matrix to cover every admin-only read/write endpoint, cross-user profile/staff mutation, internal-cost data, payment void, batch/rate administration, audit, Annie private context and notification diagnostics.
+- [ ] Add browser tests for 401/403 handling, session storage cleanup, staff/admin data visibility, sensitive-data non-disclosure and attachment authorization.
+- [ ] Review CSP/security headers, same-origin/static asset policy, file upload/download handling, external links, error logging and session inactivity/expiry behavior.
+- [ ] Do not treat hidden navigation or a mocked browser API as proof of backend authorization.
 
-### Identity, security and shell
-- [ ] Password sign-in, session restore, logout, session expiry and inactivity handling.
-- [ ] Role-aware navigation and server-enforced authorization; never rely on hidden UI controls as the security boundary.
-- [ ] Password verification for sensitive actions where the API requires it.
-- [ ] Responsive desktop, tablet and mobile layouts; accessible keyboard navigation, focus states, labels and contrast.
-- [ ] Oma green/orange visual identity, polished light/dark themes, loading/empty/error states and useful diagnostics.
-- [ ] Secure browser session handling; no password or biometric credential persistence. Clear session data on logout and invalid sessions.
+## Accessibility and responsive review
+- [x] Playwright axe checks exist for login, dashboard, staff operational views and administrator-only views using WCAG 2.1 A/AA tags.
+- [x] Responsive overflow checks exist at 375px, 768px and 1440px for critical operational views.
+- [ ] Extend automated accessibility assertions to all forms, dialogs, tables, chat/attachment controls, validation/error states and notification flows.
+- [ ] Complete keyboard-only navigation, focus visibility/order, accessible names, contrast, zoom/text scaling and screen-reader review. Axe passing does not replace manual review.
 
-### Core operations
-- [ ] Dashboard with live KPIs, 30-day sales trend, journey counts and sync exceptions.
-- [ ] Product catalogue, search, filters, product photos, create/edit/archive/delete where API-supported, stock adjustments/history and landed-cost calculator.
-- [ ] Sales history, search/pagination, customer history, preorder/stock-sale creation, sale detail and order journey.
-- [ ] Payment ledger, payment recording/verification, void with reason, server-generated receipts and print/share.
-- [ ] Shipping rates, shipment batches, per-item shared-space discounts, arrival/reversal, reminders and shipping settlement.
-- [ ] Delivery queue, same-batch/customer consolidation, delivery status, proof of delivery and server-generated labels.
-- [ ] Team chat, pagination, replies, edits/deletes, reactions, photo/voice attachments and @Annie.
-- [ ] Annie business answers and permission-filtered context using existing Oma server functionality; no paid external AI API or web search.
-- [ ] Push notifications, notification routing and diagnostics where browser/Firebase configuration supports them.
-- [ ] Reports, filters, CSV export/print, settings, staff administration, profile and audit log.
-- [ ] Offline sale queue and sync behavior, including account scoping, idempotency and conflict visibility, if supported by the agreed browser capability and existing API contract.
+## Automated evidence
+- [x] TypeScript strict typecheck and Next.js static build are in CI.
+- [x] Playwright coverage includes sign-in, session restore/logout/expiry, staff/admin navigation boundaries, pagination/search, offline queue behavior and CSV safety.
+- [x] Backend API authorization and business-rule regression suites run separately from browser tests.
+- [ ] Latest web CI, including the new same-operation-ID/two-account offline regression, must pass on the final branch head.
+- [ ] Complete the web security/authorization and accessibility test inventory above before closing this milestone.
 
-### Business invariants that must remain server-authoritative
+## Business invariants
 - Pay Small Small is preorder-only. First payment minimum is supplier cost plus packing cost rounded to the nearest ₦1,000; shipping is excluded.
 - Maximum three active payment stages; reject overpayment and duplicate transaction reference/session ID. Corrections are voids with reason and audit history.
-- Shared-space shipping discount is captured per eligible preorder sale item at batch creation, applied once to that item's actual arrival-month volume freight only; preserve original and discounted amounts.
-- Shipping reminders are due after 35 days; demurrage starts on day 6 (five days to pay).
-- Express Air is separate; Normal and Sensitive Air share one rate.
-- Batch creation locks the manifest; sales cannot be added after the batch has left origin.
-- Delivery consolidation is limited to the same shipment batch and matching normalized customer identity.
-- Delivery completion requires recipient name and proof-of-delivery reference.
-- Offline sale operations retain their original authenticated staff identity and stable operation ID; sensitive financial/shipping/delivery actions remain online-only unless a specific backend idempotency contract exists.
+- Shared-space discount is captured per eligible preorder item at batch creation and applied once to that item's actual arrival-month volume freight only; preserve original and discounted amounts.
+- Reminders are due after 35 days; demurrage starts on day 6. Express Air is separate; Normal and Sensitive Air share one rate.
+- Batch manifests lock at creation. Delivery consolidation is restricted to the same batch and normalized customer identity. Delivery completion requires recipient name and proof reference.
+- Offline sales remain bound to their original staff account and operation ID. Payments, shipment transitions and delivery status changes remain online-only.
 
-## Automated verification
-- [x] TypeScript strict typecheck and production static build.
-- [ ] Unit tests for API client, auth/session lifecycle, permissions, formatting and critical business-facing UI state.
-- [ ] Browser tests for sign-in, session restore/expiry, role boundaries and critical end-to-end flows against mocked API contracts.
-- [x] Backend regression suite and API contract tests pass.
-- [x] Static asset and deep-link routing tests pass when served through Flask, not only Next dev server.
-- [ ] Security review: token handling, XSS exposure, CSRF posture for bearer API, attachment handling, role enforcement and sensitive data leakage.
-- [ ] Accessibility and responsive layout review across supported viewport sizes.
-- [ ] CI does not build or publish a production APK automatically.
+## Explicit exclusions and release sequencing
+- iOS/iPhone source, targets and build workflows are removed from scope.
+- Staging environments, credentials, workflows and tests are excluded.
+- Emulators/simulators are excluded; backend, JVM and browser automated tests remain required.
+- No merge to `main`, production deployment, production cutover or Flutter retirement is authorized by this checklist.
+- The manual Android APK build is a post-milestone action and must not run until Milestones 1, 2 and 3 are complete.
 
-## Final transition gates
-
-- [ ] Milestone 1, Milestone 2 and Milestone 3 implementation inventories reconciled; unresolved work is explicitly recorded.
-- [ ] Native Android acceptance, web acceptance and backend regression checks pass. Staging validation is out of scope.
-- [ ] Production deployment plan, data/API compatibility review, monitoring and rollback procedure are documented.
-- [ ] The replacement is deployed and smoke-tested without destructive schema changes or data loss.
-- [ ] Only after explicit final approval: retire the Flutter web/mobile production clients and authorize the manual final APK build/device acceptance. No production cutover or merge to `main` is implied by this checklist.
-
-
-## Verified evidence — 11 December 2026
-
-- Source commit under validation: `7c625d601171f30f3c9fea275221b6055d13bf4c` on `native-android-migration`.
-- GitHub Actions CI run `48858362726`: backend regression suite passed; TypeScript strict check passed; Next.js static export and Flask-compatible export checks passed; Playwright reported **7 passed**; static bundle publishing step succeeded.
-- The latest native Android instrumentation workflow remains a separate open gate; passing web CI does not clear the Android emulator test.
-
-## Current baseline findings
-
-- The repository currently serves compiled Flutter Web from `app/static/webapp/`; `app/webapp.py` serves that bundle and falls back to its `index.html`.
-- `app/__init__.py` redirects the root route to `/webapp/`; `/classic` is retired and redirects to the same app.
-- `mobile/lib/data/api_client.dart` is the existing Flutter API client. The Flask API already exposes the major staff operations under `/api/v1/*`.
-- `.github/workflows/build-oma-web.yml` currently builds Flutter Web and commits its compiled bundle only on `main`. It must be replaced or safely gated before any production transition so it cannot overwrite the Next.js bundle.
-- No React/Next.js application source existed on the migration branch at the start of Milestone 3.
-
-## Follow-up implementation — 11 December 2026 (not acceptance)
-
-- Sales and payment history no longer stop at a fixed 300-record fetch. The web client requests 100 records at a time and exposes a Load more action, backed by the existing `/api/v1/sales?limit=&offset=` endpoint.
-- Shipment-batch eligibility now traverses all sales pages (500 per request) before applying the eligibility filter; it no longer silently excludes eligible sales after the first 500 records.
-- Added a Playwright regression that verifies the second sales page is fetched and that records 101–150 become visible after Load more.
-- CI run `48870186725` on source commit `75c3e527309373e7fb9060e2fe37202622a7fcbc`: backend suite **69 passed**; TypeScript strict check passed; all required Firebase Web build secrets validated; Next.js static export and Flask service-worker smoke passed; **17 Playwright tests passed**. The static bundle remains available in commit `af13d07cf860d9ee2268b8b09eaf1a48e633b4fd`.
-
-## Implementation snapshot — 11 December 2026 (not acceptance)
-
-The migration branch now contains a Next.js 15 / React 19 / TypeScript static-export application in `web-next/`, with a Flask-served bundle in `app/static/next-web/`. The source implementation includes staff sign-in/session restore/logout, role-aware navigation, dashboard, product catalogue and stock history, landed-cost calculator, multi-line sale entry with customer delivery details, payment ledger and server-generated receipt downloads, shipping rates and settlement, selectable eligible shipment sales with per-item discount input, ready-delivery selection and consolidation suggestions, delivery status/evidence/history and label preparation, reports with CSV/print, chat attachments/reactions/replies/edit/delete and polling, private Annie chat, notification diagnostics/test-send, settings, profile and staff administration. It also includes an IndexedDB queue for unpaid Pending sales with account scoping, stable operation IDs, automatic reconnect sync and visible conflict states.
-
-The following are still open and must not be represented as accepted:
-- **15 Playwright tests passed** on CI run `48868903909`, including session restore and logout cleanup, staff/admin navigation boundaries, pagination beyond 100 sales, batch selection beyond 500 sales, server-side search, offline queue/account isolation, CSV formula-injection protection, WCAG A/AA checks on login/dashboard and phone/tablet/desktop overflow checks. These tests use mocked APIs and are the intended automated validation for this branch; no external write acceptance (out of scope) is planned.
-- Sales and payment history use 100-record server-side pages with Load more. Search is applied by the API before pagination across order ID, customer name/phone/address/city/state, product name and SKU; SQL `DISTINCT` prevents duplicate sales when several lines match. Customer-specific history views still require parity review.
-- Full API authorization/role matrix, sensitive-action verification, secure-session/XSS/CSRF review and attachment security remain unverified. Initial accessibility checks pass for login and dashboard; responsive overflow checks pass at 375px, 768px and 1440px. Full screen-by-screen accessibility and viewport review remains open. CSV formula injection protection is implemented and unit-tested.
-- Production remains on the existing Flutter web client. No production cutover, Flutter retirement, APK build, or merge to `main` is authorized by this implementation work.
+## Evidence baseline — 12 December 2026
+- On commit `00f957a`, CI reported backend 81 passed, web Playwright 23 passed, Android shared/JVM tests passed and Android instrumentation APK compilation passed. These are baseline results only, not proof for later commits.
+- Subsequent changes fixed staff-account isolation in Android and web offline stores and added account-collision regression tests. Their CI runs must be verified on the exact final head.
+- No staging, emulator, APK build, production deploy or merge to `main` has been performed.
