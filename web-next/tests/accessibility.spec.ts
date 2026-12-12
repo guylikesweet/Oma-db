@@ -9,11 +9,11 @@ const dashboard = {
 };
 const staff = { id: 7, username: "operator", role: "staff", is_admin: false, is_primary_admin: false };
 
-async function mockApi(page: Page) {
+async function mockApi(page: Page, account = staff) {
   await page.route("**/api/v1/**", async route => {
     const path = new URL(route.request().url()).pathname.replace("/api/v1", "");
-    if (path === "/auth/login") return route.fulfill({ json: { token: "axe-test-token", user: staff } });
-    if (path === "/auth/me") return route.fulfill({ json: staff });
+    if (path === "/auth/login") return route.fulfill({ json: { token: "axe-test-token", user: account } });
+    if (path === "/auth/me") return route.fulfill({ json: account });
     if (path === "/dashboard") return route.fulfill({ json: dashboard });
     if (path === "/notifications/diagnostic") return route.fulfill({ json: { devices: [], firebase_configured: false } });
     return route.fulfill({ json: [] });
@@ -69,7 +69,7 @@ test("administrator-only views have no WCAG A/AA accessibility violations", asyn
     const results = await new AxeBuilder({ page })
       .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
       .analyze();
-    expect(results.violations, tab + " accessibility violations").toEqual([]);
+    expect(results.violations).toEqual([]);
   }
 });
 
