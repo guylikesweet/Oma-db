@@ -281,6 +281,8 @@ def test_delivery_audit_event_enqueues_safe_change_notification(push_app):
             user_id=staff_id, token="delivery-change-token",
             platform="android", enabled=True,
         ))
+        db.session.flush()
+        assert PushDevice.query.filter_by(user_id=staff_id, enabled=True).count() == 1
         record_audit(
             "delivery.status",
             target_type="delivery",
