@@ -91,8 +91,6 @@ final class OmaStoreAPITests: XCTestCase {
         XCTAssertEqual(json["platform"] as? String, "ios")
         XCTAssertEqual(json["notification_channel_version"] as? String, "native-ios-1")
     }
-}
-
 
     func testPaymentRecordingSendsVerificationAndDuplicateProtectionFields() async throws {
         try SecureStore.save(Data("ios-payment-write-token".utf8), account: "session")
@@ -185,3 +183,4 @@ final class OmaStoreAPITests: XCTestCase {
         XCTAssertEqual(json["recipient_name"] as? String, "Ada Customer")
         XCTAssertEqual(json["proof_reference"] as? String, "POD-303")
     }
+}
