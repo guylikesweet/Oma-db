@@ -128,7 +128,7 @@ private fun OmaTheme(darkTheme: Boolean, content: @Composable () -> Unit) {
         background = Color(0xFF101713), surface = Color(0xFF18221C), onSurface = Color(0xFFE5EEE8),
         onSurfaceVariant = Color(0xFFB0BDB5)
     ) else lightColorScheme(
-        primary = Green, onPrimary = Color.White, secondary = Orange,
+        primary = Green, onPrimary = Color.White, secondary = Color(0xFF9A4308),
         background = Canvas, surface = Color.White, onSurface = Ink, onSurfaceVariant = Muted
     )
     MaterialTheme(colorScheme = scheme, content = content)
@@ -381,7 +381,7 @@ private fun Brand() {
         }
         Column {
             Text("OMA", fontSize = 22.sp, fontWeight = FontWeight.Black, color = DeepGreen, letterSpacing = 2.sp)
-            Text("SALES", fontSize = 10.sp, color = Orange, fontWeight = FontWeight.Bold, letterSpacing = 3.sp)
+            Text("SALES", fontSize = 10.sp, color = MaterialTheme.colorScheme.secondary, fontWeight = FontWeight.Bold, letterSpacing = 3.sp)
         }
     }
 }
@@ -637,7 +637,7 @@ private fun SalesPage(api: OmaApi, currentUser: JSONObject, runTask: (String?, s
                         Text("Sale type", Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant)
                         listOf("preorder" to "Preorder", "stock" to "Stock sale").forEach { (key, label) -> TextButton(onClick = { saleType = key; if(key == "stock") payment = "Paid" }, enabled = !saleInputLocked) { Text(if(saleType == key) "✓ $label" else label) } }
                     }
-                    if (saleType == "stock" && payment != "Paid") Text("Stock sales should be recorded as paid at checkout.", color = Orange, fontSize = 11.sp)
+                    if (saleType == "stock" && payment != "Paid") Text("Stock sales should be recorded as paid at checkout.", color = MaterialTheme.colorScheme.secondary, fontSize = 11.sp)
                     if (saleType == "preorder" && payment == "Pay Small Small") Text("Pay Small Small is for preorder goods only. The first payment covers supplier cost plus packing; shipping is paid separately on arrival.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
                     OutlinedButton(
                         onClick = {
@@ -726,7 +726,7 @@ private fun SalesPage(api: OmaApi, currentUser: JSONObject, runTask: (String?, s
                         Text("Phone: " + detail.optString("customer_phone", "—"), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
                         Text(detail.optString("customer_address") + " · " + detail.optString("customer_city") + " · " + detail.optString("customer_state"), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
                         Text("Subtotal: " + naira(detail.optDouble("subtotal_amount")) + " · Paid: " + naira(detail.optDouble("amount_paid")), fontSize = 12.sp)
-                        Text("Balance: " + naira(detail.optDouble("product_balance")), color = Orange, fontWeight = FontWeight.Bold)
+                        Text("Balance: " + naira(detail.optDouble("product_balance")), color = MaterialTheme.colorScheme.secondary, fontWeight = FontWeight.Bold)
                         Text("Payment: " + detail.optString("payment_status") + " · Order: " + detail.optString("order_status"), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
                         PaymentLedgerPanel(
                             api = api,
