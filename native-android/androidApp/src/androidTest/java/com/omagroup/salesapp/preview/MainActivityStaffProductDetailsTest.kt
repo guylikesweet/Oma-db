@@ -27,8 +27,7 @@ class MainActivityStaffProductDetailsTest {
     @get:Rule
     val composeRule = createAndroidComposeRule<MainActivity>()
 
-    @Before
-    fun setUp() {
+    init {
         server.start()
         val apiBaseUrl = server.url("/api").toString().removeSuffix("/")
         fun enqueue(body: String) {
