@@ -7,11 +7,15 @@ import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
+import kotlinx.coroutines.runBlocking
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
@@ -58,6 +62,44 @@ class NativeOfflineStoreJvmTest {
         assertEquals(43, queue.getJSONObject(1).getInt("owner_user_id"))
         assertFalse(queue.getJSONObject(0).optString("customer_name").contains("duplicate"))
     }
+
+
+    @Test
+    fun failedAccountVerificationNeverUploadsQueuedSalesAndKeepsThemRetryable() {
+        val server = MockWebServer()
+        server.start()
+        try {
+            server.enqueue(
+                MockResponse().setResponseCode(401)
+                    .setHeader("Content-Type", "application/json")
+                    .setBody("""{"error":"Authentication required"}""")
+            )
+            NativeOfflineStore.enqueueSale(
+                context,
+                JSONObject().put("operation_id", "offline-account-verify-001").put("customer_name", "Queued customer"),
+                ownerUserId = 42
+            )
+            val api = OmaApi(
+                context,
+                server.url("/api").toString().removeSuffix("/"),
+                tokenProvider = { "offline-sync-token" },
+                sessionClearer = {}
+            )
+
+            val result = runBlocking { NativeOfflineSync.run(context, api) }
+
+            assertTrue(result.retryable)
+            assertEquals(1, result.pendingSales)
+            assertEquals(1, NativeOfflineStore.pendingCount(context))
+            val request = server.takeRequest()
+            assertEquals("GET", request.method)
+            assertEquals("/api/v1/auth/me", request.path)
+            assertEquals(0, server.requestCount - 1)
+        } finally {
+            server.shutdown()
+        }
+    }
+
 }
 
 
