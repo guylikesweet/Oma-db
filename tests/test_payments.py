@@ -220,32 +220,38 @@ class PaymentApiTestConfig:
 
 def _payment_api_client():
     import hashlib
+    from sqlalchemy import text
     from app import create_app, db
-    from app.models import Product, Sale, SaleItem, User
 
     app = create_app(PaymentApiTestConfig)
     token = "payment-route-staff-token"
     with app.app_context():
         db.create_all()
-        user = User(username="payment-route-staff", password_hash="unused",
-                    api_token=hashlib.sha256(token.encode()).hexdigest(), role="staff", is_active=True)
-        product = Product(name="Preorder item", sku="PAY-001", supplier_cost=Decimal("4000"), selling_price=Decimal("20000"), stock=0)
-        db.session.add_all([user, product])
-        db.session.flush()
+        db.session.execute(text("""
+            INSERT INTO users (username, password_hash, api_token, role, is_active)
+            VALUES ('payment-route-staff', 'unused', :token_hash, 'staff', TRUE)
+        """), {"token_hash": hashlib.sha256(token.encode()).hexdigest()})
+        db.session.execute(text("""
+            INSERT INTO products (name, sku, supplier_cost, selling_price, stock)
+            VALUES ('Preorder item', 'PAY-001', 4000, 20000, 0)
+        """))
+        product_id = db.session.execute(text("SELECT id FROM products WHERE sku = 'PAY-001'")).scalar_one()
         sale_ids = []
         for suffix in ("A", "B"):
-            sale = Sale(order_id="OMB-PAY-" + suffix, customer_name="Payment customer " + suffix,
-                        customer_phone="08000000000", customer_address="Test address",
-                        sale_type="preorder", order_status="New", payment_status="Pending",
-                        subtotal_amount=Decimal("20000"), total_amount=Decimal("20000"))
-            sale.items.append(SaleItem(product=product, qty=1, unit_price=Decimal("20000"),
-                                       supplier_cost=Decimal("4000"), packing_cost=Decimal("500")))
-            db.session.add(sale)
-            db.session.flush()
-            sale_ids.append(sale.id)
+            result = db.session.execute(text("""
+                INSERT INTO sales (order_id, customer_name, customer_phone, customer_address,
+                    sale_type, order_status, payment_status, subtotal_amount, total_amount)
+                VALUES (:order_id, :customer_name, '08000000000', 'Test address',
+                    'preorder', 'New', 'Pending', 20000, 20000)
+            """), {"order_id": "OMB-PAY-" + suffix, "customer_name": "Payment customer " + suffix})
+            sale_id = result.lastrowid
+            db.session.execute(text("""
+                INSERT INTO sale_items (sale_id, product_id, qty, unit_price, supplier_cost, packing_cost)
+                VALUES (:sale_id, :product_id, 1, 20000, 4000, 500)
+            """), {"sale_id": sale_id, "product_id": product_id})
+            sale_ids.append(sale_id)
         db.session.commit()
     return app.test_client(), {"Authorization": "Bearer " + token}, sale_ids
-
 
 def test_payment_api_enforces_minimum_duplicate_scope_overpayment_precision_and_stage_cap():
     client, headers, sale_ids = _payment_api_client()
