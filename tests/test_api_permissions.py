@@ -19,8 +19,11 @@ def _staff_client():
         db.create_all()
         token = "staff-permission-test-token"
         db.session.execute(text("""
-            INSERT INTO users (username, password_hash, api_token, role, is_active)
-            VALUES ('permission-staff', 'unused', :token_hash, 'staff', TRUE)
+            INSERT INTO users (
+                username, password_hash, api_token, role, is_active,
+                is_primary_admin, is_system
+            )
+            VALUES ('permission-staff', 'unused', :token_hash, 'staff', TRUE, FALSE, FALSE)
         """), {"token_hash": hashlib.sha256(token.encode()).hexdigest()})
         db.session.commit()
     return app.test_client(), {"Authorization": "Bearer staff-permission-test-token"}
@@ -96,7 +99,7 @@ def test_staff_self_update_cannot_escalate_role_or_admin_flags():
             text("SELECT id, is_system FROM users WHERE username = 'permission-staff'")
         ).one()
         staff_id = staff_row.id
-        assert staff_row.is_system is False
+        assert staff_row.is_system in (False, 0, '0')
 
     identity = client.get("/api/v1/auth/me", headers=headers)
     assert identity.status_code == 200
@@ -127,8 +130,10 @@ def test_staff_cannot_edit_another_users_account():
     client, headers = _staff_client()
     with client.application.app_context():
         db.session.execute(text("""
-            INSERT INTO users (username, password_hash, role, is_active)
-            VALUES ('permission-other', 'unused', 'staff', TRUE)
+            INSERT INTO users (
+                username, password_hash, role, is_active, is_primary_admin, is_system
+            )
+            VALUES ('permission-other', 'unused', 'staff', TRUE, FALSE, FALSE)
         """))
         db.session.commit()
         other_id = db.session.execute(
