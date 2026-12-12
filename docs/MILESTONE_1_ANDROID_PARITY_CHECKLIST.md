@@ -1,10 +1,10 @@
 # OmaSales native Android — Milestone 1 parity checklist
 
-This is the acceptance inventory for replacing the Flutter Android client. It is derived from the current `main` branch API surface, Flutter dependencies and known OmaSales requirements. A feature is **not complete** merely because a placeholder screen exists.
+This is the acceptance inventory for the Android-only native client on `native-android-migration`. It is derived from the production API contract and known OmaSales requirements. A feature is **not complete** merely because a placeholder screen exists.
 
 ## Milestone 1 exit criteria
 
-Milestone 1 is complete only when all applicable items below are implemented in Kotlin/Compose, connected to the existing Flask API, covered by automated tests, and verified in a manually built APK on a real Android device.
+Milestone 1 is complete when the applicable Android foundation, parity, permission, accessibility and automated-test criteria below are implemented and supported by passing automated evidence. Per the agreed sequence, the manual APK build and physical-device acceptance happen only after Milestones 1, 2 and 3 have all passed their gates.
 
 ### A. App foundation and identity
 - [ ] Separate preview package ID `com.omagroup.salesapp.preview`; production package remains unchanged until final cutover.
@@ -53,9 +53,8 @@ Milestone 1 is complete only when all applicable items below are implemented in 
 - [ ] Unit tests for validation, formatting, permissions, navigation and state handling.
 - [ ] API contract tests/mocks for password login, encrypted token storage, bearer auth, PATCH/idempotency payloads, validation failure, expired token, forbidden, rate-limit, server and gateway errors.
 - [ ] Compose UI tests for login and critical flows. Login launch and required-field interaction tests are implemented; dashboard/product/sale UI flows still need broader automated coverage.
-- [ ] Build reproducibly through the **manual-only** GitHub Actions workflow.
-- [ ] Install beside the Flutter production app on the user's Android device.
-- [ ] Verify package separation, app launch, login, navigation and core flows.
+- [ ] Confirm the manual-only APK workflow remains isolated from automatic CI. Run it only after all three milestones are complete.
+- [ ] After the post-milestone APK build, verify package separation, app launch, login, navigation and core flows on a physical Android device.
 - [ ] No production database migrations or schema changes required solely by the native client.
 - [ ] No claim of milestone completion until the APK build and device verification pass.
 
@@ -65,13 +64,12 @@ These remain in Milestone 2 or 3 of the agreed three-milestone plan:
 - Shipping rates, shipment batches, shared-space discounting, arrival and delivery workflows.
 - Annie AI, team chat, voice notes, attachments, reactions and push-notification workflows.
 - Offline transaction queue, background synchronisation and conflict resolution.
-- iPhone application (removed from scope).
 - React/Next.js web replacement and final Flutter retirement.
 
 ## Baseline feature inventory observed on `main`
-The existing Flask API includes authentication/profile/users, bootstrap/sync/dashboard, products and product images, stock adjustment/log, cost calculator, sales and sale detail/journey/status, reports, settings, audit, notifications, chat and Annie, payments, shipping/rates, batches, invoices and deliveries. The full API is in `app/api.py`; business rules are distributed across `app/services/`. This checklist deliberately separates the Android scope from later payment/fulfilment/AI/offline/iOS/web milestones.
+The existing Flask API includes authentication/profile/users, bootstrap/sync/dashboard, products and product images, stock adjustment/log, cost calculator, sales and sale detail/journey/status, reports, settings, audit, notifications, chat and Annie, payments, shipping/rates, batches, invoices and deliveries. The full API is in `app/api.py`; business rules are distributed across `app/services/`. This checklist deliberately separates the Android foundation from the later payment/fulfilment/AI/offline and web milestones.
 
-## Current implementation status — 2026-12-10
+## Implementation and evidence reconciliation — 2026-12-12
 
 The implementation branch now includes:
 - Native Compose app, Oma green/orange launcher identity, persisted light/dark theme, build diagnostics and responsive phone/tablet navigation.
@@ -85,11 +83,11 @@ The implementation branch now includes:
 - A manual-only APK workflow with configurable API base URL and a separate automatic test-only workflow. Production writes remain blocked by default; the test workflow does not assemble or upload APKs.
 
 ### Remaining acceptance blockers
-1. **Build and automated test verification:** the first CI attempt failed before compilation because the Android SDK setup action invoked the removed legacy sdkmanager tools package. That action has been removed and the workflows now locate the runner's installed sdkmanager directly. A fresh validation run is in progress; its result must be inspected and any source/build failures fixed.
-2. **Manual APK build:** the APK workflow must be run manually from GitHub Actions on native-android-migration; the workflow is not automatically triggered by pushes or pull requests.
-3. **Physical-device verification:** install the preview beside Flutter on the Samsung S22 Ultra and verify launch, authentication, navigation, products, inventory, sales, reports, settings and staff permissions. This cannot be truthfully marked done without the device test.
-4. **Broader automated UI coverage and accessibility review:** login UI coverage exists, but dashboard/product/sale UI journeys and a formal accessibility pass remain open.
-5. **Production data safety:** the native preview blocks all business mutations when pointed at the production API. The manual APK workflow defaults to production read-only and accepts a configured API base URL for write-flow testing.
-6. **Backend contract limitations:** Product categories, a distinct discount field, a dedicated retail/wholesale sale-type distinction, notification preferences and a global outstanding-balance dashboard KPI are not exposed by the current Flask API/model. The native client does not invent these fields or change production schema for them.
+1. **Compose UI evidence:** login launch/required-field tests and authenticated dashboard/product/sales/reports navigation tests exist, alongside UI contract tests for the Milestone 2 screens. The current workflow compiles instrumentation tests but does not execute them because emulators are excluded. Broader automated UI assertions and executable no-emulator coverage remain open.
+2. **Permissions review:** manifest/runtime handling is present for internet, biometrics, microphone and Android 13+ notifications. Photo selection uses the system picker and file output uses scoped MediaStore APIs. Automated checks still need to verify permission-denied, permission-revoked and retry paths; no camera or broad storage permission is declared.
+3. **Accessibility review:** image descriptions and labelled navigation are present in key areas, but a full Compose semantics audit (touch target sizes, TalkBack labels/order, text scaling, contrast and keyboard/focus navigation) is not yet evidenced.
+4. **Current automated validation:** Android shared and JVM unit tests must pass on the final milestone head. Instrumentation source compilation is not evidence that device-driven Compose tests ran. CI results must be checked against the exact final commit.
+5. **Post-milestone release acceptance:** only after Milestones 1–3 are complete, run the manual-only APK workflow, then perform physical-device installation and core-flow acceptance. Neither action is an earlier milestone prerequisite.
+6. **API limitations:** product categories, a distinct discount field, a dedicated retail/wholesale sale-type distinction, notification preferences and a global outstanding-balance dashboard KPI are not exposed by the current Flask API/model. The native client must not invent these fields or change production schema to simulate them.
 
-**Milestone 1 remains IN PROGRESS until the CI run succeeds, the manual APK is built. Physical-device acceptance remains a final release check; emulator testing is excluded.** The unchecked exit criteria above are deliberately not represented as verified.
+**Milestone 1 remains IN PROGRESS.** No APK build or emulator run has been performed.
