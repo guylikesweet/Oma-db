@@ -298,4 +298,4 @@ def test_delivery_audit_event_enqueues_safe_change_notification(push_app):
         assert rows[0].title == "Annie"
         assert "Delivery #71 changed from Out for Delivery to Returned." in rows[0].body
         assert rows[0].data_json["type"] == "chat_message"
-        assert rows[0].data_json["reply_to_id"] == ""
+        assert "Delivery #71 changed" in rows[0].data_json["message_content"]
