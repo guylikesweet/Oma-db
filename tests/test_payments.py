@@ -227,6 +227,19 @@ def _payment_api_client():
     token = "payment-route-staff-token"
     with app.app_context():
         db.create_all()
+        # SQLite does not autoincrement a BIGINT primary key like PostgreSQL
+        # does; mirror the production identity cursor for ORM change-feed writes.
+        db.session.execute(text("DROP TABLE mobile_changes"))
+        db.session.execute(text("""
+            CREATE TABLE mobile_changes (
+                sequence INTEGER PRIMARY KEY AUTOINCREMENT,
+                entity_type VARCHAR(50) NOT NULL,
+                entity_id VARCHAR(100) NOT NULL,
+                operation VARCHAR(20) NOT NULL,
+                payload JSON,
+                created_at DATETIME NOT NULL
+            )
+        """))
         db.session.execute(text("""
             INSERT INTO users (username, password_hash, api_token, role, is_active)
             VALUES ('payment-route-staff', 'unused', :token_hash, 'staff', TRUE)
