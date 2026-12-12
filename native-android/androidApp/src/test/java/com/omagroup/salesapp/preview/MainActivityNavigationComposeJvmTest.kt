@@ -71,8 +71,19 @@ class MainActivityNavigationComposeJvmTest {
         composeRule.waitUntil(timeoutMillis = 20_000) {
             composeRule.onAllNodesWithText("Your business, at a glance").fetchSemanticsNodes().isNotEmpty()
         }
-        listOf("nav_home", "nav_sales", "nav_products", "nav_operations", "nav_reports", "nav_settings").forEach { tag ->
-            composeRule.onNodeWithTag(tag).assertIsDisplayed().assertHasClickAction()
+        listOf(
+            "nav_home" to "Overview",
+            "nav_sales" to "Sales",
+            "nav_products" to "Products",
+            "nav_operations" to "Operations",
+            "nav_reports" to "Reports",
+            "nav_settings" to "Settings",
+        ).forEach { (tag, label) ->
+            val node = composeRule.onNodeWithTag(tag)
+            node.assertIsDisplayed().assertHasClickAction()
+            composeRule.onNodeWithText(label).assertIsDisplayed()
+            val heightDp = node.fetchSemanticsNode().size.height / composeRule.density
+            org.junit.Assert.assertTrue("$"+"label navigation target is below 48dp: $heightDp", heightDp >= 48f)
         }
     }
 
