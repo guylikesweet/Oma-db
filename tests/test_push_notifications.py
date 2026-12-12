@@ -236,3 +236,29 @@ def test_outbox_expires_old_pending_notifications_without_attempting_delivery(pu
         row = NotificationOutbox.query.one()
         assert row.status == "expired"
         assert row.attempts == 0
+
+
+def test_outbox_routes_only_to_enabled_devices_and_preserves_deep_link_data(push_app, monkeypatch):
+    from firebase_admin import messaging
+
+    monkeypatch.setattr(push_notifications, "_firebase", lambda: object())
+    sent = []
+    monkeypatch.setattr(messaging, "send", lambda message, app=None: sent.append(message) or "accepted")
+    with push_app.app_context():
+        staff_id = _queue_staff_notification(push_app)
+        db.session.add_all([
+            PushDevice(user_id=staff_id, token="enabled-token", platform="android", enabled=True, notification_channel_version="v3"),
+            PushDevice(user_id=staff_id, token="disabled-token", platform="android", enabled=False, notification_channel_version="v3"),
+        ])
+        row = NotificationOutbox.query.one()
+        row.data_json = {"type": "batch_arrival", "batch_id": "17", "transport_mode": "sea"}
+        db.session.commit()
+
+        assert push_notifications.flush_outbox() == 1
+        assert [message.token for message in sent] == ["enabled-token"]
+        assert sent[0].data["type"] == "batch_arrival"
+        assert sent[0].data["batch_id"] == "17"
+        assert sent[0].data["notification_id"] == str(row.id)
+        assert sent[0].android.notification.channel_id == "oma_arrival_sea_v3"
+        db.session.refresh(row)
+        assert row.status == "sent"
