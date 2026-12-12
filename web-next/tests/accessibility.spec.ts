@@ -99,14 +99,15 @@ test("workspace navigation is named, keyboard operable and announces the current
   const products = primaryNavigation.getByRole("button", { name: "Products" });
   const sales = primaryNavigation.getByRole("button", { name: "Sales" });
 
+  const overview = primaryNavigation.getByRole("button", { name: "Overview" });
+  await expect(overview).toHaveAttribute("aria-current", "page");
   await products.focus();
   await expect(products).toBeFocused();
-  await expect(products).toHaveAttribute("aria-current", "page");
   await page.keyboard.press("Tab");
   await expect(sales).toBeFocused();
   await page.keyboard.press("Enter");
 
-  await expect(page.locator(".welcome h1")).toHaveText("Products");
+  await expect(page.locator(".welcome h1")).toHaveText("Sales management");
   await expect(sales).toHaveAttribute("aria-current", "page");
-  await expect(products).not.toHaveAttribute("aria-current", "page");
+  await expect(overview).not.toHaveAttribute("aria-current", "page");
 });
