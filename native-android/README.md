@@ -7,7 +7,7 @@ This branch contains the Android-only native OmaSales application.
 - Android UI: Kotlin + Jetpack Compose / Material 3.
 - Shared business validation: Kotlin Multiplatform common code, compiled for Android only.
 - Backend and source of truth: existing Flask API and PostgreSQL on Render.
-- Android package: `com.omagroup.salesapp`.
+- Android namespace/application ID: `com.omagroup.salesapp.preview` (kept separate from the existing Flutter app ID `com.omagroup.salesapp` during migration).
 - Minimum Android version: API 34 (Android 14).
 - No emulator is created or run. Automatic CI executes shared and Android JVM tests and compiles Compose/API instrumentation test sources without packaging an app or instrumentation APK.
 
