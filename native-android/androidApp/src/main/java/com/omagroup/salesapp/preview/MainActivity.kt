@@ -1258,7 +1258,7 @@ internal fun SettingsPage(api: OmaApi, user: JSONObject, runTask: (String?, susp
             packingRate = settings?.optDouble("shipping_rate_per_kg", 1115.0)?.toString() ?: "1115"
         }
     }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    LazyColumn(Modifier.fillMaxSize().testTag("settings_list"), contentPadding = PaddingValues(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { Text("Workspace settings", fontSize = 25.sp, fontWeight = FontWeight.Bold); Text("Account and business information", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp) }
         item {
             Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
@@ -1377,7 +1377,7 @@ internal fun StaffPage(api: OmaApi, user: JSONObject, runTask: (String?, suspend
     var resetPassword by remember { mutableStateOf("") }
     var auditRows by remember { mutableStateOf(JSONArray()) }
     LaunchedEffect(Unit) { runTask(null) { users = withContext(Dispatchers.IO) { api.users() } } }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    LazyColumn(Modifier.fillMaxSize().testTag("staff_list"), contentPadding = PaddingValues(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Staff accounts", Modifier.weight(1f), fontSize = 25.sp, fontWeight = FontWeight.Bold)
