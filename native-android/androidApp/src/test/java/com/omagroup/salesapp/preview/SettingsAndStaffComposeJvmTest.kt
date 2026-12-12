@@ -87,6 +87,9 @@ class SettingsAndStaffComposeJvmTest {
         // LazyColumn does not compose off-screen rows until they are brought into view.
         // Wait for both initial API requests, then scroll to the loaded settings section.
         composeRule.waitUntil(timeoutMillis = 10_000) { server.requestCount >= 2 }
+        // The second request is issued only after settings state has been assigned,
+        // but Compose may still need one frame to publish the new lazy-list item.
+        composeRule.waitForIdle()
         composeRule.onNodeWithTag("settings_list").performScrollToNode(hasText("Current business"))
         composeRule.onNodeWithText("Current business").assertIsDisplayed()
         composeRule.onNodeWithTag("settings_list").performScrollToNode(hasText("Company profile"))
