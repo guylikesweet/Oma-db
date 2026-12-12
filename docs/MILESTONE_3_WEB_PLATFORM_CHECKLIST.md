@@ -81,3 +81,58 @@ The React/Next.js application is a private staff workspace for Oma's own owner a
 - On commit `00f957a`, CI reported backend 81 passed, web Playwright 23 passed and Android shared/JVM tests passed. The Android validation job also packaged instrumentation and a transient debug app APK as an unintended Gradle dependency; the automatic workflow has since been changed to compile test sources only. These baseline results do not validate later commits.
 - Subsequent changes fixed staff-account isolation in Android and web offline stores and added account-collision regression tests. Their CI runs must be verified on the exact final head.
 - No manual APK workflow, emulator run, production deploy or merge to `main` has been performed. A transient debug app APK was assembled by an earlier automatic CI job; that behavior has been removed from the validation workflow.
+
+## Source-to-evidence reconciliation — audit on 2026-12-12
+
+Audit target: branch `native-android-migration`, head `a3da00e1bc4cca1d03b2e85cd640c908d252e344`. This section distinguishes source presence, automated evidence, and acceptance that cannot be inferred from mocked tests.
+
+### Security and authorization
+
+| Checklist claim | Source reviewed | Evidence / disposition |
+|---|---|---|
+| Bearer-only API and session lifecycle | `web-next/lib/api.ts`, `web-next/app/workspace.tsx` | Source confirms token is held in `sessionStorage`, attached as Authorization bearer, requests use `cache: no-store`, 401 clears token and dispatches expiry event, logout clears token. Browser tests cover restore, logout and expired-session return. **Still open:** JS-readable token remains exposed to any successful same-origin script injection; no independent XSS threat-model sign-off. |
+| Role-aware navigation | `web-next/app/workspace.tsx` | UI hides Annie for non-primary-admin and Staff/Audit for non-admin. Playwright covers staff navigation hidden and primary-admin navigation visible. **Not authorization proof:** API checks remain authoritative. |
+| Server-side admin restrictions and internal-cost redaction | `tests/test_api_permissions.py`, API routes in `app/api.py` | Backend tests prove 403 for the enumerated admin endpoints and null redaction of cost/profit fields for staff product responses. Latest backend suite passed. **Still open:** endpoint-by-endpoint role matrix is not exhaustive; expand coverage for every sensitive read/write, attachment, notification diagnostic, cross-user mutation and owner-only operation. |
+| Annie private conversation | `app/api.py` private-chat handlers | Source explicitly checks both `is_admin` and `is_primary_admin`; the current permission test covers private-chat GET/POST denial for staff. Keep owner-only send-to-team and cross-owner data isolation in the expanded matrix. |
+| Security headers and CSRF | `app/__init__.py`, `app/csrf.py`, `tests/test_security_headers.py`, `tests/test_csrf.py` | Source sets CSP, frame denial, nosniff, HSTS on HTTPS, referrer and permissions policies; classic session mutations use same-origin/CSRF protection; bearer API is exempt by design. Existing tests cover representative header and CSRF cases. **Still open:** production proxy/header behavior and deployed policy review; do not treat test-client checks as deployment verification. |
+| Upload/download and media authorization | `app/api.py`, `web-next/app/workspace.tsx` | Source uses authenticated blob requests and time-limited, user-bound voice-media tokens; photo attachment endpoint requires bearer auth and applies account-created-date checks. **Still open:** complete route-by-route upload size/type/content validation, authorization matrix for every attachment and receipt path, expiry/revocation and cross-account negative tests. |
+| Error/session handling | `web-next/lib/api.ts` | 401 expiry is implemented and browser-tested. 403 is surfaced as an API error but has no dedicated browser regression proving the session is retained and sensitive UI remains inaccessible. Add that test before sign-off. |
+
+### Accessibility and responsive behavior
+
+| Checklist claim | Source reviewed | Evidence / disposition |
+|---|---|---|
+| Axe WCAG A/AA scans | `web-next/tests/accessibility.spec.ts` | Tests scan login, dashboard, staff operational tabs and admin-only tabs using axe WCAG 2.1 A/AA tags. The current Playwright job passed all 24 tests on the audited head. The API is mocked, so these scans validate rendered UI states only. |
+| Responsive overflow | `web-next/tests/accessibility.spec.ts`, `web-next/tests/workspace.spec.ts` | Browser tests exercise 375px, 768px and 1440px widths and assert no page-level horizontal overflow. Current browser suite passed. Coverage is on selected workspace views, not every dialog, validation state or attachment interaction. |
+| Keyboard and focus | `web-next/tests/accessibility.spec.ts`, `web-next/tests/workspace.spec.ts` | A navigation focus smoke assertion exists. **Still open:** full keyboard-only traversal, focus order/return for dialogs, visible focus on every interactive control, escape behavior, and keyboard access to chat/attachment and data-table actions. |
+| Contrast, zoom, text scaling and screen readers | CSS and JSX in `web-next/app/` | No complete automated evidence or manual assistive-technology acceptance was found. **Still open:** contrast sampling for all states, 200%/400% zoom and text resize, semantic landmarks/table names/live-region announcements, and screen-reader review. Axe alone is insufficient. |
+
+### Feature parity and behavior
+
+| Checklist claim | Source reviewed | Evidence / disposition |
+|---|---|---|
+| Staff workspace screens and workflows | `web-next/app/workspace.tsx` | Source contains the listed staff tabs and API-backed operations. Playwright covers sign-in, session lifecycle, role-aware navigation, product cost visibility, profile endpoint selection, sale entry, pagination/search, offline queue account isolation/reconnect, and batch selection beyond 500 rows. |
+| Offline queue confidentiality/account separation | `web-next/lib/offlineQueue.ts` | Source uses a non-exportable AES-GCM key in IndexedDB, encrypted payloads, composite account+operation key, and lazy migration of legacy plaintext records. Browser tests verify cross-account separation, ciphertext storage, legacy migration and reconnect sync. This is browser-level evidence, not a penetration test or browser-profile theft assessment. |
+| Payments, shipping, delivery, chat, notification and Annie parity | `web-next/app/workspace.tsx`, corresponding Flask API routes | UI and request paths exist. The current 24-test browser suite does not exercise every mutation/negative path or compare every screen and business invariant against the native Android implementation. **Still open:** screen-by-screen parity matrix with identical input/output cases and edge-case assertions for payment verification/void, freight rate partial failure, batch lock/arrival reversal, delivery proof/authorization, chat media expiry and notification routing. |
+| API contract and business-rule source of truth | `app/api.py`, `app/services/`, backend tests | Flask remains the authoritative business backend; latest backend suite passed 116 tests. This does not establish parity for untested web-only UI branches or every endpoint role. |
+
+### Exact automated evidence on the audited head
+
+- GitHub Actions CI pull-request run **49025171283**, head SHA `a3da00e1bc4cca1d03b2e85cd640c908d252e344`: all three jobs passed — `web-next`, `mobile`, and `backend`.
+- Web job **150795972959**: strict TypeScript/static export steps completed and Playwright reported **24 passed**.
+- Backend job **150795973222**: pytest reported **116 passed, 14 warnings**; app factory/health and web routing smoke checks also passed.
+- The separate Native Android validation run **49025171273** on the same head failed: `SettingsAndStaffComposeJvmTest.settingsScreenShowsBusinessProfileNotificationAndAppearanceControls`; 63 Android unit tests completed, 1 failed. This is not a Milestone 3 web test failure, but it means the branch-wide native validation is not green and must be fixed in the Android workstream.
+- These results are tied to the exact head above. They are not evidence of production deployment, manual screen-reader testing, real-device testing or a completed native-vs-web visual/behavioral parity review.
+
+### Milestone 3 gate decision
+
+**Milestone 3 remains IN PROGRESS.** Source presence and current automated baseline are reconciled above; the following acceptance work is still required and must not be checked off by inference:
+
+1. Exhaustive backend authorization matrix for all sensitive endpoints, including cross-account and attachment/media cases; add missing negative tests.
+2. Dedicated browser 403 handling regression and tests for sensitive data not being rendered to staff after forbidden responses.
+3. Full attachment/upload/download authorization, content validation and expiry/revocation tests.
+4. Complete accessibility keyboard/focus, zoom/text scaling, contrast and screen-reader acceptance across all dialogs and operational states.
+5. Screen-by-screen Android-to-web parity evidence for the listed business-critical workflows and failure paths.
+6. Resolve the separate Android validation failure before declaring the overall migration branch green.
+
+No production deployment, main-branch change, merge, APK build or device/emulator test was performed as part of this audit.
