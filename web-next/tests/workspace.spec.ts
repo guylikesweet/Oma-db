@@ -584,11 +584,11 @@ test("payment ledger records only verified transfers and preserves a reasoned vo
   await page.getByLabel("I have checked and verified this transfer.").check();
   await expect(recordPayment).toBeEnabled();
   await recordPayment.click();
-  await expect(page.getByText("Verified")).toBeVisible();
+  await expect(page.getByText("Verified", { exact: true })).toBeVisible();
 
   page.on("dialog", dialog => dialog.accept("Duplicate bank transfer reference; correcting ledger."));
   await page.getByRole("button", { name: "Void" }).click();
-  await expect(page.getByText("Voided")).toBeVisible();
+  await expect(page.getByText("Voided", { exact: true })).toBeVisible();
   expect(writes).toHaveLength(2);
   expect(writes[0].body).toMatchObject({
     amount: 1000,
