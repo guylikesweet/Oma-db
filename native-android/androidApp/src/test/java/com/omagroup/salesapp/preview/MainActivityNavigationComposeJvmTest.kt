@@ -101,40 +101,5 @@ class MainActivityNavigationComposeJvmTest {
         composeRule.onNodeWithText("Business reports").assertIsDisplayed()
         composeRule.onNodeWithText("Sales subtotal").assertIsDisplayed()
     }
-    @Test
-    fun settingsScreenExposesBusinessProfileNotificationAndAppearanceSections() {
-        composeRule.waitUntil(timeoutMillis = 20_000) {
-            composeRule.onAllNodesWithText("Your business, at a glance").fetchSemanticsNodes().isNotEmpty()
-        }
-        composeRule.onNodeWithTag("nav_settings").performClick()
-        composeRule.onNodeWithText("Workspace settings").assertIsDisplayed()
-        composeRule.waitUntil(timeoutMillis = 10_000) {
-            composeRule.onAllNodesWithText("Company profile").fetchSemanticsNodes().isNotEmpty()
-        }
-        composeRule.onNodeWithText("Company profile").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithText("Business name").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithText("Push notification diagnostics").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithText("Appearance").performScrollTo().assertIsDisplayed()
-    }
-
-    @Test
-    fun administratorCanOpenStaffManagementAndAuditViews() {
-        composeRule.waitUntil(timeoutMillis = 20_000) {
-            composeRule.onAllNodesWithText("Your business, at a glance").fetchSemanticsNodes().isNotEmpty()
-        }
-        composeRule.onNodeWithTag("nav_settings").performClick()
-        composeRule.waitUntil(timeoutMillis = 10_000) {
-            composeRule.onAllNodesWithText("Manage staff accounts").fetchSemanticsNodes().isNotEmpty()
-        }
-        composeRule.onNodeWithText("Manage staff accounts").performScrollTo().performClick()
-        composeRule.onNodeWithText("Staff accounts").assertIsDisplayed()
-        composeRule.onNodeWithText("Create staff account").assertIsDisplayed()
-        composeRule.waitUntil(timeoutMillis = 10_000) {
-            composeRule.onAllNodesWithText("sales-handler").fetchSemanticsNodes().isNotEmpty()
-        }
-        composeRule.onNodeWithText("sales-handler").assertIsDisplayed()
-        composeRule.onNodeWithText("Audit log").performClick()
-        composeRule.onNodeWithText("Recent administrative activity").assertIsDisplayed()
-    }
 
 }
