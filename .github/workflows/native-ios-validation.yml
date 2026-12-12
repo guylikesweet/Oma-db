@@ -54,13 +54,17 @@ jobs:
       - name: Install and validate required Firebase iOS configuration
         env:
           GOOGLE_SERVICE_INFO_BASE64: ${{ secrets.IOS_GOOGLE_SERVICE_INFO_BASE64 }}
+          GOOGLE_SERVICE_INFO_PLIST: ${{ secrets.IOS_GOOGLE_SERVICE_INFO_PLIST }}
         run: |
-          if [ -z "$GOOGLE_SERVICE_INFO_BASE64" ]; then
-            echo "::error::Missing IOS_GOOGLE_SERVICE_INFO_BASE64; iOS push notifications cannot initialise without the preview Firebase app plist."
+          mkdir -p native-ios/Resources
+          if [ -n "$GOOGLE_SERVICE_INFO_PLIST" ]; then
+            printf '%s' "$GOOGLE_SERVICE_INFO_PLIST" > native-ios/Resources/GoogleService-Info.plist
+          elif [ -n "$GOOGLE_SERVICE_INFO_BASE64" ]; then
+            echo "$GOOGLE_SERVICE_INFO_BASE64" | base64 --decode > native-ios/Resources/GoogleService-Info.plist
+          else
+            echo "::error::Set IOS_GOOGLE_SERVICE_INFO_PLIST (raw plist XML) or IOS_GOOGLE_SERVICE_INFO_BASE64 for the preview iOS Firebase app."
             exit 1
           fi
-          mkdir -p native-ios/Resources
-          echo "$GOOGLE_SERVICE_INFO_BASE64" | base64 --decode > native-ios/Resources/GoogleService-Info.plist
           plutil -lint native-ios/Resources/GoogleService-Info.plist
           python3 - <<'PY'
           import plistlib
