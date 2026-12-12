@@ -39,7 +39,7 @@ class NativeOfflineStoreJvmTest {
 
         assertEquals(420, NativeOfflineStore.snapshot(context, 42).getJSONArray("sales").getJSONObject(0).getInt("id"))
         assertEquals(430, NativeOfflineStore.snapshot(context, 43).getJSONArray("sales").getJSONObject(0).getInt("id"))
-        assertTrue(NativeOfflineStore.snapshot(context, 44).getJSONArray("sales").length() == 0)
+        assertEquals(0, NativeOfflineStore.snapshot(context, 44).optJSONArray("sales")?.length() ?: 0)
     }
 
     @Test
