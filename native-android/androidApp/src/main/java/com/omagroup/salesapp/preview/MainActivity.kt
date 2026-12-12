@@ -159,7 +159,7 @@ private fun OmaSalesNative(api: OmaApi, activity: FragmentActivity, darkTheme: B
         if (user != null && OmaApiProvider.testFactory == null) {
             NativeOfflineSyncScheduler.enqueue(activity)
             NativePushTokenRegistrar.register(activity, api)
-            if (Build.VERSION.SDK_INT >= 33 && activity.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            if (NativePermissionPolicy.shouldRequestNotifications(Build.VERSION.SDK_INT, activity.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == android.content.pm.PackageManager.PERMISSION_GRANTED)) {
                 notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
             }
         }
