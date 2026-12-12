@@ -132,7 +132,11 @@ internal object OmaApiProvider {
     fun create(context: Context): OmaApi = testFactory?.invoke(context) ?: OmaApi(context)
 }
 
-internal class OmaApi(private val context: Context, private val baseUrl: String = BuildConfig.OMA_API_BASE_URL) {
+internal class OmaApi(
+    private val context: Context,
+    private val baseUrl: String = BuildConfig.OMA_API_BASE_URL,
+    private val tokenProvider: () -> String? = { TokenVault.read(context) },
+) {
     companion object {
         const val PRODUCTION_API_BASE_URL = "https://oma-db.onrender.com/api"
     }
@@ -149,7 +153,7 @@ internal class OmaApi(private val context: Context, private val baseUrl: String 
         val builder = okhttp3.Request.Builder()
             .url(baseUrl + path)
             .header("Accept", "application/json")
-        if(auth) TokenVault.read(context)?.let { builder.header("Authorization", "Bearer $it") }
+        if(auth) tokenProvider()?.let { builder.header("Authorization", "Bearer $it") }
         val requestBody = body?.toString()?.toRequestBody(jsonType)
         when(method.uppercase()) {
             "GET" -> builder.get()
@@ -227,7 +231,7 @@ internal class OmaApi(private val context: Context, private val baseUrl: String 
         }
     }
 
-    fun hasSession(): Boolean = !TokenVault.read(context).isNullOrBlank()
+    fun hasSession(): Boolean = !tokenProvider().isNullOrBlank()
 
     fun login(username: String, password: String): JSONObject =
         request("/v1/auth/login", "POST", JSONObject().put("username", username).put("password", password), false)
