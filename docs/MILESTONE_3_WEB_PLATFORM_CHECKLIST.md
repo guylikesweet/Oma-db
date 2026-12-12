@@ -1,6 +1,6 @@
 # OmaSales Milestone 3 — Web platform parity and security
 
-Status: **IN PROGRESS — application source and baseline browser tests exist; security, accessibility and parity acceptance remain open**  
+Status: **IN PROGRESS — automated security, authorization, keyboard/reflow and business-workflow parity suites pass on the current head; manual assistive-technology and visual acceptance remain open**  
 Implementation branch: `native-android-migration`  
 Production branch: `main` (unchanged). Production client and database remain untouched.
 
@@ -124,9 +124,11 @@ Audit target: branch `native-android-migration`, head `a3da00e1bc4cca1d03b2e85cd
 - The separate Native Android validation run **49025171273** on the same head failed: `SettingsAndStaffComposeJvmTest.settingsScreenShowsBusinessProfileNotificationAndAppearanceControls`; 63 Android unit tests completed, 1 failed. This is not a Milestone 3 web test failure, but it means the branch-wide native validation is not green and must be fixed in the Android workstream.
 - These results are tied to the exact head above. They are not evidence of production deployment, manual screen-reader testing, real-device testing or a completed native-vs-web visual/behavioral parity review.
 
-### Milestone 3 gate decision
+### Historical Milestone 3 gate decision — audited head `a3da00e`
 
-**Milestone 3 remains IN PROGRESS.** Source presence and current automated baseline are reconciled above; the following acceptance work is still required and must not be checked off by inference:
+This was the gate decision at the earlier audit head. The current evidence and updated gate decision are recorded below.
+
+**Milestone 3 remained IN PROGRESS at that historical head.** Source presence and current automated baseline are reconciled above; the following acceptance work is still required and must not be checked off by inference:
 
 1. Exhaustive backend authorization matrix for all sensitive endpoints, including cross-account and attachment/media cases; add missing negative tests.
 2. Dedicated browser 403 handling regression and tests for sensitive data not being rendered to staff after forbidden responses.
@@ -136,3 +138,58 @@ Audit target: branch `native-android-migration`, head `a3da00e1bc4cca1d03b2e85cd
 6. Resolve the separate Android validation failure before declaring the overall migration branch green.
 
 No production deployment, main-branch change, merge, APK build or device/emulator test was performed as part of this audit.
+
+
+## Updated verification — 12 December 2026
+
+This section supersedes the earlier `a3da00e` evidence for current branch status. It is reconciled against source and automated runs on implementation branch `native-android-migration`, head `3074a948001404be8f2a38965fd82ec9b2887ceb`.
+
+### Exact automated evidence
+
+- GitHub Actions CI pull-request run **49031720373** on head `3074a94`: **success** for all three jobs — `backend`, `web-next` and `mobile`.
+- Backend job **150817036501**: **124 passed, 28 warnings**; application factory, health check, request correlation and Flask/web routing smoke checks passed.
+- Web job **150817036237**: strict TypeScript check and static export passed; Playwright reported **30 passed**.
+- Mobile CI job **150817035958**: Flutter analysis, Flutter tests, architecture tests, synchronization reliability tests and Flutter Web compilation passed. The manual-only Android APK build and APK platform verification steps were **skipped**.
+- Native Android validation run **49031720374** on the same head: **success** for both Shared and Android unit tests and Compose/API instrumentation test-source compilation. The instrumentation job compiles test sources only; it does not package an APK or launch an emulator.
+- The earlier native Settings JVM failure was isolated to test synchronization. The test now waits for both initial API requests and Compose idle before scrolling to the loaded settings section; the latest native validation passed.
+- No production deployment, merge to `main`, manual APK build, emulator run or physical-device test was performed.
+
+### Security and authorization evidence added since the earlier audit
+
+- Backend role tests cover the enumerated admin-only reads and mutations, internal product-cost redaction, staff self-escalation attempts, cross-user profile edits, private Annie access and protected media/document routes.
+- Chat authorization tests prove staff cannot edit or delete another staff member's message.
+- Chat media tests cover invalid image/audio payloads, unsupported audio types, no persistence of rejected uploads, message-bound signed audio URLs, expiry, revocation when the issuing account is disabled, and rejection of media predating the account.
+- Notification diagnostic tests prove device and outbox error details are scoped to the authenticated staff account.
+- The browser 403 regression verifies the authenticated session is retained, the administrator error is shown, and a sensitive record included in the forbidden response is not rendered.
+- These tests substantially expand the sensitive-route matrix. They do not claim that every API route has undergone a formal penetration test.
+
+### Accessibility evidence added since the earlier audit
+
+- Axe scans cover the login screen, dashboard, staff operational tabs and administrator-only tabs against WCAG 2.1 A/AA rules.
+- Responsive overflow checks cover **320px, 375px, 768px and 1440px** layouts on the selected operational views.
+- Keyboard navigation tests verify named navigation landmarks, keyboard activation, focus movement and `aria-current="page"` updates.
+- The workspace navigation landmarks now have distinct accessible names; decorative navigation icons are hidden from the accessibility tree.
+- Dynamic error and success feedback use alert/status semantics in the workspace source.
+- The 320px reflow test is useful evidence for narrow layouts and approximates the CSS viewport width associated with 400% zoom on a 1280px-wide screen. It is **not** a substitute for manually checking actual browser zoom or operating-system text scaling.
+
+### Workflow parity evidence added since the earlier audit
+
+- Payment ledger browser coverage verifies the first-payment threshold is displayed, recording is disabled until transfer verification is affirmed, and payment voiding sends a correction reason.
+- Freight-rate browser coverage verifies a partial failure reports only the rate confirmed by the server and does not claim later rates were saved.
+- Shipment-batch browser coverage verifies arrival and reversal call the respective server transitions and reflect the returned state.
+- Delivery browser coverage verifies a Delivered transition is not submitted until recipient name and proof reference are supplied.
+- Existing browser tests continue to cover sale entry, profile endpoint selection, pagination/search, offline account separation and reconnect sync, and eligible batch selection beyond 500 sales.
+- Backend tests remain the authority for server-side business rules; mocked browser tests verify the web client's request and failure-handling behavior rather than replacing backend contract tests.
+
+### Remaining acceptance that automation cannot honestly certify
+
+1. A human screen-reader pass with an actual assistive technology (for example NVDA, VoiceOver or TalkBack), including reading order, dynamic announcements, tables and attachment controls.
+2. Manual 200%/400% browser zoom and operating-system text-scaling review across all dialogs, tables, forms and attachment states.
+3. Final screen-by-screen visual and interaction comparison against the accepted native Android implementation, including any workflow not covered by the automated parity cases.
+4. Final real-device acceptance remains deferred until all milestones are complete, as requested.
+
+### Updated gate decision
+
+**Automated Milestone 3 security, authorization, accessibility and workflow-parity checks are green on head `3074a94`. Milestone 3 remains IN PROGRESS only for the explicitly listed human assistive-technology, zoom/text-scaling and final visual-parity acceptance.** Do not mark those manual items complete from CI evidence.
+
+`main` remains untouched. No merge, production deployment, APK build, emulator or device test has been performed.
