@@ -277,6 +277,11 @@ def test_payment_api_enforces_minimum_duplicate_scope_overpayment_precision_and_
     cross_sale_duplicate = client.post(f"/api/v1/sales/{second_sale}/payments", headers=headers, json=payload)
     assert cross_sale_duplicate.status_code == 409
     assert "already been used" in cross_sale_duplicate.get_json()["error"]
+    cross_sale_session_duplicate = client.post(f"/api/v1/sales/{second_sale}/payments", headers=headers, json={
+        "amount": "5000.00", "transaction_reference": "PAY-REF-SESSION-DUP",
+        "session_id": "PAY-SESSION-001", "verification_confirmed": True,
+    })
+    assert cross_sale_session_duplicate.status_code == 409
 
     bad_precision = client.post(f"/api/v1/sales/{first_sale}/payments", headers=headers, json={
         "amount": "1.001", "transaction_reference": "PAY-REF-PRECISION",
