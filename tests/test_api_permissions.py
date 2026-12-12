@@ -1,4 +1,5 @@
 import hashlib
+from datetime import datetime, timedelta
 
 from sqlalchemy import text
 
@@ -288,4 +289,43 @@ def test_chat_audio_media_token_is_message_bound_and_expires(monkeypatch):
     expired_audio = client.get(media_url)
     assert expired_audio.status_code == 401
     assert "expired" in expired_audio.get_json()["error"].lower()
+
+def test_staff_cannot_retrieve_chat_media_created_before_their_account():
+    client, headers = _staff_client()
+    with client.application.app_context():
+        staff_id = db.session.execute(
+            text("SELECT id FROM users WHERE username = 'permission-staff'")
+        ).scalar_one()
+        message = ChatMessage(
+            sender_user_id=staff_id,
+            content="historical media",
+            attachment_data=b"image-bytes",
+            attachment_mimetype="image/jpeg",
+            attachment_filename="photo.jpg",
+            attachment_created_at=datetime.utcnow(),
+            audio_data=b"audio-bytes",
+            audio_mimetype="audio/wav",
+            audio_filename="voice.wav",
+            audio_created_at=datetime.utcnow(),
+        )
+        db.session.add(message)
+        db.session.flush()
+        message_id = message.id
+        db.session.execute(
+            text("UPDATE users SET created_at = :created_at WHERE id = :user_id"),
+            {"created_at": datetime.utcnow() + timedelta(days=1), "user_id": staff_id},
+        )
+        db.session.commit()
+
+    photo = client.get(
+        f"/api/v1/chat/messages/{message_id}/attachment",
+        headers=headers,
+    )
+    assert photo.status_code == 403
+
+    audio_token = client.get(
+        f"/api/v1/chat/messages/{message_id}/audio-token",
+        headers=headers,
+    )
+    assert audio_token.status_code == 403
 
