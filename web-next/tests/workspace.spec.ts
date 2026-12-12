@@ -441,3 +441,77 @@ test("forbidden administrator API response is shown without clearing the authent
   expect(await page.evaluate(() => sessionStorage.getItem("oma_web_session_token"))).toBe("test-token");
   await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
 });
+
+
+test("freight-rate partial failure reports only the rate that was confirmed", async ({ page }) => {
+  await mockApi(page, admin);
+  const writes: Array<{ path: string; body: any }> = [];
+  await page.route("**/api/v1/monthly-shipping-rates", async route => {
+    if (route.request().method() === "GET") return route.fulfill({ json: [] });
+    writes.push({ path: "/monthly-shipping-rates", body: route.request().postDataJSON() });
+    return route.fulfill({ json: { id: 1, rate_per_cbm: 1200 } });
+  });
+  await page.route("**/api/v1/monthly-air-rates", async route => {
+    if (route.request().method() === "GET") {
+      return route.fulfill({ json: [
+        { id: 1, rate_type: "normal", rate_per_kg: 300 },
+        { id: 2, rate_type: "express", rate_per_kg: 500 },
+      ] });
+    }
+    const body = route.request().postDataJSON();
+    writes.push({ path: "/monthly-air-rates", body });
+    return route.fulfill({
+      status: 503,
+      contentType: "application/json",
+      body: JSON.stringify({ error: "Air rate service unavailable." }),
+    });
+  });
+
+  await signIn(page);
+  await page.getByRole("button", { name: "Shipping" }).click();
+  await page.getByLabel("Sea freight per CBM (₦)").fill("1200");
+  await page.getByLabel("Normal / Sensitive Air per KG (₦)").fill("300");
+  await page.getByLabel("Express Air per KG (₦)").fill("500");
+  await page.getByRole("button", { name: "Save this month's rates" }).click();
+
+  await expect(page.getByText(/Partial update: Sea saved; remaining rates were not confirmed/)).toBeVisible();
+  expect(writes.map(write => write.path)).toEqual(["/monthly-shipping-rates", "/monthly-air-rates"]);
+  expect(writes[1].body.rate_type).toBe("normal");
+});
+
+test("shipment batch arrival and reversal use the protected server transitions", async ({ page }) => {
+  await mockApi(page, admin);
+  let batchStatus = "In Transit";
+  const transitions: string[] = [];
+  await page.route("**/api/v1/batches**", async route => {
+    const request = route.request();
+    const url = new URL(request.url());
+    if (url.pathname === "/api/v1/batches" && request.method() === "GET") {
+      return route.fulfill({ json: [{
+        id: 1, name: "December sea batch", transport_mode: "sea",
+        status: batchStatus, sale_ids: [101], departed_at: "2026-12-01T00:00:00",
+        arrived_at: batchStatus === "Arrived" ? "2026-12-12T00:00:00" : null,
+      }] });
+    }
+    if (url.pathname === "/api/v1/batches/1/arrive" && request.method() === "POST") {
+      transitions.push("arrive");
+      batchStatus = "Arrived";
+      return route.fulfill({ json: { ok: true, status: batchStatus } });
+    }
+    if (url.pathname === "/api/v1/batches/1/undo-arrival" && request.method() === "POST") {
+      transitions.push("undo-arrival");
+      batchStatus = "In Transit";
+      return route.fulfill({ json: { ok: true, status: batchStatus } });
+    }
+    return route.fulfill({ json: [] });
+  });
+
+  await signIn(page);
+  await page.getByRole("button", { name: "Shipment batches" }).click();
+  await expect(page.getByText("December sea batch")).toBeVisible();
+  await page.getByRole("button", { name: "Mark arrived" }).click();
+  await expect(page.getByRole("cell", { name: "Arrived" })).toBeVisible();
+  await page.getByRole("button", { name: "Undo arrival" }).click();
+  await expect(page.getByRole("cell", { name: "In Transit" })).toBeVisible();
+  expect(transitions).toEqual(["arrive", "undo-arrival"]);
+});
