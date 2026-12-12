@@ -66,7 +66,7 @@ private val Green = Color(0xFF08734A)
 private val DeepGreen = Color(0xFF064D35)
 private val Orange = Color(0xFFF28A35)
 private val Ink = Color(0xFF18251F)
-private val Muted = Color(0xFF718078)
+private val Muted = Color(NativeBrandPalette.MUTED_TEXT_LIGHT)
 private val Canvas = Color(0xFFF5F8F6)
 
 class MainActivity : FragmentActivity() {
@@ -124,11 +124,11 @@ class MainActivity : FragmentActivity() {
 @Composable
 private fun OmaTheme(darkTheme: Boolean, content: @Composable () -> Unit) {
     val scheme = if(darkTheme) darkColorScheme(
-        primary = Color(0xFF78D5A7), onPrimary = Color(0xFF003824), secondary = Color(0xFFFFB36F),
+        primary = Color(0xFF78D5A7), onPrimary = Color(0xFF003824), secondary = Color(NativeBrandPalette.ORANGE_TEXT_DARK),
         background = Color(0xFF101713), surface = Color(0xFF18221C), onSurface = Color(0xFFE5EEE8),
         onSurfaceVariant = Color(0xFFB0BDB5)
     ) else lightColorScheme(
-        primary = Green, onPrimary = Color.White, secondary = Color(0xFF9A4308),
+        primary = Green, onPrimary = Color.White, secondary = Color(NativeBrandPalette.ORANGE_TEXT_LIGHT),
         background = Canvas, surface = Color.White, onSurface = Ink, onSurfaceVariant = Muted
     )
     MaterialTheme(colorScheme = scheme, content = content)
