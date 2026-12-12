@@ -3,6 +3,23 @@ from types import SimpleNamespace
 from app.services.annie import answer_question, build_audit_update, is_annie_mention
 
 
+import pytest
+
+
+class AnnieRegressionConfig:
+    SECRET_KEY = "annie-regression-test-secret"
+    SQLALCHEMY_DATABASE_URI = "sqlite:///:memory:"
+    SQLALCHEMY_TRACK_MODIFICATIONS = False
+    TESTING = True
+    RATELIMIT_ENABLED = False
+
+
+@pytest.fixture
+def annie_app():
+    from app import create_app
+    return create_app(AnnieRegressionConfig)
+
+
 
 def test_annie_uses_the_current_day_six_demurrage_policy():
     from app.services.annie import DEMURRAGE_POLICY_GUIDANCE
@@ -253,49 +270,50 @@ def test_process_annie_question_duplicate_delivery_posts_only_one_reply(monkeypa
     assert len(commits) == commits_after_first_reply  # duplicate mention does not commit a second reply
 
 
-def test_due_payment_reminder_scheduler_is_idempotent_across_repeated_runs(monkeypatch):
-    import app.services.annie as annie
+def test_due_payment_reminder_scheduler_is_idempotent_across_repeated_runs(monkeypatch, annie_app):
+    with annie_app.app_context():
+        import app.services.annie as annie
 
-    batch = SimpleNamespace(id=92, name="Batch 92")
-    class BatchQuery:
-        def filter(self, *args, **kwargs): return self
-        def order_by(self, *args, **kwargs): return self
-        def all(self): return [batch]
+        batch = SimpleNamespace(id=92, name="Batch 92")
+        class BatchQuery:
+            def filter(self, *args, **kwargs): return self
+            def order_by(self, *args, **kwargs): return self
+            def all(self): return [batch]
 
-    posted_keys = set()
-    class ChatQuery:
-        event_key = None
-        def filter_by(self, **kwargs):
-            self.event_key = kwargs["client_operation_id"]
-            return self
-        def first(self):
-            return object() if self.event_key in posted_keys else None
+        posted_keys = set()
+        class ChatQuery:
+            event_key = None
+            def filter_by(self, **kwargs):
+                self.event_key = kwargs["client_operation_id"]
+                return self
+            def first(self):
+                return object() if self.event_key in posted_keys else None
 
-    monkeypatch.setattr(annie.ShipmentBatch, "query", BatchQuery(), raising=False)
-    monkeypatch.setattr(annie.ChatMessage, "query", ChatQuery(), raising=False)
-    monkeypatch.setattr(annie, "build_batch_payment_reminders", lambda batch, now: [
-        {"product_outstanding": "12000", "estimated_shipping": "3000", "piece_count": 2}
-    ])
-    monkeypatch.setattr(annie, "_active_staff_ids", lambda: [7, 8])
-    commits = []
-    monkeypatch.setattr(annie.db.session, "commit", lambda: commits.append(True))
-    monkeypatch.setattr("app.services.audit._schedule_outbox_flush", lambda: None)
+        monkeypatch.setattr(annie.ShipmentBatch, "query", BatchQuery(), raising=False)
+        monkeypatch.setattr(annie.ChatMessage, "query", ChatQuery(), raising=False)
+        monkeypatch.setattr(annie, "build_batch_payment_reminders", lambda batch, now: [
+            {"product_outstanding": "12000", "estimated_shipping": "3000", "piece_count": 2}
+        ])
+        monkeypatch.setattr(annie, "_active_staff_ids", lambda: [7, 8])
+        commits = []
+        monkeypatch.setattr(annie.db.session, "commit", lambda: commits.append(True))
+        monkeypatch.setattr("app.services.audit._schedule_outbox_flush", lambda: None)
 
-    def post_once(content, **kwargs):
-        key = kwargs["event_key"]
-        created = key not in posted_keys
-        posted_keys.add(key)
-        return SimpleNamespace(id=100), created
+        def post_once(content, **kwargs):
+            key = kwargs["event_key"]
+            created = key not in posted_keys
+            posted_keys.add(key)
+            return SimpleNamespace(id=100), created
 
-    monkeypatch.setattr(annie, "post_annie_message", post_once)
+        monkeypatch.setattr(annie, "post_annie_message", post_once)
 
-    first = annie.process_due_payment_reminders()
-    second = annie.process_due_payment_reminders()
+        first = annie.process_due_payment_reminders()
+        second = annie.process_due_payment_reminders()
 
-    assert first == 1
-    assert second == 0
-    assert posted_keys == {"annie-reminder-batch-92-35d"}
-    assert len(commits) == 1
+        assert first == 1
+        assert second == 0
+        assert posted_keys == {"annie-reminder-batch-92-35d"}
+        assert len(commits) == 1
 
 
 def test_annie_ignores_deleted_message_or_inactive_asking_account(monkeypatch):
@@ -324,31 +342,32 @@ def test_annie_ignores_deleted_message_or_inactive_asking_account(monkeypatch):
     assert annie.process_annie_question(778, 7) is None
 
 
-def test_annie_reply_remains_durable_when_push_enqueue_fails(monkeypatch):
-    import app.services.annie as annie
-    import app.services.push_notifications as push
+def test_annie_reply_remains_durable_when_push_enqueue_fails(monkeypatch, annie_app):
+    with annie_app.app_context():
+        import app.services.annie as annie
+        import app.services.push_notifications as push
 
-    message = SimpleNamespace(
-        id=779, sender_user_id=7, content="@Annie what can you do?", deleted_at=None,
-    )
-    asker = SimpleNamespace(id=7, is_active=True)
-    monkeypatch.setattr(
-        annie.db.session, "get",
-        lambda model, key: message if model is annie.ChatMessage else asker,
-    )
-    reply = SimpleNamespace(id=1002, content="Annie's durable answer")
-    monkeypatch.setattr(annie, "post_annie_message", lambda *args, **kwargs: (reply, True))
-    monkeypatch.setattr(annie, "_active_staff_ids", lambda: [8])
-    monkeypatch.setattr(annie.User, "query", SimpleNamespace(filter_by=lambda **kwargs: SimpleNamespace(first=lambda: None)), raising=False)
-    monkeypatch.setattr(annie.PushDevice, "query", SimpleNamespace(filter_by=lambda **kwargs: SimpleNamespace(first=lambda: object())), raising=False)
-    commits = []
-    rollbacks = []
-    monkeypatch.setattr(annie.db.session, "commit", lambda: commits.append(True))
-    monkeypatch.setattr(annie.db.session, "rollback", lambda: rollbacks.append(True))
-    monkeypatch.setattr(push, "queue_user_notification", lambda *args, **kwargs: (_ for _ in ()).throw(RuntimeError("outbox unavailable")))
+        message = SimpleNamespace(
+            id=779, sender_user_id=7, content="@Annie what can you do?", deleted_at=None,
+        )
+        asker = SimpleNamespace(id=7, is_active=True)
+        monkeypatch.setattr(
+            annie.db.session, "get",
+            lambda model, key: message if model is annie.ChatMessage else asker,
+        )
+        reply = SimpleNamespace(id=1002, content="Annie's durable answer")
+        monkeypatch.setattr(annie, "post_annie_message", lambda *args, **kwargs: (reply, True))
+        monkeypatch.setattr(annie, "_active_staff_ids", lambda: [8])
+        monkeypatch.setattr(annie.User, "query", SimpleNamespace(filter_by=lambda **kwargs: SimpleNamespace(first=lambda: None)), raising=False)
+        monkeypatch.setattr(annie.PushDevice, "query", SimpleNamespace(filter_by=lambda **kwargs: SimpleNamespace(first=lambda: object())), raising=False)
+        commits = []
+        rollbacks = []
+        monkeypatch.setattr(annie.db.session, "commit", lambda: commits.append(True))
+        monkeypatch.setattr(annie.db.session, "rollback", lambda: rollbacks.append(True))
+        monkeypatch.setattr(push, "queue_user_notification", lambda *args, **kwargs: (_ for _ in ()).throw(RuntimeError("outbox unavailable")))
 
-    result = annie.process_annie_question(779, 7)
+        result = annie.process_annie_question(779, 7)
 
-    assert result is reply
-    assert len(commits) == 1
-    assert len(rollbacks) == 1
+        assert result is reply
+        assert len(commits) == 1
+        assert len(rollbacks) == 1
