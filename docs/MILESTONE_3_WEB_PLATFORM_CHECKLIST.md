@@ -142,15 +142,15 @@ No production deployment, main-branch change, merge, APK build or device/emulato
 
 ## Updated verification — 12 December 2026
 
-This section supersedes the earlier `a3da00e` evidence for current branch status. It is reconciled against source and automated runs on implementation branch `native-android-migration`, head `3074a948001404be8f2a38965fd82ec9b2887ceb`.
+This section supersedes the earlier `a3da00e` evidence for current branch status. It is reconciled against source and automated runs on implementation branch `native-android-migration`, head `c0651a2f02513773dae9b5dbfe49e668f4d15878`.
 
 ### Exact automated evidence
 
-- GitHub Actions CI pull-request run **49031720373** on head `3074a94`: **success** for all three jobs — `backend`, `web-next` and `mobile`.
-- Backend job **150817036501**: **124 passed, 28 warnings**; application factory, health check, request correlation and Flask/web routing smoke checks passed.
-- Web job **150817036237**: strict TypeScript check and static export passed; Playwright reported **30 passed**.
-- Mobile CI job **150817035958**: Flutter analysis, Flutter tests, architecture tests, synchronization reliability tests and Flutter Web compilation passed. The manual-only Android APK build and APK platform verification steps were **skipped**.
-- Native Android validation run **49031720374** on the same head: **success** for both Shared and Android unit tests and Compose/API instrumentation test-source compilation. The instrumentation job compiles test sources only; it does not package an APK or launch an emulator.
+- GitHub Actions CI pull-request run **49032762148** on head `c0651a2`: **success** for all three jobs — `backend`, `web-next` and `mobile`.
+- Backend job **150820415202**: **124 passed, 28 warnings**; application factory, health check, request correlation and Flask/web routing smoke checks passed.
+- Web job **150820415019**: strict TypeScript check and static export passed; Playwright reported **30 passed**.
+- Mobile CI job **150820415182**: Flutter analysis, Flutter tests, architecture tests, synchronization reliability tests and Flutter Web compilation passed. The manual-only Android APK build and APK platform verification steps were **skipped**.
+- Native Android validation run **49032762159** on the same head: **success** for both Shared and Android unit tests and Compose/API instrumentation test-source compilation. The instrumentation job compiles test sources only; it does not package an APK or launch an emulator.
 - The earlier native Settings JVM failure was isolated to test synchronization. The test now waits for both initial API requests and Compose idle before scrolling to the loaded settings section; the latest native validation passed.
 - No production deployment, merge to `main`, manual APK build, emulator run or physical-device test was performed.
 
@@ -190,6 +190,6 @@ This section supersedes the earlier `a3da00e` evidence for current branch status
 
 ### Updated gate decision
 
-**Automated Milestone 3 security, authorization, accessibility and workflow-parity checks are green on head `3074a94`. Milestone 3 remains IN PROGRESS only for the explicitly listed human assistive-technology, zoom/text-scaling and final visual-parity acceptance.** Do not mark those manual items complete from CI evidence.
+**Automated Milestone 3 security, authorization, accessibility and workflow-parity checks are green on head `c0651a2`. Milestone 3 remains IN PROGRESS only for the explicitly listed human assistive-technology, zoom/text-scaling and final visual-parity acceptance.** Do not mark those manual items complete from CI evidence.
 
 `main` remains untouched. No merge, production deployment, APK build, emulator or device test has been performed.
