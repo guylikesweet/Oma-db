@@ -9,6 +9,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
@@ -91,6 +92,7 @@ class SettingsAndStaffComposeJvmTest {
         composeRule.onNodeWithText("Push notification diagnostics").assertIsDisplayed()
         composeRule.onNodeWithTag("settings_list").performScrollToNode(hasText("Appearance"))
         composeRule.onNodeWithText("Appearance").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Appearance theme").assertIsDisplayed().assertHasClickAction()
         composeRule.onNodeWithTag("settings_list").performScrollToNode(hasText("Manage staff accounts"))
         composeRule.onNodeWithText("Manage staff accounts").assertIsDisplayed()
     }
