@@ -1226,7 +1226,7 @@ private fun ReportsPage(api: OmaApi, runTask: (String?, suspend () -> Unit) -> U
 }
 
 @Composable
-private fun SettingsPage(api: OmaApi, user: JSONObject, runTask: (String?, suspend () -> Unit) -> Unit, darkTheme: Boolean, onThemeChanged: (Boolean) -> Unit, onStaff: () -> Unit, onUsernameChanged: (String) -> Unit) {
+internal fun SettingsPage(api: OmaApi, user: JSONObject, runTask: (String?, suspend () -> Unit) -> Unit, darkTheme: Boolean, onThemeChanged: (Boolean) -> Unit, onStaff: () -> Unit, onUsernameChanged: (String) -> Unit) {
     val context = LocalContext.current
     var profile by remember { mutableStateOf<JSONObject?>(null) }
     val avatarPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
@@ -1367,7 +1367,7 @@ private fun SettingsPage(api: OmaApi, user: JSONObject, runTask: (String?, suspe
 }
 
 @Composable
-private fun StaffPage(api: OmaApi, user: JSONObject, runTask: (String?, suspend () -> Unit) -> Unit) {
+internal fun StaffPage(api: OmaApi, user: JSONObject, runTask: (String?, suspend () -> Unit) -> Unit) {
     var users by remember { mutableStateOf(JSONArray()) }
     var username by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
