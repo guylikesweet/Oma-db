@@ -135,6 +135,16 @@ class MainActivityNavigationComposeJvmTest {
         composeRule.onNodeWithTag("sales_list").performScrollToNode(hasText("Print receipt"))
         composeRule.waitForIdle()
         composeRule.onNodeWithText("Print receipt").assertIsDisplayed().performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithText("Sale receipt").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            requestPaths.any { it.endsWith("/v1/sales/91/receipt.pdf") }
+        }
+        org.junit.Assert.assertTrue(
+            "Receipt dialog opened but the PDF endpoint was not requested. Requests: ${requestPaths.joinToString()}",
+            requestPaths.any { it.endsWith("/v1/sales/91/receipt.pdf") }
+        )
         composeRule.waitUntil(timeoutMillis = 10_000) {
             composeRule.onAllNodesWithText("Your server-generated PDF receipt is ready. It uses the same verified receipt details as the photo versions.")
                 .fetchSemanticsNodes().isNotEmpty() ||
@@ -143,7 +153,7 @@ class MainActivityNavigationComposeJvmTest {
         val receiptError = composeRule.onAllNodesWithContentDescription("Receipt preparation error")
             .fetchSemanticsNodes().firstOrNull()?.config?.toString()
         org.junit.Assert.assertTrue(
-            "Receipt PDF did not become ready. Error: ${receiptError ?: "none"}; requests: ${requestPaths.joinToString()}",
+            "Receipt PDF request completed without a ready state. Error: ${receiptError ?: "none"}; requests: ${requestPaths.joinToString()}",
             composeRule.onAllNodesWithText("Your server-generated PDF receipt is ready. It uses the same verified receipt details as the photo versions.")
                 .fetchSemanticsNodes().isNotEmpty()
         )
@@ -175,6 +185,12 @@ class MainActivityNavigationComposeJvmTest {
     fun authenticatedAdminCanOpenDashboardProductsSalesAndReports() {
         composeRule.waitUntil(timeoutMillis = 20_000) {
             composeRule.onAllNodesWithText("Your business, at a glance").fetchSemanticsNodes().isNotEmpty()
+        }
+        // The dashboard heading is composed before its asynchronous metrics.
+        // Wait for the server-backed metric as well instead of racing the load.
+        composeRule.waitUntil(timeoutMillis = 10_000) {
+            composeRule.onAllNodesWithText("SALES TODAY").fetchSemanticsNodes().isNotEmpty() &&
+                composeRule.onAllNodesWithText("₦12,500").fetchSemanticsNodes().isNotEmpty()
         }
         composeRule.onNodeWithText("SALES TODAY").assertIsDisplayed()
         composeRule.onNodeWithText("₦12,500").assertIsDisplayed()
