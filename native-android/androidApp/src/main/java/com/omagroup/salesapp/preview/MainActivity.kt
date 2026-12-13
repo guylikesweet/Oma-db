@@ -323,7 +323,7 @@ private fun OmaSalesNative(api: OmaApi, activity: FragmentActivity, darkTheme: B
                         val chatScrollConnection = remember {
                             object : NestedScrollConnection {
                                 override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
-                                    if (kotlin.math.abs(consumed.y) > 1.5f) chatRetracted = consumed.y < 0f
+                                    if (kotlin.math.abs(consumed.y) > 1.5f) chatRetracted = true
                                     return Offset.Zero
                                 }
                             }
