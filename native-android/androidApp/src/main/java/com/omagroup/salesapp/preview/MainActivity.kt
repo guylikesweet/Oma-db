@@ -77,7 +77,6 @@ import org.json.JSONObject
 private val Green = Color(NativeBrandPalette.PRIMARY)
 private val DeepGreen = Color(NativeBrandPalette.DEEP_GREEN)
 private val Orange = Color(NativeBrandPalette.ORANGE_ACCENT)
-private val Ink = Color(NativeBrandPalette.INK)
 private val Muted = Color(NativeBrandPalette.MUTED_TEXT_LIGHT)
 private val Canvas = Color(NativeBrandPalette.CANVAS_LIGHT)
 
@@ -1659,9 +1658,9 @@ private fun Metric(
         border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     ) {
         Row(
-            Modifier.fillMaxWidth().padding(16.dp),
+            Modifier.fillMaxWidth().padding(12.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                 Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp, fontWeight = FontWeight.Medium)
@@ -1669,7 +1668,7 @@ private fun Metric(
             }
             if (icon != null) {
                 Box(
-                    Modifier.size(42.dp)
+                    Modifier.size(36.dp)
                         .clip(OmaDesignTokens.navigationIconShape)
                         .background(MaterialTheme.colorScheme.primaryContainer),
                     contentAlignment = Alignment.Center
@@ -1678,7 +1677,7 @@ private fun Metric(
                         imageVector = icon,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(23.dp)
+                        modifier = Modifier.size(21.dp)
                     )
                 }
             }
