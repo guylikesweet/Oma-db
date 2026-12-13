@@ -1349,8 +1349,22 @@ def register_push_device():
     if platform not in {"android", "web"}:
         return jsonify({"error": "Unsupported notification platform."}), 400
 
+    # FCM rotates registration tokens. When the authenticated client supplies
+    # its previously registered token, replace that same account-owned row so
+    # the stale token cannot continue receiving notifications.
+    previous_token = str(data.get("previous_token") or "").strip()
+    previous_device = None
+    if previous_token and previous_token != token:
+        previous_device = PushDevice.query.filter_by(
+            token=previous_token,
+            user_id=g.api_user.id,
+        ).first()
+
     device = PushDevice.query.filter_by(token=token).first()
-    if device is None:
+    if device is None and previous_device is not None:
+        device = previous_device
+        device.token = token
+    elif device is None:
         device = PushDevice(
             user_id=g.api_user.id,
             token=token,
@@ -1360,12 +1374,16 @@ def register_push_device():
             last_seen_at=datetime.utcnow(),
         )
         db.session.add(device)
-    else:
-        device.user_id = g.api_user.id
-        device.platform = platform
-        device.notification_channel_version = channel_version
-        device.enabled = True
-        device.last_seen_at = datetime.utcnow()
+    elif previous_device is not None and previous_device.id != device.id:
+        # The new token may already exist (for example after a retry). Retire
+        # only the caller's old token; never mutate another account's device.
+        previous_device.enabled = False
+
+    device.user_id = g.api_user.id
+    device.platform = platform
+    device.notification_channel_version = channel_version
+    device.enabled = True
+    device.last_seen_at = datetime.utcnow()
 
     db.session.commit()
     try:
