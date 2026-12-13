@@ -311,6 +311,9 @@ internal class OmaApi(
     fun stockLog() = requestArray("/v1/stock-log")
     fun auditLog() = requestArray("/v1/audit?limit=100")
     fun notificationDiagnostic() = request("/v1/notifications/diagnostic")
+    fun anniePrivateMessages() = requestArray("/v1/annie/private-chat")
+    fun sendAnniePrivateMessage(content: String) = request("/v1/annie/private-chat", "POST", JSONObject().put("content", content))
+    fun sendAnnieMemoToTeam(content: String) = request("/v1/annie/private-chat/send-to-team", "POST", JSONObject().put("content", content))
     // Device-token registration is an authenticated account setting, not a business mutation.
     // It remains permitted in production preview mode so opted-in staff can receive alerts.
     fun registerPushDevice(
