@@ -38,7 +38,7 @@ class NativePushApiContractJvmTest {
             MockResponse().setHeader("Content-Type", "application/json")
                 .setBody("""{"registered":true}""")
         )
-        val result = api.registerPushDevice("fcm-registration-token", "android", "native-1")
+        val result = api.registerPushDevice("fcm-registration-token", "android", "native-1", "old-fcm-registration-token")
         val request = server.takeRequest()
         val body = JSONObject(request.body.readUtf8())
 
@@ -48,6 +48,7 @@ class NativePushApiContractJvmTest {
         assertEquals("fcm-registration-token", body.getString("token"))
         assertEquals("android", body.getString("platform"))
         assertEquals("native-1", body.getString("notification_channel_version"))
+        assertEquals("old-fcm-registration-token", body.getString("previous_token"))
         assertTrue(result.getBoolean("registered"))
     }
 
