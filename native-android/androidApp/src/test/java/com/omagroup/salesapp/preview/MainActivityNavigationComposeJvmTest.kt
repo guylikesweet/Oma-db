@@ -196,12 +196,13 @@ class MainActivityNavigationComposeJvmTest {
             "Reports screen did not request the sales report. Requests observed: ${requestPaths.joinToString()}",
             requestPaths.any { it.contains("/v1/reports/sales") }
         )
-        // Reports are rendered in a LazyColumn, so off-screen metrics are not
-        // composed yet. Scroll the list by its item semantics rather than waiting
-        // for an off-screen node to enter the semantics tree.
-        composeRule.onNodeWithTag("reports_list")
-            .performScrollToNode(hasText("Sales subtotal"))
-        composeRule.onNodeWithText("Sales subtotal").assertIsDisplayed()
+        // The mock server records a request before its response is parsed by
+        // the screen. Wait for the report metric to be composed before scrolling
+        // to it; otherwise this races the asynchronous report load.
+        composeRule.waitUntil(timeoutMillis = 10_000) {
+            composeRule.onAllNodesWithText("Sales subtotal").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText("Sales subtotal").performScrollTo().assertIsDisplayed()
     }
 
     @Test
