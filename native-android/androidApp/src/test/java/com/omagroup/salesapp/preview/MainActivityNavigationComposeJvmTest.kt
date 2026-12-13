@@ -100,6 +100,16 @@ class MainActivityNavigationComposeJvmTest {
     }
 
     @Test
+    fun floatingTeamChatShortcutOpensTheTeamChatWorkspace() {
+        composeRule.waitUntil(timeoutMillis = 20_000) {
+            composeRule.onAllNodesWithText("Your business, at a glance").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithContentDescription("Open Team Chat").assertIsDisplayed().performClick()
+        composeRule.onNodeWithText("More tools").assertIsDisplayed()
+        composeRule.onNodeWithText("✓ Team chat").assertIsDisplayed()
+    }
+
+    @Test
     fun dedicatedShippingAndDeliveryDestinationsAreReachable() {
         composeRule.waitUntil(timeoutMillis = 20_000) {
             composeRule.onAllNodesWithText("Your business, at a glance").fetchSemanticsNodes().isNotEmpty()
