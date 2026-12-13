@@ -1,4 +1,4 @@
-name: Build OmaSales Native Android APK
+name: Build OmaSales Native APK
 
 on:
   workflow_dispatch:
@@ -6,10 +6,16 @@ on:
       build_type:
         description: APK build type
         required: true
-        default: debug
+        default: release
         type: choice
         options:
+          - release
           - debug
+      version_code:
+        description: Android version code (must be greater than the installed app)
+        required: true
+        default: "32"
+        type: string
       api_base_url:
         description: OmaSales API base URL
         required: true
@@ -35,6 +41,7 @@ jobs:
       FCM_PROJECT_ID: ${{ secrets.FCM_PROJECT_ID }}
       OMA_API_BASE_URL: ${{ inputs.api_base_url }}
       OMA_BUILD_TYPE: ${{ inputs.build_type }}
+      OMA_VERSION_CODE: ${{ inputs.version_code }}
 
     steps:
       - name: Checkout selected branch
@@ -61,8 +68,7 @@ jobs:
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
           SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | sort -V | tail -n 1)"
           test -n "$SDKMANAGER"
-          SDKMANAGER_DIR="$(dirname "$SDKMANAGER")"
-          echo "$SDKMANAGER_DIR" >> "$GITHUB_PATH"
+          echo "$(dirname "$SDKMANAGER")" >> "$GITHUB_PATH"
           "$SDKMANAGER" --install "platforms;android-37.1" "build-tools;37.0.0" "ndk;27.0.12077973" "cmake;3.22.1"
           yes | "$SDKMANAGER" --licenses >/dev/null || true
 
@@ -82,9 +88,60 @@ jobs:
             *) echo "::error::API base URL must use HTTPS."; exit 1 ;;
           esac
           case "$OMA_BUILD_TYPE" in
-            debug) ;;
+            debug|release) ;;
             *) echo "::error::Unsupported native APK build type: $OMA_BUILD_TYPE"; exit 1 ;;
           esac
+          [[ "$OMA_VERSION_CODE" =~ ^[1-9][0-9]{0,8}$ ]] || {
+            echo "::error::Version code must be a positive integer."
+            exit 1
+          }
+          if [ "$OMA_BUILD_TYPE" = "release" ]; then
+            for key in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
+              if [ -z "${!key:-}" ]; then
+                echo "::error::Missing required release-signing secret: $key"
+                exit 1
+              fi
+            done
+            for key in FCM_API_KEY FCM_APP_ID FCM_MESSAGING_SENDER_ID FCM_PROJECT_ID; do
+              if [ -z "${!key:-}" ]; then
+                echo "::error::Missing required Firebase secret: $key"
+                exit 1
+              fi
+            done
+          fi
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+
+      - name: Prepare production release signing
+        if: inputs.build_type == 'release'
+        shell: bash
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import base64, os
+          from pathlib import Path
+          encoded = os.environ["ANDROID_KEYSTORE_BASE64"]
+          try:
+              data = base64.b64decode(encoded, validate=True)
+          except Exception as exc:
+              raise SystemExit(f"ANDROID_KEYSTORE_BASE64 is not valid base64: {exc}")
+          if not data:
+              raise SystemExit("Decoded release keystore is empty.")
+          path = Path("native-android/androidApp/oma-release.jks")
+          path.write_bytes(data)
+          os.chmod(path, 0o600)
+          PY
+          keytool -list -keystore native-android/androidApp/oma-release.jks \
+            -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" >/dev/null
+          echo "OMA_RELEASE_KEYSTORE=$GITHUB_WORKSPACE/native-android/androidApp/oma-release.jks" >> "$GITHUB_ENV"
 
       - name: Run shared and Android unit tests
         working-directory: native-android
@@ -93,31 +150,52 @@ jobs:
           gradle :shared:allTests --stacktrace
           gradle :androidApp:testDebugUnitTest -PomaApiBaseUrl="$OMA_API_BASE_URL" --stacktrace
 
-      - name: Compile instrumentation tests without emulator or test APK packaging
+      - name: Compile instrumentation test sources (no emulator)
         working-directory: native-android
         run: gradle :androidApp:compileDebugAndroidTestSources -PomaApiBaseUrl="$OMA_API_BASE_URL" --stacktrace
 
       - name: Assemble native Android APK
         working-directory: native-android
-        run: gradle :androidApp:assembleDebug -PomaApiBaseUrl="$OMA_API_BASE_URL" --stacktrace
-
-      - name: Verify APK package, SDK levels and output
         shell: bash
         run: |
           set -euo pipefail
-          APK="native-android/androidApp/build/outputs/apk/debug/androidApp-debug.apk"
+          TASK=":androidApp:assembleDebug"
+          if [ "$OMA_BUILD_TYPE" = "release" ]; then TASK=":androidApp:assembleRelease"; fi
+          gradle "$TASK" \
+            -PomaApiBaseUrl="$OMA_API_BASE_URL" \
+            -PomaVersionCode="$OMA_VERSION_CODE" \
+            --stacktrace
+
+      - name: Verify APK package, SDK levels, signing and output
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK="native-android/androidApp/build/outputs/apk/$OMA_BUILD_TYPE/androidApp-$OMA_BUILD_TYPE.apk"
           test -s "$APK"
           AAPT="$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -n 1)"
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
           test -n "$AAPT"
+          test -n "$APKSIGNER"
           BADGING="$("$AAPT" dump badging "$APK")"
-          grep -Fq "package: name='com.omagroup.salesapp.preview'" <<< "$BADGING"
+          if [ "$OMA_BUILD_TYPE" = "release" ]; then
+            grep -Fq "package: name='com.omagroup.salesapp'" <<< "$BADGING"
+            "$APKSIGNER" verify --verbose "$APK"
+          else
+            grep -Fq "package: name='com.omagroup.salesapp.debug'" <<< "$BADGING"
+          fi
           grep -Fq "sdkVersion:'34'" <<< "$BADGING"
           grep -Fq "targetSdkVersion:'36'" <<< "$BADGING"
+          mkdir -p native-android/build/named
+          cp "$APK" "native-android/build/named/OmaSales-Native-$OMA_BUILD_TYPE.apk"
+          sha256sum "native-android/build/named/OmaSales-Native-$OMA_BUILD_TYPE.apk" \
+            | tee native-android/build/named/SHA256SUMS.txt
 
       - name: Upload native Android APK
         uses: actions/upload-artifact@v4
         with:
-          name: omasales-native-android-debug
-          path: native-android/androidApp/build/outputs/apk/debug/androidApp-debug.apk
+          name: OmaSales-Native-${{ inputs.build_type }}-${{ inputs.version_code }}
+          path: |
+            native-android/build/named/OmaSales-Native-${{ inputs.build_type }}.apk
+            native-android/build/named/SHA256SUMS.txt
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 30
