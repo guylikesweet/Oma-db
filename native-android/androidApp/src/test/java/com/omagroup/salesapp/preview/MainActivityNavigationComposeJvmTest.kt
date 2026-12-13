@@ -118,7 +118,10 @@ class MainActivityNavigationComposeJvmTest {
             composeRule.onAllNodesWithText("Your business, at a glance").fetchSemanticsNodes().isNotEmpty()
         }
         composeRule.onNodeWithTag("nav_sales").performClick()
-        composeRule.onNodeWithText("View order details").assertIsDisplayed().performClick()
+        composeRule.waitUntil(timeoutMillis = 10_000) {
+            composeRule.onAllNodesWithText("TEST-ORDER-001 · 2026-12-10").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText("View order details").performScrollTo().assertIsDisplayed().performClick()
         composeRule.onNodeWithText("Order details").assertIsDisplayed()
         composeRule.onNodeWithText("Print receipt").assertIsDisplayed().performClick()
         composeRule.waitUntil(timeoutMillis = 10_000) {
