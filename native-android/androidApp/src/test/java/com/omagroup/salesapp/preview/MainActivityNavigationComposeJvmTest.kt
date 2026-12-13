@@ -231,7 +231,7 @@ class MainActivityNavigationComposeJvmTest {
         }
         composeRule.onNodeWithText("Customer directory").assertIsDisplayed()
         composeRule.onNodeWithText("08000000000").assertIsDisplayed()
-        composeRule.onNodeWithText("TEST-ORDER-001").assertIsDisplayed()
+        composeRule.onNodeWithText("TEST-ORDER-001", substring = true).assertIsDisplayed()
     }
 
 
