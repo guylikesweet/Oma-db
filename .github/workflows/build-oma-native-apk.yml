@@ -185,6 +185,7 @@ jobs:
           fi
           grep -Fq "sdkVersion:'34'" <<< "$BADGING"
           grep -Fq "targetSdkVersion:'36'" <<< "$BADGING"
+          grep -Fq "versionCode='$OMA_VERSION_CODE'" <<< "$BADGING"
           mkdir -p native-android/build/named
           cp "$APK" "native-android/build/named/OmaSales-Native-$OMA_BUILD_TYPE.apk"
           sha256sum "native-android/build/named/OmaSales-Native-$OMA_BUILD_TYPE.apk" \
