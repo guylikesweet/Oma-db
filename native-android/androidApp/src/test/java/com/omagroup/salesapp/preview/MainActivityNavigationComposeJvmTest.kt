@@ -6,6 +6,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -131,7 +132,8 @@ class MainActivityNavigationComposeJvmTest {
         composeRule.waitUntil(timeoutMillis = 5_000) {
             composeRule.onAllNodesWithText("Print receipt").fetchSemanticsNodes().isNotEmpty()
         }
-        composeRule.onNodeWithText("Print receipt").performScrollTo().assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Print receipt").assertIsDisplayed().performClick()
         composeRule.waitUntil(timeoutMillis = 10_000) {
             composeRule.onAllNodesWithText("Your server-generated PDF receipt is ready. It uses the same verified receipt details as the photo versions.")
                 .fetchSemanticsNodes().isNotEmpty()
@@ -200,15 +202,15 @@ class MainActivityNavigationComposeJvmTest {
         // The mock server records a request before its response is parsed by
         // the screen. Wait for the report metric to be composed before scrolling
         // to it; otherwise this races the asynchronous report load.
-        val reportMetricLoaded = runCatching {
-            composeRule.waitUntil(timeoutMillis = 10_000) {
-                composeRule.onAllNodesWithText("Sales subtotal").fetchSemanticsNodes().isNotEmpty()
-            }
-        }.isSuccess
+        composeRule.waitUntil(timeoutMillis = 10_000) {
+            composeRule.onAllNodesWithText("Sales subtotal").fetchSemanticsNodes().isNotEmpty() ||
+                composeRule.onAllNodesWithTag("reports_error").fetchSemanticsNodes().isNotEmpty()
+        }
+        val reportError = composeRule.onAllNodesWithTag("reports_error").fetchSemanticsNodes()
+            .firstOrNull()?.config?.toString()
         org.junit.Assert.assertTrue(
-            "Sales report did not render. Requests observed: ${requestPaths.joinToString()}\n" +
-                "Rendered Compose tree:\n${composeRule.onRoot().fetchSemanticsNode().config.toString()}",
-            reportMetricLoaded
+            "Sales report did not render. Error: ${reportError ?: "none"}; requests: ${requestPaths.joinToString()}",
+            composeRule.onAllNodesWithText("Sales subtotal").fetchSemanticsNodes().isNotEmpty()
         )
         composeRule.onNodeWithText("Sales subtotal").performScrollTo().assertIsDisplayed()
     }
