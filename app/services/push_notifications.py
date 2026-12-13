@@ -413,7 +413,7 @@ def flush_outbox(limit=100):
                 ):
                     if event_type in {"chat_message", "chat_reaction"}:
                         android_channel_id = "oma_chat_v3"
-                    elif mode == "air":
+                    elif mode.startswith("air"):
                         android_channel_id = "oma_arrival_air_v3"
                     elif mode == "sea":
                         android_channel_id = "oma_arrival_sea_v3"
