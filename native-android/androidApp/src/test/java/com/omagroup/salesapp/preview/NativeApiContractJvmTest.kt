@@ -221,4 +221,42 @@ class NativeApiContractJvmTest {
         assertEquals("/api/v1/sales?limit=100&offset=0&q=Ada+Smith", server.takeRequest().path)
     }
 
+
+    @Test
+    fun privateAnnieChatAndApprovedTeamMemoUseTheServerEnforcedEndpoints() = runBlocking {
+        sessionToken = "primary-admin-token"
+        server.enqueue(MockResponse().setResponseCode(200).setBody("[]"))
+        server.enqueue(MockResponse().setResponseCode(201).setBody("""{"admin_message":{"sender":"admin"},"assistant_message":{"sender":"annie"}}"""))
+        server.enqueue(MockResponse().setResponseCode(201).setBody("""{"sent":true,"private_message":{"sender":"annie"}}"""))
+
+        withContext(Dispatchers.IO) {
+            api.anniePrivateMessages()
+            api.sendAnniePrivateMessage("Summarise today's sales.")
+            api.sendAnnieMemoToTeam("TEAM MEMO\n\nPlease review the new shipping process.")
+        }
+
+        val read = server.takeRequest()
+        assertEquals("GET", read.method)
+        assertEquals("/api/v1/annie/private-chat", read.path)
+        assertEquals("Bearer primary-admin-token", read.getHeader("Authorization"))
+        val privateSend = server.takeRequest()
+        assertEquals("POST", privateSend.method)
+        assertEquals("/api/v1/annie/private-chat", privateSend.path)
+        assertEquals("Summarise today's sales.", JSONObject(privateSend.body.readUtf8()).getString("content"))
+        val teamMemo = server.takeRequest()
+        assertEquals("POST", teamMemo.method)
+        assertEquals("/api/v1/annie/private-chat/send-to-team", teamMemo.path)
+        assertTrue(JSONObject(teamMemo.body.readUtf8()).getString("content").contains("TEAM MEMO"))
+    }
+
+    @Test
+    fun privateAnnieAccessDenialRemainsServerAuthoritative() = runBlocking {
+        sessionToken = "ordinary-staff-token"
+        server.enqueue(MockResponse().setResponseCode(403).setBody("""{"error":"Primary administrator access required."}"""))
+        val failure = runCatching { withContext(Dispatchers.IO) { api.anniePrivateMessages() } }.exceptionOrNull()
+        assertTrue(failure is ApiException)
+        assertEquals(403, (failure as ApiException).statusCode)
+        assertEquals("Primary administrator access required.", failure.message)
+    }
+
 }
