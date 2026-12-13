@@ -167,6 +167,12 @@ internal class OmaApi(
         .readTimeout(30, java.util.concurrent.TimeUnit.SECONDS)
         .writeTimeout(30, java.util.concurrent.TimeUnit.SECONDS)
         .build()
+    // Receipt rendering can wake the free production service from sleep.
+    // Keep the longer wait isolated to binary receipt downloads only.
+    private val receiptDownloadClient = client.newBuilder()
+        .readTimeout(90, java.util.concurrent.TimeUnit.SECONDS)
+        .callTimeout(95, java.util.concurrent.TimeUnit.SECONDS)
+        .build()
     private val jsonType = "application/json; charset=utf-8".toMediaType()
 
     private fun buildRequest(path: String, method: String, body: JSONObject?, auth: Boolean): okhttp3.Request {
@@ -236,7 +242,7 @@ internal class OmaApi(
     }
 
     private fun downloadBytes(path: String): ByteArray {
-        client.newCall(buildRequest(path, "GET", null, true)).execute().use { response ->
+        receiptDownloadClient.newCall(buildRequest(path, "GET", null, true)).execute().use { response ->
             val bytes = response.body?.bytes() ?: ByteArray(0)
             if(!response.isSuccessful) {
                 if(response.code == 401) sessionClearer()
@@ -323,6 +329,10 @@ internal class OmaApi(
     fun saleDetail(id: Int) = request("/v1/sales/$id")
 
     fun saleReceiptPdf(id: Int): ByteArray = downloadBytes("/v1/sales/$id/receipt.pdf")
+    fun saleReceiptImage(id: Int, format: String): ByteArray {
+        require(format == "png" || format == "jpg") { "Unsupported receipt image format." }
+        return downloadBytes("/v1/sales/$id/receipt.$format")
+    }
     fun paymentReceiptPng(saleId: Int, paymentId: Int): ByteArray =
         downloadBytes("/v1/sales/$saleId/payments/$paymentId/receipt.png")
 
