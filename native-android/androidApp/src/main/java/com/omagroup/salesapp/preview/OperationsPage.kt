@@ -26,7 +26,10 @@ internal fun OperationsPage(
     user: JSONObject,
     runTask: (String?, suspend () -> Unit) -> Unit,
     initialSection: String? = null,
-    initialBatchID: Int? = null
+    initialBatchID: Int? = null,
+    onReports: () -> Unit,
+    onSettings: () -> Unit,
+    onStaff: () -> Unit
 ) {
     var section by remember { mutableStateOf(initialSection ?: "chat") }
     LaunchedEffect(initialSection) {
@@ -40,14 +43,14 @@ internal fun OperationsPage(
             fontWeight = FontWeight.Bold
         )
         Text(
-            "Team communication, device sync and assistant resources.",
+            "Team communication, device sync, assistant resources and administration.",
             modifier = Modifier.padding(horizontal = 16.dp),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             style = MaterialTheme.typography.bodySmall
         )
         Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(2.dp)
         ) {
             listOf("chat" to "Team chat", "offline" to "Offline sync", "resources" to "Annie resources").forEach { (key, label) ->
                 TextButton(onClick = { section = key }) {
@@ -58,6 +61,14 @@ internal fun OperationsPage(
                     )
                 }
             }
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            TextButton(onClick = onReports) { Text("Reports") }
+            TextButton(onClick = onSettings) { Text("Settings") }
+            if (user.optBoolean("is_admin")) TextButton(onClick = onStaff) { Text("Staff") }
         }
         when (section) {
             "offline" -> OfflineSyncPage(api, user, runTask)
