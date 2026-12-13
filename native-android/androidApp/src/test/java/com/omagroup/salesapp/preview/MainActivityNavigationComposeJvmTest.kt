@@ -204,20 +204,18 @@ class MainActivityNavigationComposeJvmTest {
             "Reports screen did not request the sales report. Requests observed: ${requestPaths.joinToString()}",
             requestPaths.any { it.contains("/v1/reports/sales") }
         )
-        // The mock server records a request before its response is parsed by
-        // the screen. Wait for the report metric to be composed before scrolling
-        // to it; otherwise this races the asynchronous report load.
+        // The request is recorded before its response is parsed. The report
+        // metrics are below the date-range card in a LazyColumn and may not be
+        // composed until the list is scrolled to them.
         composeRule.waitUntil(timeoutMillis = 10_000) {
-            composeRule.onAllNodesWithText("Sales subtotal").fetchSemanticsNodes().isNotEmpty() ||
-                composeRule.onAllNodesWithTag("reports_error").fetchSemanticsNodes().isNotEmpty()
+            composeRule.onAllNodesWithTag("reports_error").fetchSemanticsNodes().isNotEmpty() ||
+                requestPaths.count { it.contains("/v1/reports/sales") } >= 2
         }
-        val reportError = composeRule.onAllNodesWithTag("reports_error").fetchSemanticsNodes()
-            .firstOrNull()?.config?.toString()
-        org.junit.Assert.assertTrue(
-            "Sales report did not render. Error: ${reportError ?: "none"}; requests: ${requestPaths.joinToString()}",
+        composeRule.onNodeWithTag("reports_list").performScrollToNode(hasText("Sales subtotal"))
+        composeRule.waitUntil(timeoutMillis = 10_000) {
             composeRule.onAllNodesWithText("Sales subtotal").fetchSemanticsNodes().isNotEmpty()
-        )
-        composeRule.onNodeWithText("Sales subtotal").performScrollTo().assertIsDisplayed()
+        }
+        composeRule.onNodeWithText("Sales subtotal").assertIsDisplayed()
     }
 
     @Test
