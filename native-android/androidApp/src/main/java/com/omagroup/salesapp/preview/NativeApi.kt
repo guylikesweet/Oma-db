@@ -306,9 +306,16 @@ internal class OmaApi(
     fun notificationDiagnostic() = request("/v1/notifications/diagnostic")
     // Device-token registration is an authenticated account setting, not a business mutation.
     // It remains permitted in production preview mode so opted-in staff can receive alerts.
-    fun registerPushDevice(token: String, platform: String = "android", channelVersion: String = "native-1") =
-        request("/v1/notifications/register-device", "POST", JSONObject()
-            .put("token", token).put("platform", platform).put("notification_channel_version", channelVersion))
+    fun registerPushDevice(
+        token: String,
+        platform: String = "android",
+        channelVersion: String = "native-1",
+        previousToken: String? = null,
+    ) = request("/v1/notifications/register-device", "POST", JSONObject()
+        .put("token", token)
+        .put("platform", platform)
+        .put("notification_channel_version", channelVersion)
+        .apply { if (!previousToken.isNullOrBlank() && previousToken != token) put("previous_token", previousToken) })
     fun unregisterPushDevice(token: String) =
         request("/v1/notifications/unregister-device", "POST", JSONObject().put("token", token))
     fun syncChanges(cursor: Long, limit: Int = 500) =
