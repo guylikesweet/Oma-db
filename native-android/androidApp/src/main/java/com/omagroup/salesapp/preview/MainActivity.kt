@@ -306,7 +306,7 @@ private fun OmaSalesNative(api: OmaApi, activity: FragmentActivity, darkTheme: B
                 ) { padding ->
                     Row(Modifier.fillMaxSize().padding(padding)) {
                         if(wideLayout) NavigationRail(containerColor = MaterialTheme.colorScheme.surface) {
-                            listOf(Page.HOME, Page.SALES, Page.PRODUCTS, Page.SHIPPING, Page.DELIVERIES, Page.OPERATIONS).forEach { item ->
+                            listOf(Page.HOME, Page.SALES, Page.CUSTOMERS, Page.PRODUCTS, Page.SHIPPING, Page.DELIVERIES, Page.OPERATIONS).forEach { item ->
                                 NavigationRailItem(
                                     modifier = Modifier.testTag("nav_${item.name.lowercase()}"),
                                     selected = page == item, onClick = { page = item },
