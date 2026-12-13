@@ -133,7 +133,7 @@ class NativePaymentApiContractJvmTest {
         server.enqueue(
             MockResponse().setResponseCode(400)
                 .setHeader("Content-Type", "application/json")
-                .setBody("""{"error":"Receipts are only issued for paid orders."}""")
+                .setBody("""{"error":"A receipt is available after the first verified payment is recorded."}""")
         )
         val failure = try {
             api.saleReceiptPdf(19)
@@ -142,7 +142,7 @@ class NativePaymentApiContractJvmTest {
             error
         }
         assertEquals(400, failure.statusCode)
-        assertEquals("Receipts are only issued for paid orders.", failure.message)
+        assertEquals("A receipt is available after the first verified payment is recorded.", failure.message)
         assertEquals("/api/v1/sales/19/receipt.pdf", server.takeRequest().path)
     }
 
