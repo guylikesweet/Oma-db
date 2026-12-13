@@ -235,10 +235,29 @@ internal fun TeamChatPage(
                 val isMine = senderId == currentUserId
                 val isBot = message.optBoolean("sender_is_bot")
                 val deleted = message.optBoolean("deleted")
-                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = if (isMine) Arrangement.End else Arrangement.Start
+                ) {
+                    Card(
+                        modifier = Modifier.fillMaxWidth(0.94f),
+                        shape = RoundedCornerShape(
+                            topStart = 18.dp,
+                            topEnd = 18.dp,
+                            bottomEnd = if (isMine) 5.dp else 18.dp,
+                            bottomStart = if (isMine) 18.dp else 5.dp
+                        ),
+                        colors = CardDefaults.cardColors(
+                            containerColor = when {
+                                isMine -> MaterialTheme.colorScheme.primaryContainer
+                                isBot -> MaterialTheme.colorScheme.secondaryContainer
+                                else -> MaterialTheme.colorScheme.surface
+                            }
+                        )
+                    ) {
                     Column(
-                        Modifier.fillMaxWidth().padding(11.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                        Modifier.fillMaxWidth().padding(horizontal = 13.dp, vertical = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text(
@@ -248,11 +267,17 @@ internal fun TeamChatPage(
                                 fontSize = 12.sp
                             )
                             val senderRole = message.optString("sender_role")
-                            if (senderRole.isNotBlank() || message.optBoolean("sender_is_admin")) {
+                                .ifBlank { if (isMine) user.optString("role") else "" }
+                            val senderIsAdmin = message.optBoolean("sender_is_admin") ||
+                                (isMine && user.optBoolean("is_admin")) ||
+                                senderRole.equals("admin", true)
+                            val senderIsPrimaryAdmin = message.optBoolean("sender_is_primary_admin") ||
+                                (isMine && user.optBoolean("is_primary_admin"))
+                            if (senderRole.isNotBlank() || senderIsAdmin || senderIsPrimaryAdmin) {
                                 UserRoleBadge(
-                                    role = senderRole.ifBlank { "admin" },
-                                    isAdmin = message.optBoolean("sender_is_admin") || senderRole.equals("admin", true),
-                                    isPrimaryAdmin = message.optBoolean("sender_is_primary_admin")
+                                    role = senderRole,
+                                    isAdmin = senderIsAdmin,
+                                    isPrimaryAdmin = senderIsPrimaryAdmin
                                 )
                             }
                             if (message.optBoolean("edited")) {
@@ -338,6 +363,7 @@ internal fun TeamChatPage(
                                 TextButton(onClick = { editingId = null; editingText = "" }) { Text("Cancel") }
                             }
                         }
+                    }
                     }
                 }
             }
