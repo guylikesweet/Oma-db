@@ -11,7 +11,7 @@
 - Keep the six compact navigation destinations within the mobile bottom bar: Overview, Sales, Products, Shipping, Deliveries, and More.
 - Make the More workspace the home for Team Chat, Offline Sync, and Annie resource downloads, with direct access to Reports, Settings, and (for administrators) Staff.
 - Route shipment/batch notifications directly to Shipping, delivery notifications directly to Deliveries, and chat notifications to More → Team Chat.
-- Add a floating Team Chat shortcut over the authenticated workspace. Scrolling retracts it to a small edge-positioned chat control; tapping that control restores the full shortcut, and tapping the full shortcut opens Team Chat.
+- Add a floating Team Chat shortcut over the authenticated workspace. Scrolling retracts it to a small edge-positioned chat control; tapping that control restores the full shortcut, and tapping either the restored shortcut or the full shortcut opens Team Chat in a dismissible floating conversation bubble.
 - Preserve the app's native package identity and the Stage 2 Oma brand system.
 
 ## Existing capabilities deliberately preserved
