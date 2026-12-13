@@ -3,7 +3,11 @@ package com.omagroup.salesapp.preview
 import android.graphics.BitmapFactory
 import android.util.Base64
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Shapes
+import androidx.compose.material3.Typography
 import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
@@ -12,10 +16,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.produceState
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
@@ -43,7 +49,24 @@ internal object NativeBrandPalette {
 internal object OmaDesignTokens {
     val cardShape = RoundedCornerShape(20.dp)
     val navigationIconShape = RoundedCornerShape(12.dp)
+    val fieldShape = RoundedCornerShape(14.dp)
 }
+
+private val OmaTypography = Typography(
+    headlineLarge = TextStyle(fontSize = 30.sp, lineHeight = 36.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.4).sp),
+    headlineMedium = TextStyle(fontSize = 25.sp, lineHeight = 31.sp, fontWeight = FontWeight.Bold),
+    titleLarge = TextStyle(fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.SemiBold),
+    titleMedium = TextStyle(fontSize = 16.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold),
+    bodyLarge = TextStyle(fontSize = 15.sp, lineHeight = 22.sp),
+    bodyMedium = TextStyle(fontSize = 14.sp, lineHeight = 20.sp),
+    labelLarge = TextStyle(fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold)
+)
+
+private val OmaShapes = Shapes(
+    small = RoundedCornerShape(12.dp),
+    medium = RoundedCornerShape(18.dp),
+    large = RoundedCornerShape(24.dp)
+)
 
 /** Shared light/dark theme applied to every native destination. */
 @Composable
@@ -69,7 +92,12 @@ internal fun OmaTheme(darkTheme: Boolean, content: @Composable () -> Unit) {
         surfaceVariant = Color(NativeBrandPalette.SURFACE_VARIANT_LIGHT),
         outlineVariant = Color(NativeBrandPalette.OUTLINE_LIGHT)
     )
-    MaterialTheme(colorScheme = scheme, content = content)
+    MaterialTheme(
+        colorScheme = scheme,
+        typography = OmaTypography,
+        shapes = OmaShapes,
+        content = content
+    )
 }
 
 /**
@@ -99,20 +127,21 @@ internal fun OmaBrandLogo(
     }
 
     val image = logo.value
-    if (image != null) {
-        Image(
-            bitmap = image,
-            contentDescription = contentDescription,
-            modifier = modifier,
-            contentScale = ContentScale.Fit
-        )
-    } else {
-        Text(
-            text = "OmaBuy",
-            modifier = modifier,
-            color = MaterialTheme.colorScheme.primary,
-            fontSize = 24.sp,
-            fontWeight = FontWeight.ExtraBold
-        )
+    Box(modifier = modifier, contentAlignment = Alignment.Center) {
+        if (image != null) {
+            Image(
+                bitmap = image,
+                contentDescription = contentDescription,
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Fit
+            )
+        } else {
+            Text(
+                text = "OmaBuy",
+                color = MaterialTheme.colorScheme.primary,
+                fontSize = 24.sp,
+                fontWeight = FontWeight.ExtraBold
+            )
+        }
     }
 }
