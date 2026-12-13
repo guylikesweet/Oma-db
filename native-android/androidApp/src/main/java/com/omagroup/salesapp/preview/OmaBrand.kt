@@ -5,6 +5,11 @@ import android.util.Base64
 import androidx.compose.foundation.Image
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.Modifier
@@ -15,6 +20,57 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+
+/**
+ * Single source of truth for Oma's accessible interface palette.
+ * The supplied logo retains its original vivid orange and green; interactive
+ * text and controls use darker companion tones that meet WCAG AA contrast.
+ */
+internal object NativeBrandPalette {
+    const val PRIMARY: Int = -16749757                 // #FF006B43
+    const val DEEP_GREEN: Int = -16364235              // #FF064D35
+    const val ORANGE_ACCENT: Int = -42465              // #FFFF5A1F
+    const val INK: Int = -15194849                     // #FF18251F
+    const val CANVAS_LIGHT: Int = -525833              // #FFF7F9F7
+    const val SURFACE_VARIANT_LIGHT: Int = -1182994    // #FFEDF2EE
+    const val OUTLINE_LIGHT: Int = -2497572            // #FFD9E3DC
+    const val ORANGE_TEXT_LIGHT: Int = -4638720        // #FFB93800
+    const val ORANGE_TEXT_DARK: Int = -30123           // #FFFF8A55
+    const val MUTED_TEXT_LIGHT: Int = -11377830        // #FF52635A
+    const val DASHBOARD_LABEL_ON_GREEN: Int = -2689053 // #FFD6F7E3
+}
+
+internal object OmaDesignTokens {
+    val cardShape = RoundedCornerShape(20.dp)
+    val navigationIconShape = RoundedCornerShape(12.dp)
+}
+
+/** Shared light/dark theme applied to every native destination. */
+@Composable
+internal fun OmaTheme(darkTheme: Boolean, content: @Composable () -> Unit) {
+    val scheme = if (darkTheme) darkColorScheme(
+        primary = Color(0xFF78D5A7),
+        onPrimary = Color(0xFF003824),
+        secondary = Color(NativeBrandPalette.ORANGE_TEXT_DARK),
+        background = Color(0xFF101713),
+        surface = Color(0xFF18221C),
+        onSurface = Color(0xFFE5EEE8),
+        onSurfaceVariant = Color(0xFFB0BDB5),
+        surfaceVariant = Color(0xFF26352C),
+        outlineVariant = Color(0xFF405247)
+    ) else lightColorScheme(
+        primary = Color(NativeBrandPalette.PRIMARY),
+        onPrimary = Color.White,
+        secondary = Color(NativeBrandPalette.ORANGE_TEXT_LIGHT),
+        background = Color(NativeBrandPalette.CANVAS_LIGHT),
+        surface = Color.White,
+        onSurface = Color(NativeBrandPalette.INK),
+        onSurfaceVariant = Color(NativeBrandPalette.MUTED_TEXT_LIGHT),
+        surfaceVariant = Color(NativeBrandPalette.SURFACE_VARIANT_LIGHT),
+        outlineVariant = Color(NativeBrandPalette.OUTLINE_LIGHT)
+    )
+    MaterialTheme(colorScheme = scheme, content = content)
+}
 
 /**
  * Shared OmaSales brand treatment. The original long OmaBuy wordmark is kept
