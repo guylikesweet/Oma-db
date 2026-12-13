@@ -333,6 +333,34 @@ def test_outbox_routes_only_to_enabled_devices_and_preserves_deep_link_data(push
 
 
 
+
+def test_express_air_outbox_uses_the_shared_air_notification_channel(push_app, monkeypatch):
+    from firebase_admin import messaging
+
+    monkeypatch.setattr(push_notifications, "_firebase", lambda: object())
+    sent = []
+    monkeypatch.setattr(messaging, "send", lambda message, app=None: sent.append(message) or "accepted")
+
+    with push_app.app_context():
+        staff_id = _queue_staff_notification(push_app)
+        db.session.add(PushDevice(
+            user_id=staff_id, token="express-air-token", platform="android",
+            enabled=True, notification_channel_version="v3",
+        ))
+        row = NotificationOutbox.query.one()
+        row.data_json = {
+            "type": "batch_arrival",
+            "batch_id": "18",
+            "transport_mode": "air_express",
+        }
+        db.session.commit()
+
+        assert push_notifications.flush_outbox() == 1
+        assert len(sent) == 1
+        assert sent[0].android.notification.channel_id == "oma_arrival_air_v3"
+        assert sent[0].android.notification.tag == f"oma-outbox-{row.id}"
+
+
 def test_delivery_audit_update_is_enqueued_to_the_affected_staff_device(push_app):
     from app.services.annie import build_audit_update, post_annie_message
 
