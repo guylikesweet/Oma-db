@@ -6,6 +6,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.performClick
@@ -199,9 +200,16 @@ class MainActivityNavigationComposeJvmTest {
         // The mock server records a request before its response is parsed by
         // the screen. Wait for the report metric to be composed before scrolling
         // to it; otherwise this races the asynchronous report load.
-        composeRule.waitUntil(timeoutMillis = 10_000) {
-            composeRule.onAllNodesWithText("Sales subtotal").fetchSemanticsNodes().isNotEmpty()
-        }
+        val reportMetricLoaded = runCatching {
+            composeRule.waitUntil(timeoutMillis = 10_000) {
+                composeRule.onAllNodesWithText("Sales subtotal").fetchSemanticsNodes().isNotEmpty()
+            }
+        }.isSuccess
+        org.junit.Assert.assertTrue(
+            "Sales report did not render. Requests observed: ${requestPaths.joinToString()}\n" +
+                "Rendered Compose tree:\n${composeRule.onRoot().printToString()}",
+            reportMetricLoaded
+        )
         composeRule.onNodeWithText("Sales subtotal").performScrollTo().assertIsDisplayed()
     }
 
