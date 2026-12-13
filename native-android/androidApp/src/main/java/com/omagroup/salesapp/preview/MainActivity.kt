@@ -132,7 +132,6 @@ class MainActivity : FragmentActivity() {
     }
 }
 
-@Composable
 private data class CartLine(val productId: Int, val name: String, val quantity: Int, val unitPrice: Double, val variantNote: String)
 
 private enum class Page(val title: String) {
@@ -302,7 +301,7 @@ private fun OmaSalesNative(api: OmaApi, activity: FragmentActivity, darkTheme: B
                                     selected = page == item, onClick = { page = item },
                                     icon = { PageNavigationIcon(item, page == item) },
                                     label = { Text(item.title, fontSize = 10.sp) },
-                                    colors = NavigationBarItemDefaults.colors(
+                                    colors = NavigationRailItemDefaults.colors(
                                         selectedIconColor = MaterialTheme.colorScheme.primary,
                                         selectedTextColor = MaterialTheme.colorScheme.primary,
                                         indicatorColor = MaterialTheme.colorScheme.primaryContainer,
