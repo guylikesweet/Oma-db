@@ -780,7 +780,7 @@ private fun SalesPage(api: OmaApi, currentUser: JSONObject, runTask: (String?, s
                             }
                             if (saleType == "preorder") {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Checkbox(checked = line.sharedSpaceEligible, onCheckedChange = { checked -> cart[index] = line.copy(sharedSpaceEligible = checked) }, enabled = !saleInputLocked)
+                                    Checkbox(checked = line.sharedSpaceEligible, onCheckedChange = { checked -> cart[index] = line.copy(sharedSpaceEligible = checked) }, enabled = !saleInputLocked, modifier = Modifier.testTag("shared_space_eligible_$index"))
                                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                                         Text("Eligible for shared-space shipping discount", fontSize = 11.sp, fontWeight = FontWeight.Medium)
                                         Text("Tick only after manually confirming the item meets the 20% interior/usable-space rule. OmaSales does not measure packed CBM.", fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
