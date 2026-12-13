@@ -28,16 +28,28 @@ internal fun OperationsPage(
     initialSection: String? = null,
     initialBatchID: Int? = null
 ) {
-    var section by remember { mutableStateOf(initialSection ?: "shipping") }
+    var section by remember { mutableStateOf(initialSection ?: "chat") }
     LaunchedEffect(initialSection) {
         if (!initialSection.isNullOrBlank()) section = initialSection
     }
     Column(Modifier.fillMaxSize()) {
+        Text(
+            "More tools",
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.Bold
+        )
+        Text(
+            "Team communication, device sync and assistant resources.",
+            modifier = Modifier.padding(horizontal = 16.dp),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.bodySmall
+        )
         Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            listOf("shipping" to "Shipping", "delivery" to "Deliveries", "chat" to "Team chat", "offline" to "Offline", "resources" to "Resources").forEach { (key, label) ->
+            listOf("chat" to "Team chat", "offline" to "Offline sync", "resources" to "Annie resources").forEach { (key, label) ->
                 TextButton(onClick = { section = key }) {
                     Text(
                         if (section == key) "✓ $label" else label,
@@ -48,11 +60,9 @@ internal fun OperationsPage(
             }
         }
         when (section) {
-            "delivery" -> DeliveryPage(api, user, runTask)
-            "chat" -> TeamChatPage(api, user, runTask)
             "offline" -> OfflineSyncPage(api, user, runTask)
             "resources" -> AnnieResourcesPage(runTask)
-            else -> ShippingPage(api, user, runTask, initialBatchID)
+            else -> TeamChatPage(api, user, runTask)
         }
     }
 }
