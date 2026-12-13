@@ -139,7 +139,8 @@ class MainActivityNavigationComposeJvmTest {
             composeRule.onAllNodesWithText("Sale receipt").fetchSemanticsNodes().isNotEmpty()
         }
         composeRule.waitUntil(timeoutMillis = 5_000) {
-            requestPaths.any { it.endsWith("/v1/sales/91/receipt.pdf") }
+            requestPaths.any { it.endsWith("/v1/sales/91/receipt.pdf") } ||
+                composeRule.onAllNodesWithContentDescription("Receipt preparation error").fetchSemanticsNodes().isNotEmpty()
         }
         org.junit.Assert.assertTrue(
             "Receipt dialog opened but the PDF endpoint was not requested. Requests: ${requestPaths.joinToString()}",
