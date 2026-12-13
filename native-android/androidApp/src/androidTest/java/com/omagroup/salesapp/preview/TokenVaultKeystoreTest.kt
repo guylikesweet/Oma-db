@@ -89,6 +89,8 @@ class TokenVaultKeystoreTest {
         assertNull("Modified ciphertext must fail GCM authentication", TokenVault.read(context))
     }
 
+    // Recreating Context is a durability check, not a process-death test.
+    // The real process-stop/relaunch verification remains in final device acceptance.
     @Test
     fun committedEncryptedSessionAndOfflineValuesCanBeReadThroughRecreatedContext() {
         val token = "durable-session-secret-02"
