@@ -229,7 +229,11 @@ internal fun ReceiptDialog(
                         }
                     }
                     error != null -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(error!!, color = MaterialTheme.colorScheme.error)
+                        Text(
+                            error!!,
+                            Modifier.semantics { contentDescription = "Receipt preparation error" },
+                            color = MaterialTheme.colorScheme.error
+                        )
                         OutlinedButton(onClick = { retryKey++ }) { Text("Try again") }
                     }
                     format == ReceiptFormat.PDF -> Text(
