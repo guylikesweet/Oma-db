@@ -147,7 +147,7 @@ jobs:
           test -n "$AAPT"
           test -n "$APKSIGNER"
           BADGING="$("$AAPT" dump badging "$APK")"
-          grep -Fq "package: name='com.omagroup.salesapp'" <<< "$BADGING"
+          grep -Fq "package: name='com.omagroup.salesapp.native'" <<< "$BADGING"
           grep -Fq "sdkVersion:'34'" <<< "$BADGING"
           grep -Fq "targetSdkVersion:'36'" <<< "$BADGING"
           grep -Fq "versionCode='$OMA_VERSION_CODE'" <<< "$BADGING"
