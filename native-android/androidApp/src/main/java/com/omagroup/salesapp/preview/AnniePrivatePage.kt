@@ -95,8 +95,12 @@ internal fun AnniePrivatePage(api: OmaApi) {
     Column(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
             Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text("Annie · Private PA", fontWeight = FontWeight.Bold)
-                Text("Private to the primary admin. Team memos are only posted after you review and approve them.", style = MaterialTheme.typography.bodySmall)
+                Text("Annie · Private PA", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                Text(
+                    "Private to the primary admin. Team memos are only posted after you review and approve them.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                )
             }
         }
         if (error != null) Text(error!!, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)

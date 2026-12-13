@@ -1410,7 +1410,7 @@ internal fun SettingsPage(api: OmaApi, user: JSONObject, runTask: (String?, susp
         item {
             Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                 Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    if(profile?.optBoolean("has_profile_photo") == true) ProfilePhoto(api, user.optInt("id")) else Box(Modifier.size(54.dp).background(Color(0xFFE6EFE9), RoundedCornerShape(50)), contentAlignment = Alignment.Center) { Text(user.optString("username").take(1).uppercase(), color = DeepGreen, fontWeight = FontWeight.Bold) }
+                    if(profile?.optBoolean("has_profile_photo") == true) ProfilePhoto(api, user.optInt("id")) else Box(Modifier.size(54.dp).background(Color(0xFFE6EFE9), RoundedCornerShape(50)), contentAlignment = Alignment.Center) { Text(displayUsername(user.optString("username")).take(1), color = DeepGreen, fontWeight = FontWeight.Bold) }
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         UserIdentityLabel(
                             username = user.optString("username"),
