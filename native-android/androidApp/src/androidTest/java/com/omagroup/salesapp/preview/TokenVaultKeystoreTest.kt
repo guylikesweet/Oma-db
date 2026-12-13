@@ -58,7 +58,7 @@ class TokenVaultKeystoreTest {
         assertEquals("AES", key!!.algorithm)
 
         val keyInfo = SecretKeyFactory.getInstance(key.algorithm, "AndroidKeyStore")
-            .getKeySpec(key, KeyInfo::class.java)
+            .getKeySpec(key, KeyInfo::class.java) as KeyInfo
         assertEquals(KeyProperties.ORIGIN_GENERATED, keyInfo.origin)
         assertTrue(keyInfo.keySize >= 128)
         assertTrue(keyInfo.purposes and KeyProperties.PURPOSE_ENCRYPT != 0)
