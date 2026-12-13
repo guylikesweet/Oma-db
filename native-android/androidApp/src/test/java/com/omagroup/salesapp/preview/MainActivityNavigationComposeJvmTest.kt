@@ -111,8 +111,14 @@ class MainActivityNavigationComposeJvmTest {
         composeRule.waitUntil(timeoutMillis = 20_000) {
             composeRule.onAllNodesWithText("Your business, at a glance").fetchSemanticsNodes().isNotEmpty()
         }
-        composeRule.onNodeWithText("Ui.admin").assertIsDisplayed()
-        composeRule.onNodeWithContentDescription("ADMIN role badge").assertIsDisplayed()
+        org.junit.Assert.assertTrue(
+            "Capitalized username should appear in the authenticated header and dashboard",
+            composeRule.onAllNodesWithText("Ui.admin").fetchSemanticsNodes().size >= 2
+        )
+        org.junit.Assert.assertTrue(
+            "Admin badge should be present in both shared identity locations",
+            composeRule.onAllNodesWithContentDescription("ADMIN role badge").fetchSemanticsNodes().size >= 2
+        )
     }
 
     @Test
