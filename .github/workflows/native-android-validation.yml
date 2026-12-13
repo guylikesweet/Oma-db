@@ -5,6 +5,7 @@ on:
     paths:
       - "native-android/**"
       - ".github/workflows/native-android-validation.yml"
+      - "scripts/check_native_release_policy.py"
 
 permissions:
   contents: read
@@ -23,6 +24,8 @@ jobs:
         uses: actions/checkout@v4
         with:
           submodules: recursive
+      - name: Enforce native release and package safety policy
+        run: python3 scripts/check_native_release_policy.py
       - name: Set up Java 17
         uses: actions/setup-java@v4
         with:
