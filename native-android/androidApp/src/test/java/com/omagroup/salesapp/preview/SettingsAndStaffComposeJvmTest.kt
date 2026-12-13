@@ -124,10 +124,10 @@ class SettingsAndStaffComposeJvmTest {
         composeRule.onNodeWithText("Audit log").performClick()
         composeRule.onNodeWithText("Recent administrative activity").assertIsDisplayed()
         composeRule.onNodeWithText("Hide audit").performClick()
-        composeRule.onNodeWithTag("staff_list").performScrollToNode(hasText("sales-handler"))
+        composeRule.onNodeWithTag("staff_list").performScrollToNode(hasText("Sales-handler"))
         composeRule.waitUntil(timeoutMillis = 10_000) {
-            composeRule.onAllNodesWithText("sales-handler").fetchSemanticsNodes().isNotEmpty()
+            composeRule.onAllNodesWithText("Sales-handler").fetchSemanticsNodes().isNotEmpty()
         }
-        composeRule.onNodeWithText("sales-handler").assertIsDisplayed()
+        composeRule.onNodeWithText("Sales-handler").assertIsDisplayed()
     }
 }

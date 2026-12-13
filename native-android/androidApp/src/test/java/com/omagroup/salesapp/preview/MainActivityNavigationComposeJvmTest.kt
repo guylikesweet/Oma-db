@@ -155,7 +155,7 @@ class MainActivityNavigationComposeJvmTest {
         composeRule.waitUntil(timeoutMillis = 10_000) {
             composeRule.onAllNodesWithText("Staff accounts").fetchSemanticsNodes().isNotEmpty()
         }
-        composeRule.onNodeWithText("Sales-handler").assertIsDisplayed()
+        composeRule.onNodeWithText("Sales-handler").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithContentDescription("STAFF role badge").assertIsDisplayed()
     }
 
