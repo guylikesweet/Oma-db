@@ -50,6 +50,10 @@ internal object OmaDesignTokens {
     val cardShape = RoundedCornerShape(20.dp)
     val navigationIconShape = RoundedCornerShape(12.dp)
     val fieldShape = RoundedCornerShape(14.dp)
+    val screenPadding = 18.dp
+    val sectionSpacing = 14.dp
+    val controlMinHeight = 48.dp
+    val floatingActionInset = 20.dp
 }
 
 private val OmaTypography = Typography(
@@ -75,6 +79,10 @@ internal fun OmaTheme(darkTheme: Boolean, content: @Composable () -> Unit) {
         primary = Color(0xFF78D5A7),
         onPrimary = Color(0xFF003824),
         secondary = Color(NativeBrandPalette.ORANGE_TEXT_DARK),
+        secondaryContainer = Color(0xFF5A2D1C),
+        onSecondaryContainer = Color(0xFFFFDCCB),
+        primaryContainer = Color(0xFF174B35),
+        onPrimaryContainer = Color(0xFFD8F5E3),
         background = Color(0xFF101713),
         surface = Color(0xFF18221C),
         onSurface = Color(0xFFE5EEE8),
@@ -85,6 +93,10 @@ internal fun OmaTheme(darkTheme: Boolean, content: @Composable () -> Unit) {
         primary = Color(NativeBrandPalette.PRIMARY),
         onPrimary = Color.White,
         secondary = Color(NativeBrandPalette.ORANGE_TEXT_LIGHT),
+        secondaryContainer = Color(0xFFFFE8DD),
+        onSecondaryContainer = Color(0xFF762900),
+        primaryContainer = Color(0xFFDDF4E6),
+        onPrimaryContainer = Color(NativeBrandPalette.DEEP_GREEN),
         background = Color(NativeBrandPalette.CANVAS_LIGHT),
         surface = Color.White,
         onSurface = Color(NativeBrandPalette.INK),
