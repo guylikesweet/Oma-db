@@ -120,8 +120,37 @@ class MainActivityNavigationComposeJvmTest {
         composeRule.waitUntil(timeoutMillis = 20_000) {
             composeRule.onAllNodesWithText("Your business, at a glance").fetchSemanticsNodes().isNotEmpty()
         }
-        composeRule.onNodeWithContentDescription("Open Team Chat").assertIsDisplayed().performClick()
+        composeRule.onNodeWithContentDescription("Open Team Chat").assertIsDisplayed()
+        composeRule.onNodeWithText("Team Chat").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Open Team Chat").performClick()
         composeRule.onNodeWithText("Close").assertIsDisplayed()
+    }
+
+    @Test
+    fun settingsAndStaffPagesUseTheSharedUsernameAndRoleIdentity() {
+        composeRule.waitUntil(timeoutMillis = 20_000) {
+            composeRule.onAllNodesWithText("Your business, at a glance").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithTag("nav_operations").performClick()
+        composeRule.onNodeWithText("Settings").performClick()
+        composeRule.waitUntil(timeoutMillis = 10_000) {
+            composeRule.onAllNodesWithText("Workspace settings").fetchSemanticsNodes().isNotEmpty()
+        }
+        org.junit.Assert.assertTrue(
+            "Profile should use the capitalized username",
+            composeRule.onAllNodesWithText("Ui.admin").fetchSemanticsNodes().isNotEmpty()
+        )
+        org.junit.Assert.assertTrue(
+            "Profile should show the shared admin badge",
+            composeRule.onAllNodesWithContentDescription("ADMIN role badge").fetchSemanticsNodes().isNotEmpty()
+        )
+        composeRule.onNodeWithTag("nav_operations").performClick()
+        composeRule.onNodeWithText("Staff").performClick()
+        composeRule.waitUntil(timeoutMillis = 10_000) {
+            composeRule.onAllNodesWithText("Staff accounts").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText("Sales-handler").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("STAFF role badge").assertIsDisplayed()
     }
 
     @Test
