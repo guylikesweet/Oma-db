@@ -10,6 +10,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -81,11 +82,11 @@ class TokenVaultKeystoreTest {
         assertNotEquals("AES-GCM must use a fresh IV for each encryption", firstCiphertext, secondCiphertext)
         assertEquals(token, TokenVault.read(context))
 
-        val tamperedBytes = Base64.decode(secondCiphertext, Base64.NO_WRAP)
+        val tamperedBytes = Base64.decode(requireNotNull(secondCiphertext), Base64.NO_WRAP)
         tamperedBytes[tamperedBytes.lastIndex] = (tamperedBytes.last().toInt() xor 0x01).toByte()
         val tamperedCiphertext = Base64.encodeToString(tamperedBytes, Base64.NO_WRAP)
         preferences.edit().putString("access_token", tamperedCiphertext).commit()
-        assertEquals("Modified ciphertext must fail GCM authentication", null, TokenVault.read(context))
+        assertNull("Modified ciphertext must fail GCM authentication", TokenVault.read(context))
     }
 
     @Test
