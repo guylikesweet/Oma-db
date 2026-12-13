@@ -288,4 +288,26 @@ class NativeApiContractJvmTest {
         assertEquals("courier-delete-001", JSONObject(delete.body.readUtf8()).getString("operation_id"))
     }
 
+
+    @Test
+    fun clearTestDataRequiresExactServerConfirmationAndUsesAdminRoute() = runBlocking {
+        sessionToken = "admin-token"
+        server.enqueue(MockResponse().setResponseCode(200).setBody("""{"ok":true,"counts":{"Sales":3,"Sale Items":5}}"""))
+        withContext(Dispatchers.IO) { api.clearTestData("DELETE ALL TEST DATA") }
+        val request = server.takeRequest()
+        assertEquals("POST", request.method)
+        assertEquals("/api/v1/admin/clear-test-data", request.path)
+        assertEquals("Bearer admin-token", request.getHeader("Authorization"))
+        assertEquals("DELETE ALL TEST DATA", JSONObject(request.body.readUtf8()).getString("confirmation"))
+    }
+
+    @Test
+    fun clearTestDataServerDenialIsNotBypassedByClient() = runBlocking {
+        sessionToken = "staff-token"
+        server.enqueue(MockResponse().setResponseCode(403).setBody("""{"error":"Administrator access required."}"""))
+        val failure = runCatching { withContext(Dispatchers.IO) { api.clearTestData("DELETE ALL TEST DATA") } }.exceptionOrNull()
+        assertTrue(failure is ApiException)
+        assertEquals(403, (failure as ApiException).statusCode)
+    }
+
 }
