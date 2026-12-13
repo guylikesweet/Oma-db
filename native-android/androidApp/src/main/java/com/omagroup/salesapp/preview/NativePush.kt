@@ -26,9 +26,18 @@ internal object NativePushTokenRegistrar {
         } ?: return
         FirebaseMessaging.getInstance().token.addOnSuccessListener { token ->
             if (token.isNotBlank() && !TokenVault.read(context).isNullOrBlank()) {
-                TokenVault.saveSecureValueDurable(context, "push_fcm_token", token)
                 CoroutineScope(Dispatchers.IO).launch {
-                    runCatching { api.registerPushDevice(token, "android", "native-1") }
+                    val previousToken = TokenVault.readSecureValue(context, "push_fcm_token")
+                    val registered = runCatching {
+                        api.registerPushDevice(token, "android", "native-1", previousToken)
+                    }.isSuccess
+                    // Keep the old value until the server has atomically retired
+                    // it. A failed registration is retried on the next app start.
+                    if (registered) {
+                        runCatching {
+                            TokenVault.saveSecureValueDurable(context, "push_fcm_token", token)
+                        }
+                    }
                 }
             }
         }
@@ -36,8 +45,17 @@ internal object NativePushTokenRegistrar {
 
     fun registerRefreshedToken(context: Context, token: String) {
         if (token.isBlank() || TokenVault.read(context).isNullOrBlank()) return
-        TokenVault.saveSecureValueDurable(context, "push_fcm_token", token)
-        runCatching { OmaApi(context).registerPushDevice(token, "android", "native-1") }
+        CoroutineScope(Dispatchers.IO).launch {
+            val previousToken = TokenVault.readSecureValue(context, "push_fcm_token")
+            val registered = runCatching {
+                OmaApi(context).registerPushDevice(token, "android", "native-1", previousToken)
+            }.isSuccess
+            if (registered) {
+                runCatching {
+                    TokenVault.saveSecureValueDurable(context, "push_fcm_token", token)
+                }
+            }
+        }
     }
 
     private fun firebaseOptions(): FirebaseOptions? {
