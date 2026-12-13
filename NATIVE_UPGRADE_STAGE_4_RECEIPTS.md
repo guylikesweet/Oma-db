@@ -19,7 +19,7 @@ Bring the native sale-detail receipt experience to parity with the existing Flut
 - Printing uses the server-generated PDF bytes through Android PrintManager. The app opens the system print UI; actual printer availability and completion remain system/user controlled.
 - Receipt downloads use a dedicated 90-second read timeout / 95-second total call timeout, leaving ordinary API requests on their existing shorter timeout.
 - Loading progress is visible; a slow-server explanation appears after eight seconds; failed or ineligible requests display the server's error and offer retry.
-- Payment eligibility remains server-enforced. The client does not fabricate receipts or bypass paid/cancelled/refunded restrictions.
+- Payment eligibility remains server-enforced: a first verified payment must exist (unless the sale is already marked Paid); cancelled and refunded sales are refused. This preserves Pay Small Small receipts after a verified instalment. The client does not fabricate receipts or bypass these rules.
 
 ## Regression coverage
 
