@@ -26,7 +26,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.omagroup.salesapp"
+        applicationId = "com.omagroup.salesapp.native"
         minSdk = 34
         targetSdk = 36
         versionCode = omaVersionCode
