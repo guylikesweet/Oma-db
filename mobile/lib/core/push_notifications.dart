@@ -166,11 +166,16 @@ class OmaPushNotifications {
     Object? lastError;
     for (var attempt = 1; attempt <= 3; attempt++) {
       try {
+        final previousToken = await api.pushDeviceToken();
         final response = await api.registerPushDevice(
           token,
           platform,
           notificationChannelVersion: notificationChannelVersion,
+          previousToken: previousToken,
         );
+        // Persist only after the server accepts the replacement. If the
+        // request fails, the next startup can still retire the old token.
+        await api.savePushDeviceToken(token);
         debugPrint(
           'OmaPush: FCM device registered '
           '(platform=$platform, channel=${notificationChannelVersion ?? 'legacy'}, '
