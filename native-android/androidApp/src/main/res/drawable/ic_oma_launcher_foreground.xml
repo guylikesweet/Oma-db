@@ -4,13 +4,32 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
+    <!-- Oma's orange cart basket and handle -->
     <path
         android:fillColor="@android:color/transparent"
-        android:pathData="M54,16 A38,38 0 1,0 54,92 A38,38 0 1,0 54,16"
-        android:strokeColor="#FFFFFF"
-        android:strokeWidth="10"
+        android:pathData="M17,23 L27,23 L36,58 C37,62 40,64 44,64 L78,64 C82,64 85,61 86,57 L93,34 L31,34"
+        android:strokeColor="#F04A00"
+        android:strokeWidth="6.5"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:fillColor="@android:color/transparent"
+        android:pathData="M37,44 L89,44 M40,53 L86,53 M56,35 L53,63 M73,35 L70,63"
+        android:strokeColor="#F04A00"
+        android:strokeWidth="3.5"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <!-- Green lower rail and the two wheels echo the supplied OmaBuy mark. -->
+    <path
+        android:fillColor="@android:color/transparent"
+        android:pathData="M38,73 L84,73"
+        android:strokeColor="#10A878"
+        android:strokeWidth="6"
         android:strokeLineCap="round" />
     <path
-        android:fillColor="#F28A35"
-        android:pathData="M78,76 m-8,0 a8,8 0 1,0 16,0 a8,8 0 1,0 -16,0" />
+        android:fillColor="#10A878"
+        android:pathData="M47,85 m-6,0 a6,6 0 1,0 12,0 a6,6 0 1,0 -12,0" />
+    <path
+        android:fillColor="#10A878"
+        android:pathData="M78,85 m-6,0 a6,6 0 1,0 12,0 a6,6 0 1,0 -12,0" />
 </vector>
