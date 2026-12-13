@@ -16,7 +16,7 @@ val releaseKeyAlias = providers.environmentVariable("ANDROID_KEY_ALIAS").orNull
 val releaseKeyPassword = providers.environmentVariable("ANDROID_KEY_PASSWORD").orNull
 
 fun String.asBuildConfigString(): String =
-    "\\"\\" + replace("\\\\", "\\\\\\\\").replace("\\\"","\\\\\\\"") + "\\"\\""
+    "\"" + replace("\\\\", "\\\\\\\\").replace("\"", "\\\\\\"") + "\""
 
 android {
     ndkVersion = "27.0.12077973"
