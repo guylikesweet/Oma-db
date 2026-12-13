@@ -1,6 +1,6 @@
 # Native upgrade — Stage 3: operational navigation and workspaces
 
-**Status: implementation complete; automated validation pending.**  
+**Status: COMPLETE — implementation and automated validation passed.**  
 **Branch:** `native-android-migration`  
 **Stage 2 base:** `8e2cd6b7143b9bd949435e22ab6f29ced4c84637`
 
@@ -26,6 +26,12 @@ No new client-side shipping or delivery pricing rules were introduced. The Flask
 - New route test opens Shipping and Deliveries independently and checks the More workspace plus its Reports/Settings/Staff access.
 - New floating Team Chat test checks that the shortcut opens More → Team Chat.
 - Existing authenticated dashboard, product, sales, and reports navigation regression remains in place.
+
+## Validation evidence
+
+- Native Android validation: [run 49104445304](https://github.com/guylikesweet/Oma-db/actions/runs/49104445304) — **success**. Shared and Android unit tests passed; Compose/API instrumentation test sources compiled.
+- Full CI: [run 49104445308](https://github.com/guylikesweet/Oma-db/actions/runs/49104445308) — **success**. Backend, Flutter/mobile, and web-next jobs passed.
+- Both successful runs validated code commit `df5a57a830b5a31c8bd4cd3aeb9606d5ee1212f8`.
 
 ## Validation boundaries
 
