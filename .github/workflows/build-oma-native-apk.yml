@@ -123,6 +123,15 @@ jobs:
           gradle :shared:allTests --stacktrace
           gradle :androidApp:testDebugUnitTest -PomaApiBaseUrl="$OMA_API_BASE_URL" --stacktrace
 
+      - name: Upload Android unit-test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: native-release-unit-test-reports-${{ github.run_id }}
+          path: native-android/androidApp/build/reports/tests/testDebugUnitTest/
+          if-no-files-found: ignore
+          retention-days: 7
+
       - name: Compile instrumentation test sources (no emulator)
         working-directory: native-android
         run: gradle :androidApp:compileDebugAndroidTestSources -PomaApiBaseUrl="$OMA_API_BASE_URL" --stacktrace
