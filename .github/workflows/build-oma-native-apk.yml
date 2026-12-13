@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       version_code:
-        description: Android version code (must be greater than the installed app)
+        description: Version code for the separate native Android app
         required: true
         default: "32"
         type: string
@@ -147,7 +147,13 @@ jobs:
           test -n "$AAPT"
           test -n "$APKSIGNER"
           BADGING="$("$AAPT" dump badging "$APK")"
+          PACKAGE_LINE="$(grep -m1 '^package:' <<< "$BADGING")"
+          echo "Verified APK package metadata: $PACKAGE_LINE"
           grep -Fq "package: name='com.omagroup.salesapp.native'" <<< "$BADGING"
+          if grep -Fq "package: name='com.omagroup.salesapp'" <<< "$BADGING"; then
+            echo "::error::Native APK unexpectedly uses the Flutter app's package ID."
+            exit 1
+          fi
           grep -Fq "sdkVersion:'34'" <<< "$BADGING"
           grep -Fq "targetSdkVersion:'36'" <<< "$BADGING"
           grep -Fq "versionCode='$OMA_VERSION_CODE'" <<< "$BADGING"
