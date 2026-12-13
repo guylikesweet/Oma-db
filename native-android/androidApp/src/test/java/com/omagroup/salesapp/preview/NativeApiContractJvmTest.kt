@@ -128,7 +128,7 @@ class NativeApiContractJvmTest {
     fun saleCreationUsesStableCallerSuppliedIdempotencyKey() = runBlocking {
         sessionToken = "staff-token"
         server.enqueue(MockResponse().setResponseCode(201).setBody("""{"id":9,"order_id":"OMA-TEST"}"""))
-        val items = org.json.JSONArray().put(JSONObject().put("product_id", 4).put("qty", 2).put("unit_price", 2500))
+        val items = org.json.JSONArray().put(JSONObject().put("product_id", 4).put("qty", 2).put("unit_price", 2500).put("shared_space_eligible", true))
 
         withContext(Dispatchers.IO) {
             api.createSale("Test Customer", "08000000000", "Address", "Lagos", "Lagos", "", items, "Pending", "preorder", "stable-operation-123")
@@ -141,6 +141,7 @@ class NativeApiContractJvmTest {
         assertEquals("preorder", body.getString("sale_type"))
         assertEquals("Pending", body.getString("payment_status"))
         assertEquals(4, body.getJSONArray("items").getJSONObject(0).getInt("product_id"))
+        assertTrue(body.getJSONArray("items").getJSONObject(0).getBoolean("shared_space_eligible"))
     }
 
     @Test
