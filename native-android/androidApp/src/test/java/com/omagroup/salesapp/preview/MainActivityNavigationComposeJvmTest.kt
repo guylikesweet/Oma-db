@@ -207,7 +207,7 @@ class MainActivityNavigationComposeJvmTest {
         }.isSuccess
         org.junit.Assert.assertTrue(
             "Sales report did not render. Requests observed: ${requestPaths.joinToString()}\n" +
-                "Rendered Compose tree:\n${composeRule.onRoot().printToString()}",
+                "Rendered Compose tree:\n${composeRule.onRoot().fetchSemanticsNode().config.toString()}",
             reportMetricLoaded
         )
         composeRule.onNodeWithText("Sales subtotal").performScrollTo().assertIsDisplayed()
