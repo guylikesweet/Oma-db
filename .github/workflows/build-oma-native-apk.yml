@@ -39,9 +39,10 @@ jobs:
       ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
 
     steps:
-      - name: Checkout selected branch
+      - name: Checkout native Android migration branch
         uses: actions/checkout@v4
         with:
+          ref: native-android-migration
           submodules: recursive
 
       - name: Set up Java 17
@@ -97,6 +98,7 @@ jobs:
           if not data:
               raise SystemExit("Decoded release keystore is empty.")
           path = Path("native-android/androidApp/oma-release.jks")
+          path.parent.mkdir(parents=True, exist_ok=True)
           path.write_bytes(data)
           os.chmod(path, 0o600)
           PY
