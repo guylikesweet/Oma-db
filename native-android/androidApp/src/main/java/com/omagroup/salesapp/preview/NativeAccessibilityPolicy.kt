@@ -4,11 +4,22 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
 
+/**
+ * Central Oma visual tokens. The vivid orange/green are reserved for brand
+ * moments and accents; accessible darker tones are used for text and controls.
+ */
 internal object NativeBrandPalette {
-    const val ORANGE_TEXT_LIGHT: Int = -6667512
-    const val ORANGE_TEXT_DARK: Int = -19601
-    const val MUTED_TEXT_LIGHT: Int = -10523292
-    const val DASHBOARD_LABEL_ON_GREEN: Int = -2560542
+    const val PRIMARY: Int = -16749757                 // #006B43
+    const val DEEP_GREEN: Int = -16364235              // #064D35
+    const val ORANGE_ACCENT: Int = -42465              // #FF5A1F
+    const val INK: Int = -15194849                     // #18251F
+    const val CANVAS_LIGHT: Int = -525833              // #FFF7F9F7
+    const val SURFACE_VARIANT_LIGHT: Int = -1182994    // #FFEDF2EE
+    const val OUTLINE_LIGHT: Int = -2497572            // #FFD9E3DC
+    const val ORANGE_TEXT_LIGHT: Int = -4638720        // #FFB93800
+    const val ORANGE_TEXT_DARK: Int = -30123           // #FFFF8A55
+    const val MUTED_TEXT_LIGHT: Int = -11377830        // #FF52635A
+    const val DASHBOARD_LABEL_ON_GREEN: Int = -2689053 // #FFD6F7E3
 }
 
 internal object NativeAccessibilityPolicy {
