@@ -171,7 +171,7 @@ internal fun ShippingPage(
                     fontSize = 11.sp
                 )
                 Text("Sea: ${latestSeaRateLabel(seaRates)}", fontWeight = FontWeight.SemiBold)
-                Text("Normal & Sensitive Air: ${latestAirRateLabel(airRates, "normal")}")
+                Text("Normal Air: ${latestAirRateLabel(airRates, "normal")}")
                 Text("Express Air: ${latestAirRateLabel(airRates, "express")}")
                 if (isAdmin) {
                     OutlinedTextField(
@@ -203,7 +203,7 @@ internal fun ShippingPage(
                     OutlinedTextField(
                         value = normalAirRateInput,
                         onValueChange = { normalAirRateInput = it.filter { ch -> ch.isDigit() || ch == '.' } },
-                        label = { Text("Normal & Sensitive Air rate (₦ per volumetric kg)") },
+                        label = { Text("Normal Air rate (₦ per volumetric kg)") },
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true,
                         enabled = api.writesAllowed()
@@ -211,7 +211,7 @@ internal fun ShippingPage(
                     Button(
                         onClick = {
                             val op = operationIds["normal-air-rate"] ?: UUID.randomUUID().toString().also { operationIds["normal-air-rate"] = it }
-                            runTask("Normal & Sensitive Air rate saved") {
+                            runTask("Normal Air rate saved") {
                                 try {
                                     withContext(Dispatchers.IO) { api.createMonthlyAirRate("normal", normalAirRateInput, op) }
                                     operationIds.remove("normal-air-rate")
@@ -224,7 +224,7 @@ internal fun ShippingPage(
                         },
                         enabled = api.writesAllowed() && normalAirRateInput.toBigDecimalOrNull()?.let { it >= BigDecimal.ZERO } == true,
                         modifier = Modifier.fillMaxWidth()
-                    ) { Text("Save Normal & Sensitive Air rate") }
+                    ) { Text("Save Normal Air rate") }
 
                     OutlinedTextField(
                         value = expressAirRateInput,
@@ -255,7 +255,7 @@ internal fun ShippingPage(
                     Text("Rate changes are restricted to administrators.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
                 }
                 Text(
-                    "Normal and Sensitive shipments share one air rate. Express Air has its own rate.",
+                    "Normal Air shipments use the standard air rate. Express Air has its own rate.",
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontSize = 10.sp
                 )
@@ -288,7 +288,7 @@ internal fun ShippingPage(
                 )
                 Text("Transport mode", fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    listOf("sea" to "Sea", "air" to "Normal & Sensitive Air", "air_express" to "Express Air").forEach { (key, label) ->
+                    listOf("sea" to "Sea", "air" to "Normal Air", "air_express" to "Express Air").forEach { (key, label) ->
                         TextButton(onClick = { transportMode = key }, enabled = api.writesAllowed()) {
                             Text(if (transportMode == key) "✓ $label" else label, fontSize = 10.sp)
                         }
@@ -611,7 +611,7 @@ private fun latestAirRateLabel(rates: JSONArray, type: String): String {
 }
 
 private fun shippingModeLabel(mode: String): String = when (mode) {
-    "air" -> "Normal & Sensitive Air"
+    "air" -> "Normal Air"
     "air_express" -> "Express Air"
     else -> "Sea"
 }
