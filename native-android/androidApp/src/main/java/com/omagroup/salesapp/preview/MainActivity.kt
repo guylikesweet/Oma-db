@@ -226,7 +226,7 @@ private fun OmaSalesNative(api: OmaApi, activity: FragmentActivity, darkTheme: B
         scope.launch {
             loading = true; error = null; notice = null
             try { task(); notice = success }
-            catch (e: Exception) { error = e.message ?: "Something went wrong." }
+            catch (e: Exception) { error = NativeNetworkErrorPolicy.message(e) ?: e.message ?: "Something went wrong." }
             finally { loading = false }
         }
     }
