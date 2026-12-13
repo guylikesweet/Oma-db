@@ -90,6 +90,65 @@ def test_register_push_device_is_authenticated_and_updates_token_owner(push_app)
     assert removed_platform.get_json()["error"] == "Unsupported notification platform."
 
 
+
+def test_fcm_token_rotation_replaces_only_the_authenticated_devices_old_token(push_app):
+    client = push_app.test_client()
+    headers = {"Authorization": "Bearer push-staff-token"}
+
+    first = client.post(
+        "/api/v1/notifications/register-device",
+        json={"token": "old-rotating-token", "platform": "android", "notification_channel_version": "native-1"},
+        headers=headers,
+    )
+    assert first.status_code == 200
+
+    rotated = client.post(
+        "/api/v1/notifications/register-device",
+        json={
+            "token": "new-rotated-token",
+            "previous_token": "old-rotating-token",
+            "platform": "android",
+            "notification_channel_version": "native-1",
+        },
+        headers=headers,
+    )
+    assert rotated.status_code == 200
+
+    with push_app.app_context():
+        devices = PushDevice.query.all()
+        assert len(devices) == 1
+        assert devices[0].token == "new-rotated-token"
+        assert devices[0].enabled is True
+        assert devices[0].platform == "android"
+
+
+def test_fcm_rotation_does_not_disable_another_users_previous_token(push_app):
+    client = push_app.test_client()
+    staff_headers = {"Authorization": "Bearer push-staff-token"}
+    other_headers = {"Authorization": "Bearer push-other-token"}
+
+    client.post(
+        "/api/v1/notifications/register-device",
+        json={"token": "other-account-token", "platform": "android"},
+        headers=other_headers,
+    )
+    response = client.post(
+        "/api/v1/notifications/register-device",
+        json={
+            "token": "staff-new-token",
+            "previous_token": "other-account-token",
+            "platform": "android",
+        },
+        headers=staff_headers,
+    )
+    assert response.status_code == 200
+
+    with push_app.app_context():
+        other_device = PushDevice.query.filter_by(token="other-account-token").one()
+        staff_device = PushDevice.query.filter_by(token="staff-new-token").one()
+        assert other_device.enabled is True
+        assert staff_device.enabled is True
+
 def test_unregister_device_is_scoped_to_the_authenticated_owner(push_app):
     client = push_app.test_client()
     with push_app.app_context():
