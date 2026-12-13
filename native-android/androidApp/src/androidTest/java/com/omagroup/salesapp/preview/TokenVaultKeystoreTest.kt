@@ -3,6 +3,7 @@ package com.omagroup.salesapp.preview
 import android.content.Context
 import android.security.keystore.KeyInfo
 import android.security.keystore.KeyProperties
+import android.util.Base64
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.After
@@ -80,9 +81,10 @@ class TokenVaultKeystoreTest {
         assertNotEquals("AES-GCM must use a fresh IV for each encryption", firstCiphertext, secondCiphertext)
         assertEquals(token, TokenVault.read(context))
 
-        val tampered = secondCiphertext!!.toCharArray()
-        tampered[tampered.lastIndex] = if (tampered.last() == 'A') 'B' else 'A'
-        preferences.edit().putString("access_token", String(tampered)).commit()
+        val tamperedBytes = Base64.decode(secondCiphertext, Base64.NO_WRAP)
+        tamperedBytes[tamperedBytes.lastIndex] = (tamperedBytes.last().toInt() xor 0x01).toByte()
+        val tamperedCiphertext = Base64.encodeToString(tamperedBytes, Base64.NO_WRAP)
+        preferences.edit().putString("access_token", tamperedCiphertext).commit()
         assertEquals("Modified ciphertext must fail GCM authentication", null, TokenVault.read(context))
     }
 
