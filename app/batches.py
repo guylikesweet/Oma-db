@@ -53,7 +53,7 @@ def create_batch_route():
 def batch_detail(batch_id):
     batch = ShipmentBatch.query.get_or_404(batch_id)
     reminders_available_at = (
-        batch.created_at + timedelta(days=45) if batch.created_at else None
+        batch.created_at + timedelta(days=35) if batch.created_at else None
     )
     reminders_available = bool(
         batch.status == ShipmentBatch.STATUS_IN_TRANSIT
