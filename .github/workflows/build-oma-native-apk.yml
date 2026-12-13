@@ -45,6 +45,15 @@ jobs:
           ref: native-android-migration
           submodules: recursive
 
+      - name: Verify native Android source checkout
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f native-android/settings.gradle.kts
+          test -f native-android/androidApp/build.gradle.kts
+          test -f native-android/shared/build.gradle.kts
+          echo "Native Android migration source is present."
+
       - name: Set up Java 17
         uses: actions/setup-java@v4
         with:
@@ -94,7 +103,8 @@ jobs:
           python3 - <<'PY'
           import base64, os
           from pathlib import Path
-          data = base64.b64decode(os.environ["ANDROID_KEYSTORE_BASE64"], validate=True)
+          encoded = "".join(os.environ["ANDROID_KEYSTORE_BASE64"].split())
+          data = base64.b64decode(encoded, validate=True)
           if not data:
               raise SystemExit("Decoded release keystore is empty.")
           path = Path("native-android/androidApp/oma-release.jks")
