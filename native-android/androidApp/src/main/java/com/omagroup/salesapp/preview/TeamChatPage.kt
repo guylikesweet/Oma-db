@@ -183,11 +183,9 @@ internal fun TeamChatPage(
         modifier = Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        Text("Team chat", fontSize = 22.sp, fontWeight = FontWeight.Bold)
-        Text(
-            "Staff conversations and @Annie business questions. Messages sync with the Oma team.",
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            fontSize = 11.sp
+        OmaPageHeader(
+            "Team chat",
+            "Staff conversations and @Annie business questions. Messages sync with the Oma team."
         )
         if (!canWrite) {
             Text(
