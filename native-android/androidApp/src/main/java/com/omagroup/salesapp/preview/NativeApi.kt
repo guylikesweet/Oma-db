@@ -311,7 +311,6 @@ internal class OmaApi(
     fun stockLog() = requestArray("/v1/stock-log")
     fun auditLog() = requestArray("/v1/audit?limit=100")
     fun notificationDiagnostic() = request("/v1/notifications/diagnostic")
-    fun clearTestDataInfo() = request("/v1/admin/clear-test-data")
     fun clearTestData(confirmation: String) = write("/v1/admin/clear-test-data", "POST", JSONObject().put("confirmation", confirmation))
     fun courierRates() = requestArray("/v1/courier-rates")
     fun createCourierRate(state: String, ratePerCbm: String, operationId: String) = write("/v1/courier-rates", "POST", JSONObject().put("state", state).put("rate_per_cbm", ratePerCbm).put("operation_id", operationId))
