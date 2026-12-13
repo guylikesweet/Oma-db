@@ -262,6 +262,8 @@ internal fun ShippingPage(
             }
         }
 
+        CourierRatesPanel(api, isAdmin, runTask)
+
         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
             Column(Modifier.fillMaxWidth().padding(15.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Create shipment batch", fontWeight = FontWeight.Bold, fontSize = 16.sp)
