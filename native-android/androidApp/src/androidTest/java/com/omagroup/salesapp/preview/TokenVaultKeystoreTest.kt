@@ -66,7 +66,28 @@ class TokenVaultKeystoreTest {
     }
 
     @Test
-    fun committedEncryptedSessionAndOfflineValuesCanBeReadThroughFreshContext() {
+    fun aesGcmUsesFreshIvAndRejectsCiphertextTampering() {
+        val token = "randomized-keystore-ciphertext"
+        TokenVault.save(context, token)
+        val preferences = context.getSharedPreferences("oma_secure_session", Context.MODE_PRIVATE)
+        val firstCiphertext = preferences.getString("access_token", null)
+
+        TokenVault.save(context, token)
+        val secondCiphertext = preferences.getString("access_token", null)
+
+        assertNotNull(firstCiphertext)
+        assertNotNull(secondCiphertext)
+        assertNotEquals("AES-GCM must use a fresh IV for each encryption", firstCiphertext, secondCiphertext)
+        assertEquals(token, TokenVault.read(context))
+
+        val tampered = secondCiphertext!!.toCharArray()
+        tampered[tampered.lastIndex] = if (tampered.last() == 'A') 'B' else 'A'
+        preferences.edit().putString("access_token", String(tampered)).commit()
+        assertEquals("Modified ciphertext must fail GCM authentication", null, TokenVault.read(context))
+    }
+
+    @Test
+    fun committedEncryptedSessionAndOfflineValuesCanBeReadThroughRecreatedContext() {
         val token = "durable-session-secret-02"
         val offlineValue = """{"owner_user_id":43,"cursor":918}"""
 
