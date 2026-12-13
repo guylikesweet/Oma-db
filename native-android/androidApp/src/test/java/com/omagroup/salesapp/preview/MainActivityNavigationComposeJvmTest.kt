@@ -43,6 +43,10 @@ class MainActivityNavigationComposeJvmTest {
                         """{"sales_today":12500,"profit_today":3200,"pending_shipments":2,"shipping_owed":4500,"low_stock_count":1,"batches_in_transit":3,"sync_exceptions":0,"sales_last_30_days":{"values":[1000,2500,3000]},"journey_counts":{"new":2,"packed":1}}"""
                     request.path?.contains("products") == true ->
                         """[{"id":11,"name":"Test product","sku":"SKU-11","stock":4,"selling_price":2500,"has_image":false,"length_cm":10,"width_cm":20,"height_cm":30,"actual_weight_kg":2,"cbm":0.006,"volumetric_kg":1.2,"supplier_cost":500,"inbound_shipping_cost":100,"cost":600,"markup_percent":40}]"""
+                    request.path == "/api/v1/sales/91/receipt.pdf" ->
+                        "server-generated-receipt-pdf"
+                    request.path == "/api/v1/sales/91" ->
+                        """{"id":91,"order_id":"TEST-ORDER-001","customer_name":"Ada Customer","customer_phone":"08000000000","customer_address":"Lagos","customer_city":"Lagos","customer_state":"Lagos","subtotal_amount":12500,"amount_paid":12500,"product_balance":0,"payment_status":"Paid","order_status":"New","items":[{"product_id":11,"qty":1,"unit_price":12500}]}"""
                     request.path?.contains("reports") == true ->
                         """{"totals":{"subtotal":12500,"estimated_shipping":0,"actual_shipping":0,"total":12500},"sales":[],"start_date":"2026-11-10","end_date":"2026-12-10"}"""
                     request.path?.contains("sales") == true ->
@@ -106,6 +110,27 @@ class MainActivityNavigationComposeJvmTest {
         }
         composeRule.onNodeWithContentDescription("Open Team Chat").assertIsDisplayed().performClick()
         composeRule.onNodeWithText("Close").assertIsDisplayed()
+    }
+
+    @Test
+    fun saleDetailsExposeReceiptActionsAndLoadServerGeneratedPrintPdf() {
+        composeRule.waitUntil(timeoutMillis = 20_000) {
+            composeRule.onAllNodesWithText("Your business, at a glance").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithTag("nav_sales").performClick()
+        composeRule.onNodeWithText("View order details").assertIsDisplayed().performClick()
+        composeRule.onNodeWithText("Order details").assertIsDisplayed()
+        composeRule.onNodeWithText("Print receipt").assertIsDisplayed().performClick()
+        composeRule.waitUntil(timeoutMillis = 10_000) {
+            composeRule.onAllNodesWithText("Your server-generated PDF receipt is ready. It uses the same verified receipt details as the photo versions.")
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithContentDescription("Print receipt").assertIsDisplayed()
+        composeRule.onNodeWithText("Share").assertIsDisplayed()
+        org.junit.Assert.assertTrue(
+            "Receipt PDF endpoint was not requested. Requests: ${requestPaths.joinToString()}",
+            requestPaths.any { it == "/api/v1/sales/91/receipt.pdf" }
+        )
     }
 
     @Test
