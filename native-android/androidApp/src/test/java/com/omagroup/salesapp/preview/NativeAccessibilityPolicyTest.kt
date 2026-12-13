@@ -5,20 +5,47 @@ import org.junit.Test
 
 class NativeAccessibilityPolicyTest {
     @Test
-    fun lightThemeTextColorsMeetWcagAaNormalTextContrast() {
+    fun lightBrandTextAndPrimaryColorsMeetWcagAaNormalTextContrast() {
         val white = 0xFFFFFFFF.toInt()
-        val canvas = 0xFFF5F8F6.toInt()
-        assertTrue(NativeAccessibilityPolicy.meetsNormalTextContrast(NativeBrandPalette.ORANGE_TEXT_LIGHT, white))
-        assertTrue(NativeAccessibilityPolicy.meetsNormalTextContrast(NativeBrandPalette.MUTED_TEXT_LIGHT, white))
-        assertTrue(NativeAccessibilityPolicy.meetsNormalTextContrast(NativeBrandPalette.MUTED_TEXT_LIGHT, canvas))
-        val green = 0xFF08734A.toInt()
-        assertTrue(NativeAccessibilityPolicy.meetsNormalTextContrast(NativeBrandPalette.DASHBOARD_LABEL_ON_GREEN, green))
+        val canvas = NativeBrandPalette.CANVAS_LIGHT
+        assertTrue(
+            "Oma primary green must remain readable on white",
+            NativeAccessibilityPolicy.meetsNormalTextContrast(NativeBrandPalette.PRIMARY, white)
+        )
+        assertTrue(
+            "Oma primary green must remain readable on the app canvas",
+            NativeAccessibilityPolicy.meetsNormalTextContrast(NativeBrandPalette.PRIMARY, canvas)
+        )
+        assertTrue(
+            "Oma orange text must remain readable on white",
+            NativeAccessibilityPolicy.meetsNormalTextContrast(NativeBrandPalette.ORANGE_TEXT_LIGHT, white)
+        )
+        assertTrue(
+            "Muted text must remain readable on white",
+            NativeAccessibilityPolicy.meetsNormalTextContrast(NativeBrandPalette.MUTED_TEXT_LIGHT, white)
+        )
+        assertTrue(
+            "Muted text must remain readable on the app canvas",
+            NativeAccessibilityPolicy.meetsNormalTextContrast(NativeBrandPalette.MUTED_TEXT_LIGHT, canvas)
+        )
+        assertTrue(
+            "Dashboard label must remain readable on the deep green hero",
+            NativeAccessibilityPolicy.meetsNormalTextContrast(
+                NativeBrandPalette.DASHBOARD_LABEL_ON_GREEN,
+                NativeBrandPalette.DEEP_GREEN
+            )
+        )
     }
 
     @Test
     fun darkThemeOrangeTextMeetsWcagAaNormalTextContrast() {
         val darkBackground = 0xFF101713.toInt()
-        assertTrue(NativeAccessibilityPolicy.meetsNormalTextContrast(NativeBrandPalette.ORANGE_TEXT_DARK, darkBackground))
+        assertTrue(
+            NativeAccessibilityPolicy.meetsNormalTextContrast(
+                NativeBrandPalette.ORANGE_TEXT_DARK,
+                darkBackground
+            )
+        )
     }
 
     @Test
