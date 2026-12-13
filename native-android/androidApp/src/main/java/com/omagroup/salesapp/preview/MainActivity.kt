@@ -14,6 +14,13 @@ import android.print.PrintAttributes
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.biometric.BiometricManager
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Assessment
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Inventory2
+import androidx.compose.material.icons.rounded.LocalShipping
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.ShoppingCart
 import androidx.biometric.BiometricPrompt
 import androidx.fragment.app.FragmentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -64,12 +71,12 @@ import android.util.Base64
 import org.json.JSONArray
 import org.json.JSONObject
 
-private val Green = Color(0xFF08734A)
-private val DeepGreen = Color(0xFF064D35)
-private val Orange = Color(0xFFF28A35)
-private val Ink = Color(0xFF18251F)
+private val Green = Color(NativeBrandPalette.PRIMARY)
+private val DeepGreen = Color(NativeBrandPalette.DEEP_GREEN)
+private val Orange = Color(NativeBrandPalette.ORANGE_ACCENT)
+private val Ink = Color(NativeBrandPalette.INK)
 private val Muted = Color(NativeBrandPalette.MUTED_TEXT_LIGHT)
-private val Canvas = Color(0xFFF5F8F6)
+private val Canvas = Color(NativeBrandPalette.CANVAS_LIGHT)
 
 class MainActivity : FragmentActivity() {
     private val pendingNotification = mutableStateOf<Bundle?>(null)
@@ -126,12 +133,25 @@ class MainActivity : FragmentActivity() {
 @Composable
 private fun OmaTheme(darkTheme: Boolean, content: @Composable () -> Unit) {
     val scheme = if(darkTheme) darkColorScheme(
-        primary = Color(0xFF78D5A7), onPrimary = Color(0xFF003824), secondary = Color(NativeBrandPalette.ORANGE_TEXT_DARK),
-        background = Color(0xFF101713), surface = Color(0xFF18221C), onSurface = Color(0xFFE5EEE8),
-        onSurfaceVariant = Color(0xFFB0BDB5)
+        primary = Color(0xFF78D5A7),
+        onPrimary = Color(0xFF003824),
+        secondary = Color(NativeBrandPalette.ORANGE_TEXT_DARK),
+        background = Color(0xFF101713),
+        surface = Color(0xFF18221C),
+        onSurface = Color(0xFFE5EEE8),
+        onSurfaceVariant = Color(0xFFB0BDB5),
+        surfaceVariant = Color(0xFF26352C),
+        outlineVariant = Color(0xFF405247)
     ) else lightColorScheme(
-        primary = Green, onPrimary = Color.White, secondary = Color(NativeBrandPalette.ORANGE_TEXT_LIGHT),
-        background = Canvas, surface = Color.White, onSurface = Ink, onSurfaceVariant = Muted
+        primary = Green,
+        onPrimary = Color.White,
+        secondary = Color(NativeBrandPalette.ORANGE_TEXT_LIGHT),
+        background = Canvas,
+        surface = Color.White,
+        onSurface = Ink,
+        onSurfaceVariant = Muted,
+        surfaceVariant = Color(NativeBrandPalette.SURFACE_VARIANT_LIGHT),
+        outlineVariant = Color(NativeBrandPalette.OUTLINE_LIGHT)
     )
     MaterialTheme(colorScheme = scheme, content = content)
 }
@@ -140,6 +160,26 @@ private data class CartLine(val productId: Int, val name: String, val quantity: 
 
 private enum class Page(val title: String) {
     HOME("Overview"), SALES("Sales"), PRODUCTS("Products"), OPERATIONS("Operations"), STAFF("Staff"), REPORTS("Reports"), SETTINGS("Settings")
+}
+
+@Composable
+private fun PageNavigationIcon(page: Page, selected: Boolean) {
+    val icon = when(page) {
+        Page.HOME -> Icons.Rounded.Home
+        Page.SALES -> Icons.Rounded.ShoppingCart
+        Page.PRODUCTS -> Icons.Rounded.Inventory2
+        Page.OPERATIONS -> Icons.Rounded.LocalShipping
+        Page.REPORTS -> Icons.Rounded.Assessment
+        Page.SETTINGS, Page.STAFF -> Icons.Rounded.Settings
+    }
+    val background = if(selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant
+    val tint = if(selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
+    Box(
+        Modifier.size(36.dp).clip(RoundedCornerShape(12.dp)).background(background),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(imageVector = icon, contentDescription = null, tint = tint, modifier = Modifier.size(22.dp))
+    }
 }
 
 @Composable
@@ -263,8 +303,15 @@ private fun OmaSalesNative(api: OmaApi, activity: FragmentActivity, darkTheme: B
                                 NavigationBarItem(
                                     modifier = Modifier.testTag("nav_${item.name.lowercase()}"),
                                     selected = page == item, onClick = { page = item },
-                                    icon = { Text(when(item) { Page.HOME -> "⌂"; Page.SALES -> "₦"; Page.PRODUCTS -> "▦"; Page.OPERATIONS -> "↗"; Page.REPORTS -> "▤"; else -> "•••" }, fontSize = 17.sp) },
-                                    label = { Text(item.title, fontSize = 10.sp) }
+                                    icon = { PageNavigationIcon(item, page == item) },
+                                    label = { Text(item.title, fontSize = 10.sp) },
+                                    colors = NavigationBarItemDefaults.colors(
+                                        selectedIconColor = MaterialTheme.colorScheme.primary,
+                                        selectedTextColor = MaterialTheme.colorScheme.primary,
+                                        indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                                        unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
                                 )
                             }
                         }
@@ -276,28 +323,52 @@ private fun OmaSalesNative(api: OmaApi, activity: FragmentActivity, darkTheme: B
                                 NavigationRailItem(
                                     modifier = Modifier.testTag("nav_${item.name.lowercase()}"),
                                     selected = page == item, onClick = { page = item },
-                                    icon = { Text(when(item) { Page.HOME -> "⌂"; Page.SALES -> "₦"; Page.PRODUCTS -> "▦"; Page.OPERATIONS -> "↗"; Page.REPORTS -> "▤"; else -> "•••" }, fontSize = 17.sp) },
-                                    label = { Text(item.title, fontSize = 10.sp) }
+                                    icon = { PageNavigationIcon(item, page == item) },
+                                    label = { Text(item.title, fontSize = 10.sp) },
+                                    colors = NavigationBarItemDefaults.colors(
+                                        selectedIconColor = MaterialTheme.colorScheme.primary,
+                                        selectedTextColor = MaterialTheme.colorScheme.primary,
+                                        indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                                        unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
                                 )
                             }
                         }
                         Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.TopCenter) {
                             Column(Modifier.fillMaxWidth().widthIn(max = 760.dp).fillMaxHeight()) {
                                 Row(
-                                    Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).padding(horizontal = 18.dp, vertical = 13.dp),
-                                    verticalAlignment = Alignment.CenterVertically
+                                    Modifier.fillMaxWidth()
+                                        .background(MaterialTheme.colorScheme.surface)
+                                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
-                                    Column(Modifier.weight(1f)) {
-                                        Text("OMA SALES", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Black, letterSpacing = 2.sp)
-                                        Text("${user?.optString("username")} · ${user?.optString("role")}", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+                                    OmaBrandLogo(
+                                        modifier = Modifier.width(116.dp).height(38.dp)
+                                    )
+                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        Text(
+                                            user?.optString("username").orEmpty(),
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            fontWeight = FontWeight.SemiBold,
+                                            fontSize = 12.sp,
+                                            maxLines = 1
+                                        )
+                                        Text(
+                                            user?.optString("role").orEmpty(),
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            fontSize = 10.sp,
+                                            maxLines = 1
+                                        )
                                     }
-                                    if (loading) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
+                                    if (loading) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
                                     TextButton(onClick = {
                                         runTask {
                                             io { api.logout() }
                                             user = null; tokenExists = false
                                         }
-                                    }) { Text("Sign out", color = MaterialTheme.colorScheme.primary) }
+                                    }) { Text("Sign out", color = MaterialTheme.colorScheme.primary, fontSize = 12.sp) }
                                 }
                                 if(!api.writesAllowed()) Text(
                                     "READ-ONLY PREVIEW · Production records are protected. Configure an approved API base URL before testing changes.",
@@ -363,29 +434,40 @@ internal fun LoginScreen(loading: Boolean, error: String?, biometricAvailable: B
 @Composable
 private fun NativeSplash() {
     Box(
-        Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFFFAFCFA), Color(0xFFE8F2EC)))),
+        Modifier.fillMaxSize().background(
+            Brush.verticalGradient(
+                listOf(Color(0xFFF7F9F7), Color(0xFFEAF2EC), Color(0xFFF7F9F7))
+            )
+        ),
         contentAlignment = Alignment.Center
     ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(15.dp)) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(18.dp)) {
             Brand()
-            Text("Business, in better motion.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
-            Box(Modifier.width(42.dp).height(3.dp).background(Orange, RoundedCornerShape(50)))
+            Text(
+                "Business, in better motion.",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Medium
+            )
+            Box(Modifier.width(52.dp).height(4.dp).background(Orange, RoundedCornerShape(50)))
         }
-        Text("OMA GROUP", Modifier.align(Alignment.BottomCenter).padding(bottom = 42.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 9.sp, letterSpacing = 2.sp)
+        Text(
+            "OMA GROUP",
+            Modifier.align(Alignment.BottomCenter).padding(bottom = 42.dp),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            fontSize = 10.sp,
+            letterSpacing = 2.2.sp,
+            fontWeight = FontWeight.SemiBold
+        )
     }
 }
 
 @Composable
 private fun Brand() {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(11.dp)) {
-        Box(Modifier.size(48.dp).background(Brush.linearGradient(listOf(Green, DeepGreen)), RoundedCornerShape(15.dp)), contentAlignment = Alignment.Center) {
-            Text("O", color = Color.White, fontSize = 29.sp, fontWeight = FontWeight.Black)
-        }
-        Column {
-            Text("OMA", fontSize = 22.sp, fontWeight = FontWeight.Black, color = DeepGreen, letterSpacing = 2.sp)
-            Text("SALES", fontSize = 10.sp, color = MaterialTheme.colorScheme.secondary, fontWeight = FontWeight.Bold, letterSpacing = 3.sp)
-        }
-    }
+    OmaBrandLogo(
+        modifier = Modifier.width(236.dp).height(78.dp),
+        contentDescription = "OmaBuy company logo"
+    )
 }
 
 @Composable
@@ -1587,10 +1669,15 @@ private fun ProductPhoto(api: OmaApi, productId: Int) {
 
 @Composable
 private fun Metric(label: String, value: String, modifier: Modifier = Modifier) {
-    Card(modifier, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), shape = RoundedCornerShape(18.dp)) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
-            Text(value, color = MaterialTheme.colorScheme.onSurface, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+    Card(
+        modifier,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        shape = RoundedCornerShape(20.dp),
+        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+    ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+            Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+            Text(value, color = MaterialTheme.colorScheme.onSurface, fontSize = 20.sp, fontWeight = FontWeight.Bold)
         }
     }
 }
