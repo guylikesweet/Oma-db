@@ -674,7 +674,7 @@ private fun SalesPage(api: OmaApi, currentUser: JSONObject, runTask: (String?, s
         .distinctBy { it.optString("customer_phone").ifBlank { it.optString("customer_name") } }
     val retryLocked = pendingSaleOperationId != null && !creatingSale
     val saleInputLocked = pendingSaleOperationId != null
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    LazyColumn(Modifier.fillMaxSize().testTag("sales_list"), contentPadding = PaddingValues(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) { Text("Sales", fontSize = 25.sp, fontWeight = FontWeight.Bold); Text("Orders and recent transactions", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp) }
