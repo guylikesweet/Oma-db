@@ -17,6 +17,8 @@ import androidx.biometric.BiometricManager
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Assessment
 import androidx.compose.material.icons.rounded.Payments
+import androidx.compose.material.icons.rounded.Print
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.SyncProblem
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Inventory2
@@ -614,6 +616,7 @@ private fun SalesPage(api: OmaApi, currentUser: JSONObject, runTask: (String?, s
     var saleType by remember { mutableStateOf("preorder") }
     var selectedSale by remember { mutableStateOf<JSONObject?>(null) }
     var selectedJourney by remember { mutableStateOf<JSONObject?>(null) }
+    var receiptRequest by remember { mutableStateOf<Pair<JSONObject, String>?>(null) }
     val cart = remember { mutableStateListOf<CartLine>() }
     var searchQuery by remember { mutableStateOf("") }
     var salesLoaded by remember { mutableStateOf(false) }
@@ -840,6 +843,22 @@ private fun SalesPage(api: OmaApi, currentUser: JSONObject, runTask: (String?, s
                         Text("Subtotal: " + naira(detail.optDouble("subtotal_amount")) + " · Paid: " + naira(detail.optDouble("amount_paid")), fontSize = 12.sp)
                         Text("Balance: " + naira(detail.optDouble("product_balance")), color = MaterialTheme.colorScheme.secondary, fontWeight = FontWeight.Bold)
                         Text("Payment: " + detail.optString("payment_status") + " · Order: " + detail.optString("order_status"), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            OutlinedButton(onClick = { receiptRequest = detail to "print" }, modifier = Modifier.weight(1f)) {
+                                Icon(Icons.Rounded.Print, contentDescription = null)
+                                Spacer(Modifier.width(6.dp))
+                                Text("Print receipt")
+                            }
+                            OutlinedButton(onClick = { receiptRequest = detail to "share" }, modifier = Modifier.weight(1f)) {
+                                Icon(Icons.Rounded.Share, contentDescription = null)
+                                Spacer(Modifier.width(6.dp))
+                                Text("Share receipt")
+                            }
+                        }
                         PaymentLedgerPanel(
                             api = api,
                             sale = detail,
@@ -934,6 +953,16 @@ private fun SalesPage(api: OmaApi, currentUser: JSONObject, runTask: (String?, s
                 }) { Text(if(loadingMoreSales) "Loading…" else "Load more") }
             }
         }
+    }
+    receiptRequest?.let { request ->
+        val sale = request.first
+        ReceiptDialog(
+            api = api,
+            saleId = sale.optInt("id"),
+            receiptLabel = sale.optString("order_id").ifBlank { sale.optInt("id").toString() },
+            initialAction = request.second,
+            onDismiss = { receiptRequest = null }
+        )
     }
 }
 
