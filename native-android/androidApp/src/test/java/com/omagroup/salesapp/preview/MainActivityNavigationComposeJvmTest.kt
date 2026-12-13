@@ -87,9 +87,9 @@ class MainActivityNavigationComposeJvmTest {
             "nav_home" to "Overview",
             "nav_sales" to "Sales",
             "nav_products" to "Products",
-            "nav_operations" to "Operations",
-            "nav_reports" to "Reports",
-            "nav_settings" to "Settings",
+            "nav_shipping" to "Shipping",
+            "nav_deliveries" to "Deliveries",
+            "nav_operations" to "More",
         ).forEach { (tag, label) ->
             val node = composeRule.onNodeWithTag(tag)
             node.assertIsDisplayed().assertHasClickAction()
@@ -97,6 +97,22 @@ class MainActivityNavigationComposeJvmTest {
             val heightDp = node.fetchSemanticsNode().size.height / composeRule.density.density
             org.junit.Assert.assertTrue("${label} navigation target is below 48dp: $heightDp", heightDp >= 48f)
         }
+    }
+
+    @Test
+    fun dedicatedShippingAndDeliveryDestinationsAreReachable() {
+        composeRule.waitUntil(timeoutMillis = 20_000) {
+            composeRule.onAllNodesWithText("Your business, at a glance").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithTag("nav_shipping").performClick()
+        composeRule.onNodeWithText("Shipping operations").assertIsDisplayed()
+        composeRule.onNodeWithTag("nav_deliveries").performClick()
+        composeRule.onNodeWithText("Fulfilment & delivery").assertIsDisplayed()
+        composeRule.onNodeWithTag("nav_operations").performClick()
+        composeRule.onNodeWithText("More tools").assertIsDisplayed()
+        composeRule.onNodeWithText("Reports").assertIsDisplayed()
+        composeRule.onNodeWithText("Settings").assertIsDisplayed()
+        composeRule.onNodeWithText("Staff").assertIsDisplayed()
     }
 
     @Test
