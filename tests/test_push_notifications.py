@@ -325,8 +325,11 @@ def test_outbox_routes_only_to_enabled_devices_and_preserves_deep_link_data(push
         assert sent[0].data["batch_id"] == "17"
         assert sent[0].data["notification_id"] == str(row.id)
         assert sent[0].android.notification.channel_id == "oma_arrival_sea_v3"
+        assert sent[0].android.notification.tag == f"oma-outbox-{row.id}"
         db.session.refresh(row)
         assert row.status == "sent"
+        assert push_notifications.flush_outbox() == 0
+        assert len(sent) == 1
 
 
 
