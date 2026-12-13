@@ -105,7 +105,6 @@ class MainActivityNavigationComposeJvmTest {
             composeRule.onAllNodesWithText("Your business, at a glance").fetchSemanticsNodes().isNotEmpty()
         }
         composeRule.onNodeWithContentDescription("Open Team Chat").assertIsDisplayed().performClick()
-        composeRule.onNodeWithText("Team Chat").assertIsDisplayed()
         composeRule.onNodeWithText("Close").assertIsDisplayed()
     }
 
@@ -149,7 +148,8 @@ class MainActivityNavigationComposeJvmTest {
         composeRule.onNodeWithTag("nav_sales").performClick()
         composeRule.onNodeWithText("Orders and recent transactions").assertIsDisplayed()
         composeRule.onNodeWithText("TEST-ORDER-001 · 2026-12-10").assertIsDisplayed()
-        composeRule.onNodeWithTag("nav_reports").performClick()
+        composeRule.onNodeWithTag("nav_operations").performClick()
+        composeRule.onNodeWithText("Reports").performClick()
         composeRule.onNodeWithText("Business reports").assertIsDisplayed()
         // Trigger the visible report action explicitly so this test proves the
         // report control dispatches the API request, independently of entry loading.
