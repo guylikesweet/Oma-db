@@ -428,6 +428,7 @@ def flush_outbox(limit=100):
                         notification=messaging.AndroidNotification(
                             title=row.title,
                             body=row.body,
+                            tag=f"oma-outbox-{row.id}",
                             **({"channel_id": android_channel_id} if android_channel_id else {}),
                         ),
                     ),
