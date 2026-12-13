@@ -1527,11 +1527,10 @@ internal fun SettingsPage(api: OmaApi, user: JSONObject, runTask: (String?, susp
                         Text("This operation removes all sales, payments, stock movements, shipping batches, deliveries and courier/monthly freight rates. Products and staff accounts are retained. The server enforces administrator access and the exact confirmation phrase.", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         OutlinedTextField(clearConfirmation, { clearConfirmation = it }, Modifier.fillMaxWidth(), label = { Text("Type DELETE ALL TEST DATA") }, singleLine = true)
                         Button(onClick = { runTask("Test data cleared") {
-                            val result = withContext(Dispatchers.IO) { api.clearTestData(clearConfirmation) }
+                            withContext(Dispatchers.IO) { api.clearTestData(clearConfirmation) }
                             clearCounts = false
                             clearConfirmation = ""
                             settings = withContext(Dispatchers.IO) { api.settings() }
-                            notice = "Test data cleared: ${result.optJSONObject("counts") ?: JSONObject()}"
                         } }, enabled = api.writesAllowed() && clearConfirmation == "DELETE ALL TEST DATA") { Text("Permanently clear test data") }
                     }
                 }
