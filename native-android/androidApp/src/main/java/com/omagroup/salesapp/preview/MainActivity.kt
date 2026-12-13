@@ -44,6 +44,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -135,7 +139,7 @@ class MainActivity : FragmentActivity() {
 private data class CartLine(val productId: Int, val name: String, val quantity: Int, val unitPrice: Double, val variantNote: String)
 
 private enum class Page(val title: String) {
-    HOME("Overview"), SALES("Sales"), PRODUCTS("Products"), OPERATIONS("Operations"), STAFF("Staff"), REPORTS("Reports"), SETTINGS("Settings")
+    HOME("Overview"), SALES("Sales"), PRODUCTS("Products"), SHIPPING("Shipping"), DELIVERIES("Deliveries"), OPERATIONS("More"), STAFF("Staff"), REPORTS("Reports"), SETTINGS("Settings")
 }
 
 @Composable
@@ -144,9 +148,10 @@ private fun PageNavigationIcon(page: Page, selected: Boolean) {
         Page.HOME -> Icons.Rounded.Home
         Page.SALES -> Icons.Rounded.ShoppingCart
         Page.PRODUCTS -> Icons.Rounded.Inventory2
-        Page.OPERATIONS -> Icons.Rounded.LocalShipping
+        Page.SHIPPING -> Icons.Rounded.LocalShipping
+        Page.DELIVERIES -> Icons.Rounded.Inventory2
+        Page.OPERATIONS, Page.SETTINGS, Page.STAFF -> Icons.Rounded.Settings
         Page.REPORTS -> Icons.Rounded.Assessment
-        Page.SETTINGS, Page.STAFF -> Icons.Rounded.Settings
     }
     val background = if(selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant
     val tint = if(selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
@@ -194,8 +199,8 @@ private fun OmaSalesNative(api: OmaApi, activity: FragmentActivity, darkTheme: B
             val deliveryID = extras.getInt("oma_delivery_id", -1).takeIf { it > 0 }
             when {
                 batchID != null || type.contains("shipment") || type.contains("batch") -> {
-                    page = Page.OPERATIONS
-                    notificationSection = "shipping"
+                    page = Page.SHIPPING
+                    notificationSection = null
                     notificationBatchID = batchID
                 }
                 messageID != null || type.contains("chat") -> {
@@ -204,8 +209,8 @@ private fun OmaSalesNative(api: OmaApi, activity: FragmentActivity, darkTheme: B
                     notificationBatchID = null
                 }
                 deliveryID != null || type.contains("delivery") -> {
-                    page = Page.OPERATIONS
-                    notificationSection = "delivery"
+                    page = Page.DELIVERIES
+                    notificationSection = null
                     notificationBatchID = null
                 }
             }
@@ -275,7 +280,7 @@ private fun OmaSalesNative(api: OmaApi, activity: FragmentActivity, darkTheme: B
                     containerColor = MaterialTheme.colorScheme.background,
                     bottomBar = {
                         if(!wideLayout) NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
-                            listOf(Page.HOME, Page.SALES, Page.PRODUCTS, Page.OPERATIONS, Page.REPORTS, Page.SETTINGS).forEach { item ->
+                            listOf(Page.HOME, Page.SALES, Page.PRODUCTS, Page.SHIPPING, Page.DELIVERIES, Page.OPERATIONS).forEach { item ->
                                 NavigationBarItem(
                                     modifier = Modifier.testTag("nav_${item.name.lowercase()}"),
                                     selected = page == item, onClick = { page = item },
@@ -311,7 +316,16 @@ private fun OmaSalesNative(api: OmaApi, activity: FragmentActivity, darkTheme: B
                                 )
                             }
                         }
-                        Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.TopCenter) {
+                        var chatRetracted by remember { mutableStateOf(false) }
+                        val chatScrollConnection = remember {
+                            object : NestedScrollConnection {
+                                override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                                    if (kotlin.math.abs(consumed.y) > 1.5f) chatRetracted = consumed.y < 0f
+                                    return Offset.Zero
+                                }
+                            }
+                        }
+                        Box(Modifier.weight(1f).fillMaxHeight().nestedScroll(chatScrollConnection), contentAlignment = Alignment.TopCenter) {
                             Column(Modifier.fillMaxWidth().widthIn(max = 760.dp).fillMaxHeight()) {
                                 Row(
                                     Modifier.fillMaxWidth()
@@ -357,12 +371,20 @@ private fun OmaSalesNative(api: OmaApi, activity: FragmentActivity, darkTheme: B
                                     Page.HOME -> DashboardPage(api, user!!, ::runTask)
                                     Page.SALES -> SalesPage(api, user!!, ::runTask)
                                     Page.PRODUCTS -> ProductsPage(api, user!!, ::runTask)
+                                    Page.SHIPPING -> ShippingPage(api, user!!, ::runTask, notificationBatchID)
+                                    Page.DELIVERIES -> DeliveryPage(api, user!!, ::runTask)
                                     Page.OPERATIONS -> OperationsPage(api, user!!, ::runTask, initialSection = notificationSection, initialBatchID = notificationBatchID)
                                     Page.REPORTS -> ReportsPage(api, ::runTask)
                                     Page.SETTINGS -> SettingsPage(api, user!!, ::runTask, darkTheme, onThemeChanged, onStaff = { page = Page.STAFF }, onUsernameChanged = { updated -> user = JSONObject(user!!.toString()).put("username", updated) })
                                     Page.STAFF -> StaffPage(api, user!!, ::runTask)
                                 }
                             }
+                            TeamChatQuickAccess(
+                                retracted = chatRetracted,
+                                onRestore = { chatRetracted = false },
+                                onOpen = { chatRetracted = false; page = Page.OPERATIONS; notificationSection = "chat" },
+                                modifier = Modifier.align(Alignment.BottomEnd).padding(14.dp)
+                            )
                         }
                     }
                 }
