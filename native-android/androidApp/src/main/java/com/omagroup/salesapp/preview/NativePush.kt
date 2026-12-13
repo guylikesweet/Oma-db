@@ -73,6 +73,30 @@ internal object NativePushTokenRegistrar {
     }
 }
 
+internal object NativeNotificationDeduper {
+    private const val PREFS = "oma_notification_delivery"
+    private const val PREFIX = "delivered_"
+    private const val RETENTION_MS = 7L * 24 * 60 * 60 * 1000
+
+    @Synchronized
+    fun shouldDisplay(context: Context, notificationId: String?): Boolean {
+        val id = notificationId?.trim()?.takeIf { it.isNotEmpty() && it.length <= 128 }
+            ?: return true
+        val preferences = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val key = PREFIX + id
+        if (preferences.contains(key)) return false
+
+        val now = System.currentTimeMillis()
+        val editor = preferences.edit().putLong(key, now)
+        preferences.all.forEach { (storedKey, value) ->
+            if (storedKey.startsWith(PREFIX) && value is Long && now - value > RETENTION_MS) {
+                editor.remove(storedKey)
+            }
+        }
+        return editor.commit()
+    }
+}
+
 internal class OmaFirebaseMessagingService : FirebaseMessagingService() {
     override fun onNewToken(token: String) {
         NativePushTokenRegistrar.registerRefreshedToken(applicationContext, token)
@@ -84,6 +108,11 @@ internal class OmaFirebaseMessagingService : FirebaseMessagingService() {
         val body = data["body"] ?: message.notification?.body
             ?: data["message_content"] ?: "You have a new business update."
         val sound = data["sound"] ?: "scanner_beep"
+        val stableNotificationId = data["notification_id"]?.trim()?.takeIf { it.isNotEmpty() }
+        if (!NativeNotificationDeduper.shouldDisplay(this, stableNotificationId)) return
+        val notificationId = stableNotificationId?.toIntOrNull()
+            ?: stableNotificationId?.hashCode()
+            ?: (System.currentTimeMillis() and 0x7fffffff).toInt()
         val channelId = "oma_${sound}_v2"
         val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
@@ -122,7 +151,7 @@ internal class OmaFirebaseMessagingService : FirebaseMessagingService() {
         }
         val pendingIntent = PendingIntent.getActivity(
             this,
-            (System.currentTimeMillis() and 0x7fffffff).toInt(),
+            notificationId,
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
@@ -135,6 +164,6 @@ internal class OmaFirebaseMessagingService : FirebaseMessagingService() {
             .setAutoCancel(true)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .build()
-        manager.notify((System.currentTimeMillis() and 0x7fffffff).toInt(), notification)
+        manager.notify(notificationId, notification)
     }
 }
