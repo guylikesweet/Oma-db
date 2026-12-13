@@ -249,7 +249,7 @@ class OmaPushNotifications {
 
     final channelId = isChat
         ? 'oma_chat_v3'
-        : mode == 'air'
+        : mode.startsWith('air')
             ? 'oma_arrival_air_v3'
             : mode == 'sea'
                 ? 'oma_arrival_sea_v3'
