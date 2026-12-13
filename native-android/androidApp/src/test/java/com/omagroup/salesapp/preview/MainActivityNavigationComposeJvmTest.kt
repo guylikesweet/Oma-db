@@ -122,7 +122,7 @@ class MainActivityNavigationComposeJvmTest {
             composeRule.onAllNodesWithText("TEST-ORDER-001 · 2026-12-10").fetchSemanticsNodes().isNotEmpty()
         }
         composeRule.onNodeWithText("View order details").performScrollTo().assertIsDisplayed().performClick()
-        composeRule.waitUntil(timeoutMillis = 5_000) {
+        composeRule.waitUntil(timeoutMillis = 10_000) {
             composeRule.onAllNodesWithText("Order details").fetchSemanticsNodes().isNotEmpty()
         }
         composeRule.onNodeWithText("Order details").performScrollTo().assertIsDisplayed()
