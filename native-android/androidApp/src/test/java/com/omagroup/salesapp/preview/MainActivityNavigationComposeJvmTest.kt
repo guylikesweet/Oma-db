@@ -105,8 +105,8 @@ class MainActivityNavigationComposeJvmTest {
             composeRule.onAllNodesWithText("Your business, at a glance").fetchSemanticsNodes().isNotEmpty()
         }
         composeRule.onNodeWithContentDescription("Open Team Chat").assertIsDisplayed().performClick()
-        composeRule.onNodeWithText("More tools").assertIsDisplayed()
-        composeRule.onNodeWithText("✓ Team chat").assertIsDisplayed()
+        composeRule.onNodeWithText("Team Chat").assertIsDisplayed()
+        composeRule.onNodeWithText("Close").assertIsDisplayed()
     }
 
     @Test
