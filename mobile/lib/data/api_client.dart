@@ -49,6 +49,14 @@ class ApiClient {
     return _storage.delete(key: 'api_token');
   }
 
+  Future<String?> pushDeviceToken() {
+    return _storage.read(key: 'push_fcm_token');
+  }
+
+  Future<void> savePushDeviceToken(String value) {
+    return _storage.write(key: 'push_fcm_token', value: value);
+  }
+
   Future<String?> biometricCredential() {
     return _storage.read(key: 'biometric_credential');
   }
@@ -300,6 +308,7 @@ class ApiClient {
     String token,
     String platform, {
     String? notificationChannelVersion,
+    String? previousToken,
   }) {
     return _map(
       'POST',
@@ -307,6 +316,10 @@ class ApiClient {
       body: {
         'token': token,
         'platform': platform,
+        if (previousToken != null &&
+            previousToken.isNotEmpty &&
+            previousToken != token)
+          'previous_token': previousToken,
         if (notificationChannelVersion != null &&
             notificationChannelVersion.isNotEmpty)
           'notification_channel_version': notificationChannelVersion,
