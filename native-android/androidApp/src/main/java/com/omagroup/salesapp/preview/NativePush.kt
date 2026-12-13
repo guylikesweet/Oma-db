@@ -108,12 +108,20 @@ internal class OmaFirebaseMessagingService : FirebaseMessagingService() {
         val body = data["body"] ?: message.notification?.body
             ?: data["message_content"] ?: "You have a new business update."
         val sound = data["sound"] ?: "scanner_beep"
+        val eventType = data["type"]?.lowercase().orEmpty()
+        val transportMode = data["transport_mode"]?.lowercase().orEmpty()
+        val isChat = eventType == "chat_message" || eventType == "chat_reaction"
         val stableNotificationId = data["notification_id"]?.trim()?.takeIf { it.isNotEmpty() }
         if (!NativeNotificationDeduper.shouldDisplay(this, stableNotificationId)) return
         val notificationId = stableNotificationId?.toIntOrNull()
             ?: stableNotificationId?.hashCode()
             ?: (System.currentTimeMillis() and 0x7fffffff).toInt()
-        val channelId = "oma_${sound}_v2"
+        val channelId = when {
+            isChat -> "oma_chat_v3"
+            transportMode.startsWith("air") -> "oma_arrival_air_v3"
+            transportMode == "sea" -> "oma_arrival_sea_v3"
+            else -> "oma_scanner_v3"
+        }
         val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
             manager.getNotificationChannel(channelId) == null
