@@ -73,6 +73,17 @@ internal object NativePushTokenRegistrar {
     }
 }
 
+internal fun nativeNotificationChannelId(eventType: String?, transportMode: String?): String {
+    val type = eventType?.lowercase().orEmpty()
+    val mode = transportMode?.lowercase().orEmpty()
+    return when {
+        type == "chat_message" || type == "chat_reaction" -> "oma_chat_v3"
+        mode.startsWith("air") -> "oma_arrival_air_v3"
+        mode == "sea" -> "oma_arrival_sea_v3"
+        else -> "oma_scanner_v3"
+    }
+}
+
 internal object NativeNotificationDeduper {
     private const val PREFS = "oma_notification_delivery"
     private const val PREFIX = "delivered_"
@@ -116,12 +127,7 @@ internal class OmaFirebaseMessagingService : FirebaseMessagingService() {
         val notificationId = stableNotificationId?.toIntOrNull()
             ?: stableNotificationId?.hashCode()
             ?: (System.currentTimeMillis() and 0x7fffffff).toInt()
-        val channelId = when {
-            isChat -> "oma_chat_v3"
-            transportMode.startsWith("air") -> "oma_arrival_air_v3"
-            transportMode == "sea" -> "oma_arrival_sea_v3"
-            else -> "oma_scanner_v3"
-        }
+        val channelId = nativeNotificationChannelId(eventType, transportMode)
         val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
             manager.getNotificationChannel(channelId) == null
