@@ -16,6 +16,8 @@ import android.webkit.WebViewClient
 import androidx.biometric.BiometricManager
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Assessment
+import androidx.compose.material.icons.rounded.Payments
+import androidx.compose.material.icons.rounded.SyncProblem
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Inventory2
 import androidx.compose.material.icons.rounded.LocalShipping
@@ -47,6 +49,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -479,17 +482,17 @@ private fun DashboardPage(api: OmaApi, user: JSONObject, runTask: (String?, susp
             }
             item {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Metric("Pending shipments", data!!.optInt("pending_shipments").toString(), Modifier.weight(1f))
-                    Metric("Shipping owed", naira(data!!.optDouble("shipping_owed")), Modifier.weight(1f))
+                    Metric("Pending shipments", data!!.optInt("pending_shipments").toString(), Modifier.weight(1f), Icons.Rounded.LocalShipping)
+                    Metric("Shipping owed", naira(data!!.optDouble("shipping_owed")), Modifier.weight(1f), Icons.Rounded.Payments)
                 }
             }
             item {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Metric("Low stock items", data!!.optInt("low_stock_count").toString(), Modifier.weight(1f))
-                    Metric("Batches in transit", data!!.optInt("batches_in_transit").toString(), Modifier.weight(1f))
+                    Metric("Low stock items", data!!.optInt("low_stock_count").toString(), Modifier.weight(1f), Icons.Rounded.Inventory2)
+                    Metric("Batches in transit", data!!.optInt("batches_in_transit").toString(), Modifier.weight(1f), Icons.Rounded.LocalShipping)
                 }
             }
-            item { Metric("Sync exceptions", data!!.optInt("sync_exceptions").toString(), Modifier.fillMaxWidth()) }
+            item { Metric("Sync exceptions", data!!.optInt("sync_exceptions").toString(), Modifier.fillMaxWidth(), Icons.Rounded.SyncProblem) }
             item {
                 val trend = data!!.optJSONObject("sales_last_30_days") ?: JSONObject()
                 val values = trend.optJSONArray("values") ?: JSONArray()
@@ -1643,16 +1646,42 @@ private fun ProductPhoto(api: OmaApi, productId: Int) {
 }
 
 @Composable
-private fun Metric(label: String, value: String, modifier: Modifier = Modifier) {
+private fun Metric(
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier,
+    icon: ImageVector? = null
+) {
     Card(
         modifier,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         shape = OmaDesignTokens.cardShape,
         border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     ) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-            Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp, fontWeight = FontWeight.Medium)
-            Text(value, color = MaterialTheme.colorScheme.onSurface, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+        Row(
+            Modifier.fillMaxWidth().padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+                Text(value, color = MaterialTheme.colorScheme.onSurface, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            }
+            if (icon != null) {
+                Box(
+                    Modifier.size(42.dp)
+                        .clip(OmaDesignTokens.navigationIconShape)
+                        .background(MaterialTheme.colorScheme.primaryContainer),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(23.dp)
+                    )
+                }
+            }
         }
     }
 }
