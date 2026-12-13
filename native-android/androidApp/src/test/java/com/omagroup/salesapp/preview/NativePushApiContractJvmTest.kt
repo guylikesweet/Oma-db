@@ -54,6 +54,15 @@ class NativePushApiContractJvmTest {
     }
 
     @Test
+    fun nativeNotificationChannelsMatchNormalExpressSeaAndChatPayloads() {
+        assertEquals("oma_arrival_air_v3", nativeNotificationChannelId("batch_arrival", "air"))
+        assertEquals("oma_arrival_air_v3", nativeNotificationChannelId("batch_arrival", "air_express"))
+        assertEquals("oma_arrival_sea_v3", nativeNotificationChannelId("batch_arrival", "sea"))
+        assertEquals("oma_chat_v3", nativeNotificationChannelId("chat_message", "sea"))
+        assertEquals("oma_scanner_v3", nativeNotificationChannelId("stock_update", ""))
+    }
+
+    @Test
     fun duplicateNotificationIdsAreSuppressedAcrossDeliveryAttempts() {
         context.getSharedPreferences("oma_notification_delivery", Context.MODE_PRIVATE)
             .edit().clear().commit()
