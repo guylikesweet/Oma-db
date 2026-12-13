@@ -87,6 +87,6 @@ The Compose navigation test also asserts that the supplied logo is actually rend
 - [x] Dashboard metric cards use the shared design treatment and contextual icons.
 - [x] Automated contrast assertions updated.
 - [x] Compose assertion added for the real company logo.
-- [ ] Final Android validation workflow must pass on the completed Stage 2 commit.
+- [x] Final Android validation passed on code commit `2c5456b652d255d80b72edcb24c824f8a28462cd` (run `49097919878`): shared/Android unit tests passed, and Compose plus API instrumentation test sources compiled successfully.
 
-**Stage 2 implementation is complete; final automated validation is the remaining exit gate.**
+**Stage 2 result: COMPLETE.** The native Android validation workflow passed. No APK was packaged and no emulator/device was launched.
