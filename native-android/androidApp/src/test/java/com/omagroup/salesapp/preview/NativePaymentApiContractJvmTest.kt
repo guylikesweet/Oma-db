@@ -106,6 +106,47 @@ class NativePaymentApiContractJvmTest {
     }
 
     @Test
+    fun orderReceiptSupportsServerGeneratedPngAndJpgPhotos() {
+        server.enqueue(MockResponse().setHeader("Content-Type", "image/png").setBody("server-png"))
+        server.enqueue(MockResponse().setHeader("Content-Type", "image/jpeg").setBody("server-jpg"))
+
+        assertEquals("server-png", String(api.saleReceiptImage(19, "png"), Charsets.UTF_8))
+        assertEquals("server-jpg", String(api.saleReceiptImage(19, "jpg"), Charsets.UTF_8))
+
+        val pngRequest = server.takeRequest()
+        val jpgRequest = server.takeRequest()
+        assertEquals("/api/v1/sales/19/receipt.png", pngRequest.path)
+        assertEquals("/api/v1/sales/19/receipt.jpg", jpgRequest.path)
+        assertEquals("Bearer payment-contract-token", pngRequest.getHeader("Authorization"))
+        assertEquals("Bearer payment-contract-token", jpgRequest.getHeader("Authorization"))
+    }
+
+    @Test
+    fun orderReceiptRejectsUnsupportedImageFormatBeforeNetworkRequest() {
+        val failure = runCatching { api.saleReceiptImage(19, "svg") }.exceptionOrNull()
+        assertTrue(failure is IllegalArgumentException)
+        assertEquals(0, server.requestCount)
+    }
+
+    @Test
+    fun blockedReceiptPreservesServerPaymentEligibilityMessage() {
+        server.enqueue(
+            MockResponse().setResponseCode(400)
+                .setHeader("Content-Type", "application/json")
+                .setBody("""{"error":"Receipts are only issued for paid orders."}""")
+        )
+        val failure = try {
+            api.saleReceiptPdf(19)
+            throw AssertionError("Expected the unpaid-sale receipt to be refused")
+        } catch (error: ApiException) {
+            error
+        }
+        assertEquals(400, failure.statusCode)
+        assertEquals("Receipts are only issued for paid orders.", failure.message)
+        assertEquals("/api/v1/sales/19/receipt.pdf", server.takeRequest().path)
+    }
+
+    @Test
     fun individualPaymentReceiptDownloadsServerGeneratedPng() {
         server.enqueue(
             MockResponse().setHeader("Content-Type", "image/png").setBody("server-png-bytes")
