@@ -33,6 +33,8 @@ jobs:
       FCM_APP_ID: ${{ secrets.FCM_APP_ID }}
       FCM_MESSAGING_SENDER_ID: ${{ secrets.FCM_MESSAGING_SENDER_ID }}
       FCM_PROJECT_ID: ${{ secrets.FCM_PROJECT_ID }}
+      OMA_API_BASE_URL: ${{ inputs.api_base_url }}
+      OMA_BUILD_TYPE: ${{ inputs.build_type }}
 
     steps:
       - name: Checkout selected branch
@@ -71,22 +73,46 @@ jobs:
           SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | sort -V | tail -n 1)"
           "$SDKMANAGER" --list_installed
 
+      - name: Validate build inputs
+        shell: bash
+        run: |
+          set -euo pipefail
+          case "$OMA_API_BASE_URL" in
+            https://*) ;;
+            *) echo "::error::API base URL must use HTTPS."; exit 1 ;;
+          esac
+          case "$OMA_BUILD_TYPE" in
+            debug) ;;
+            *) echo "::error::Unsupported native APK build type: $OMA_BUILD_TYPE"; exit 1 ;;
+          esac
+
       - name: Run shared and Android unit tests
         working-directory: native-android
         run: |
+          set -euo pipefail
           gradle :shared:allTests --stacktrace
-          gradle :androidApp:testDebugUnitTest -PomaApiBaseUrl="${{ inputs.api_base_url }}" --stacktrace
+          gradle :androidApp:testDebugUnitTest -PomaApiBaseUrl="$OMA_API_BASE_URL" --stacktrace
 
-      - name: Compile instrumentation tests without emulator
+      - name: Compile instrumentation tests without emulator or test APK packaging
         working-directory: native-android
-        run: gradle :androidApp:assembleDebugAndroidTest -PomaApiBaseUrl="${{ inputs.api_base_url }}" --stacktrace
+        run: gradle :androidApp:compileDebugAndroidTestSources -PomaApiBaseUrl="$OMA_API_BASE_URL" --stacktrace
 
       - name: Assemble native Android APK
         working-directory: native-android
-        run: gradle :androidApp:assembleDebug -PomaApiBaseUrl="${{ inputs.api_base_url }}" --stacktrace
+        run: gradle :androidApp:assembleDebug -PomaApiBaseUrl="$OMA_API_BASE_URL" --stacktrace
 
-      - name: Verify APK exists
-        run: test -s native-android/androidApp/build/outputs/apk/debug/androidApp-debug.apk
+      - name: Verify APK package, SDK levels and output
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK="native-android/androidApp/build/outputs/apk/debug/androidApp-debug.apk"
+          test -s "$APK"
+          AAPT="$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -n 1)"
+          test -n "$AAPT"
+          BADGING="$("$AAPT" dump badging "$APK")"
+          grep -Fq "package: name='com.omagroup.salesapp.preview'" <<< "$BADGING"
+          grep -Fq "sdkVersion:'34'" <<< "$BADGING"
+          grep -Fq "targetSdkVersion:'36'" <<< "$BADGING"
 
       - name: Upload native Android APK
         uses: actions/upload-artifact@v4
