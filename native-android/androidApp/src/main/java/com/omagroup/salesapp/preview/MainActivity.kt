@@ -143,7 +143,7 @@ class MainActivity : FragmentActivity() {
 private data class CartLine(val productId: Int, val name: String, val quantity: Int, val unitPrice: Double, val variantNote: String, val sharedSpaceEligible: Boolean = false)
 
 private enum class Page(val title: String) {
-    HOME("Overview"), SALES("Sales"), PRODUCTS("Products"), SHIPPING("Shipping"), DELIVERIES("Deliveries"), OPERATIONS("More"), STAFF("Staff"), REPORTS("Reports"), SETTINGS("Settings")
+    HOME("Overview"), SALES("Sales"), CUSTOMERS("Customers"), PRODUCTS("Products"), SHIPPING("Shipping"), DELIVERIES("Deliveries"), OPERATIONS("More"), STAFF("Staff"), REPORTS("Reports"), SETTINGS("Settings")
 }
 
 @Composable
@@ -151,6 +151,7 @@ private fun PageNavigationIcon(page: Page, selected: Boolean) {
     val icon = when(page) {
         Page.HOME -> Icons.Rounded.Home
         Page.SALES -> Icons.Rounded.ShoppingCart
+        Page.CUSTOMERS -> Icons.Rounded.People
         Page.PRODUCTS -> Icons.Rounded.Inventory2
         Page.SHIPPING -> Icons.Rounded.LocalShipping
         Page.DELIVERIES -> Icons.Rounded.Inventory2
@@ -284,7 +285,7 @@ private fun OmaSalesNative(api: OmaApi, activity: FragmentActivity, darkTheme: B
                     containerColor = MaterialTheme.colorScheme.background,
                     bottomBar = {
                         if(!wideLayout) NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
-                            listOf(Page.HOME, Page.SALES, Page.PRODUCTS, Page.SHIPPING, Page.DELIVERIES, Page.OPERATIONS).forEach { item ->
+                            listOf(Page.HOME, Page.SALES, Page.CUSTOMERS, Page.PRODUCTS, Page.SHIPPING, Page.DELIVERIES, Page.OPERATIONS).forEach { item ->
                                 NavigationBarItem(
                                     modifier = Modifier.testTag("nav_${item.name.lowercase()}"),
                                     selected = page == item, onClick = { page = item },
@@ -375,6 +376,7 @@ private fun OmaSalesNative(api: OmaApi, activity: FragmentActivity, darkTheme: B
                                 when(page) {
                                     Page.HOME -> DashboardPage(api, user!!, ::runTask)
                                     Page.SALES -> SalesPage(api, user!!, ::runTask)
+                                    Page.CUSTOMERS -> CustomersPage(api, ::runTask)
                                     Page.PRODUCTS -> ProductsPage(api, user!!, ::runTask)
                                     Page.SHIPPING -> ShippingPage(api, user!!, ::runTask, notificationBatchID)
                                     Page.DELIVERIES -> DeliveryPage(api, user!!, ::runTask)
