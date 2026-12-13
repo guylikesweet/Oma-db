@@ -259,4 +259,33 @@ class NativeApiContractJvmTest {
         assertEquals("Primary administrator access required.", failure.message)
     }
 
+
+    @Test
+    fun courierRateManagementUsesTheAuditedServerEndpointsAndOperationIds() = runBlocking {
+        sessionToken = "courier-admin-token"
+        server.enqueue(MockResponse().setResponseCode(200).setBody("[]"))
+        server.enqueue(MockResponse().setResponseCode(201).setBody("""{"id":4,"state":"Lagos","rate_per_cbm":5000}"""))
+        server.enqueue(MockResponse().setResponseCode(200).setBody("""{"id":4,"state":"Ogun","rate_per_cbm":5500}"""))
+        server.enqueue(MockResponse().setResponseCode(200).setBody("""{"ok":true,"id":4}"""))
+        withContext(Dispatchers.IO) {
+            api.courierRates()
+            api.createCourierRate("Lagos", "5000", "courier-create-001")
+            api.updateCourierRate(4, "Ogun", "5500", "courier-update-001")
+            api.deleteCourierRate(4, "courier-delete-001")
+        }
+        assertEquals("/api/v1/courier-rates", server.takeRequest().path)
+        val create = server.takeRequest()
+        assertEquals("POST", create.method)
+        assertEquals("/api/v1/courier-rates", create.path)
+        assertEquals("courier-create-001", JSONObject(create.body.readUtf8()).getString("operation_id"))
+        val update = server.takeRequest()
+        assertEquals("PUT", update.method)
+        assertEquals("/api/v1/courier-rates/4", update.path)
+        assertEquals("courier-update-001", JSONObject(update.body.readUtf8()).getString("operation_id"))
+        val delete = server.takeRequest()
+        assertEquals("DELETE", delete.method)
+        assertEquals("/api/v1/courier-rates/4", delete.path)
+        assertEquals("courier-delete-001", JSONObject(delete.body.readUtf8()).getString("operation_id"))
+    }
+
 }
