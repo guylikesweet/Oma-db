@@ -651,7 +651,7 @@ private fun SalesPage(api: OmaApi, currentUser: JSONObject, runTask: (String?, s
     LazyColumn(Modifier.fillMaxSize().testTag("sales_list"), contentPadding = PaddingValues(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) { Text("Sales", fontSize = 25.sp, fontWeight = FontWeight.Bold); Text("Orders and recent transactions", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp) }
+                OmaPageHeader("Sales", "Orders and recent transactions", modifier = Modifier.weight(1f))
                 Button(onClick = { showCreate = !showCreate }, enabled = api.writesAllowed() || showCreate) { Text(if(showCreate) "Close" else "New sale") }
             }
             OutlinedTextField(searchQuery, { searchQuery = it }, Modifier.fillMaxWidth(), label = { Text("Search customer, phone or order ID") }, singleLine = true)
@@ -1035,7 +1035,7 @@ private fun ProductsPage(api: OmaApi, user: JSONObject, runTask: (String?, suspe
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) { Text("Products", fontSize = 25.sp, fontWeight = FontWeight.Bold); Text("Catalogue and inventory levels", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp) }
+                OmaPageHeader("Products", "Catalogue and inventory levels", modifier = Modifier.weight(1f))
                 Row { 
                     TextButton(onClick = { showHistory = !showHistory; if(showHistory) runTask(null) { stockHistory = withContext(Dispatchers.IO) { api.stockLog() } } }) { Text("Stock history") }
                     if(user.optBoolean("is_admin")) TextButton(onClick = { showCalculator = !showCalculator }) { Text("Cost calculator") }
@@ -1285,8 +1285,7 @@ private fun ReportsPage(api: OmaApi, runTask: (String?, suspend () -> Unit) -> U
     LaunchedEffect(Unit) { load() }
     LazyColumn(Modifier.fillMaxSize().testTag("reports_list"), contentPadding = PaddingValues(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
-            Text("Business reports", fontSize = 25.sp, fontWeight = FontWeight.Bold)
-            Text("Live reporting data from the OmaSales server", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+            OmaPageHeader("Business reports", "Live reporting data from the OmaSales server")
             Row {
                 listOf("sales" to "Sales", "inventory" to "Inventory", "shipping" to "Shipping").forEach { (key, label) ->
                     TextButton(onClick = { reportType = key; load() }) { Text(if(reportType == key) "✓ $label" else label) }
