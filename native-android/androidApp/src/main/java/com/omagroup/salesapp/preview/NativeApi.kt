@@ -75,11 +75,12 @@ internal object TokenVault {
             editor.remove(BIOMETRIC_USERNAME)
             editor.putBoolean(BIOMETRIC_ENABLED, false)
         }
-        editor.apply()
+        check(editor.commit()) { "Could not persist encrypted session credentials." }
     }
 
     fun updateToken(context: Context, token: String) {
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(TOKEN, encrypt(token)).apply()
+        check(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putString(TOKEN, encrypt(token)).commit()) { "Could not persist encrypted session token." }
     }
 
     fun updateBiometricUsername(context: Context, username: String) {
@@ -106,7 +107,9 @@ internal object TokenVault {
     }
 
     fun clearSession(context: Context) {
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(TOKEN).apply()
+        check(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(TOKEN).commit()) {
+            "Could not clear the local session token."
+        }
     }
 
     fun saveSecureValue(context: Context, key: String, value: String) {
