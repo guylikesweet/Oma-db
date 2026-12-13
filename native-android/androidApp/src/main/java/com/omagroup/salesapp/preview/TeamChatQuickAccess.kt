@@ -3,6 +3,8 @@ package com.omagroup.salesapp.preview
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Chat
 import androidx.compose.material3.FloatingActionButton
@@ -27,11 +29,16 @@ internal fun TeamChatQuickAccess(
         AnimatedVisibility(visible = !retracted) {
             FloatingActionButton(
                 onClick = onOpen,
-                modifier = Modifier.semantics { contentDescription = "Open Team Chat" }
+                modifier = Modifier.defaultMinSize(minWidth = 152.dp, minHeight = 56.dp)
+                    .semantics { contentDescription = "Open Team Chat" }
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
                     Icon(Icons.Rounded.Chat, contentDescription = null)
-                    Text("Team Chat")
+                    Text("Team Chat", maxLines = 1)
                 }
             }
         }

@@ -56,3 +56,22 @@ class NativeAccessibilityPolicyTest {
         assertTrue(kotlin.math.abs(NativeAccessibilityPolicy.contrastRatio(white, black) - 21.0) < 0.001)
     }
 }
+
+class UserIdentityFormattingTest {
+    @org.junit.Test
+    fun displayNameCapitalizesOnlyTheFirstCharacter() {
+        org.junit.Assert.assertEquals("Francis", displayUsername("francis"))
+        org.junit.Assert.assertEquals("Ui.admin", displayUsername("ui.admin"))
+        org.junit.Assert.assertEquals("Élodie", displayUsername("élodie"))
+        org.junit.Assert.assertEquals("", displayUsername("   "))
+        org.junit.Assert.assertEquals("ALREADY", displayUsername("ALREADY"))
+    }
+
+    @org.junit.Test
+    fun administratorRoleDetectionHonoursRoleAndExplicitFlags() {
+        org.junit.Assert.assertTrue(isAdminIdentity("admin", false, false))
+        org.junit.Assert.assertTrue(isAdminIdentity("staff", true, false))
+        org.junit.Assert.assertTrue(isAdminIdentity("staff", false, true))
+        org.junit.Assert.assertFalse(isAdminIdentity("staff", false, false))
+    }
+}

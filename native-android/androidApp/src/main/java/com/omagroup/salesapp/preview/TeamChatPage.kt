@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
@@ -241,11 +242,19 @@ internal fun TeamChatPage(
                     ) {
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text(
-                                message.optString("sender_username", "Team member"),
+                                displayUsername(message.optString("sender_username", "Team member")),
                                 fontWeight = FontWeight.Bold,
                                 color = if (isBot) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                                 fontSize = 12.sp
                             )
+                            val senderRole = message.optString("sender_role")
+                            if (senderRole.isNotBlank() || message.optBoolean("sender_is_admin")) {
+                                UserRoleBadge(
+                                    role = senderRole.ifBlank { "admin" },
+                                    isAdmin = message.optBoolean("sender_is_admin") || senderRole.equals("admin", true),
+                                    isPrimaryAdmin = message.optBoolean("sender_is_primary_admin")
+                                )
+                            }
                             if (message.optBoolean("edited")) {
                                 Text("edited", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 9.sp)
                             }
@@ -253,7 +262,7 @@ internal fun TeamChatPage(
                         message.optJSONObject("reply_to")?.let { quoted ->
                             Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
                                 Column(Modifier.fillMaxWidth().padding(7.dp)) {
-                                    Text("Reply to ${quoted.optString("sender_username", "message")}", fontWeight = FontWeight.SemiBold, fontSize = 10.sp)
+                                    Text("Reply to ${displayUsername(quoted.optString("sender_username", "message"))}", fontWeight = FontWeight.SemiBold, fontSize = 10.sp)
                                     Text(quoted.optString("content").ifBlank { "Message unavailable" }, fontSize = 10.sp, maxLines = 2)
                                 }
                             }
@@ -335,7 +344,7 @@ internal fun TeamChatPage(
         }
         replyTo?.let { quoted ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("Replying to ${quoted.optString("sender_username", "team member")}", fontSize = 11.sp)
+                Text("Replying to ${displayUsername(quoted.optString("sender_username", "team member"))}", fontSize = 11.sp)
                 TextButton(onClick = { replyTo = null }) { Text("Cancel") }
             }
         }

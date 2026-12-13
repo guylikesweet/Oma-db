@@ -107,6 +107,15 @@ class MainActivityNavigationComposeJvmTest {
     }
 
     @Test
+    fun dashboardAndHeaderUseCapitalizedUsernameAndConsistentAdminBadge() {
+        composeRule.waitUntil(timeoutMillis = 20_000) {
+            composeRule.onAllNodesWithText("Your business, at a glance").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText("Ui.admin").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("ADMIN role badge").assertIsDisplayed()
+    }
+
+    @Test
     fun floatingTeamChatShortcutOpensTheTeamChatWorkspace() {
         composeRule.waitUntil(timeoutMillis = 20_000) {
             composeRule.onAllNodesWithText("Your business, at a glance").fetchSemanticsNodes().isNotEmpty()

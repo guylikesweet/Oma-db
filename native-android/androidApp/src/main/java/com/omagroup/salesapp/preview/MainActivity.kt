@@ -344,21 +344,14 @@ private fun OmaSalesNative(api: OmaApi, activity: FragmentActivity, darkTheme: B
                                     OmaBrandLogo(
                                         modifier = Modifier.width(116.dp).height(38.dp)
                                     )
-                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                        Text(
-                                            user?.optString("username").orEmpty(),
-                                            color = MaterialTheme.colorScheme.onSurface,
-                                            fontWeight = FontWeight.SemiBold,
-                                            fontSize = 12.sp,
-                                            maxLines = 1
-                                        )
-                                        Text(
-                                            user?.optString("role").orEmpty(),
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            fontSize = 10.sp,
-                                            maxLines = 1
-                                        )
-                                    }
+                                    UserIdentityLabel(
+                                        username = user?.optString("username").orEmpty(),
+                                        role = user?.optString("role").orEmpty(),
+                                        isAdmin = user?.optBoolean("is_admin") == true,
+                                        isPrimaryAdmin = user?.optBoolean("is_primary_admin") == true,
+                                        modifier = Modifier.weight(1f),
+                                        nameStyle = MaterialTheme.typography.labelLarge
+                                    )
                                     if (loading) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
                                     TextButton(onClick = {
                                         runTask {
@@ -523,6 +516,13 @@ private fun DashboardPage(api: OmaApi, user: JSONObject, runTask: (String?, susp
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         item {
             Text("Your business, at a glance", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+            UserIdentityLabel(
+                username = user.optString("username"),
+                role = user.optString("role"),
+                isAdmin = user.optBoolean("is_admin"),
+                isPrimaryAdmin = user.optBoolean("is_primary_admin"),
+                supportingText = "Your workspace"
+            )
             Text("Live figures from the OmaSales server", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
         }
         if (data == null) item { LoadingCard() } else {
@@ -1438,9 +1438,14 @@ internal fun SettingsPage(api: OmaApi, user: JSONObject, runTask: (String?, susp
             Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                 Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     if(profile?.optBoolean("has_profile_photo") == true) ProfilePhoto(api, user.optInt("id")) else Box(Modifier.size(54.dp).background(Color(0xFFE6EFE9), RoundedCornerShape(50)), contentAlignment = Alignment.Center) { Text(user.optString("username").take(1).uppercase(), color = DeepGreen, fontWeight = FontWeight.Bold) }
-                    Column(Modifier.weight(1f)) {
-                        Text(user.optString("username"), fontWeight = FontWeight.Bold)
-                        Text(user.optString("role"), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        UserIdentityLabel(
+                            username = user.optString("username"),
+                            role = user.optString("role"),
+                            isAdmin = user.optBoolean("is_admin"),
+                            isPrimaryAdmin = user.optBoolean("is_primary_admin"),
+                            supportingText = "Your account"
+                        )
                         Row {
                             TextButton(onClick = { avatarPicker.launch("image/*") }) { Text("Change photo") }
                             if(profile?.optBoolean("has_profile_photo") == true) TextButton(onClick = { runTask("Profile photo removed") {
@@ -1610,9 +1615,14 @@ internal fun StaffPage(api: OmaApi, user: JSONObject, runTask: (String?, suspend
                     Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             if(item.optBoolean("has_profile_photo")) ProfilePhoto(api, item.optInt("id"))
-                            Column(Modifier.weight(1f)) {
-                                Text(item.optString("username"), fontWeight = FontWeight.Bold)
-                                Text(item.optString("role") + if(item.optBoolean("is_active")) " · Active" else " · Inactive", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                UserIdentityLabel(
+                                    username = item.optString("username"),
+                                    role = item.optString("role"),
+                                    isAdmin = item.optBoolean("is_admin"),
+                                    isPrimaryAdmin = item.optBoolean("is_primary_admin"),
+                                    supportingText = if(item.optBoolean("is_active")) "Active account" else "Inactive account"
+                                )
                             }
                         }
                         if(!item.optBoolean("is_primary_admin") && item.optInt("id") != user.optInt("id")) {
