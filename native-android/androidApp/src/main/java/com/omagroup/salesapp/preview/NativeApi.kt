@@ -249,7 +249,9 @@ internal class OmaApi(
 
     private fun downloadBytes(path: String, receiptTimeout: Boolean = false): ByteArray {
         val downloadClient = if (receiptTimeout) receiptDownloadClient else client
-        downloadClient.newCall(buildRequest(path, "GET", null, true)).execute().use { response ->
+        downloadClient.newCall(
+            buildRequest(path, "GET", null, true, "application/pdf, image/png, image/jpeg, */*")
+        ).execute().use { response ->
             val bytes = response.body?.bytes() ?: ByteArray(0)
             if(!response.isSuccessful) {
                 if(response.code == 401) sessionClearer()
