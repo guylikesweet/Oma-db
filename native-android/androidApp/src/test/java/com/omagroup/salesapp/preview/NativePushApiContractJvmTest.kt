@@ -7,6 +7,7 @@ import okhttp3.mockwebserver.MockWebServer
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -50,6 +51,17 @@ class NativePushApiContractJvmTest {
         assertEquals("native-1", body.getString("notification_channel_version"))
         assertEquals("old-fcm-registration-token", body.getString("previous_token"))
         assertTrue(result.getBoolean("registered"))
+    }
+
+    @Test
+    fun duplicateNotificationIdsAreSuppressedAcrossDeliveryAttempts() {
+        context.getSharedPreferences("oma_notification_delivery", Context.MODE_PRIVATE)
+            .edit().clear().commit()
+
+        assertTrue(NativeNotificationDeduper.shouldDisplay(context, "outbox-501"))
+        assertFalse(NativeNotificationDeduper.shouldDisplay(context, "outbox-501"))
+        assertTrue(NativeNotificationDeduper.shouldDisplay(context, "outbox-502"))
+        assertTrue(NativeNotificationDeduper.shouldDisplay(context, null))
     }
 
     @Test
