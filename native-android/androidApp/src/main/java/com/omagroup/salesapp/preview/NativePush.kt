@@ -121,7 +121,6 @@ internal class OmaFirebaseMessagingService : FirebaseMessagingService() {
         val sound = data["sound"] ?: "scanner_beep"
         val eventType = data["type"]?.lowercase().orEmpty()
         val transportMode = data["transport_mode"]?.lowercase().orEmpty()
-        val isChat = eventType == "chat_message" || eventType == "chat_reaction"
         val stableNotificationId = data["notification_id"]?.trim()?.takeIf { it.isNotEmpty() }
         if (!NativeNotificationDeduper.shouldDisplay(this, stableNotificationId)) return
         val notificationId = stableNotificationId?.toIntOrNull()
