@@ -241,8 +241,9 @@ internal class OmaApi(
         }
     }
 
-    private fun downloadBytes(path: String): ByteArray {
-        receiptDownloadClient.newCall(buildRequest(path, "GET", null, true)).execute().use { response ->
+    private fun downloadBytes(path: String, receiptTimeout: Boolean = false): ByteArray {
+        val downloadClient = if (receiptTimeout) receiptDownloadClient else client
+        downloadClient.newCall(buildRequest(path, "GET", null, true)).execute().use { response ->
             val bytes = response.body?.bytes() ?: ByteArray(0)
             if(!response.isSuccessful) {
                 if(response.code == 401) sessionClearer()
@@ -328,13 +329,13 @@ internal class OmaApi(
         request("/v1/sync?cursor=$cursor&limit=${limit.coerceIn(1, 1000)}")
     fun saleDetail(id: Int) = request("/v1/sales/$id")
 
-    fun saleReceiptPdf(id: Int): ByteArray = downloadBytes("/v1/sales/$id/receipt.pdf")
+    fun saleReceiptPdf(id: Int): ByteArray = downloadBytes("/v1/sales/$id/receipt.pdf", receiptTimeout = true)
     fun saleReceiptImage(id: Int, format: String): ByteArray {
         require(format == "png" || format == "jpg") { "Unsupported receipt image format." }
-        return downloadBytes("/v1/sales/$id/receipt.$format")
+        return downloadBytes("/v1/sales/$id/receipt.$format", receiptTimeout = true)
     }
     fun paymentReceiptPng(saleId: Int, paymentId: Int): ByteArray =
-        downloadBytes("/v1/sales/$saleId/payments/$paymentId/receipt.png")
+        downloadBytes("/v1/sales/$saleId/payments/$paymentId/receipt.png", receiptTimeout = true)
 
     fun batches() = requestArray("/v1/batches")
     fun batchDetail(id: Int) = request("/v1/batches/$id")
