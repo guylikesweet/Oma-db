@@ -175,10 +175,16 @@ internal class OmaApi(
         .build()
     private val jsonType = "application/json; charset=utf-8".toMediaType()
 
-    private fun buildRequest(path: String, method: String, body: JSONObject?, auth: Boolean): okhttp3.Request {
+    private fun buildRequest(
+        path: String,
+        method: String,
+        body: JSONObject?,
+        auth: Boolean,
+        accept: String = "application/json"
+    ): okhttp3.Request {
         val builder = okhttp3.Request.Builder()
             .url(baseUrl + path)
-            .header("Accept", "application/json")
+            .header("Accept", accept)
         if(auth) tokenProvider()?.let { builder.header("Authorization", "Bearer $it") }
         val requestBody = body?.toString()?.toRequestBody(jsonType)
         when(method.uppercase()) {
