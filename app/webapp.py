@@ -17,7 +17,9 @@ from flask import Blueprint, send_from_directory
 
 webapp_bp = Blueprint("webapp", __name__)
 
-WEBAPP_DIR = os.path.join(os.path.dirname(__file__), "static", "webapp")
+_STATIC_ROOT = os.path.join(os.path.dirname(__file__), "static")
+_USE_NEXT_WEB = os.environ.get("OMA_NEXT_WEB_ENABLED", "").strip().lower() in {"1", "true", "yes"}
+WEBAPP_DIR = os.path.join(_STATIC_ROOT, "next-web" if _USE_NEXT_WEB else "webapp")
 
 
 @webapp_bp.route("/firebase-messaging-sw.js")
@@ -50,7 +52,12 @@ def serve_webapp(subpath=""):
             if subpath.lower().endswith(".wasm"):
                 response.headers["Content-Type"] = "application/wasm"
 
-            response.headers.setdefault("Cache-Control", "public, max-age=86400")
+            if subpath == "firebase-messaging-sw.js":
+                # Service worker updates must be checked on each navigation; a
+                # long-lived cache can keep an old Firebase configuration active.
+                response.headers["Cache-Control"] = "no-cache"
+            else:
+                response.headers.setdefault("Cache-Control", "public, max-age=86400")
             return response
 
     # The SPA entrypoint must remain revalidated so a new deployment can

@@ -74,9 +74,10 @@ window.omaClassicChatUserId = {{ current_user.id|tojson }};
   var targetMessageId=new URLSearchParams(window.location.search).get('chat_message_id');
 
   function esc(s){return String(s??'').replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
-  function initials(name){var s=String(name||'?').trim();return s?s.slice(0,1).toUpperCase():'?'}
+  function initials(name){var s=String(name||'?').trim();var first=s?s.slice(0,1).toUpperCase():'?';return /^[A-Z0-9]$/.test(first)?first:'?'}
+  function safeMediaUrl(raw){try{var u=new URL(String(raw||''),window.location.origin);return u.protocol==='https:'||u.protocol==='http:'?u.href:''}catch(e){return ''}}
   function lagosTime(raw){try{var value=String(raw||'').trim();if(!value)return '';if(!/[Zz]|[+-]\d{2}:?\d{2}$/.test(value))value+='Z';var d=new Date(value);if(Number.isNaN(d.getTime()))return value.replace('T',' ').split('.')[0];var lagos=new Date(d.getTime()+60*60*1000);function two(n){return String(n).padStart(2,'0')}return two(lagos.getUTCDate())+'/'+two(lagos.getUTCMonth()+1)+'/'+lagos.getUTCFullYear()+' '+two(lagos.getUTCHours())+':'+two(lagos.getUTCMinutes())}catch(e){return String(raw||'').replace('T',' ').split('.')[0]}}
-  function avatar(user){if(user&&user.profile_photo_url)return '<img class="oma-chat-avatar" src="'+esc(user.profile_photo_url)+'" alt="" onerror="this.replaceWith(Object.assign(document.createElement(\'span\'),{className:\'oma-chat-avatar\',textContent:\''+initials(user.username)+'\'}))">';return '<span class="oma-chat-avatar">'+initials(user&&user.username)+'</span>'}
+  function avatar(user){var photoUrl=safeMediaUrl(user&&user.profile_photo_url);if(photoUrl)return '<img class="oma-chat-avatar" src="'+esc(photoUrl)+'" alt="" onerror="this.replaceWith(Object.assign(document.createElement(\'span\'),{className:\'oma-chat-avatar\',textContent:\''+initials(user.username)+'\'}))">';return '<span class="oma-chat-avatar">'+initials(user&&user.username)+'</span>'}
   function mentionUser(username){return users.find(function(u){return String(u.username||'').toLowerCase()===String(username||'').toLowerCase()})||null}
   function renderBody(text){
     var safe=esc(text||'');
@@ -117,8 +118,10 @@ window.omaClassicChatUserId = {{ current_user.id|tojson }};
       var deleted=m.deleted;
       var body=deleted?'Message deleted':renderBody(m.content||'');
       var reply=m.reply_to?'<div class="oma-chat-reply-preview">↪ '+esc(m.reply_to.content||'Message deleted')+'</div>':'';
-      var photo=m.attachment_url?'<div class="oma-chat-attachment"><img src="'+esc(m.attachment_url)+'" alt="Chat photo" loading="lazy" onclick="window.open(this.src,\'_blank\')"></div>':'';
-      var audio=m.audio_url?'<div class="oma-chat-audio"><audio controls preload="metadata" src="'+esc(m.audio_url)+'"></audio></div>':'';
+      var photoUrl=safeMediaUrl(m.attachment_url);
+      var audioUrl=safeMediaUrl(m.audio_url);
+      var photo=photoUrl?'<div class="oma-chat-attachment"><img src="'+esc(photoUrl)+'" alt="Chat photo" loading="lazy" onclick="window.open(this.src,\\'_blank\\',\\'noopener,noreferrer\\')"></div>':'';
+      var audio=audioUrl?'<div class="oma-chat-audio"><audio controls preload="metadata" src="'+esc(audioUrl)+'"></audio></div>':'';
       var canManage=mine||{{ 'true' if current_user.is_admin else 'false' }};
       var hasText=String(m.content||'').trim().length>0;
       var reactions=m.reactions||{};

@@ -1,3 +1,4 @@
+from decimal import Decimal
 from app.models import Delivery, DeliveryStatusEvent
 from scripts.repair_runtime_schema import REQUIRED_COLUMNS
 
@@ -62,3 +63,54 @@ def test_fulfilment_drift_columns_match_the_orm():
             continue
         for column_name in columns:
             assert column_name in table.columns, f"{table_name}.{column_name} is missing from ORM metadata"
+
+
+def test_delivery_label_context_contains_consolidated_orders_and_other_recipients(monkeypatch):
+    from app.services import labels
+
+    settings = SimpleNamespace(business_phone="08000000000", business_address="Oma warehouse")
+    monkeypatch.setattr(labels, "get_settings", lambda: settings)
+    monkeypatch.setattr(labels, "get_logo_bytes", lambda: (None, None))
+    monkeypatch.setattr(labels, "generate_barcode_png", lambda value: b"barcode")
+
+    first = SimpleNamespace(
+        order_id="OMB-FIRST",
+        customer_name="Ada",
+        customer_phone="08011111111",
+        customer_address="First address",
+        items=[SimpleNamespace(product=SimpleNamespace(name="Blue Dress"), product_id=1, variant_note="Blue", qty=2)],
+    )
+    second = SimpleNamespace(
+        order_id="OMB-SECOND",
+        customer_name="Bola",
+        customer_phone="08022222222",
+        customer_address="Second address",
+        items=[SimpleNamespace(product=SimpleNamespace(name="White Shoe"), product_id=2, variant_note=None, qty=1)],
+    )
+    delivery = SimpleNamespace(
+        sales=[first, second],
+        delivery_address="Combined destination",
+        package_weight_kg=Decimal("3.5"),
+        package_dimensions="30x20x15 cm",
+        shipped_at=None,
+        remarks="Handle with care",
+    )
+
+    context = labels.get_label_context(delivery)
+
+    assert context["is_consolidated"] is True
+    assert context["order_count"] == 2
+    assert context["order_id"] == "OMB-FIRST"
+    assert context["other_order_ids"] == ["OMB-SECOND"]
+    assert context["recipient_name"] == "Ada"
+    assert context["recipient_phone"] == "08011111111"
+    assert context["delivery_address"] == "Combined destination"
+    assert context["weight"] == "3.5 kg"
+    assert context["dimensions"] == "30x20x15 cm"
+    assert "CONSOLIDATED BAG - 2 orders." in context["remarks"]
+    assert "Bola (08022222222)" in context["remarks"]
+    assert context["line_items"] == [
+        {"product_name": "Blue Dress", "variant_note": "Blue", "qty": 2},
+        {"product_name": "White Shoe", "variant_note": "N/A", "qty": 1},
+    ]
+    assert context["barcode_png"] == b"barcode"

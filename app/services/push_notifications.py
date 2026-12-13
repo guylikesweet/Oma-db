@@ -413,7 +413,7 @@ def flush_outbox(limit=100):
                 ):
                     if event_type in {"chat_message", "chat_reaction"}:
                         android_channel_id = "oma_chat_v3"
-                    elif mode == "air":
+                    elif mode.startswith("air"):
                         android_channel_id = "oma_arrival_air_v3"
                     elif mode == "sea":
                         android_channel_id = "oma_arrival_sea_v3"
@@ -428,25 +428,11 @@ def flush_outbox(limit=100):
                         notification=messaging.AndroidNotification(
                             title=row.title,
                             body=row.body,
+                            tag=f"oma-outbox-{row.id}",
                             **({"channel_id": android_channel_id} if android_channel_id else {}),
                         ),
                     ),
-                    apns=messaging.APNSConfig(
-                        headers={
-                            "apns-push-type": "alert",
-                            "apns-priority": "10",
-                        },
-                        payload=messaging.APNSPayload(
-                            aps=messaging.Aps(
-                                alert=messaging.ApsAlert(
-                                    title=row.title,
-                                    body=row.body,
-                                ),
-                                sound="default",
-                                content_available=True,
-                            ),
-                        ),
-                    ),
+
                 )
                 messaging.send(message, app=app)
                 device.last_seen_at = datetime.utcnow()

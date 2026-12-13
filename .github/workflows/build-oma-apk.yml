@@ -1,12 +1,6 @@
 name: Build Oma Mobile APK
 
 on:
-  push:
-    branches:
-      - main
-    paths:
-      - 'mobile/**'
-      - '.github/workflows/build-oma-apk.yml'
   workflow_dispatch:
     inputs:
       api_url:

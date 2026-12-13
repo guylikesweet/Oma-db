@@ -4,7 +4,7 @@ from flask_login import login_required, current_user
 
 from app.access import admin_required, password_required
 from app.models import ShipmentBatch, Sale
-from app.services.payments import build_batch_payment_reminders, PaymentError
+from app.services.payments import build_batch_payment_reminders, PaymentError, PAYMENT_REMINDER_DAYS
 from app.services.notifications import build_batch_arrival_notices, NotificationError
 from app.services.shipment_batches import (
     create_batch, add_sale_to_batch, remove_sale_from_batch, update_batch_sales,
@@ -53,7 +53,7 @@ def create_batch_route():
 def batch_detail(batch_id):
     batch = ShipmentBatch.query.get_or_404(batch_id)
     reminders_available_at = (
-        batch.created_at + timedelta(days=45) if batch.created_at else None
+        batch.created_at + timedelta(days=PAYMENT_REMINDER_DAYS) if batch.created_at else None
     )
     reminders_available = bool(
         batch.status == ShipmentBatch.STATUS_IN_TRANSIT
