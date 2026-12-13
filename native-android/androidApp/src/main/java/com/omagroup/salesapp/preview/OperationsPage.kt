@@ -52,7 +52,7 @@ internal fun OperationsPage(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(2.dp)
         ) {
-            listOf("chat" to "Team chat", "offline" to "Offline sync", "resources" to "Annie resources").forEach { (key, label) ->
+            (listOf("chat" to "Team chat", "offline" to "Offline sync", "resources" to "Annie resources") + if (user.optBoolean("is_primary_admin")) listOf("private" to "Private Annie") else emptyList()).forEach { (key, label) ->
                 TextButton(onClick = { section = key }) {
                     Text(
                         if (section == key) "✓ $label" else label,
@@ -73,6 +73,7 @@ internal fun OperationsPage(
         when (section) {
             "offline" -> OfflineSyncPage(api, user, runTask)
             "resources" -> AnnieResourcesPage(runTask)
+            "private" -> if (user.optBoolean("is_primary_admin")) AnniePrivatePage(api) else TeamChatPage(api, user, runTask)
             else -> TeamChatPage(api, user, runTask)
         }
     }
