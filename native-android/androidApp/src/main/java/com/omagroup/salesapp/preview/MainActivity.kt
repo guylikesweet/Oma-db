@@ -382,7 +382,7 @@ private fun OmaSalesNative(api: OmaApi, activity: FragmentActivity, darkTheme: B
                                     Page.SHIPPING -> ShippingPage(api, user!!, ::runTask, notificationBatchID)
                                     Page.DELIVERIES -> DeliveryPage(api, user!!, ::runTask)
                                     Page.OPERATIONS -> OperationsPage(api, user!!, ::runTask, initialSection = notificationSection, initialBatchID = notificationBatchID, onReports = { page = Page.REPORTS }, onSettings = { page = Page.SETTINGS }, onStaff = { page = Page.STAFF })
-                                    Page.REPORTS -> ReportsPage(api)
+                                    Page.REPORTS -> ReportsPage(api, ::runTask)
                                     Page.SETTINGS -> SettingsPage(api, user!!, ::runTask, darkTheme, onThemeChanged, onStaff = { page = Page.STAFF }, onUsernameChanged = { updated -> user = JSONObject(user!!.toString()).put("username", updated) })
                                     Page.STAFF -> StaffPage(api, user!!, ::runTask)
                                 }
@@ -1277,7 +1277,7 @@ private fun ProductsPage(api: OmaApi, user: JSONObject, runTask: (String?, suspe
 }
 
 @Composable
-private fun ReportsPage(api: OmaApi) {
+private fun ReportsPage(api: OmaApi, runTask: (String?, suspend () -> Unit) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var reportType by remember { mutableStateOf("sales") }
