@@ -203,4 +203,19 @@ class MainActivityNavigationComposeJvmTest {
         composeRule.onNodeWithText("Sales subtotal").assertIsDisplayed()
     }
 
+    @Test
+    fun preorderSaleLineExposesManualSharedSpaceEligibilityControl() {
+        composeRule.waitUntil(timeoutMillis = 20_000) {
+            composeRule.onAllNodesWithText("Your business, at a glance").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithTag("nav_sales").performClick()
+        composeRule.onNodeWithText("New sale").performScrollTo().performClick()
+        composeRule.onNodeWithText("Product").performScrollTo().performClick()
+        composeRule.onNodeWithText("Test product").performClick()
+        composeRule.onNodeWithText("Add item to sale").performScrollTo().performClick()
+        composeRule.onNodeWithTag("shared_space_eligible_0").performScrollTo().assertIsDisplayed().assertHasClickAction()
+        composeRule.onNodeWithText("Eligible for shared-space shipping discount").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Tick only after manually confirming the item meets the 20% interior/usable-space rule. OmaSales does not measure packed CBM.").performScrollTo().assertIsDisplayed()
+    }
+
 }
