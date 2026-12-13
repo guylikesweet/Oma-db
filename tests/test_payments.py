@@ -39,6 +39,42 @@ def test_batch_payment_reminders_require_35_days():
         build_batch_payment_reminders(batch, now=created + timedelta(days=34))
 
 
+
+@pytest.mark.parametrize(
+    "offset,allowed",
+    [
+        (timedelta(days=35) - timedelta(microseconds=1), False),
+        (timedelta(days=35), True),
+        (timedelta(days=35) + timedelta(microseconds=1), True),
+    ],
+)
+def test_batch_payment_reminder_exact_35_day_boundary(offset, allowed):
+    created = datetime(2026, 1, 1, 12, 0, 0)
+    batch = SimpleNamespace(
+        status=ShipmentBatch.STATUS_IN_TRANSIT,
+        is_air=False,
+        created_at=created,
+        sales=[],
+    )
+    if allowed:
+        assert build_batch_payment_reminders(batch, now=created + offset) == []
+    else:
+        with pytest.raises(PaymentError, match="35 days"):
+            build_batch_payment_reminders(batch, now=created + offset)
+
+
+def test_batch_payment_reminder_is_unavailable_when_batch_is_not_in_transit():
+    created = datetime(2026, 1, 1)
+    batch = SimpleNamespace(
+        status=ShipmentBatch.STATUS_ARRIVED,
+        is_air=False,
+        created_at=created,
+        sales=[],
+    )
+    with pytest.raises(PaymentError, match="in transit"):
+        build_batch_payment_reminders(batch, now=created + timedelta(days=90))
+
+
 def test_batch_payment_reminders_merge_normalized_phone_within_one_batch():
     created = datetime(2026, 1, 1)
     batch = SimpleNamespace(
