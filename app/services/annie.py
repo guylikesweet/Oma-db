@@ -764,7 +764,8 @@ def process_pending_annie_replies(limit=1):
 def process_due_payment_reminders(now=None):
     """Post one idempotent Annie team update per batch once its 35-day reminder is due."""
     now = now or datetime.utcnow()
-    cutoff = now - timedelta(days=35)
+    from app.services.payments import PAYMENT_REMINDER_DAYS
+    cutoff = now - timedelta(days=PAYMENT_REMINDER_DAYS)
     batches = ShipmentBatch.query.filter(
         ShipmentBatch.status == ShipmentBatch.STATUS_IN_TRANSIT,
         ShipmentBatch.created_at <= cutoff,
