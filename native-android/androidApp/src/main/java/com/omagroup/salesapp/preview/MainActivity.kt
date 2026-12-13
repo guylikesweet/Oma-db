@@ -48,6 +48,8 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -317,6 +319,7 @@ private fun OmaSalesNative(api: OmaApi, activity: FragmentActivity, darkTheme: B
                             }
                         }
                         var chatRetracted by remember { mutableStateOf(false) }
+                        var chatBubbleOpen by remember { mutableStateOf(false) }
                         val chatScrollConnection = remember {
                             object : NestedScrollConnection {
                                 override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
@@ -381,10 +384,37 @@ private fun OmaSalesNative(api: OmaApi, activity: FragmentActivity, darkTheme: B
                             }
                             TeamChatQuickAccess(
                                 retracted = chatRetracted,
-                                onRestore = { chatRetracted = false },
-                                onOpen = { chatRetracted = false; page = Page.OPERATIONS; notificationSection = "chat" },
+                                onRestore = { chatRetracted = false; chatBubbleOpen = true },
+                                onOpen = { chatRetracted = false; chatBubbleOpen = true },
                                 modifier = Modifier.align(Alignment.BottomEnd).padding(14.dp)
                             )
+                            if (chatBubbleOpen) {
+                                Dialog(
+                                    onDismissRequest = { chatBubbleOpen = false },
+                                    properties = DialogProperties(usePlatformDefaultWidth = false)
+                                ) {
+                                    Surface(
+                                        modifier = Modifier.fillMaxWidth(0.94f).heightIn(min = 360.dp, max = 560.dp),
+                                        shape = RoundedCornerShape(24.dp),
+                                        color = MaterialTheme.colorScheme.surface,
+                                        tonalElevation = 8.dp
+                                    ) {
+                                        Column(Modifier.fillMaxSize()) {
+                                            Row(
+                                                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.SpaceBetween
+                                            ) {
+                                                Text("Team Chat", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                                                TextButton(onClick = { chatBubbleOpen = false }) { Text("Close") }
+                                            }
+                                            Box(Modifier.weight(1f).fillMaxWidth()) {
+                                                TeamChatPage(api, user!!, ::runTask)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                 }
