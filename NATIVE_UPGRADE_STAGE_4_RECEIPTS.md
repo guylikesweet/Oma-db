@@ -1,6 +1,6 @@
 # Native upgrade — Stage 4: sale receipt workflow
 
-**Status: implementation complete; automated validation pending.**  
+**Status: COMPLETE — implementation and automated validation passed.**  
 **Branch:** `native-android-migration`
 
 ## Scope
@@ -26,6 +26,12 @@ Bring the native sale-detail receipt experience to parity with the existing Flut
 - API contract tests cover authenticated PDF, PNG and JPG endpoints, unsupported format rejection, and the server's unpaid-sale refusal message.
 - Compose regression opens a sale's detail view, invokes Print receipt, waits for the server-generated PDF preview state, and verifies the PDF endpoint was called.
 - Existing payment, sale, shipping, delivery, security and navigation tests remain in the validation suite.
+
+## Validation evidence
+
+- Native Android validation: [run 49112596236](https://github.com/guylikesweet/Oma-db/actions/runs/49112596236) — **success**. Shared module tests, Android unit tests, and Compose/API instrumentation test-source compilation passed. The receipt UI regression and receipt API contract tests are included in this run.
+- Full CI: [run 49112596208](https://github.com/guylikesweet/Oma-db/actions/runs/49112596208) — **success**. Backend, mobile/Flutter, and web-next jobs passed.
+- Both runs validated native code commit `6fb37a7b6daa1076ff743e4ccf07d0f81ebb86d5`.
 
 ## Safety boundaries
 
