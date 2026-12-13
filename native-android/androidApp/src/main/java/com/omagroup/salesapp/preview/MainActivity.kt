@@ -1402,6 +1402,8 @@ internal fun SettingsPage(api: OmaApi, user: JSONObject, runTask: (String?, susp
     var accountUsername by remember { mutableStateOf(user.optString("username")) }
     var currentPassword by remember { mutableStateOf("") }
     var newPassword by remember { mutableStateOf("") }
+    var clearCounts by remember { mutableStateOf<JSONObject?>(null) }
+    var clearConfirmation by remember { mutableStateOf("") }
     LaunchedEffect(Unit) {
         runTask(null) {
             settings = withContext(Dispatchers.IO) { api.settings() }
@@ -1512,6 +1514,26 @@ internal fun SettingsPage(api: OmaApi, user: JSONObject, runTask: (String?, susp
                         withContext(Dispatchers.IO) { api.changePassword(currentPassword, newPassword) }
                         currentPassword = ""; newPassword = ""; biometricMaterial = false; biometricEnabled = false
                     } }, enabled = currentPassword.isNotBlank() && newPassword.length >= 8) { Text("Update password") }
+                }
+            }
+        }
+        if(user.optBoolean("is_admin")) item {
+            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)) {
+                Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Clear test data", fontWeight = FontWeight.Bold)
+                    Text("Permanently removes sales, payments, stock history, shipping batches, deliveries and freight rates. Products and staff accounts are retained. This cannot be undone.", color = MaterialTheme.colorScheme.onErrorContainer, fontSize = 11.sp)
+                    OutlinedButton(onClick = { runTask(null) { clearCounts = withContext(Dispatchers.IO) { api.clearTestDataInfo() } } }, enabled = api.writesAllowed()) { Text("Review data to be cleared") }
+                    if (clearCounts != null) {
+                        Text(clearCounts!!.toString(), fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        OutlinedTextField(clearConfirmation, { clearConfirmation = it }, Modifier.fillMaxWidth(), label = { Text("Type DELETE ALL TEST DATA") }, singleLine = true)
+                        Button(onClick = { runTask("Test data cleared") {
+                            val result = withContext(Dispatchers.IO) { api.clearTestData(clearConfirmation) }
+                            clearCounts = null
+                            clearConfirmation = ""
+                            settings = withContext(Dispatchers.IO) { api.settings() }
+                            notice = "Test data cleared: ${result.optJSONObject("counts") ?: JSONObject()}"
+                        } }, enabled = api.writesAllowed() && clearConfirmation == "DELETE ALL TEST DATA") { Text("Permanently clear test data") }
+                    }
                 }
             }
         }
