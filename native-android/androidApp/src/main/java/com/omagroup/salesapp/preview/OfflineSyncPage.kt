@@ -65,11 +65,9 @@ internal fun OfflineSyncPage(
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
-            Text("Offline & sync", fontSize = 22.sp, fontWeight = FontWeight.Bold)
-            Text(
-                "Only sale creation is queued offline because the server requires and enforces a stable operation ID. Payments, voids, shipment transitions and delivery status changes stay online-only.",
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                fontSize = 12.sp
+            OmaPageHeader(
+                "Offline & sync",
+                "Only sale creation is queued offline because the server requires and enforces a stable operation ID. Payments, voids, shipment transitions and delivery status changes stay online-only."
             )
         }
         item {

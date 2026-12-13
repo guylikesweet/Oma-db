@@ -48,11 +48,9 @@ internal fun AnnieResourcesPage(
         Modifier.padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Text("Download resources", fontSize = 22.sp, fontWeight = FontWeight.Bold)
-        Text(
-            "Install Annie's Qwen 0.5B model for private, on-device answers. Oma's server supplies the permission-filtered business snapshot; no paid AI provider or web search is used.",
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            fontSize = 12.sp
+        OmaPageHeader(
+            "Download resources",
+            "Install Annie's Qwen 0.5B model for private, on-device answers. Oma's server supplies the permission-filtered business snapshot; no paid AI provider or web search is used."
         )
         Card {
             Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

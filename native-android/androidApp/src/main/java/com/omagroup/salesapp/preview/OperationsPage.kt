@@ -36,17 +36,10 @@ internal fun OperationsPage(
         if (!initialSection.isNullOrBlank()) section = initialSection
     }
     Column(Modifier.fillMaxSize()) {
-        Text(
+        OmaPageHeader(
             "More tools",
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-            style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.Bold
-        )
-        Text(
             "Team communication, device sync, assistant resources and administration.",
-            modifier = Modifier.padding(horizontal = 16.dp),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            style = MaterialTheme.typography.bodySmall
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
         )
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),

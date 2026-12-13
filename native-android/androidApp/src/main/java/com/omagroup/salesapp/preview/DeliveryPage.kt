@@ -123,11 +123,9 @@ internal fun DeliveryPage(
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Text("Fulfilment & delivery", fontSize = 22.sp, fontWeight = FontWeight.Bold)
-        Text(
-            "Only sales whose shipping is settled (or stock sales) can be assigned. Consolidation is optional and restricted to one shipment batch.",
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            fontSize = 11.sp
+        OmaPageHeader(
+            "Fulfilment & delivery",
+            "Only sales whose shipping is settled (or stock sales) can be assigned. Consolidation is optional and restricted to one shipment batch."
         )
         if (!api.writesAllowed()) {
             Text("READ-ONLY PREVIEW · Delivery changes are disabled against production.", color = MaterialTheme.colorScheme.error, fontSize = 11.sp)

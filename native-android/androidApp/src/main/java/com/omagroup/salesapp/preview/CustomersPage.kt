@@ -46,8 +46,7 @@ internal fun CustomersPage(api: OmaApi, runTask: (String?, suspend () -> Unit) -
         }.sortedBy { it.name.lowercase() }
     val filtered = grouped.filter { it.name.contains(query, true) || it.phone.contains(query, true) || it.address.contains(query, true) }
     Column(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-        Text("Customer directory", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-        Text("Customers are consolidated by normalized phone number where available. Order records remain the source of truth.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        OmaPageHeader("Customer directory", "Customers are consolidated by normalized phone number where available. Order records remain the source of truth.")
         OutlinedTextField(query, { query = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Search name, phone or address") }, singleLine = true)
         Text("${filtered.size} customers · ${filtered.sumOf { it.orders.size }} orders", fontWeight = FontWeight.SemiBold)
         LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {

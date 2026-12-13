@@ -146,14 +146,10 @@ internal fun ShippingPage(
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text("Shipping operations", fontSize = 23.sp, fontWeight = FontWeight.Bold)
-            Text(
-                "Create locked shipment manifests, manage monthly freight rates and record arrival.",
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                fontSize = 12.sp
-            )
-        }
+        OmaPageHeader(
+            "Shipping operations",
+            "Create locked shipment manifests, manage monthly freight rates and record arrival."
+        )
         if (!api.writesAllowed()) {
             Text(
                 "READ-ONLY PREVIEW · Shipment and rate changes are disabled while connected to production.",

@@ -489,7 +489,7 @@ private fun DashboardPage(api: OmaApi, user: JSONObject, runTask: (String?, susp
     }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         item {
-            Text("Your business, at a glance", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+            OmaPageHeader("Your business, at a glance", "Live figures from the OmaSales server")
             UserIdentityLabel(
                 username = user.optString("username"),
                 role = user.optString("role"),
@@ -1407,7 +1407,7 @@ internal fun SettingsPage(api: OmaApi, user: JSONObject, runTask: (String?, susp
         }
     }
     LazyColumn(Modifier.fillMaxSize().testTag("settings_list"), contentPadding = PaddingValues(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        item { Text("Workspace settings", fontSize = 25.sp, fontWeight = FontWeight.Bold); Text("Account and business information", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp) }
+        item { OmaPageHeader("Workspace settings", "Account and business information") }
         item {
             Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                 Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -1551,8 +1551,8 @@ internal fun StaffPage(api: OmaApi, user: JSONObject, runTask: (String?, suspend
     LaunchedEffect(Unit) { runTask(null) { users = withContext(Dispatchers.IO) { api.users() } } }
     LazyColumn(Modifier.fillMaxSize().testTag("staff_list"), contentPadding = PaddingValues(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Staff accounts", Modifier.weight(1f), fontSize = 25.sp, fontWeight = FontWeight.Bold)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                OmaPageHeader("Staff accounts", modifier = Modifier.weight(1f))
                 TextButton(onClick = { showAudit = !showAudit; if(showAudit) runTask(null) { auditRows = withContext(Dispatchers.IO) { api.auditLog() } } }) { Text(if(showAudit) "Hide audit" else "Audit log") }
             }
         }
