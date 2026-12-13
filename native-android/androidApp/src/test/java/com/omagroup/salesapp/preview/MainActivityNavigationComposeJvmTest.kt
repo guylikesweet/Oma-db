@@ -90,6 +90,7 @@ class MainActivityNavigationComposeJvmTest {
         listOf(
             "nav_home" to "Overview",
             "nav_sales" to "Sales",
+            "nav_customers" to "Customers",
             "nav_products" to "Products",
             "nav_shipping" to "Shipping",
             "nav_deliveries" to "Deliveries",
@@ -217,5 +218,21 @@ class MainActivityNavigationComposeJvmTest {
         composeRule.onNodeWithText("Eligible for shared-space shipping discount").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("Tick only after manually confirming the item meets the 20% interior/usable-space rule. OmaSales does not measure packed CBM.").performScrollTo().assertIsDisplayed()
     }
+
+
+    @Test
+    fun customerDirectoryShowsSearchableCustomerAndOrderHistory() {
+        composeRule.waitUntil(timeoutMillis = 20_000) {
+            composeRule.onAllNodesWithText("Your business, at a glance").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithTag("nav_customers").performClick()
+        composeRule.waitUntil(timeoutMillis = 10_000) {
+            composeRule.onAllNodesWithText("Ada Customer").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText("Customer directory").assertIsDisplayed()
+        composeRule.onNodeWithText("08000000000").assertIsDisplayed()
+        composeRule.onNodeWithText("TEST-ORDER-001").assertIsDisplayed()
+    }
+
 
 }
