@@ -140,7 +140,7 @@ class MainActivity : FragmentActivity() {
     }
 }
 
-private data class CartLine(val productId: Int, val name: String, val quantity: Int, val unitPrice: Double, val variantNote: String)
+private data class CartLine(val productId: Int, val name: String, val quantity: Int, val unitPrice: Double, val variantNote: String, val sharedSpaceEligible: Boolean = false)
 
 private enum class Page(val title: String) {
     HOME("Overview"), SALES("Sales"), PRODUCTS("Products"), SHIPPING("Shipping"), DELIVERIES("Deliveries"), OPERATIONS("More"), STAFF("Staff"), REPORTS("Reports"), SETTINGS("Settings")
@@ -790,7 +790,8 @@ private fun SalesPage(api: OmaApi, currentUser: JSONObject, runTask: (String?, s
                                 val itemPayload = JSONArray().apply {
                                     cart.forEach { line ->
                                         put(JSONObject().put("product_id", line.productId).put("qty", line.quantity)
-                                            .put("unit_price", line.unitPrice).put("variant_note", line.variantNote))
+                                            .put("unit_price", line.unitPrice).put("variant_note", line.variantNote)
+                                            .put("shared_space_eligible", saleType == "preorder" && line.sharedSpaceEligible))
                                     }
                                 }
                                 val payload = api.createSalePayload(
