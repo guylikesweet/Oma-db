@@ -131,31 +131,6 @@ class MainActivity : FragmentActivity() {
 }
 
 @Composable
-private fun OmaTheme(darkTheme: Boolean, content: @Composable () -> Unit) {
-    val scheme = if(darkTheme) darkColorScheme(
-        primary = Color(0xFF78D5A7),
-        onPrimary = Color(0xFF003824),
-        secondary = Color(NativeBrandPalette.ORANGE_TEXT_DARK),
-        background = Color(0xFF101713),
-        surface = Color(0xFF18221C),
-        onSurface = Color(0xFFE5EEE8),
-        onSurfaceVariant = Color(0xFFB0BDB5),
-        surfaceVariant = Color(0xFF26352C),
-        outlineVariant = Color(0xFF405247)
-    ) else lightColorScheme(
-        primary = Green,
-        onPrimary = Color.White,
-        secondary = Color(NativeBrandPalette.ORANGE_TEXT_LIGHT),
-        background = Canvas,
-        surface = Color.White,
-        onSurface = Ink,
-        onSurfaceVariant = Muted,
-        surfaceVariant = Color(NativeBrandPalette.SURFACE_VARIANT_LIGHT),
-        outlineVariant = Color(NativeBrandPalette.OUTLINE_LIGHT)
-    )
-    MaterialTheme(colorScheme = scheme, content = content)
-}
-
 private data class CartLine(val productId: Int, val name: String, val quantity: Int, val unitPrice: Double, val variantNote: String)
 
 private enum class Page(val title: String) {
@@ -175,7 +150,7 @@ private fun PageNavigationIcon(page: Page, selected: Boolean) {
     val background = if(selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant
     val tint = if(selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
     Box(
-        Modifier.size(36.dp).clip(RoundedCornerShape(12.dp)).background(background),
+        Modifier.size(36.dp).clip(OmaDesignTokens.navigationIconShape).background(background),
         contentAlignment = Alignment.Center
     ) {
         Icon(imageVector = icon, contentDescription = null, tint = tint, modifier = Modifier.size(22.dp))
@@ -1672,7 +1647,7 @@ private fun Metric(label: String, value: String, modifier: Modifier = Modifier) 
     Card(
         modifier,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        shape = RoundedCornerShape(20.dp),
+        shape = OmaDesignTokens.cardShape,
         border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
