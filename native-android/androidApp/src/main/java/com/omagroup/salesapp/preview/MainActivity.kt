@@ -382,7 +382,7 @@ private fun OmaSalesNative(api: OmaApi, activity: FragmentActivity, darkTheme: B
                                     Page.SHIPPING -> ShippingPage(api, user!!, ::runTask, notificationBatchID)
                                     Page.DELIVERIES -> DeliveryPage(api, user!!, ::runTask)
                                     Page.OPERATIONS -> OperationsPage(api, user!!, ::runTask, initialSection = notificationSection, initialBatchID = notificationBatchID, onReports = { page = Page.REPORTS }, onSettings = { page = Page.SETTINGS }, onStaff = { page = Page.STAFF })
-                                    Page.REPORTS -> ReportsPage(api, ::runTask)
+                                    Page.REPORTS -> ReportsPage(api)
                                     Page.SETTINGS -> SettingsPage(api, user!!, ::runTask, darkTheme, onThemeChanged, onStaff = { page = Page.STAFF }, onUsernameChanged = { updated -> user = JSONObject(user!!.toString()).put("username", updated) })
                                     Page.STAFF -> StaffPage(api, user!!, ::runTask)
                                 }
@@ -1277,19 +1277,34 @@ private fun ProductsPage(api: OmaApi, user: JSONObject, runTask: (String?, suspe
 }
 
 @Composable
-private fun ReportsPage(api: OmaApi, runTask: (String?, suspend () -> Unit) -> Unit) {
+private fun ReportsPage(api: OmaApi) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var reportType by remember { mutableStateOf("sales") }
     var salesReport by remember { mutableStateOf<JSONObject?>(null) }
     var listReport by remember { mutableStateOf(JSONArray()) }
     var startDate by remember { mutableStateOf("") }
     var endDate by remember { mutableStateOf("") }
+    var reportLoading by remember { mutableStateOf(false) }
+    var reportError by remember { mutableStateOf<String?>(null) }
     fun load() {
-        runTask(null) {
-            if(reportType == "sales") {
-                salesReport = withContext(Dispatchers.IO) { api.reportSales(startDate, endDate) }
-            } else {
-                listReport = withContext(Dispatchers.IO) { if(reportType == "inventory") api.reportInventory() else api.reportShipping() }
+        scope.launch {
+            reportLoading = true
+            reportError = null
+            try {
+                if(reportType == "sales") {
+                    val result = withContext(Dispatchers.IO) { api.reportSales(startDate, endDate) }
+                    salesReport = result
+                } else {
+                    val result = withContext(Dispatchers.IO) {
+                        if(reportType == "inventory") api.reportInventory() else api.reportShipping()
+                    }
+                    listReport = result
+                }
+            } catch (error: Exception) {
+                reportError = NativeNetworkErrorPolicy.message(error) ?: error.message ?: "Could not load this report."
+            } finally {
+                reportLoading = false
             }
         }
     }
@@ -1304,6 +1319,9 @@ private fun ReportsPage(api: OmaApi, runTask: (String?, suspend () -> Unit) -> U
                 }
             }
         }
+        if(reportError != null) {
+            item { Text(reportError!!, Modifier.fillMaxWidth().testTag("reports_error"), color = MaterialTheme.colorScheme.error, fontSize = 12.sp) }
+        }
         if(reportType == "sales") {
             item {
                 Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
@@ -1312,11 +1330,11 @@ private fun ReportsPage(api: OmaApi, runTask: (String?, suspend () -> Unit) -> U
                         OutlinedTextField(startDate, { startDate = it }, Modifier.fillMaxWidth(), label = { Text("Start date") }, singleLine = true)
                         OutlinedTextField(endDate, { endDate = it }, Modifier.fillMaxWidth(), label = { Text("End date") }, singleLine = true)
                         Text("Leave both blank to use the server's default 30-day period.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp)
-                        Button(onClick = { load() }, enabled = (startDate.isBlank() && endDate.isBlank()) || (startDate.length == 10 && endDate.length == 10)) { Text("Apply date range") }
+                        Button(onClick = { load() }, enabled = !reportLoading && ((startDate.isBlank() && endDate.isBlank()) || (startDate.length == 10 && endDate.length == 10))) { Text(if(reportLoading) "Loading…" else "Apply date range") }
                     }
                 }
             }
-            if(salesReport == null) item { LoadingCard() } else {
+            if(salesReport == null && reportLoading) item { LoadingCard() } else if(salesReport != null) {
                 val totals = salesReport!!.optJSONObject("totals") ?: JSONObject()
                 item { Metric("Sales subtotal", naira(totals.optDouble("subtotal")), Modifier.fillMaxWidth()) }
                 item { Metric("Estimated shipping", naira(totals.optDouble("estimated_shipping")), Modifier.fillMaxWidth()) }
@@ -1325,7 +1343,7 @@ private fun ReportsPage(api: OmaApi, runTask: (String?, suspend () -> Unit) -> U
                 item { Text("${salesReport!!.optJSONArray("sales")?.length() ?: 0} transactions · ${salesReport!!.optString("start_date")} to ${salesReport!!.optString("end_date")}", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp) }
             }
         } else {
-            if(listReport.length() == 0) item { EmptyCard("No records returned for this report.") }
+            if(listReport.length() == 0 && reportLoading) item { LoadingCard() } else if(listReport.length() == 0 && reportError == null) item { EmptyCard("No records returned for this report.") }
             items(listReport.length()) { index ->
                 val row = listReport.optJSONObject(index) ?: JSONObject()
                 if(reportType == "inventory") {
