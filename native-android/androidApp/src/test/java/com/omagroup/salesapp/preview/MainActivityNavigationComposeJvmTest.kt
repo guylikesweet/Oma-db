@@ -132,6 +132,7 @@ class MainActivityNavigationComposeJvmTest {
         composeRule.waitUntil(timeoutMillis = 5_000) {
             composeRule.onAllNodesWithText("Print receipt").fetchSemanticsNodes().isNotEmpty()
         }
+        composeRule.onNodeWithTag("sales_list").performScrollToNode(hasText("Print receipt"))
         composeRule.waitForIdle()
         composeRule.onNodeWithText("Print receipt").assertIsDisplayed().performClick()
         composeRule.waitUntil(timeoutMillis = 10_000) {
@@ -189,9 +190,13 @@ class MainActivityNavigationComposeJvmTest {
         composeRule.onNodeWithTag("nav_operations").performClick()
         composeRule.onNodeWithText("Reports").performClick()
         composeRule.onNodeWithText("Business reports").assertIsDisplayed()
-        // Trigger the visible report action explicitly so this test proves the
-        // report control dispatches the API request, independently of entry loading.
-        composeRule.onNodeWithText("Apply date range").performScrollTo().performClick()
+        // Wait for the initial report request to finish before triggering the
+        // explicit refresh; the button is disabled and relabelled while loading.
+        composeRule.waitUntil(timeoutMillis = 10_000) {
+            composeRule.onAllNodesWithText("Apply date range").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithTag("reports_list").performScrollToNode(hasText("Apply date range"))
+        composeRule.onNodeWithText("Apply date range").assertIsDisplayed().performClick()
         composeRule.waitUntil(timeoutMillis = 10_000) {
             requestPaths.any { it.contains("/v1/reports/sales") }
         }
