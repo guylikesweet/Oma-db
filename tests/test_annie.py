@@ -317,44 +317,44 @@ def test_due_payment_reminder_scheduler_is_idempotent_across_repeated_runs(monke
 
 
 
-def test_due_reminder_scheduler_uses_the_exact_shared_35_day_cutoff(monkeypatch):
+def test_due_reminder_scheduler_uses_the_exact_shared_35_day_cutoff(monkeypatch, annie_app):
     from datetime import datetime, timedelta
     import app.services.annie as annie
 
-    now = datetime(2026, 12, 13, 12, 0, 0)
-    expected_cutoff = now - timedelta(days=35)
+    with annie_app.app_context():
+        now = datetime(2026, 12, 13, 12, 0, 0)
+        expected_cutoff = now - timedelta(days=35)
 
-    class BatchQuery:
-        def filter(self, *criteria):
-            assert len(criteria) == 2
-            assert criteria[0].right.value == annie.ShipmentBatch.STATUS_IN_TRANSIT
-            assert criteria[1].right.value == expected_cutoff
-            return self
-        def order_by(self, *args, **kwargs):
-            return self
-        def all(self):
-            return [SimpleNamespace(id=93, name="Boundary batch")]
+        class BatchQuery:
+            def filter(self, *criteria):
+                assert len(criteria) == 2
+                assert criteria[0].right.value == annie.ShipmentBatch.STATUS_IN_TRANSIT
+                assert criteria[1].right.value == expected_cutoff
+                return self
+            def order_by(self, *args, **kwargs):
+                return self
+            def all(self):
+                return [SimpleNamespace(id=93, name="Boundary batch")]
 
-    class ChatQuery:
-        def filter_by(self, **kwargs):
-            assert kwargs["client_operation_id"] == "annie-reminder-batch-93-35d"
-            return self
-        def first(self):
-            return None
+        class ChatQuery:
+            def filter_by(self, **kwargs):
+                assert kwargs["client_operation_id"] == "annie-reminder-batch-93-35d"
+                return self
+            def first(self):
+                return None
 
-    monkeypatch.setattr(annie.ShipmentBatch, "query", BatchQuery(), raising=False)
-    monkeypatch.setattr(annie.ChatMessage, "query", ChatQuery(), raising=False)
-    monkeypatch.setattr(
-        "app.services.payments.build_batch_payment_reminders",
-        lambda batch, now: [{"product_outstanding": "0", "estimated_shipping": "0", "piece_count": 1}],
-    )
-    monkeypatch.setattr(annie, "_active_staff_ids", lambda: [])
-    monkeypatch.setattr(annie, "post_annie_message", lambda *args, **kwargs: (object(), True))
-    monkeypatch.setattr(annie.db.session, "commit", lambda: None)
-    monkeypatch.setattr("app.services.audit._schedule_outbox_flush", lambda: None)
+        monkeypatch.setattr(annie.ShipmentBatch, "query", BatchQuery(), raising=False)
+        monkeypatch.setattr(annie.ChatMessage, "query", ChatQuery(), raising=False)
+        monkeypatch.setattr(
+            "app.services.payments.build_batch_payment_reminders",
+            lambda batch, now: [{"product_outstanding": "0", "estimated_shipping": "0", "piece_count": 1}],
+        )
+        monkeypatch.setattr(annie, "_active_staff_ids", lambda: [])
+        monkeypatch.setattr(annie, "post_annie_message", lambda *args, **kwargs: (object(), True))
+        monkeypatch.setattr(annie.db.session, "commit", lambda: None)
+        monkeypatch.setattr("app.services.audit._schedule_outbox_flush", lambda: None)
 
-    assert annie.process_due_payment_reminders(now=now) == 1
-
+        assert annie.process_due_payment_reminders(now=now) == 1
 
 def test_annie_ignores_deleted_message_or_inactive_asking_account(monkeypatch):
     import app.services.annie as annie
