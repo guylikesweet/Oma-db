@@ -132,7 +132,9 @@ class MainActivityNavigationComposeJvmTest {
         composeRule.waitUntil(timeoutMillis = 5_000) {
             composeRule.onAllNodesWithText("Print receipt").fetchSemanticsNodes().isNotEmpty()
         }
-        composeRule.onNodeWithTag("sales_list").performScrollToNode(hasText("Print receipt"))
+        // Scroll the target itself, then reacquire it: scrolling can replace
+        // LazyColumn semantics nodes, so reusing a pre-scroll node is unsafe.
+        composeRule.onNodeWithText("Print receipt").performScrollTo()
         composeRule.waitForIdle()
         composeRule.onNodeWithText("Print receipt").assertIsDisplayed().performClick()
         composeRule.waitUntil(timeoutMillis = 5_000) {
