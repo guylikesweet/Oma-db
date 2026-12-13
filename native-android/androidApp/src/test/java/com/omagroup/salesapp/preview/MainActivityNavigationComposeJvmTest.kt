@@ -123,7 +123,10 @@ class MainActivityNavigationComposeJvmTest {
         }
         composeRule.onNodeWithText("View order details").performScrollTo().assertIsDisplayed().performClick()
         composeRule.onNodeWithText("Order details").assertIsDisplayed()
-        composeRule.onNodeWithText("Print receipt").assertIsDisplayed().performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithText("Print receipt").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText("Print receipt").performScrollTo().assertIsDisplayed().performClick()
         composeRule.waitUntil(timeoutMillis = 10_000) {
             composeRule.onAllNodesWithText("Your server-generated PDF receipt is ready. It uses the same verified receipt details as the photo versions.")
                 .fetchSemanticsNodes().isNotEmpty()
