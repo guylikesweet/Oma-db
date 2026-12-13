@@ -41,9 +41,10 @@ Applied the shared component to the authenticated app header, dashboard identity
 
 This is the Stage 1 visual foundation only. Chat operations, real-time delivery and backend functionality remain Stage 2 work.
 
-### Navigation and design-system separation
+### Navigation, page hierarchy and design-system separation
 
 - Moved the top-level page model and navigation icon component into `NativeNavigation.kt`, separating destination identity/rendering from Activity orchestration.
+- Added `OmaPageHeader.kt` as the shared title/description hierarchy and applied it to Overview, Sales, Products, Customers, Shipping, Deliveries, Reports, Settings, Staff, More tools, Offline & Sync, Annie resources and Team Chat.
 - Extended the shared Oma design tokens with common screen, section, control and floating-action insets.
 - Explicitly defined light/dark primary and secondary container colours so role badges and chat bubbles remain on-brand rather than inheriting Material defaults.
 
