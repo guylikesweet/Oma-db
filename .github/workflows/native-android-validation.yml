@@ -69,6 +69,15 @@ jobs:
           gradle :shared:allTests --stacktrace
           gradle :androidApp:testDebugUnitTest --stacktrace
 
+      - name: Upload Android unit-test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: native-android-unit-test-reports-${{ github.run_id }}
+          path: native-android/androidApp/build/reports/tests/testDebugUnitTest/
+          if-no-files-found: ignore
+          retention-days: 7
+
   instrumentation-compile:
     name: Compile Compose and API instrumentation test sources (no APK or emulator)
     runs-on: ubuntu-24.04
