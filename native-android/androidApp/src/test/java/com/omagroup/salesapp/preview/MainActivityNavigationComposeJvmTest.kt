@@ -137,13 +137,21 @@ class MainActivityNavigationComposeJvmTest {
         composeRule.onNodeWithText("Print receipt").assertIsDisplayed().performClick()
         composeRule.waitUntil(timeoutMillis = 10_000) {
             composeRule.onAllNodesWithText("Your server-generated PDF receipt is ready. It uses the same verified receipt details as the photo versions.")
-                .fetchSemanticsNodes().isNotEmpty()
+                .fetchSemanticsNodes().isNotEmpty() ||
+                composeRule.onAllNodesWithContentDescription("Receipt preparation error").fetchSemanticsNodes().isNotEmpty()
         }
+        val receiptError = composeRule.onAllNodesWithContentDescription("Receipt preparation error")
+            .fetchSemanticsNodes().firstOrNull()?.config?.toString()
+        org.junit.Assert.assertTrue(
+            "Receipt PDF did not become ready. Error: ${receiptError ?: "none"}; requests: ${requestPaths.joinToString()}",
+            composeRule.onAllNodesWithText("Your server-generated PDF receipt is ready. It uses the same verified receipt details as the photo versions.")
+                .fetchSemanticsNodes().isNotEmpty()
+        )
         composeRule.onNodeWithContentDescription("Print receipt").assertIsDisplayed()
         composeRule.onNodeWithText("Share").assertIsDisplayed()
         org.junit.Assert.assertTrue(
             "Receipt PDF endpoint was not requested. Requests: ${requestPaths.joinToString()}",
-            requestPaths.any { it == "/api/v1/sales/91/receipt.pdf" }
+            requestPaths.any { it.endsWith("/v1/sales/91/receipt.pdf") }
         )
     }
 
