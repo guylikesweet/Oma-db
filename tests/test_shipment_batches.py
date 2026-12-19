@@ -1,3 +1,4 @@
+import pytest
 from app.models import ShipmentBatch
 from app.services import shipment_batches
 
