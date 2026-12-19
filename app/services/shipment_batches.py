@@ -27,6 +27,17 @@ class BatchValidationError(Exception):
     pass
 
 
+def validate_shared_space_discount_percent(value):
+    """Validate the handler-approved shared-space discount (10% through 40%)."""
+    try:
+        percent = Decimal(str(value))
+    except Exception as exc:
+        raise BatchValidationError("Enter a valid shared-space discount percentage.") from exc
+    if not percent.is_finite() or percent < Decimal("10") or percent > Decimal("40"):
+        raise BatchValidationError("Shared-space discount must be between 10% and 40%.")
+    return percent
+
+
 def normalize_mode(value):
     """'air' / 'sea' (any case) -> the stored value; anything else is an error."""
     mode = (value or "").strip().lower()
@@ -85,12 +96,7 @@ def create_batch(
     for item_id, raw_percent in discount_map.items():
         if item_id not in eligible_items:
             continue
-        try:
-            percent = Decimal(str(raw_percent))
-        except Exception:
-            raise BatchValidationError("Enter a valid shared-space discount percentage.")
-        if not percent.is_finite() or percent < 0 or percent > 100:
-            raise BatchValidationError("Shared-space discount must be a number between 0% and 100%.")
+        percent = validate_shared_space_discount_percent(raw_percent)
     for sale in sales:
         sale.batch_id = batch.id
         sale.batch_assigned_at = now
