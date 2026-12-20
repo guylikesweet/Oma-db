@@ -8,6 +8,7 @@ no write tools and cannot change sales, payments, stock, users, or shipments.
 import logging
 import re
 import secrets
+import threading
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from zoneinfo import ZoneInfo
@@ -686,44 +687,102 @@ def answer_question(user, question):
     )
 
 
+_ANNIE_REPLY_WORKER_LOCK = threading.Lock()
+
+
+def schedule_annie_reply_processing(app):
+    """Start one short-lived app-context worker; durable tasks survive restarts."""
+    if not _ANNIE_REPLY_WORKER_LOCK.acquire(blocking=False):
+        return False
+
+    def run():
+        try:
+            with app.app_context():
+                process_pending_annie_replies(limit=5)
+        except Exception:
+            log.exception("Background Annie reply worker failed")
+        finally:
+            _ANNIE_REPLY_WORKER_LOCK.release()
+
+    try:
+        worker = threading.Thread(
+            target=run,
+            name="oma-annie-reply-worker",
+            daemon=True,
+        )
+        worker.start()
+        return True
+    except Exception:
+        _ANNIE_REPLY_WORKER_LOCK.release()
+        log.exception("Could not start background Annie reply worker")
+        return False
+
+
 def process_pending_annie_replies(limit=1):
-    """Process durable tagged questions without blocking the original chat send."""
+    """Claim durable tagged questions atomically and process with bounded retries."""
     now = datetime.utcnow()
-    # Recover tasks abandoned by a worker restart. A normal AI request has a
-    # 12-second provider timeout, so five minutes is ample recovery headroom.
+    stale_before = now - timedelta(minutes=5)
     AnnieReplyTask.query.filter(
         AnnieReplyTask.status == "processing",
-        AnnieReplyTask.created_at < now - timedelta(minutes=5),
-    ).update({"status": "pending"}, synchronize_session=False)
+        db.or_(
+            AnnieReplyTask.claimed_at.is_(None),
+            AnnieReplyTask.claimed_at < stale_before,
+        ),
+    ).update(
+        {"status": "pending", "claimed_at": None},
+        synchronize_session=False,
+    )
+    db.session.commit()
 
+    maximum = max(1, min(int(limit or 1), 10))
     processed = 0
-    for _ in range(max(1, min(int(limit or 1), 3))):
-        task = (
+    claim_attempts = 0
+    while processed < maximum and claim_attempts < maximum * 3:
+        claim_attempts += 1
+        candidate = (
             AnnieReplyTask.query
             .filter(AnnieReplyTask.status == "pending")
             .order_by(AnnieReplyTask.created_at.asc(), AnnieReplyTask.id.asc())
-            .with_for_update(skip_locked=True)
             .first()
         )
-        if task is None:
+        if candidate is None:
             break
 
-        task.status = "processing"
-        task.attempts = (task.attempts or 0) + 1
-        task_id = task.id
+        task_id = candidate.id
+        claim_time = datetime.utcnow()
+        claimed = (
+            AnnieReplyTask.query
+            .filter_by(id=task_id, status="pending")
+            .update(
+                {
+                    "status": "processing",
+                    "claimed_at": claim_time,
+                    "attempts": AnnieReplyTask.attempts + 1,
+                },
+                synchronize_session=False,
+            )
+        )
         db.session.commit()
+        if not claimed:
+            continue
 
         try:
             task = db.session.get(AnnieReplyTask, task_id)
             message = task.message if task else None
             asker = task.asker if task else None
             if (
-                message is None or asker is None or message.deleted_at is not None
-                or not asker.is_active or not is_annie_mention(message.content)
+                message is None
+                or asker is None
+                or message.deleted_at is not None
+                or not asker.is_active
+                or not is_annie_mention(message.content)
             ):
                 if task:
                     task.status = "failed"
-                    task.last_error = "The original message was removed or the asking account is no longer active."
+                    task.claimed_at = None
+                    task.last_error = (
+                        "The original message was removed or the asking account is no longer active."
+                    )
                     task.processed_at = datetime.utcnow()
                     db.session.commit()
                 continue
@@ -731,7 +790,8 @@ def process_pending_annie_replies(limit=1):
             question = _ANNIE_MENTION.sub("", message.content or "").strip()
             answer = (
                 "I'm Annie, Oma's business assistant."
-                if not question else answer_question(asker, question)
+                if not question
+                else answer_question(asker, question)
             )
             reply, created = post_annie_message(
                 answer,
@@ -741,6 +801,7 @@ def process_pending_annie_replies(limit=1):
                 push_data={"reply_to_id": str(message.id)},
             )
             task.status = "completed"
+            task.claimed_at = None
             task.processed_at = datetime.utcnow()
             task.last_error = None
             db.session.commit()
@@ -753,11 +814,15 @@ def process_pending_annie_replies(limit=1):
             task = db.session.get(AnnieReplyTask, task_id)
             if task is not None:
                 task.status = "failed" if (task.attempts or 0) >= 3 else "pending"
+                task.claimed_at = None
                 task.last_error = str(exc)[:1000]
                 if task.status == "failed":
                     task.processed_at = datetime.utcnow()
                 db.session.commit()
             log.exception("Annie reply task %s failed", task_id)
+            # Leave retryable failures for the next worker/cron cycle rather
+            # than immediately hot-looping the same task.
+            break
     return processed
 
 
