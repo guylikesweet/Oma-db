@@ -15,7 +15,6 @@ import '../../presentation/providers/app_providers.dart';
 import '../inventory/products_tab.dart';
 import '../inventory/stock_tab.dart';
 import '../sales/sales_tab.dart';
-import '../more/more_page.dart';
 
 String _money(dynamic x) {
   final n = double.tryParse('$x') ?? 0;
