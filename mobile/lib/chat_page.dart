@@ -282,8 +282,9 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
           .map((message) => _asInt(message['id']))
           .whereType<int>()
           .fold<int?>(null, (latest, id) => latest == null || id > latest ? id : latest);
-      if (latestServerId != null) {
-        unawaited(_refreshReadReceipts(latestServerId));
+      final visibleReadId = widget.initialMessageId ?? latestServerId;
+      if (visibleReadId != null && (wasNearBottom || previousLastId == null)) {
+        unawaited(_refreshReadReceipts(visibleReadId));
       }
 
       if (widget.initialMessageId != null && !_initialMessageHandled) {
