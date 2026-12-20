@@ -52,6 +52,10 @@ android {
     buildTypes {
         release {
             signingConfig = signingConfigs.getByName("release")
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
+            )
 
             // R8 shrinking/obfuscation was enabled in release builds while debug
             // builds worked. The startup trace dies inside Flutter's Android

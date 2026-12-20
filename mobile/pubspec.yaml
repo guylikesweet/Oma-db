@@ -13,7 +13,7 @@ dependencies:
   flutter_riverpod: ^2.6.1
   cupertino_icons: ^1.0.6
   http: ^1.2.2
-  sqflite: ^2.3.3+1
+  sqflite_sqlcipher: ^3.4.1
   path: ^1.9.0
   flutter_secure_storage: ^9.2.2
   local_auth: ^2.3.0

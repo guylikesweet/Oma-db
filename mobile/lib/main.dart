@@ -5,7 +5,7 @@ import 'package:flutter/material.dart';
 import 'core/brand_theme.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:sqflite/sqflite.dart' show databaseFactory;
+import 'package:sqflite_sqlcipher/sqflite.dart' show databaseFactory;
 import 'package:sqflite_common_ffi_web/sqflite_ffi_web.dart';
 import 'brand_loader.dart';
 import 'data/api_client.dart';
