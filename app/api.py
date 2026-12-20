@@ -3332,6 +3332,83 @@ def mobile_delete_batch(batch_id):
     return jsonify({"ok": True, "id": batch_id, "detached_sale_ids": sale_ids})
 
 
+
+# ---------------------------------------------------------------------------
+# PROFIT ALLOCATION — owner/admin-only period accounting and disbursement.
+# ---------------------------------------------------------------------------
+def _profit_period_payload(period):
+    from app.services.profit_allocations import period_summary
+    return period_summary(period)
+
+
+@api_bp.route("/v1/admin/profit-allocations/<period_key>", methods=("GET",))
+@require_api_token
+@require_admin_api
+def mobile_profit_allocations(period_key):
+    from app.services.profit_allocations import ProfitAllocationError, _period_dates
+    from app.models import ProfitAllocationPeriod
+    try:
+        start, end = _period_dates(period_key)
+    except ProfitAllocationError as exc:
+        return jsonify({"error": str(exc)}), 400
+    period = ProfitAllocationPeriod.query.filter_by(period_key=period_key).first()
+    if period is None:
+        return jsonify({
+            "period": period_key, "start_date": start.isoformat(), "end_date": end.isoformat(),
+            "status": "not_generated", "is_disbursed": False,
+            "totals": {"eligible_profit": 0, "owner_salary": 0, "business_growth": 0, "tax_emergency": 0},
+            "allocations": [], "disbursement": None, "disbursed_at": None, "disbursed_by": None,
+        })
+    return jsonify(_profit_period_payload(period))
+
+
+@api_bp.route("/v1/admin/profit-allocations/<period_key>/generate", methods=("POST",))
+@require_api_token
+@require_admin_api
+def mobile_generate_profit_allocations(period_key):
+    from app.services.profit_allocations import ProfitAllocationError, prepare_period
+    try:
+        period = prepare_period(period_key)
+        record_audit(
+            "profit_allocations.generate", target_type="profit_allocation_period",
+            target_id=period.period_key,
+            details={"period": period.period_key, "allocation_count": len(period.allocations)},
+            user=g.api_user,
+        )
+        db.session.commit()
+        return jsonify(_profit_period_payload(period))
+    except ProfitAllocationError as exc:
+        db.session.rollback()
+        return jsonify({"error": str(exc)}), 400
+    except Exception:
+        db.session.rollback()
+        raise
+
+
+@api_bp.route("/v1/admin/profit-allocations/<period_key>/disburse", methods=("POST",))
+@require_api_token
+@require_admin_api
+def mobile_disburse_profit_allocations(period_key):
+    from app.services.profit_allocations import ProfitAllocationError, record_period_disbursement
+    data = request.get_json(silent=True) or {}
+    try:
+        period = record_period_disbursement(period_key, data.get("destinations"), g.api_user)
+        record_audit(
+            "profit_allocations.disburse", target_type="profit_allocation_period",
+            target_id=period.period_key,
+            details={"period": period.period_key, "disbursed_at": period.disbursed_at.isoformat()},
+            user=g.api_user,
+        )
+        db.session.commit()
+        return jsonify(_profit_period_payload(period))
+    except ProfitAllocationError as exc:
+        db.session.rollback()
+        return jsonify({"error": str(exc)}), 400
+    except Exception:
+        db.session.rollback()
+        raise
+
+
 @api_bp.route("/v1/reports/sales", methods=("GET",))
 @require_api_token
 def mobile_sales_report():
