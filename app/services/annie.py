@@ -806,8 +806,14 @@ def process_pending_annie_replies(limit=1):
             task.last_error = None
             db.session.commit()
             if created:
-                from app.services.audit import _schedule_outbox_flush
-                _schedule_outbox_flush()
+                from app.services.push_notifications import flush_outbox
+                try:
+                    flush_outbox()
+                except Exception:
+                    log.exception(
+                        "Push delivery after Annie reply task %s failed",
+                        task_id,
+                    )
             processed += 1
         except Exception as exc:
             db.session.rollback()
