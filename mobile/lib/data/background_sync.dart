@@ -1,5 +1,7 @@
 import 'package:flutter/foundation.dart' show kIsWeb, defaultTargetPlatform, TargetPlatform;
 import 'package:workmanager/workmanager.dart';
+import 'package:sqflite_common/sqflite.dart' show databaseFactory;
+import 'package:sqflite_sqlcipher/sqflite.dart' as sqlcipher show databaseFactory;
 
 import 'api_client.dart';
 import 'local_database.dart';
@@ -15,6 +17,11 @@ void omaBackgroundCallbackDispatcher() {
     if (taskName != omaBackgroundSyncTask) return true;
 
     try {
+      // WorkManager runs in a separate isolate; install the SQLCipher factory
+      // there before LocalDatabase opens the encrypted offline store.
+      if (defaultTargetPlatform == TargetPlatform.android) {
+        databaseFactory = sqlcipher.databaseFactory;
+      }
       final api = ApiClient();
       final token = await api.token();
 
