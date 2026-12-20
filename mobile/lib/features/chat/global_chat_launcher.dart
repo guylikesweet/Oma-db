@@ -38,6 +38,7 @@ class _GlobalChatLauncherState extends State<GlobalChatLauncher>
   Timer? _poller;
   bool _isForeground = true;
   int _consecutivePollFailures = 0;
+  bool _pollInFlight = false;
   int? _pendingNotificationId;
   late final AnimationController _pulseController;
   VoidCallback? _pushListener;
@@ -56,7 +57,6 @@ class _GlobalChatLauncherState extends State<GlobalChatLauncher>
           OmaPushNotifications.chatOpenRequest.value,
         );
     OmaPushNotifications.chatOpenRequest.addListener(_pushListener!);
-    _checkForUnreadMessages();
     _handlePushRequest(OmaPushNotifications.chatOpenRequest.value);
     if (kIsWeb) {
       final messageId = Uri.base.queryParameters['chat_message_id'];
@@ -169,8 +169,8 @@ class _GlobalChatLauncherState extends State<GlobalChatLauncher>
   }
 
   Future<void> _checkForUnreadMessages() async {
-    if (open || !_isForeground) return;
-
+    if (open || !_isForeground || _pollInFlight) return;
+    _pollInFlight = true;
     try {
       final rows = (await widget.api.chatMessages(limit: 100))
           .whereType<Map>()
@@ -229,6 +229,8 @@ class _GlobalChatLauncherState extends State<GlobalChatLauncher>
     } catch (_) {
       _consecutivePollFailures =
           (_consecutivePollFailures + 1).clamp(0, 5).toInt();
+    } finally {
+      _pollInFlight = false;
     }
   }
 
