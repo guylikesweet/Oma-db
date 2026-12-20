@@ -48,8 +48,6 @@ def _completion_date(sale):
 def _eligible_profit(sale):
     if sale.order_status == "Cancelled" or sale.payment_status == "Refunded":
         return None
-    if sale.is_stock_sale is False and not sale.shipping_payment_settled:
-        return None
     completed = _completion_date(sale)
     if completed is None or sale.profit is None:
         return None
