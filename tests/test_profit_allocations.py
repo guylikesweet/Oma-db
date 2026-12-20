@@ -134,10 +134,25 @@ def test_period_generation_is_idempotent_and_disbursement_is_one_time():
         }
         # Once any bucket is sent, the remaining balances stay tied to the same snapshot.
         sale.profit = Decimal("999")
+        late_sale = Sale(
+            sale_date=date(2026, 12, 15), customer_name="Grace", order_status="Delivered",
+            sale_type="preorder", subtotal_amount=Decimal("500"), total_amount=Decimal("600"),
+            profit=Decimal("100"), payment_status="Paid", shipping_payment_settled=True,
+        )
+        db.session.add(late_sale)
+        db.session.flush()
+        db.session.add(SalePayment(
+            sale_id=late_sale.id, amount=Decimal("500"), transaction_reference="PROFIT-TEST-LATE",
+            received_at=datetime(2026, 12, 20), verified_at=datetime(2026, 12, 20),
+        ))
+        db.session.commit()
         next_month = prepare_period("2027-01")
         db.session.commit()
         assert period_summary(period)["totals"]["eligible_profit"] == 200.0
-        assert period_summary(next_month)["allocations"] == []
+        carried = period_summary(next_month)["allocations"]
+        assert len(carried) == 1
+        assert carried[0]["customer_name"] == "Grace"
+        assert carried[0]["carried_forward"] is True
 
         with pytest.raises(ProfitAllocationError, match="already been dispensed"):
             record_period_disbursement("2026-12", "owner_salary", owner_details, admin)
