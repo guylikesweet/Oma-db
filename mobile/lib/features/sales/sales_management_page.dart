@@ -1,6 +1,8 @@
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
+import 'package:share_plus/share_plus.dart';
 
+import '../../brand_loader.dart';
 import '../../core/biometric_guard.dart';
 import '../../core/network_errors.dart';
 import '../../data/api_client.dart';
