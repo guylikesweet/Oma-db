@@ -17,6 +17,7 @@ class _SystemDiagnosticsPageState extends State<SystemDiagnosticsPage> {
   Map<String, dynamic>? _data;
   String? _error;
   bool _loading = true;
+  final Set<int> _retryingTaskIds = <int>{};
 
   @override
   void initState() {
@@ -39,6 +40,29 @@ class _SystemDiagnosticsPageState extends State<SystemDiagnosticsPage> {
       if (mounted) setState(() => _error = userFacingError(error));
     } finally {
       if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _retryTask(Map<String, dynamic> task) async {
+    final id = (task['id'] as num?)?.toInt();
+    if (id == null || _retryingTaskIds.contains(id)) return;
+    setState(() => _retryingTaskIds.add(id));
+    try {
+      await widget.api.retryAnnieReplyTask(id);
+      await load();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Annie reply queued for retry.')),
+        );
+      }
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(userFacingError(error))),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _retryingTaskIds.remove(id));
     }
   }
 
@@ -197,6 +221,23 @@ class _SystemDiagnosticsPageState extends State<SystemDiagnosticsPage> {
                                 const SizedBox(height: 4),
                                 Text('${task['created_at'] ?? ''}',
                                   style: TextStyle(fontSize: 10, color: scheme.onSurfaceVariant)),
+                                const SizedBox(height: 8),
+                                Align(
+                                  alignment: Alignment.centerRight,
+                                  child: OutlinedButton.icon(
+                                    onPressed: _retryingTaskIds.contains((task['id'] as num?)?.toInt())
+                                        ? null
+                                        : () => _retryTask(task),
+                                    icon: _retryingTaskIds.contains((task['id'] as num?)?.toInt())
+                                        ? const SizedBox(
+                                            width: 15,
+                                            height: 15,
+                                            child: CircularProgressIndicator(strokeWidth: 2),
+                                          )
+                                        : const Icon(Icons.replay_rounded, size: 17),
+                                    label: const Text('Retry reply'),
+                                  ),
+                                ),
                               ],
                             ),
                           ),

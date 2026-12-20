@@ -265,6 +265,34 @@ def mobile_diagnostics_overview():
     })
 
 
+@api_bp.route("/v1/diagnostics/annie/tasks/<int:task_id>/retry", methods=("POST",))
+@require_api_token
+@require_admin_api
+def retry_annie_reply_task(task_id):
+    """Retry one failed Annie task after an administrator reviews its error."""
+    task = AnnieReplyTask.query.filter_by(
+        id=task_id,
+        status="failed",
+    ).first()
+    if task is None:
+        return jsonify({"error": "Failed Annie task not found."}), 404
+    task.status = "pending"
+    task.attempts = 0
+    task.claimed_at = None
+    task.processed_at = None
+    task.last_error = None
+    db.session.commit()
+    try:
+        from app.services.annie import schedule_annie_reply_processing
+        schedule_annie_reply_processing(current_app._get_current_object())
+    except Exception:
+        current_app.logger.exception(
+            "Could not schedule retried Annie task %s",
+            task_id,
+        )
+    return jsonify({"id": task.id, "status": task.status, "queued": True})
+
+
 @api_bp.route("/v1/notifications/diagnostic", methods=("GET",))
 @require_api_token
 def push_notification_diagnostic():

@@ -348,6 +348,10 @@ class ApiClient {
     return _map('POST', '/v1/notifications/read-all');
   }
 
+  Future<Map<String, dynamic>> retryAnnieReplyTask(int id) {
+    return _map('POST', '/v1/diagnostics/annie/tasks/$id/retry');
+  }
+
   Future<Map<String, dynamic>> systemDiagnostics() {
     return _map('GET', '/v1/diagnostics/overview');
   }
