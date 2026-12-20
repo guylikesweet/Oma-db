@@ -330,22 +330,11 @@ def send_test_notification(user_id):
     }
 
 def flush_outbox(limit=100):
-    """Best-effort delivery of pending notifications.
+    """Claim pending outbox rows atomically, then deliver with bounded retries.
 
-    FCM messages keep a stable data payload for every app version. Android
-    and web clients use that payload for their own foreground/background
-    presentation, while APNs also receives a visible alert so older iOS app
-    versions can still display the notification without depending on newer
-    client-side code.
-
-    Delivery rules:
-      * Only rows whose recipient currently has an enabled device are
-        considered, so undeliverable rows can never crowd out new ones.
-      * A row is "sent" as soon as one of the recipient's devices accepts it,
-        so a single bad device cannot cause repeat deliveries to the others.
-      * A row that no device accepts is retried up to MAX_ATTEMPTS flushes and
-        then marked "failed".
-      * Rows pending longer than PENDING_EXPIRY are marked "expired".
+    A short claim lease prevents two Render workers from sending the same
+    notification concurrently. Stale claims are returned to the pending queue
+    after a worker crash, while a committed send is never retried.
     """
     app = _firebase()
     if app is None:
@@ -355,25 +344,59 @@ def flush_outbox(limit=100):
 
     now = datetime.utcnow()
 
-    # Retire stale rows first.
+    # Expire old pending rows and recover claims abandoned by a crashed worker.
     NotificationOutbox.query.filter(
         NotificationOutbox.status == "pending",
         NotificationOutbox.created_at < now - PENDING_EXPIRY,
     ).update({"status": "expired"}, synchronize_session=False)
+    NotificationOutbox.query.filter(
+        NotificationOutbox.status == "sending",
+        NotificationOutbox.claimed_at.isnot(None),
+        NotificationOutbox.claimed_at < now - timedelta(minutes=10),
+    ).update(
+        {"status": "pending", "claimed_at": None},
+        synchronize_session=False,
+    )
 
     users_with_devices = select(PushDevice.user_id).where(
         PushDevice.enabled.is_(True)
     )
-
-    sent = 0
-    rows = (
-        NotificationOutbox.query
+    claim_time = datetime.utcnow()
+    candidate_ids = (
+        db.session.query(NotificationOutbox.id)
         .filter(
             NotificationOutbox.status == "pending",
             NotificationOutbox.target_user_id.in_(users_with_devices),
         )
         .order_by(NotificationOutbox.id.asc())
-        .limit(limit)
+        .limit(max(1, min(int(limit), 500)))
+        .subquery()
+    )
+    claimed = (
+        NotificationOutbox.query
+        .filter(
+            NotificationOutbox.id.in_(candidate_ids),
+            NotificationOutbox.status == "pending",
+        )
+        .update(
+            {
+                "status": "sending",
+                "claimed_at": claim_time,
+            },
+            synchronize_session=False,
+        )
+    )
+    # Commit the claim before network I/O so another worker cannot select the
+    # same pending rows while FCM calls are in flight.
+    db.session.commit()
+    if not claimed:
+        return 0
+
+    sent = 0
+    rows = (
+        NotificationOutbox.query
+        .filter_by(status="sending", claimed_at=claim_time)
+        .order_by(NotificationOutbox.id.asc())
         .all()
     )
 
@@ -461,6 +484,7 @@ def flush_outbox(limit=100):
                 except Exception:
                     pass
 
+        row.claimed_at = None
         if successful:
             row.status = "sent"
             row.sent_at = datetime.utcnow()
@@ -472,6 +496,8 @@ def flush_outbox(limit=100):
             row.last_error = last_error
             if row.attempts >= MAX_ATTEMPTS:
                 row.status = "failed"
+            else:
+                row.status = "pending"
 
     db.session.commit()
     return sent

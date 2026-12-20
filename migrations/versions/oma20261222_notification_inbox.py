@@ -14,6 +14,15 @@ def upgrade():
         "notification_outbox",
         sa.Column("read_at", sa.DateTime(), nullable=True),
     )
+    op.add_column(
+        "notification_outbox",
+        sa.Column("claimed_at", sa.DateTime(), nullable=True),
+    )
+    op.create_index(
+        "ix_notification_outbox_status_created",
+        "notification_outbox",
+        ["status", "created_at"],
+    )
     op.create_index(
         "ix_notification_outbox_user_id_id",
         "notification_outbox",
@@ -28,6 +37,10 @@ def upgrade():
 
 def downgrade():
     op.drop_index(
+        "ix_notification_outbox_status_created",
+        table_name="notification_outbox",
+    )
+    op.drop_index(
         "ix_notification_outbox_user_read_id",
         table_name="notification_outbox",
     )
@@ -35,4 +48,5 @@ def downgrade():
         "ix_notification_outbox_user_id_id",
         table_name="notification_outbox",
     )
+    op.drop_column("notification_outbox", "claimed_at")
     op.drop_column("notification_outbox", "read_at")

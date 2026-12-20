@@ -571,6 +571,7 @@ class NotificationOutbox(db.Model):
     __table_args__ = (
         db.Index("ix_notification_outbox_user_id_id", "target_user_id", "id"),
         db.Index("ix_notification_outbox_user_read_id", "target_user_id", "read_at", "id"),
+        db.Index("ix_notification_outbox_status_created", "status", "created_at"),
     )
 
     id = db.Column(db.Integer, primary_key=True)
@@ -585,6 +586,7 @@ class NotificationOutbox(db.Model):
     sent_at = db.Column(db.DateTime)
     created_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
     read_at = db.Column(db.DateTime, nullable=True)
+    claimed_at = db.Column(db.DateTime, nullable=True)
 
     target_user = db.relationship("User", backref=db.backref("notification_outbox", lazy=True))
 
