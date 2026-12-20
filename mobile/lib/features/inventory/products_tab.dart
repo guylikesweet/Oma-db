@@ -350,11 +350,16 @@ class _ProductsPageState extends State<ProductsPage> {
     final l = q.toLowerCase();
 
     return rows
-        .where(
-          (x) =>
-              '${x['name']}'.toLowerCase().contains(l) ||
-              '${x['sku'] ?? ''}'.toLowerCase().contains(l),
-        )
+        .where((product) {
+          final name = (product['name'] ?? '').toString().toLowerCase();
+          final sku = (product['sku'] ?? '').toString().toLowerCase();
+          final barcode = (product['barcode'] ?? '').toString().toLowerCase();
+          final id = (product['id'] ?? '').toString().toLowerCase();
+          return name.contains(l) ||
+              sku.contains(l) ||
+              barcode.contains(l) ||
+              id == l;
+        })
         .toList();
   }
 
