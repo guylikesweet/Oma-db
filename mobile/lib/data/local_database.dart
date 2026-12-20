@@ -105,7 +105,17 @@ class LocalDatabase {
       }
       key = _newDatabaseKey();
       await _secureStorage.write(key: _databaseKeyName, value: key);
-      return _openEncrypted(encryptedPath, key);
+      try {
+        return await _openEncrypted(encryptedPath, key);
+      } catch (_) {
+        // No legacy data exists on a fresh install, so a failed partial
+        // create can be safely removed and retried on the next launch.
+        try {
+          await database_files.deleteDatabaseFiles(encryptedPath);
+          await _secureStorage.delete(key: _databaseKeyName);
+        } catch (_) {}
+        rethrow;
+      }
     }
 
     if (!hasKey && legacyExists) {
@@ -141,14 +151,25 @@ class LocalDatabase {
     );
   }
 
-  Future<Database> _openEncrypted(String path, String key) {
-    return sqlcipher.openDatabase(
+  Future<Database> _openEncrypted(String path, String key) async {
+    final database = await sqlcipher.openDatabase(
       path,
       password: key,
       version: 12,
       onCreate: _create,
       onUpgrade: _upgrade,
     );
+    try {
+      final cipher = await database.rawQuery('PRAGMA cipher_version');
+      if (cipher.isEmpty ||
+          cipher.first.values.first.toString().trim().isEmpty) {
+        throw StateError('SQLCipher is not active for the local database.');
+      }
+      return database;
+    } catch (_) {
+      await database.close();
+      rethrow;
+    }
   }
 
   Future<void> _migratePlaintextDatabase({
