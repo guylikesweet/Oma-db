@@ -7,11 +7,20 @@ import '../../core/push_notifications.dart';
 import '../../data/api_client.dart';
 import '../../data/app_session.dart';
 import '../../data/local_database.dart';
+import '../../data/sync_repository.dart';
+import '../notifications/notification_centre_page.dart';
+import '../shipping/batches_page.dart';
+import '../shipping/deliveries_page.dart';
 import '../../chat_page.dart';
 
 class GlobalChatLauncher extends StatefulWidget {
-  const GlobalChatLauncher({super.key, required this.api});
+  const GlobalChatLauncher({
+    super.key,
+    required this.api,
+    required this.repo,
+  });
   final ApiClient api;
+  final SyncRepository repo;
 
   @override
   State<GlobalChatLauncher> createState() => _GlobalChatLauncherState();
@@ -63,15 +72,61 @@ class _GlobalChatLauncherState extends State<GlobalChatLauncher>
 
   void _handlePushRequest(Map<String, dynamic>? data) {
     if (!mounted || data == null) return;
-    final type = data['type']?.toString();
-    if (type != 'chat_message' && type != 'chat_reaction') return;
-    final messageId = int.tryParse('${data['chat_message_id'] ?? ''}');
-    _pendingChatMessageId = messageId;
-    _pendingNotificationId = int.tryParse('${data['notification_id'] ?? ''}');
+    final type = data['type']?.toString() ?? '';
+    if (type.isEmpty) return;
+    final notificationId = int.tryParse('${data['notification_id'] ?? ''}');
     OmaPushNotifications.chatOpenRequest.value = null;
+    if (type == 'chat_message' || type == 'chat_reaction') {
+      _pendingChatMessageId = int.tryParse('${data['chat_message_id'] ?? ''}');
+      _pendingNotificationId = notificationId;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && !open) _openChat();
+      });
+      return;
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && !open) _openChat();
+      if (mounted) unawaited(_openPushDestination(type, notificationId));
     });
+  }
+
+  Future<void> _openPushDestination(String type, int? notificationId) async {
+    if (notificationId != null) {
+      try {
+        await widget.api.markNotificationRead(notificationId);
+      } catch (_) {
+        // Navigation should remain available if the inbox is temporarily offline.
+      }
+    }
+    if (!mounted) return;
+    if (type == 'batch_arrival') {
+      await Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => BatchesPage(
+            api: widget.api,
+            repo: widget.repo,
+            isAdmin: AppSession.isAdmin,
+          ),
+        ),
+      );
+    } else if (type.startsWith('delivery')) {
+      await Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => DeliveriesPage(
+            api: widget.api,
+            repo: widget.repo,
+          ),
+        ),
+      );
+    } else {
+      await Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => NotificationCentrePage(
+            api: widget.api,
+            repo: widget.repo,
+          ),
+        ),
+      );
+    }
   }
 
   @override

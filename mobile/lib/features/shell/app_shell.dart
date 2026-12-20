@@ -260,7 +260,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                   ),
                 ),
               ),
-              GlobalChatLauncher(api: widget.api),
+              GlobalChatLauncher(api: widget.api, repo: widget.repo),
             ],
           );
         }
