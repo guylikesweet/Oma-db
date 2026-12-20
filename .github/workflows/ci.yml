@@ -1,0 +1,399 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "app/**"
+      - "app/static/next-web/**"
+      - "web-next/**"
+      - "docs/**"
+      - "scripts/**"
+      - "migrations/**"
+      - "mobile/**"
+      - "tests/**"
+      - "config.py"
+      - "run.py"
+      - "render.yaml"
+      - "requirements*.txt"
+      - ".github/workflows/**"
+  pull_request:
+    branches: [main]
+    paths:
+      - "app/**"
+      - "app/static/next-web/**"
+      - "web-next/**"
+      - "docs/**"
+      - "scripts/**"
+      - "migrations/**"
+      - "mobile/**"
+      - "tests/**"
+      - "config.py"
+      - "run.py"
+      - "render.yaml"
+      - "requirements*.txt"
+      - ".github/workflows/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: oma-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    runs-on: ubuntu-24.04
+    env:
+      SECRET_KEY: oma-ci-secret
+      DATABASE_URL: sqlite:////tmp/oma-ci.db
+      ADMIN_USERNAME: oma-ci-admin
+      ADMIN_PASSWORD: oma-ci-password
+      OMA_PUBLIC_BASE_URL: https://oma-ci.example
+      OMA_NEXT_WEB_ENABLED: "true"
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install backend dependencies
+        run: |
+          python -m pip install --disable-pip-version-check -q -r requirements.txt -r requirements-dev.txt
+
+      - name: Compile backend and migrations
+        run: python -m compileall -q app migrations run.py config.py
+
+      - name: Run backend tests
+        run: python -m pytest -q
+
+      - name: Verify migration graph
+        run: |
+          heads=$(flask --app run.py db heads | grep -c '(head)' || true)
+          if [ "$heads" -ne 1 ]; then
+            echo "Expected exactly one Alembic head, found $heads"
+            flask --app run.py db heads
+            exit 1
+          fi
+          flask --app run.py db heads
+
+      - name: Verify application factory and health route
+        run: |
+          python - <<'PY'
+          from app import create_app
+
+          app = create_app()
+          assert app.url_map.bind("").match("/healthz")[0] == "healthz"
+
+          with app.test_client() as client:
+              response = client.get("/healthz")
+              assert response.status_code == 200, response.get_json()
+              assert response.get_json()["database"] == "ok"
+              request_id = response.headers.get("X-Request-ID")
+              assert request_id and len(request_id) <= 128
+
+          print("Application factory, database health check, and request correlation passed.")
+
+      - name: Verify private staff entrypoint and API error behavior
+        run: |
+          python - <<'PY'
+          from app import create_app
+
+          app = create_app()
+          with app.test_client() as client:
+              home = client.get("/", follow_redirects=False)
+              assert home.status_code == 302
+              assert home.headers["Location"].endswith("/webapp/")
+
+              classic = client.get("/classic", follow_redirects=False)
+              assert classic.status_code == 301
+              assert classic.headers["Location"].endswith("/webapp/")
+
+              legacy_login = client.get("/login", follow_redirects=False)
+              assert legacy_login.status_code == 404
+
+              robots = client.get("/robots.txt")
+              assert robots.status_code == 200
+              assert robots.get_data(as_text=True).strip() == "User-agent: *\nDisallow: /"
+
+              api_missing = client.get("/api/v1/does-not-exist")
+              assert api_missing.status_code == 404
+              assert api_missing.is_json
+              assert api_missing.get_json()["request_id"]
+
+              api_wrong_method = client.get("/api/v1/auth/login")
+              assert api_wrong_method.status_code == 405
+              assert api_wrong_method.is_json
+              assert api_wrong_method.get_json()["request_id"]
+
+          print("Flutter Web root, classic-retirement redirects, robots policy, API 404/405 behavior, and request IDs passed.")
+          PY
+
+      - name: Verify production SECRET_KEY fail-closed behavior
+        env:
+          DATABASE_URL: postgresql://security-test.invalid/db
+        run: |
+          python - <<'PY'
+          import os
+          os.environ.pop("SECRET_KEY", None)
+          os.environ["DATABASE_URL"] = "postgresql://security-test.invalid/db"
+          try:
+              import config
+              raise SystemExit("Config accepted production DATABASE_URL without SECRET_KEY")
+          except RuntimeError as exc:
+              if "SECRET_KEY" not in str(exc):
+                  raise
+          print("Production SECRET_KEY fail-closed guard verified.")
+          PY
+
+  mobile:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Install Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: "3.47.9"
+          cache: true
+
+      - name: Install pinned Android native build tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}"
+          test -n "$SDK_ROOT"
+          SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$SDKMANAGER" ]; then
+            SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -type f -name sdkmanager | sort -V | tail -n 1)"
+          fi
+          test -x "$SDKMANAGER"
+          yes | "$SDKMANAGER" --licenses >/dev/null || true
+          "$SDKMANAGER" --install "ndk;28.2.13676358" "cmake;3.22.1"
+
+      - name: Get Flutter dependencies
+        working-directory: mobile
+        run: flutter pub get
+
+      - name: Analyze Flutter
+        working-directory: mobile
+        # Flutter 3.47 reports legacy deprecations as infos. Keep CI strict on
+        # warnings/errors without failing solely on non-blocking migration notices.
+        run: flutter analyze --no-fatal-infos
+
+      - name: Run Flutter tests
+        working-directory: mobile
+        run: flutter test
+
+      - name: Run architecture tests
+        working-directory: mobile
+        run: flutter test test/architecture_layers_test.dart
+
+      - name: Run synchronization reliability tests
+        working-directory: mobile
+        run: flutter test test/sync_reliability_test.dart
+
+      - name: Generate adaptive launcher icons from repository artwork
+        working-directory: mobile
+        run: dart run flutter_launcher_icons
+
+      - name: Prepare non-production Firebase config for Android compile test
+        working-directory: mobile
+        shell: bash
+        run: |
+          mkdir -p android/app
+          # The Gradle script configures a release signing block even for debug
+          # builds. Dummy values satisfy configuration only; this CI job never
+          # signs or publishes a release APK.
+          cat > android/key.properties <<'PROPS'
+          keyAlias=ci-only
+          keyPassword=ci-only
+          storeFile=ci-only.jks
+          storePassword=ci-only
+          PROPS
+          cat > android/app/google-services.json <<'JSON'
+          {
+            "project_info": {
+              "project_number": "123456789012",
+              "project_id": "oma-ci-build",
+              "storage_bucket": "oma-ci-build.appspot.com"
+            },
+            "client": [{
+              "client_info": {
+                "mobilesdk_app_id": "1:123456789012:android:0000000000000000",
+                "android_client_info": { "package_name": "com.omagroup.salesapp" }
+              },
+              "api_key": [{ "current_key": "ci-build-only-not-a-secret" }]
+            }],
+            "configuration_version": "1"
+          }
+          JSON
+
+      - name: Cache Gradle dependencies
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ runner.os }}-gradle-${{ hashFiles('mobile/android/**/*.gradle*', 'mobile/android/gradle/wrapper/gradle-wrapper.properties', 'mobile/pubspec.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-gradle-
+
+      - name: Build Android 14+ ARM64 debug APK
+        working-directory: mobile
+        shell: bash
+        run: |
+          set -euo pipefail
+          for attempt in 1 2 3; do
+            echo "Android compile attempt ${attempt}/3"
+            if flutter build apk --debug --target-platform android-arm64 --dart-define=API_BASE_URL=https://oma-db.onrender.com/api; then
+              exit 0
+            fi
+            if [ "${attempt}" -lt 3 ]; then
+              delay=$((attempt * 45))
+              echo "Gradle dependency retrieval/build failed; retrying after ${delay}s."
+              sleep "${delay}"
+            fi
+          done
+          echo "Android APK compile failed after three attempts."
+          exit 1
+
+      - name: Verify Android APK platform contract
+        working-directory: mobile
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK=build/app/outputs/flutter-apk/app-debug.apk
+          test -s "$APK"
+          AAPT="$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -n 1)"
+          test -n "$AAPT"
+          "$AAPT" dump badging "$APK" | grep -F "sdkVersion:'34'"
+          "$AAPT" dump badging "$APK" | grep -F "targetSdkVersion:'36'"
+          "$AAPT" dump badging "$APK" | grep -F "package: name='com.omagroup.salesapp'"
+          unzip -l "$APK" | grep -F "lib/arm64-v8a/libllama_jni.so"
+          "$AAPT" dump badging "$APK" | grep -E '^application-icon-[0-9]+:'
+
+      - name: Build Flutter Web
+        working-directory: mobile
+        run: flutter build web --release --dart-define=API_BASE_URL=https://oma-db.onrender.com/api
+
+  web-next:
+    permissions:
+      contents: write
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: web-next
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install web dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: TypeScript strict check
+        run: npm run typecheck
+
+      - name: Validate Firebase Web messaging configuration
+        env:
+          FCM_API_KEY: ${{ secrets.FCM_API_KEY }}
+          FCM_WEB_APP_ID: ${{ secrets.FCM_WEB_APP_ID }}
+          FCM_MESSAGING_SENDER_ID: ${{ secrets.FCM_MESSAGING_SENDER_ID }}
+          FCM_PROJECT_ID: ${{ secrets.FCM_PROJECT_ID }}
+          FCM_AUTH_DOMAIN: ${{ secrets.FCM_AUTH_DOMAIN }}
+          FCM_STORAGE_BUCKET: ${{ secrets.FCM_STORAGE_BUCKET }}
+          FCM_WEB_VAPID_KEY: ${{ secrets.FCM_WEB_VAPID_KEY }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          for key in FCM_API_KEY FCM_WEB_APP_ID FCM_MESSAGING_SENDER_ID FCM_PROJECT_ID FCM_AUTH_DOMAIN FCM_STORAGE_BUCKET FCM_WEB_VAPID_KEY; do
+            if [ -z "${!key:-}" ]; then
+              echo "::error::Missing required Firebase Web configuration secret: $key"
+              exit 1
+            fi
+          done
+          case "$FCM_WEB_APP_ID" in
+            *:web:*) ;;
+            *) echo "::error::FCM_WEB_APP_ID must be the Firebase Web app id (it should contain :web:)."; exit 1 ;;
+          esac
+
+      - name: Build React/Next.js static export
+        env:
+          NEXT_TELEMETRY_DISABLED: "1"
+          NEXT_PUBLIC_OMA_API_BASE_URL: /api
+          NEXT_PUBLIC_FIREBASE_API_KEY: ${{ secrets.FCM_API_KEY }}
+          NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN: ${{ secrets.FCM_AUTH_DOMAIN }}
+          NEXT_PUBLIC_FIREBASE_PROJECT_ID: ${{ secrets.FCM_PROJECT_ID }}
+          NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET: ${{ secrets.FCM_STORAGE_BUCKET }}
+          NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID: ${{ secrets.FCM_MESSAGING_SENDER_ID }}
+          NEXT_PUBLIC_FIREBASE_APP_ID: ${{ secrets.FCM_WEB_APP_ID }}
+          NEXT_PUBLIC_FIREBASE_VAPID_KEY: ${{ secrets.FCM_WEB_VAPID_KEY }}
+        run: npm run build
+
+      - name: Verify Flask-compatible export
+        run: |
+          test -s out/index.html
+          test -d out/_next/static
+          test -s out/firebase-messaging-sw.js
+          grep -q "onBackgroundMessage" out/firebase-messaging-sw.js
+          grep -q "/webapp/_next/" out/index.html
+
+      - name: Verify committed Flask export matches the tested Next.js build
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import hashlib
+          import sys
+
+          def manifest(root):
+              return {
+                  path.relative_to(root).as_posix(): hashlib.sha256(path.read_bytes()).hexdigest()
+                  for path in root.rglob("*")
+                  if path.is_file()
+              }
+
+          built = manifest(Path("out"))
+          served = manifest(Path("../app/static/next-web"))
+          if built != served:
+              missing = sorted(set(built) - set(served))
+              extra = sorted(set(served) - set(built))
+              changed = sorted(name for name in set(built) & set(served) if built[name] != served[name])
+              print(f"Missing from Flask export: {missing}")
+              print(f"Extra in Flask export: {extra}")
+              print(f"Content mismatches: {changed}")
+              sys.exit(1)
+          print(f"Verified {len(built)} identical static files.")
+          PY
+
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Run web browser regression tests
+        env:
+          CI: "true"
+        run: npm run test:e2e
+
+      - name: Upload web preview artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: OmaSales-Next-Web-${{ github.run_number }}
+          if-no-files-found: error
+          path: web-next/out

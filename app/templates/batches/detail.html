@@ -1,0 +1,95 @@
+{% extends 'base_standalone.html' %}
+{% block title %}Batch — {{ batch.name }}{% endblock %}
+{% block body %}
+<div class="container" style="max-width:1000px; margin-top:20px;">
+  <h2>{{ batch.name }}</h2>
+  <p>
+    <span class="label label-info">{{ batch.status }}</span>
+    <span class="label" style="background:{{ '#FC4300' if batch.is_air else '#039664' }}; color:#fff;">{{ '✈ Air' if batch.is_air else '🚢 Sea' }}</span>
+  </p>
+
+  {% with messages = get_flashed_messages(with_categories=true) %}
+    {% for category, message in messages %}
+      <div class="alert alert-{{ 'danger' if category == 'error' else 'success' }}">{{ message }}</div>
+    {% endfor %}
+  {% endwith %}
+
+  <table class="table table-borderless" style="max-width:560px;">
+    <tr><th>Departed</th><td>{{ batch.departed_at or batch.created_at or '—' }}</td></tr>
+    <tr><th>Arrived</th><td>{{ batch.arrived_at or '—' }}</td></tr>
+    <tr><th>Notes</th><td>{{ batch.notes or '—' }}</td></tr>
+  </table>
+
+  <div style="display:flex;flex-wrap:wrap;gap:8px;margin:16px 0;">
+    {% if batch.status == 'In Transit' %}
+      {% if reminders_available %}
+      <a href="{{ url_for('batches.remind_customers', batch_id=batch.id) }}" class="btn btn-success btn-sm">Remind customers of shipping cost</a>
+      {% else %}
+        {% if reminders_available_at %}
+        <button type="button" class="btn btn-default btn-sm" disabled>Remind customers (available {{ reminders_available_at.strftime('%d %b %Y') }})</button>
+        {% else %}
+        <button type="button" class="btn btn-default btn-sm" disabled>Shipping reminder unavailable</button>
+        {% endif %}
+      {% endif %}
+      <form method="post" action="{{ url_for('batches.mark_arrived_route', batch_id=batch.id) }}" style="display:inline-block;">
+        <button type="submit" class="btn btn-primary btn-sm">Mark Arrived</button>
+      </form>
+    {% elif batch.status == 'Arrived - Awaiting Shipping Payment' %}
+      <a href="{{ url_for('batches.notify_customers', batch_id=batch.id) }}" class="btn btn-success btn-sm">Notify customers of arrival</a>
+      <span class="text-muted" style="align-self:center;">Actual shipping cost is calculated. Settle each order's shipping individually; only settled orders become eligible for delivery.</span>
+      {% if current_user.is_admin %}
+      <form method="post" action="{{ url_for('batches.undo_arrival_route', batch_id=batch.id) }}" style="display:inline-block;">
+        <button type="submit" class="btn btn-warning btn-sm">Undo Arrival</button>
+      </form>
+      {% endif %}
+    {% endif %}
+  </div>
+
+  <div class="alert alert-info">
+    <strong>Shipment manifest locked.</strong> This batch left its country of origin when it was created. Sales cannot be added or removed.
+  </div>
+
+  <h4>Sales in this batch ({{ batch.sales|length }})</h4>
+  <div class="table-responsive">
+    <table class="table table-striped">
+      <thead><tr><th>Sale</th><th>Customer</th><th>Phone</th><th>State</th><th>Estimated ({{ batch.mode_label }})</th><th>Actual Shipping</th><th>Payment</th><th></th></tr></thead>
+      <tbody>
+        {% for sale in batch.sales %}
+        <tr>
+          <td><a href="{{ url_for('sales.sale_detail', sale_id=sale.id) }}">{{ sale.order_id }}</a></td>
+          <td>{{ sale.customer_name }}</td>
+          <td>{{ sale.customer_phone or '—' }}</td>
+          <td>{{ sale.customer_state or '—' }}</td>
+          <td>{% set est = sale.estimated_shipping_air if batch.is_air else (sale.estimated_shipping_sea if sale.estimated_shipping_sea is not none else sale.estimated_shipping_cost) %}{{ est if est is not none else '—' }}</td>
+          <td>{% if sale.actual_shipping_cost is not none %}
+              {{ sale.actual_shipping_cost }}
+              {% if sale.shipping_discount_amount and sale.shipping_discount_amount > 0 %}
+              <small style="display:block;color:#16834a;">Original {{ sale.shipping_cost_before_discount }} · Discount −{{ sale.shipping_discount_amount }}</small>
+              {% endif %}
+              <details style="margin-top:4px;"><summary>Product shipping breakdown</summary>
+                {% for item in sale.items %}
+                <small style="display:block;">{{ item.product.name if item.product else 'Product' }}: {{ item.actual_shipping_cost }}{% if item.shipping_discount_amount and item.shipping_discount_amount > 0 %} (was {{ item.shipping_cost_before_discount }}, −{{ item.shipping_discount_amount }}; {{ item.shared_space_discount_percent }}%){% endif %}</small>
+                {% endfor %}
+              </details>
+              {% else %}—{% endif %}</td>
+          <td>{% if sale.shipping_payment_settled %}<span class="label label-success">Settled</span>{% else %}<span class="label label-default">Pending</span>{% endif %}</td>
+          <td>
+            {% if batch.status == 'Arrived - Awaiting Shipping Payment' and not sale.shipping_payment_settled %}
+            <form method="post" action="{{ url_for('batches.settle_sale_route', batch_id=batch.id, sale_id=sale.id) }}">
+              <button type="submit" class="btn btn-xs btn-primary">Settle Shipping Payment</button>
+            </form>
+            {% endif %}
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="8">No sales were included in this shipment manifest.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  {% if batch.sales|selectattr('shipping_payment_settled')|list %}
+  <p style="margin-top:16px;"><a href="{{ url_for('delivery.ready') }}" class="btn btn-primary btn-sm">Go to Ready for Delivery</a></p>
+  {% endif %}
+</div>
+{% endblock %}

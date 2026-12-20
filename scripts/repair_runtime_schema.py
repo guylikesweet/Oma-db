@@ -1,0 +1,477 @@
+"""Repair critical production columns before the web process starts.
+
+This is a defensive runtime guard for Oma's external PostgreSQL database.
+It is intentionally idempotent. It adds required schema columns and repairs
+only legacy full-payment ledger amounts that contradict the historical Paid
+sale status and stored goods total. It never deletes payment or sales records.
+
+The normal Alembic migrations remain authoritative; this guard exists because
+the production database has previously reported Alembic revisions as applied
+while the physical columns were missing.
+"""
+
+from __future__ import annotations
+
+import os
+import sys
+from decimal import Decimal
+
+from sqlalchemy import create_engine, text
+
+
+REQUIRED_COLUMNS = {
+    "products": {
+        "supplier_cost": "NUMERIC(12, 2) DEFAULT 0",
+        "inbound_shipping_cost": "NUMERIC(12, 2) DEFAULT 0",
+        "markup_percent": "NUMERIC(8, 2) DEFAULT 0",
+        "selling_price": "NUMERIC(12, 2) DEFAULT 0",
+        "image_data": "BYTEA",
+        "image_mimetype": "VARCHAR(50)",
+        "image_filename": "VARCHAR(255)",
+        "image_updated_at": "TIMESTAMP",
+    },
+    "users": {
+        "profile_photo_data": "BYTEA",
+        "profile_photo_mimetype": "VARCHAR(50)",
+        "profile_photo_updated_at": "TIMESTAMP",
+        "is_system": "BOOLEAN NOT NULL DEFAULT FALSE",
+    },
+    "app_settings": {
+        "instagram_handle": "VARCHAR(100)",
+    },
+    # Shared-space freight snapshots. These columns were added by
+    # oma20261207_sharedspace_ship, but production's Alembic revision marker
+    # advanced even though the physical columns were absent. The three
+    # fulfilment screens all load Sale/SaleItem ORM rows, so a missing column
+    # here breaks batches, order journey and deliveries together.
+    "sales": {
+        "shipping_cost_before_discount": "NUMERIC(12, 2)",
+        "shipping_discount_amount": "NUMERIC(12, 2) NOT NULL DEFAULT 0",
+    },
+    "deliveries": {
+        "courier_name": "VARCHAR(120)",
+        "courier_phone": "VARCHAR(50)",
+        "recipient_name": "VARCHAR(255)",
+        "proof_reference": "VARCHAR(255)",
+        "failure_reason": "VARCHAR(500)",
+    },
+    "sale_items": {
+        "supplier_cost": "NUMERIC(12, 2)",
+        "packing_cost": "NUMERIC(12, 2)",
+        "shared_space_eligible": "BOOLEAN NOT NULL DEFAULT FALSE",
+        "shared_space_discount_percent": "NUMERIC(5, 2)",
+        "shipping_cost_before_discount": "NUMERIC(12, 2)",
+        "shipping_discount_amount": "NUMERIC(12, 2) NOT NULL DEFAULT 0",
+        "actual_shipping_cost": "NUMERIC(12, 2)",
+    },
+    "sale_payments": {
+        "voided_at": "TIMESTAMP",
+        "voided_by_user_id": "INTEGER REFERENCES public.users(id) ON DELETE SET NULL",
+        "void_reason": "VARCHAR(500)",
+    },
+    "chat_messages": {
+        "audio_data": "BYTEA",
+        "audio_mimetype": "VARCHAR(50)",
+        "audio_filename": "VARCHAR(255)",
+        "audio_created_at": "TIMESTAMP",
+        "client_operation_id": "VARCHAR(100)",
+    },
+}
+
+
+def database_url() -> str:
+    value = os.environ.get("DATABASE_URL", "").strip()
+    if not value:
+        raise RuntimeError("DATABASE_URL is not configured")
+    if value.startswith("postgres://"):
+        value = "postgresql://" + value[len("postgres://") :]
+    return value
+
+
+def table_exists(connection, table: str) -> bool:
+    return bool(
+        connection.execute(
+            text("SELECT to_regclass(:table_name) IS NOT NULL"),
+            {"table_name": f"public.{table}"},
+        ).scalar()
+    )
+
+
+def repair() -> None:
+    engine = create_engine(database_url(), pool_pre_ping=True)
+    repaired: list[str] = []
+
+    with engine.connect() as connection:
+        # Prevent two Render processes/deploy hooks from modifying the schema
+        # concurrently. PostgreSQL releases this automatically if the process
+        # dies.
+        connection.execute(
+            text("SELECT pg_advisory_lock(hashtext('oma-runtime-schema-repair'))")
+        )
+
+        try:
+            for table, columns in REQUIRED_COLUMNS.items():
+                if not table_exists(connection, table):
+                    print(f"[schema-repair] table {table} is absent; skipping")
+                    continue
+
+                for column, definition in columns.items():
+                    connection.execute(
+                        text(
+                            f'ALTER TABLE public."{table}" '
+                            f'ADD COLUMN IF NOT EXISTS "{column}" {definition}'
+                        )
+                    )
+                    repaired.append(f"{table}.{column}")
+
+            # Keep the delivery status timeline available even if an old
+            # database has an Alembic marker that is ahead of its physical schema.
+            if table_exists(connection, "deliveries") and table_exists(connection, "users"):
+                connection.execute(text("""
+                    CREATE TABLE IF NOT EXISTS public.delivery_status_events (
+                        id SERIAL PRIMARY KEY,
+                        delivery_id INTEGER NOT NULL REFERENCES public.deliveries(id) ON DELETE CASCADE,
+                        from_status VARCHAR(50),
+                        to_status VARCHAR(50) NOT NULL,
+                        note VARCHAR(500),
+                        changed_by_user_id INTEGER REFERENCES public.users(id) ON DELETE SET NULL,
+                        created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+                    )
+                """))
+                connection.execute(text("""
+                    CREATE INDEX IF NOT EXISTS ix_delivery_status_events_delivery_id
+                    ON public.delivery_status_events (delivery_id)
+                """))
+                repaired.append("delivery_status_events")
+
+            if table_exists(connection, "sales"):
+                connection.execute(text("CREATE INDEX IF NOT EXISTS ix_sales_batch_id ON public.sales (batch_id)"))
+                connection.execute(text("CREATE INDEX IF NOT EXISTS ix_sales_delivery_id ON public.sales (delivery_id)"))
+            if table_exists(connection, "deliveries"):
+                connection.execute(text("CREATE INDEX IF NOT EXISTS ix_deliveries_status ON public.deliveries (status)"))
+            if table_exists(connection, "shipment_batches"):
+                connection.execute(text("CREATE INDEX IF NOT EXISTS ix_shipment_batches_status ON public.shipment_batches (status)"))
+
+            # These two tables are required by current application code. The
+            # normal Alembic migrations create them; this idempotent fallback
+            # repairs databases whose revision marker advanced without the
+            # physical tables. Existing sale and payment rows are preserved;
+            # only verified legacy-import amounts are reconciled below.
+            if table_exists(connection, "sales") and table_exists(connection, "users"):
+                connection.execute(text("""
+                    CREATE TABLE IF NOT EXISTS public.sale_payments (
+                        id SERIAL PRIMARY KEY,
+                        sale_id INTEGER NOT NULL REFERENCES public.sales(id) ON DELETE RESTRICT,
+                        amount NUMERIC(12, 2) NOT NULL,
+                        received_at TIMESTAMP NOT NULL,
+                        transaction_reference VARCHAR(160) NOT NULL UNIQUE,
+                        session_id VARCHAR(160) UNIQUE,
+                        payment_method VARCHAR(40) NOT NULL DEFAULT 'bank_transfer',
+                        verified_at TIMESTAMP NOT NULL,
+                        verified_by_user_id INTEGER REFERENCES public.users(id),
+                        created_by_user_id INTEGER REFERENCES public.users(id),
+                        is_legacy BOOLEAN NOT NULL DEFAULT FALSE,
+                        notes VARCHAR(500),
+                        voided_at TIMESTAMP NULL,
+                        voided_by_user_id INTEGER REFERENCES public.users(id) ON DELETE SET NULL,
+                        void_reason VARCHAR(500) NULL
+                    )
+                """))
+                connection.execute(text("""
+                    CREATE INDEX IF NOT EXISTS ix_sale_payments_sale_id
+                    ON public.sale_payments (sale_id)
+                """))
+                connection.execute(text("""
+                    CREATE INDEX IF NOT EXISTS ix_sale_payments_received_at
+                    ON public.sale_payments (received_at)
+                """))
+                # Inspect the historical payment states by sale kind before
+                # reconciling. Wholesale/stock sales are included; this is not
+                # limited to preorders.
+                status_groups = connection.execute(text("""
+                    SELECT COALESCE(NULLIF(BTRIM(s.sale_type), ''), '(blank)') AS sale_type,
+                           COALESCE(NULLIF(BTRIM(s.payment_status), ''), '(blank)') AS payment_status,
+                           COUNT(*) AS sale_count,
+                           COUNT(*) FILTER (
+                               WHERE NOT EXISTS (
+                                   SELECT 1 FROM public.sale_payments p
+                                   WHERE p.sale_id = s.id
+                               )
+                           ) AS without_payment_rows
+                    FROM public.sales s
+                    GROUP BY 1, 2
+                    ORDER BY 1, 2
+                """)).mappings().all()
+                for group in status_groups:
+                    print(
+                        "[payment-history] "
+                        f"sale_type={group['sale_type']} "
+                        f"status={group['payment_status']} "
+                        f"sales={group['sale_count']} "
+                        f"without_ledger={group['without_payment_rows']}"
+                    )
+
+                # Compare the ledger against the historical sale totals.
+                # This catches legacy rows that were imported with amount=0
+                # because subtotal_amount was stored as zero while
+                # total_amount held the actual goods value.
+                ledger_groups = connection.execute(text("""
+                    SELECT COALESCE(NULLIF(BTRIM(s.sale_type), ''), '(blank)') AS sale_type,
+                           COALESCE(NULLIF(BTRIM(s.payment_status), ''), '(blank)') AS payment_status,
+                           COUNT(DISTINCT s.id) AS sale_count,
+                           COALESCE(SUM(COALESCE(NULLIF(s.subtotal_amount, 0), s.total_amount, 0)), 0) AS goods_total,
+                           COALESCE(SUM(COALESCE(p.active_paid, 0)), 0) AS active_paid,
+                           COALESCE(SUM(COALESCE(p.voided_paid, 0)), 0) AS voided_paid
+                    FROM public.sales s
+                    LEFT JOIN LATERAL (
+                        SELECT SUM(amount) FILTER (WHERE voided_at IS NULL) AS active_paid,
+                               SUM(amount) FILTER (WHERE voided_at IS NOT NULL) AS voided_paid
+                        FROM public.sale_payments
+                        WHERE sale_id = s.id
+                    ) p ON TRUE
+                    GROUP BY 1, 2
+                    ORDER BY 1, 2
+                """)).mappings().all()
+                for group in ledger_groups:
+                    print(
+                        "[payment-ledger] "
+                        f"sale_type={group['sale_type']} "
+                        f"status={group['payment_status']} "
+                        f"sales={group['sale_count']} "
+                        f"goods_total={group['goods_total']} "
+                        f"active_paid={group['active_paid']} "
+                        f"voided_paid={group['voided_paid']}"
+                    )
+
+                # Recalculate only imported legacy full-payment rows. Those
+                # rows are authoritative snapshots of the old Paid status,
+                # not individually entered bank transfers. A legacy Paid sale
+                # means the entire goods subtotal was received. Never alter
+                # verified non-legacy instalments or a deliberately voided row.
+                legacy_amount_fixes = connection.execute(text("""
+                    SELECT p.id AS payment_id, p.sale_id,
+                           p.amount AS previous_amount,
+                           COALESCE(NULLIF(s.subtotal_amount, 0), s.total_amount, 0) AS corrected_amount,
+                           p.transaction_reference
+                    FROM public.sale_payments p
+                    JOIN public.sales s ON s.id = p.sale_id
+                    WHERE p.is_legacy IS TRUE
+                      AND p.voided_at IS NULL
+                      AND LOWER(BTRIM(COALESCE(s.payment_status, '')))
+                          IN ('paid', 'fully paid', 'paid in full')
+                      AND COALESCE(NULLIF(s.subtotal_amount, 0), s.total_amount, 0) > 0
+                      AND p.amount IS DISTINCT FROM
+                          COALESCE(NULLIF(s.subtotal_amount, 0), s.total_amount, 0)
+                    FOR UPDATE OF p
+                """)).mappings().all()
+
+                corrected_legacy_total = Decimal("0")
+                for fix in legacy_amount_fixes:
+                    connection.execute(text("""
+                        UPDATE public.sale_payments
+                        SET amount = :corrected_amount,
+                            notes = 'Corrected from historical fully-paid sale goods total'
+                        WHERE id = :payment_id
+                          AND amount = :previous_amount
+                          AND is_legacy IS TRUE
+                          AND voided_at IS NULL
+                    """), {
+                        "corrected_amount": fix["corrected_amount"],
+                        "payment_id": fix["payment_id"],
+                        "previous_amount": fix["previous_amount"],
+                    })
+                    corrected_legacy_total += Decimal(str(fix["corrected_amount"] or 0))
+                    if table_exists(connection, "audit_log"):
+                        connection.execute(text("""
+                            INSERT INTO public.audit_log
+                                (username, action, target_type, target_id,
+                                 outcome, details_json, created_at)
+                            VALUES (
+                                'system-repair',
+                                'sale.payment.legacy_amount_repaired',
+                                'sale',
+                                CAST(:sale_id AS VARCHAR(80)),
+                                'success',
+                                json_build_object(
+                                    'payment_id', :payment_id,
+                                    'previous_amount', CAST(:previous_amount AS TEXT),
+                                    'corrected_amount', CAST(:corrected_amount AS TEXT),
+                                    'transaction_reference', :reference,
+                                    'source', 'legacy_paid_goods_total'
+                                )::text,
+                                CURRENT_TIMESTAMP
+                            )
+                        """), {
+                            "sale_id": fix["sale_id"],
+                            "payment_id": fix["payment_id"],
+                            "previous_amount": str(fix["previous_amount"]),
+                            "corrected_amount": str(fix["corrected_amount"]),
+                            "reference": fix["transaction_reference"],
+                        })
+
+                print(
+                    "[payment-reconcile] corrected "
+                    f"{len(legacy_amount_fixes)} legacy payment amounts; "
+                    f"goods payments total={corrected_legacy_total}"
+                )
+
+                # The previous migration matched only the exact text 'Paid'.
+                # Reconcile case/whitespace variants and common full-payment
+                # labels. The accepted legacy rule is that a legacy Paid sale
+                # represents a fully settled goods subtotal. Never infer an
+                # amount for Pending or partially-paid sales.
+                # Any existing ledger row (including a voided one) blocks
+                # import, so this cannot revive a voided payment or duplicate
+                # an already-recorded installment.
+                imported_payments = connection.execute(text("""
+                    INSERT INTO public.sale_payments
+                        (sale_id, amount, received_at, transaction_reference,
+                         payment_method, verified_at, is_legacy, notes)
+                    SELECT s.id,
+                           COALESCE(NULLIF(s.subtotal_amount, 0), s.total_amount, 0),
+                           COALESCE(s.created_at, CURRENT_TIMESTAMP),
+                           'LEGACY-SALE-' || CAST(s.id AS VARCHAR(32)),
+                           'legacy_import',
+                           COALESCE(s.created_at, CURRENT_TIMESTAMP),
+                           TRUE,
+                           'Reconciled from historical fully-paid sale status'
+                    FROM public.sales s
+                    WHERE LOWER(BTRIM(COALESCE(s.payment_status, '')))
+                          IN ('paid', 'fully paid', 'paid in full')
+                      AND COALESCE(NULLIF(s.subtotal_amount, 0), s.total_amount, 0) > 0
+                      AND NOT EXISTS (
+                          SELECT 1 FROM public.sale_payments p
+                          WHERE p.sale_id = s.id
+                      )
+                    RETURNING sale_id, amount, transaction_reference
+                """)).mappings().all()
+
+                imported_total = sum(
+                    (Decimal(str(row["amount"] or 0)) for row in imported_payments),
+                    Decimal("0"),
+                )
+                print(
+                    "[payment-reconcile] imported "
+                    f"{len(imported_payments)} historical fully-paid sales; "
+                    f"goods payments total={imported_total}"
+                )
+
+                # Add a distinct audit event for each reconciliation so the
+                # correction itself is visible without changing/deleting the
+                # original audit history.
+                if imported_payments and table_exists(connection, "audit_log"):
+                    for row in imported_payments:
+                        connection.execute(text("""
+                            INSERT INTO public.audit_log
+                                (username, action, target_type, target_id,
+                                 outcome, details_json, created_at)
+                            VALUES (
+                                'system-repair',
+                                'sale.payment.legacy_reconciled',
+                                'sale',
+                                CAST(:sale_id AS VARCHAR(80)),
+                                'success',
+                                json_build_object(
+                                    'payment_id', :payment_id,
+                                    'amount', CAST(:amount AS TEXT),
+                                    'transaction_reference', :reference,
+                                    'source', 'historical_paid_status'
+                                )::text,
+                                CURRENT_TIMESTAMP
+                            )
+                        """), {
+                            "sale_id": row["sale_id"],
+                            "payment_id": connection.execute(text("""
+                                SELECT id FROM public.sale_payments
+                                WHERE transaction_reference = :reference
+                            """), {"reference": row["transaction_reference"]}).scalar(),
+                            "amount": str(row["amount"]),
+                            "reference": row["transaction_reference"],
+                        })
+
+
+            if table_exists(connection, "chat_messages") and table_exists(connection, "users"):
+                connection.execute(text("""
+                    CREATE TABLE IF NOT EXISTS public.annie_reply_tasks (
+                        id SERIAL PRIMARY KEY,
+                        message_id INTEGER NOT NULL UNIQUE
+                            REFERENCES public.chat_messages(id) ON DELETE CASCADE,
+                        asker_user_id INTEGER
+                            REFERENCES public.users(id) ON DELETE SET NULL,
+                        status VARCHAR(20) NOT NULL DEFAULT 'pending',
+                        attempts INTEGER NOT NULL DEFAULT 0,
+                        created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                        processed_at TIMESTAMP NULL,
+                        last_error TEXT NULL
+                    )
+                """))
+                connection.execute(text("""
+                    CREATE INDEX IF NOT EXISTS ix_annie_reply_tasks_status
+                    ON public.annie_reply_tasks (status)
+                """))
+                connection.execute(text("""
+                    CREATE INDEX IF NOT EXISTS ix_annie_reply_tasks_created_at
+                    ON public.annie_reply_tasks (created_at)
+                """))
+
+            # The ORM selects every mapped User column even for the admin seed
+            # command. Seed Annie here as well as in Alembic so this defensive
+            # pre-migration repair keeps the production build self-consistent.
+            if table_exists(connection, "users"):
+                connection.execute(text("""
+                    INSERT INTO public.users
+                        (username, password_hash, created_at, is_active, role, is_primary_admin, is_system)
+                    SELECT '__annie__', '!system-account-disabled!', CURRENT_TIMESTAMP,
+                           FALSE, 'staff', FALSE, TRUE
+                    WHERE NOT EXISTS (
+                        SELECT 1 FROM public.users WHERE username = '__annie__'
+                    )
+                """))
+
+            connection.commit()
+
+            # The unique idempotency index is useful but should never prevent
+            # the critical columns above from being repaired. If an old database
+            # already contains conflicting non-null operation IDs, leave that
+            # index to the Alembic migration and report it without rolling back
+            # the successful column repair.
+            if table_exists(connection, "chat_messages"):
+                try:
+                    connection.execute(
+                        text(
+                            "CREATE UNIQUE INDEX IF NOT EXISTS "
+                            "ix_chat_messages_client_operation_id "
+                            "ON public.chat_messages (client_operation_id)"
+                        )
+                    )
+                    connection.commit()
+                except Exception as exc:
+                    connection.rollback()
+                    print(
+                        "[schema-repair] warning: could not create "
+                        f"chat idempotency index: {exc}",
+                        file=sys.stderr,
+                    )
+
+            print(
+                "[schema-repair] checked/ensured "
+                f"{len(repaired)} required columns"
+            )
+        finally:
+            connection.execute(
+                text(
+                    "SELECT pg_advisory_unlock("
+                    "hashtext('oma-runtime-schema-repair'))"
+                )
+            )
+            connection.commit()
+
+    engine.dispose()
+
+
+if __name__ == "__main__":
+    try:
+        repair()
+    except Exception as exc:
+        print(f"[schema-repair] FAILED: {exc}", file=sys.stderr)
+        raise
