@@ -209,16 +209,56 @@ def mobile_audit_log():
         return jsonify({"error": "Admin access required."}), 403
 
     try:
-        limit = min(max(int(request.args.get("limit", 100)), 1), 500)
+        limit = int(request.args.get("limit", 100))
+        offset = int(request.args.get("offset", 0))
     except (TypeError, ValueError):
-        return jsonify({"error": "Invalid limit. Use an integer from 1 to 500."}), 400
-    query = AuditLog.query.order_by(AuditLog.created_at.desc())
+        return jsonify({"error": "Invalid pagination. Use limit 1–500 and offset 0–100000."}), 400
+    if not 1 <= limit <= 500 or not 0 <= offset <= 100000:
+        return jsonify({"error": "Invalid pagination. Use limit 1–500 and offset 0–100000."}), 400
 
+    query = AuditLog.query
     action = (request.args.get("action") or "").strip()
+    username = (request.args.get("username") or "").strip()
+    target_type = (request.args.get("target_type") or "").strip()
+    outcome = (request.args.get("outcome") or "").strip()
+    search = (request.args.get("search") or "").strip()[:120]
+
     if action:
         query = query.filter(AuditLog.action == action)
+    if username:
+        query = query.filter(AuditLog.username.ilike(f"%{username}%"))
+    if target_type:
+        query = query.filter(AuditLog.target_type == target_type)
+    if outcome:
+        query = query.filter(AuditLog.outcome == outcome)
+    if search:
+        pattern = f"%{search}%"
+        query = query.filter(or_(
+            AuditLog.username.ilike(pattern),
+            AuditLog.action.ilike(pattern),
+            AuditLog.target_type.ilike(pattern),
+            AuditLog.target_id.ilike(pattern),
+            AuditLog.details_json.ilike(pattern),
+        ))
 
-    rows = query.limit(limit).all()
+    since = (request.args.get("since") or "").strip()
+    until = (request.args.get("until") or "").strip()
+    try:
+        if since:
+            query = query.filter(
+                AuditLog.created_at >= datetime.combine(date.fromisoformat(since), datetime.min.time())
+            )
+        if until:
+            # Date-only end filters are inclusive for the entire calendar day.
+            query = query.filter(
+                AuditLog.created_at < datetime.combine(
+                    date.fromisoformat(until) + timedelta(days=1), datetime.min.time()
+                )
+            )
+    except ValueError:
+        return jsonify({"error": "Invalid date filter. Use YYYY-MM-DD for since and until."}), 400
+
+    rows = query.order_by(AuditLog.created_at.desc(), AuditLog.id.desc()).offset(offset).limit(limit).all()
     return jsonify([
         {
             "id": row.id,
@@ -888,8 +928,29 @@ def delete_product_image(product_id):
 def v1_sales():
     limit = min(max(request.args.get("limit", default=100, type=int), 1), 500)
     offset = max(request.args.get("offset", default=0, type=int), 0)
+    search = (request.args.get("q") or "").strip()[:120]
+    query = _sale_query_with_details()
+    if search:
+        # Apply filters before pagination and deduplicate sales with multiple
+        # matching item rows so the result count/order remains deterministic.
+        pattern = f"%{search}%"
+        query = (
+            query.outerjoin(SaleItem, SaleItem.sale_id == Sale.id)
+            .outerjoin(Product, Product.id == SaleItem.product_id)
+            .filter(or_(
+                Sale.order_id.ilike(pattern),
+                Sale.customer_name.ilike(pattern),
+                Sale.customer_phone.ilike(pattern),
+                Sale.customer_address.ilike(pattern),
+                Sale.customer_city.ilike(pattern),
+                Sale.customer_state.ilike(pattern),
+                Product.name.ilike(pattern),
+                Product.sku.ilike(pattern),
+            ))
+            .distinct()
+        )
     sales = (
-        _sale_query_with_details()
+        query
         .order_by(Sale.id.desc())
         .offset(offset)
         .limit(limit)
@@ -1316,11 +1377,24 @@ def register_push_device():
     channel_version = str(data.get("notification_channel_version") or "").strip()[:20] or None
     if not token:
         return jsonify({"error": "Push token is required."}), 400
-    if platform not in {"android", "ios", "web"}:
+    if platform not in {"android", "web"}:
         return jsonify({"error": "Unsupported notification platform."}), 400
 
+    # FCM rotates registration tokens. Retire/replace only a previous token
+    # owned by the authenticated user; never disable another user's device.
+    previous_token = str(data.get("previous_token") or "").strip()
+    previous_device = None
+    if previous_token and previous_token != token:
+        previous_device = PushDevice.query.filter_by(
+            token=previous_token,
+            user_id=g.api_user.id,
+        ).first()
+
     device = PushDevice.query.filter_by(token=token).first()
-    if device is None:
+    if device is None and previous_device is not None:
+        device = previous_device
+        device.token = token
+    elif device is None:
         device = PushDevice(
             user_id=g.api_user.id,
             token=token,
@@ -1330,12 +1404,14 @@ def register_push_device():
             last_seen_at=datetime.utcnow(),
         )
         db.session.add(device)
-    else:
-        device.user_id = g.api_user.id
-        device.platform = platform
-        device.notification_channel_version = channel_version
-        device.enabled = True
-        device.last_seen_at = datetime.utcnow()
+    elif previous_device is not None and previous_device.id != device.id:
+        previous_device.enabled = False
+
+    device.user_id = g.api_user.id
+    device.platform = platform
+    device.notification_channel_version = channel_version
+    device.enabled = True
+    device.last_seen_at = datetime.utcnow()
 
     db.session.commit()
     try:
@@ -1346,7 +1422,6 @@ def register_push_device():
             "Push outbox flush after device registration failed"
         )
     return jsonify({"registered": True})
-
 
 @api_bp.route("/v1/notifications/test", methods=("POST",))
 @require_api_token
@@ -1879,12 +1954,10 @@ def mobile_batch_arrive(batch_id):
         if existing:
             return _mobile_replay(existing)
 
-        batch = mark_arrived(batch_id)
-
-        result = _mobile_finish(op, "batch_arrive", 200, _batch_json(batch))
-        db.session.flush()
-        db.session.commit()
-        return result
+        # Keep arrival calculations, audit/notification rows and the
+        # idempotency response in one transaction for safe retry/replay.
+        batch = mark_arrived(batch_id, commit=False)
+        return _mobile_finish(op, "batch_arrive", 200, _batch_json(batch))
     except (ValueError, BatchValidationError) as e:
         db.session.rollback()
         return jsonify({"error": str(e)}), 400
@@ -1905,7 +1978,8 @@ def mobile_batch_undo_arrival(batch_id):
         op, existing = _mobile_operation(data)
         if existing:
             return _mobile_replay(existing)
-        batch = mark_unarrived(batch_id, user_id=g.api_user.id)
+        # Commit the reversal and idempotency response atomically.
+        batch = mark_unarrived(batch_id, user_id=g.api_user.id, commit=False)
         payload = _batch_json(batch)
         return _mobile_finish(op, "batch_undo_arrival", 200, payload)
     except BatchValidationError as e:
@@ -2000,6 +2074,15 @@ def mobile_create_delivery():
         db.session.rollback(); return jsonify({"error":str(e)}),400
 
 
+def _validate_delivery_completion(status, recipient_name, proof_reference):
+    """Require auditable proof at the API boundary before confirming delivery."""
+    if status == Delivery.STATUS_DELIVERED:
+        if not str(recipient_name or "").strip():
+            raise ValueError("Recipient name is required to confirm delivery.")
+        if not str(proof_reference or "").strip():
+            raise ValueError("Proof of delivery reference is required to confirm delivery.")
+
+
 @api_bp.route("/v1/deliveries/<int:delivery_id>/status", methods=("POST",))
 @require_api_token
 def mobile_delivery_status(delivery_id):
@@ -2026,6 +2109,7 @@ def mobile_delivery_status(delivery_id):
                 setattr(d, field, value or None)
 
         note = str(data.get("history_note") or "").strip() or None
+        _validate_delivery_completion(status, d.recipient_name, d.proof_reference)
         d.status = status
         now = datetime.utcnow()
         if status == Delivery.STATUS_OUT_FOR_DELIVERY and not d.shipped_at:
@@ -2525,6 +2609,7 @@ def mobile_user_avatar(user_id):
 
 @api_bp.route("/v1/users", methods=("GET",))
 @require_api_token
+@require_admin_api
 def mobile_users():
     return jsonify([{
         'id': u.id, 'username': u.username, 'role': u.role,
@@ -3418,8 +3503,21 @@ def mobile_sales_report():
         except ValueError:return None
     end=parse(request.args.get('end_date')) or date.today();start=parse(request.args.get('start_date')) or end-timedelta(days=29)
     sales=_sale_query_with_details().filter(Sale.sale_date>=start,Sale.sale_date<=end).order_by(Sale.sale_date.desc(),Sale.id.desc()).all()
-    totals={'subtotal':sum((s.subtotal_amount or 0) for s in sales),'estimated_shipping':sum((s.estimated_shipping_cost or 0) for s in sales),'actual_shipping':sum((s.actual_shipping_cost or 0) for s in sales),'total':sum((s.total_amount or 0) for s in sales)}
-    return jsonify({'start_date':start.isoformat(),'end_date':end.isoformat(),'totals':{k:float(v) for k,v in totals.items()},'sales':[_sale_json(s) for s in sales]})
+    totals = {
+        'subtotal': sum((s.subtotal_amount or 0) for s in sales),
+        'estimated_shipping': sum((s.estimated_shipping_cost or 0) for s in sales),
+        'actual_shipping': sum((s.actual_shipping_cost or 0) for s in sales),
+        'total': sum((s.total_amount or 0) for s in sales),
+    }
+    if g.api_user.is_admin:
+        from app.services.reports import sales_profit_totals
+        totals.update(sales_profit_totals(sales))
+    return jsonify({
+        'start_date': start.isoformat(),
+        'end_date': end.isoformat(),
+        'totals': {k: float(v) for k, v in totals.items()},
+        'sales': [_sale_json(s) for s in sales],
+    })
 
 @api_bp.route("/v1/reports/shipping", methods=("GET",))
 @require_api_token

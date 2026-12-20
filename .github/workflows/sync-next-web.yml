@@ -1,0 +1,99 @@
+name: Sync Next.js static export
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [milestone-3-platform]
+    paths:
+      - "web-next/**"
+      - ".github/workflows/sync-next-web.yml"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: oma-next-static-export-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  sync-static-export:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: web-next
+    steps:
+      - name: Checkout branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+          fetch-depth: 0
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install web dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Validate Firebase Web configuration
+        env:
+          FCM_API_KEY: ${{ secrets.FCM_API_KEY }}
+          FCM_WEB_APP_ID: ${{ secrets.FCM_WEB_APP_ID }}
+          FCM_MESSAGING_SENDER_ID: ${{ secrets.FCM_MESSAGING_SENDER_ID }}
+          FCM_PROJECT_ID: ${{ secrets.FCM_PROJECT_ID }}
+          FCM_AUTH_DOMAIN: ${{ secrets.FCM_AUTH_DOMAIN }}
+          FCM_STORAGE_BUCKET: ${{ secrets.FCM_STORAGE_BUCKET }}
+          FCM_WEB_VAPID_KEY: ${{ secrets.FCM_WEB_VAPID_KEY }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          for key in FCM_API_KEY FCM_WEB_APP_ID FCM_MESSAGING_SENDER_ID FCM_PROJECT_ID FCM_AUTH_DOMAIN FCM_STORAGE_BUCKET FCM_WEB_VAPID_KEY; do
+            if [ -z "${!key:-}" ]; then
+              echo "::error::Missing required Firebase Web configuration secret: $key"
+              exit 1
+            fi
+          done
+          case "$FCM_WEB_APP_ID" in
+            *:web:*) ;;
+            *) echo "::error::FCM_WEB_APP_ID must contain :web:."; exit 1 ;;
+          esac
+
+      - name: Build the deployable static export
+        env:
+          NEXT_TELEMETRY_DISABLED: "1"
+          NEXT_PUBLIC_OMA_API_BASE_URL: /api
+          NEXT_PUBLIC_FIREBASE_API_KEY: ${{ secrets.FCM_API_KEY }}
+          NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN: ${{ secrets.FCM_AUTH_DOMAIN }}
+          NEXT_PUBLIC_FIREBASE_PROJECT_ID: ${{ secrets.FCM_PROJECT_ID }}
+          NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET: ${{ secrets.FCM_STORAGE_BUCKET }}
+          NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID: ${{ secrets.FCM_MESSAGING_SENDER_ID }}
+          NEXT_PUBLIC_FIREBASE_APP_ID: ${{ secrets.FCM_WEB_APP_ID }}
+          NEXT_PUBLIC_FIREBASE_VAPID_KEY: ${{ secrets.FCM_WEB_VAPID_KEY }}
+        run: npm run build
+
+      - name: Verify Flask static-export contract
+        run: |
+          set -euo pipefail
+          test -s out/index.html
+          test -d out/_next/static
+          test -s out/firebase-messaging-sw.js
+          grep -q "onBackgroundMessage" out/firebase-messaging-sw.js
+          grep -q "/webapp/_next/" out/index.html
+
+      - name: Synchronize the exact tested export
+        working-directory: .
+        run: |
+          set -euo pipefail
+          rm -rf app/static/next-web
+          mkdir -p app/static/next-web
+          cp -a web-next/out/. app/static/next-web/
+          git add app/static/next-web
+          if git diff --cached --quiet; then
+            echo "Static export already matches the current Next.js build."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "chore: sync tested Next.js static export [skip ci]"
+          git push origin "HEAD:${GITHUB_REF_NAME}"

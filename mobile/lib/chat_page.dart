@@ -360,7 +360,7 @@ class _ChatPageState extends State<ChatPage> {
     if (!mounted) return;
     final optimistic = <String, dynamic>{
       'id': localId, 'sender_user_id': AppSession.userId,
-      'sender_username': AppSession.username.isEmpty ? 'You' : AppSession.username,
+      'sender_username': AppSession.username.isEmpty ? 'You' : AppSession.displayUsername,
       'content': text, 'created_at': DateTime.now().toIso8601String(),
       'reply_to': replyTo, '_status': 'sending',
       '_attachment_bytes': localPhoto, 'attachment_filename': localPhotoName,
@@ -1007,7 +1007,7 @@ class _ChatPageState extends State<ChatPage> {
 
   Widget _quotedMessage(Map<String, dynamic> reply, {String? replyAuthor}) {
     final scheme = Theme.of(context).colorScheme;
-    final sender = '${reply['sender_username'] ?? 'User'}';
+    final sender = AppSession.formatUsername((reply['sender_username'] ?? 'User').toString());
     final deleted = reply['deleted'] == true;
     final hasPhoto = '${reply['attachment_url'] ?? ''}'.isNotEmpty ||
         reply['_attachment_bytes'] is Uint8List;
@@ -1090,7 +1090,7 @@ class _ChatPageState extends State<ChatPage> {
     final scheme = Theme.of(context).colorScheme;
     final rawId = user['id'];
     final userId = rawId is int ? rawId : int.tryParse(rawId.toString());
-    final username = (user['username'] ?? 'User').toString();
+    final username = AppSession.formatUsername((user['username'] ?? 'User').toString());
     final role = (user['role'] ?? 'staff').toString();
     await showModalBottomSheet<void>(
       context: context,
@@ -1279,7 +1279,8 @@ class _ChatPageState extends State<ChatPage> {
     if (match == null) return;
 
     final start = match.start + (match.group(1)?.length ?? 0);
-    final replacement = '@${user['username'] ?? ''} ';
+    final mentionUsername = AppSession.formatUsername((user['username'] ?? '').toString());
+    final replacement = '@$mentionUsername ';
     final next = text.replaceRange(start, cursor, replacement);
 
     controller.value = TextEditingValue(
@@ -1369,7 +1370,7 @@ class _ChatPageState extends State<ChatPage> {
                       const SizedBox(width: 7),
                       Expanded(
                         child: Text(
-                          'Replying to ${replyTo!['sender_username'] ?? 'user'}: '
+                          'Replying to ${AppSession.formatUsername((replyTo!['sender_username'] ?? 'user').toString())}: '
                           '${_quoteText(replyTo!)}',
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
@@ -1409,7 +1410,7 @@ class _ChatPageState extends State<ChatPage> {
                     ),
                     itemBuilder: (context, index) {
                       final user = mentionOptions[index];
-                      final username = (user['username'] ?? 'User').toString();
+                      final username = AppSession.formatUsername((user['username'] ?? 'User').toString());
                       final isAnnie = user['is_bot'] == true;
                       final scheme = Theme.of(context).colorScheme;
                       return InkWell(
@@ -1898,7 +1899,7 @@ class _ChatPageState extends State<ChatPage> {
         ? 'Me'
         : (message['sender_is_bot'] == true
             ? 'Annie · AI assistant'
-            : (message['sender_username']?.toString() ?? 'User'));
+            : AppSession.formatUsername(message['sender_username']?.toString() ?? 'User'));
     final senderId = message['sender_user_id']?.toString() ?? '';
     final messageIndex = messages.indexOf(message);
     final previousMessage =

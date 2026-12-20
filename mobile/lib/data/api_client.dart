@@ -8,6 +8,7 @@ import 'package:http/http.dart' as http;
 
 import '../core/config.dart';
 import '../core/network_errors.dart';
+import 'local_database.dart';
 
 class ApiException implements Exception {
   ApiException(this.statusCode, this.message, {this.cause});
@@ -290,6 +291,17 @@ class ApiClient {
   }
 
   Future<void> logout() async {
+    try {
+      final local = LocalDatabase.instance;
+      final registeredToken = await local.getMeta('fcm_registered_token');
+      if (registeredToken != null && registeredToken.isNotEmpty) {
+        await unregisterPushDevice(registeredToken);
+        await local.setMeta('fcm_registered_token', '');
+      }
+    } catch (_) {
+      // Keep the previous token locally when offline so the next successful
+      // authenticated registration can attempt a safe same-user rotation.
+    }
     await _request(
       'POST',
       '/v1/auth/logout',
@@ -300,6 +312,7 @@ class ApiClient {
     String token,
     String platform, {
     String? notificationChannelVersion,
+    String? previousToken,
   }) {
     return _map(
       'POST',
@@ -307,6 +320,8 @@ class ApiClient {
       body: {
         'token': token,
         'platform': platform,
+        if (previousToken != null && previousToken.isNotEmpty)
+          'previous_token': previousToken,
         if (notificationChannelVersion != null &&
             notificationChannelVersion.isNotEmpty)
           'notification_channel_version': notificationChannelVersion,
@@ -392,12 +407,24 @@ class ApiClient {
   // DASHBOARD
   // ============================================================
 
-  Future<List<dynamic>> auditLog({int limit = 200}) {
-    return _list(
-      'GET',
-      '/v1/audit',
-      query: {'limit': '$limit'},
-    );
+  Future<List<dynamic>> auditLog({
+    int limit = 200,
+    int offset = 0,
+    String? search,
+    String? username,
+    String? targetType,
+    String? outcome,
+    String? since,
+    String? until,
+  }) {
+    final query = <String, String>{'limit': '$limit', 'offset': '$offset'};
+    if (search != null && search.trim().isNotEmpty) query['search'] = search.trim();
+    if (username != null && username.trim().isNotEmpty) query['username'] = username.trim();
+    if (targetType != null && targetType.trim().isNotEmpty) query['target_type'] = targetType.trim();
+    if (outcome != null && outcome.trim().isNotEmpty) query['outcome'] = outcome.trim();
+    if (since != null && since.isNotEmpty) query['since'] = since;
+    if (until != null && until.isNotEmpty) query['until'] = until;
+    return _list('GET', '/v1/audit', query: query);
   }
 
   Future<Map<String, dynamic>> dashboard() {

@@ -5039,6 +5039,14 @@ class _TotalsCard extends StatelessWidget {
               totals['actual_shipping'],
             ),
             _totalItem('Total', totals['total']),
+            if (totals.containsKey('cogs'))
+              _totalItem('Cost of goods', totals['cogs']),
+            if (totals.containsKey('gross_profit'))
+              _totalItem('Gross profit', totals['gross_profit']),
+            if (totals.containsKey('gross_margin_percent'))
+              _totalItem('Gross margin', '${(totals['gross_margin_percent'] as num).toStringAsFixed(1)}%'),
+            if (totals.containsKey('net_profit'))
+              _totalItem('Net profit', totals['net_profit']),
           ],
         ),
       ),
@@ -5046,6 +5054,9 @@ class _TotalsCard extends StatelessWidget {
   }
 
   Widget _totalItem(String label, dynamic value) {
+    final displayValue = value is String && value.endsWith('%')
+        ? value
+        : _money(value);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -5054,7 +5065,7 @@ class _TotalsCard extends StatelessWidget {
           style: const TextStyle(fontSize: 12),
         ),
         Text(
-          _money(value),
+          displayValue,
           style: const TextStyle(
             fontWeight: FontWeight.bold,
             fontSize: 16,
@@ -5863,8 +5874,8 @@ class _UsersPageState
 
     final nextRole = isAdmin ? 'staff' : 'admin';
     final label = nextRole == 'admin'
-        ? 'Upgrade ${user['username'] ?? 'user'} to admin?'
-        : 'Downgrade ${user['username'] ?? 'user'} to staff?';
+        ? 'Upgrade ${AppSession.formatUsername((user['username'] ?? "user").toString())} to admin?'
+        : 'Downgrade ${AppSession.formatUsername('${user['username'] ?? 'user'}')} to staff?';
 
     final confirmed = await showDialog<bool>(
       context: context,
@@ -5938,7 +5949,7 @@ class _UsersPageState
         return AlertDialog(
           title: const Text('Delete user'),
           content: Text(
-            'Remove "${user['username'] ?? ''}"?',
+            'Remove "${AppSession.formatUsername((user['username'] ?? "").toString())}"?',
           ),
           actions: [
             TextButton(
@@ -6063,7 +6074,7 @@ class _UsersPageState
                       role == 'admin' ? Icons.shield : Icons.person_outline,
                     ),
                     title: Text(
-                      '${user['username'] ?? ''}',
+                      AppSession.formatUsername('${user['username'] ?? ''}'),
                     ),
                     subtitle: Text(
                       isPrimary
@@ -6362,9 +6373,16 @@ class AuditLogPage extends StatefulWidget {
 }
 
 class _AuditLogPageState extends State<AuditLogPage> {
+  final TextEditingController search = TextEditingController();
   List<dynamic> rows = [];
+  DateTimeRange? range;
   bool busy = true;
   String? error;
+
+  String _iso(DateTime value) =>
+      '${value.year.toString().padLeft(4, '0')}-'
+      '${value.month.toString().padLeft(2, '0')}-'
+      '${value.day.toString().padLeft(2, '0')}';
 
   @override
   void initState() {
@@ -6372,9 +6390,21 @@ class _AuditLogPageState extends State<AuditLogPage> {
     load();
   }
 
+  @override
+  void dispose() {
+    search.dispose();
+    super.dispose();
+  }
+
   Future<void> load() async {
+    if (mounted) setState(() => busy = true);
     try {
-      final result = await widget.api.auditLog();
+      final result = await widget.api.auditLog(
+        limit: 200,
+        search: search.text,
+        since: range == null ? null : _iso(range!.start),
+        until: range == null ? null : _iso(range!.end),
+      );
       if (mounted) setState(() { rows = result; error = null; });
     } catch (e) {
       if (mounted) setState(() => error = userFacingError(e));
@@ -6383,100 +6413,202 @@ class _AuditLogPageState extends State<AuditLogPage> {
     }
   }
 
+  Future<void> pickRange() async {
+    final now = DateTime.now();
+    final picked = await showDateRangePicker(
+      context: context,
+      firstDate: DateTime(2020),
+      lastDate: DateTime(now.year + 1),
+      initialDateRange: range,
+    );
+    if (picked != null && mounted) {
+      setState(() => range = picked);
+      await load();
+    }
+  }
+
+  Future<void> clearFilters() async {
+    search.clear();
+    setState(() => range = null);
+    await load();
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Audit log'),
         actions: [
+          IconButton(
+            onPressed: pickRange,
+            icon: const Icon(Icons.date_range_rounded),
+            tooltip: 'Filter by date',
+          ),
           IconButton(onPressed: load, icon: const Icon(Icons.refresh)),
         ],
       ),
-      body: busy
-          ? const Center(child: BrandLoader())
-          : error != null
-              ? Center(
-                  child: Padding(
-                    padding: const EdgeInsets.all(24),
-                    child: Text(error!, textAlign: TextAlign.center),
-                  ),
-                )
-              : rows.isEmpty
-                  ? const Center(child: Text('No audit entries yet.'))
-                  : RefreshIndicator(
-                      onRefresh: load,
-                      child: ListView.separated(
-                        padding: const EdgeInsets.fromLTRB(14, 12, 14, 26),
-                        itemCount: rows.length + 1,
-                        separatorBuilder: (_, index) => index == 0
-                            ? const SizedBox(height: 12)
-                            : const Divider(height: 1),
-                        itemBuilder: (_, index) {
-                          if (index == 0) {
-                            return Container(
-                              padding: const EdgeInsets.fromLTRB(18, 18, 18, 18),
-                              decoration: BoxDecoration(
-                                gradient: const LinearGradient(
-                                  begin: Alignment.topLeft,
-                                  end: Alignment.bottomRight,
-                                  colors: [Color(0xFF102B23), Color(0xFF17654B), Color(0xFF214B3A)],
-                                ),
-                                borderRadius: BorderRadius.circular(23),
-                              ),
-                              child: Row(children: [
-                                Expanded(child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    const Text('OPERATIONAL TRANSPARENCY',
-                                      style: TextStyle(color: Color(0xFFBCE8D5),
-                                        fontSize: 9, fontWeight: FontWeight.w900,
-                                        letterSpacing: 1.15)),
-                                    const SizedBox(height: 7),
-                                    const Text('Activity history',
-                                      style: TextStyle(color: Colors.white, fontSize: 22,
-                                        fontWeight: FontWeight.w900, letterSpacing: -.5)),
-                                    const SizedBox(height: 4),
-                                    Text(
-                                      '${rows.length} recorded ${rows.length == 1 ? 'event' : 'events'} across your workspace.',
-                                      style: const TextStyle(color: Colors.white70,
-                                        fontSize: 11, height: 1.4),
-                                    ),
-                                  ],
-                                )),
-                                const SizedBox(width: 10),
-                                const Icon(Icons.manage_search_rounded,
-                                  color: Color(0xFFFFA17B), size: 37),
-                              ]),
-                            );
-                          }
-                          final row = Map<String, dynamic>.from(rows[index - 1] as Map);
-                          final detail = row['details'];
-                          final subtitle = [
-                            (row['username'] ?? 'System').toString(),
-                            (row['target_type']?.toString() ?? '') +
-                                ' #' +
-                                (row['target_id']?.toString() ?? ''),
-                            (row['created_at'] ?? '').toString(),
-                            if (detail != null) detail.toString(),
-                          ].join(' • ');
-                          return ListTile(
-                            leading: Container(
-                              width: 40,
-                              height: 40,
-                              decoration: BoxDecoration(
-                                color: Theme.of(context).colorScheme.primaryContainer,
-                                borderRadius: BorderRadius.circular(13),
-                              ),
-                              child: Icon(Icons.history_rounded,
-                                color: Theme.of(context).colorScheme.onPrimaryContainer),
-                            ),
-                            title: Text(row['action']?.toString() ?? 'Action',
-                              style: const TextStyle(fontWeight: FontWeight.w800)),
-                            subtitle: Text(subtitle),
-                          );
-                        },
-                      ),
+      body: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 10, 14, 4),
+            child: Column(
+              children: [
+                TextField(
+                  controller: search,
+                  textInputAction: TextInputAction.search,
+                  onSubmitted: (_) => load(),
+                  decoration: InputDecoration(
+                    hintText: 'Search actor, action, record or details',
+                    prefixIcon: const Icon(Icons.search_rounded),
+                    suffixIcon: IconButton(
+                      onPressed: load,
+                      icon: const Icon(Icons.arrow_forward_rounded),
+                      tooltip: 'Search audit history',
                     ),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(15),
+                    ),
+                    isDense: true,
+                  ),
+                ),
+                if (range != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            '${_iso(range!.start)} — ${_iso(range!.end)}',
+                            style: Theme.of(context).textTheme.bodySmall,
+                          ),
+                        ),
+                        TextButton.icon(
+                          onPressed: clearFilters,
+                          icon: const Icon(Icons.close, size: 16),
+                          label: const Text('Clear filters'),
+                        ),
+                      ],
+                    ),
+                  )
+                else if (search.text.isNotEmpty)
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: TextButton(
+                      onPressed: clearFilters,
+                      child: const Text('Clear search'),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          Expanded(
+            child: busy
+                ? const Center(child: BrandLoader())
+                : error != null
+                    ? Center(
+                        child: Padding(
+                          padding: const EdgeInsets.all(24),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(error!, textAlign: TextAlign.center),
+                              const SizedBox(height: 12),
+                              FilledButton.icon(
+                                onPressed: load,
+                                icon: const Icon(Icons.refresh),
+                                label: const Text('Try again'),
+                              ),
+                            ],
+                          ),
+                        ),
+                      )
+                    : rows.isEmpty
+                        ? RefreshIndicator(
+                            onRefresh: load,
+                            child: ListView(
+                              children: const [
+                                SizedBox(height: 120),
+                                Center(child: Text('No matching audit entries.')),
+                              ],
+                            ),
+                          )
+                        : RefreshIndicator(
+                            onRefresh: load,
+                            child: ListView.separated(
+                              padding: const EdgeInsets.fromLTRB(14, 12, 14, 26),
+                              itemCount: rows.length + 1,
+                              separatorBuilder: (_, index) => index == 0
+                                  ? const SizedBox(height: 12)
+                                  : const Divider(height: 1),
+                              itemBuilder: (_, index) {
+                                if (index == 0) {
+                                  return Container(
+                                    padding: const EdgeInsets.fromLTRB(18, 18, 18, 18),
+                                    decoration: BoxDecoration(
+                                      gradient: const LinearGradient(
+                                        begin: Alignment.topLeft,
+                                        end: Alignment.bottomRight,
+                                        colors: [Color(0xFF102B23), Color(0xFF17654B), Color(0xFF214B3A)],
+                                      ),
+                                      borderRadius: BorderRadius.circular(23),
+                                    ),
+                                    child: Row(children: [
+                                      Expanded(child: Column(
+                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        children: [
+                                          const Text('OPERATIONAL TRANSPARENCY',
+                                            style: TextStyle(color: Color(0xFFBCE8D5),
+                                              fontSize: 9, fontWeight: FontWeight.w900,
+                                              letterSpacing: 1.15)),
+                                          const SizedBox(height: 7),
+                                          const Text('Activity history',
+                                            style: TextStyle(color: Colors.white, fontSize: 22,
+                                              fontWeight: FontWeight.w900, letterSpacing: -.5)),
+                                          const SizedBox(height: 4),
+                                          Text(
+                                            '${rows.length} matching recorded ${rows.length == 1 ? 'event' : 'events'}.',
+                                            style: const TextStyle(color: Colors.white70,
+                                              fontSize: 11, height: 1.4),
+                                          ),
+                                        ],
+                                      )),
+                                      const SizedBox(width: 10),
+                                      const Icon(Icons.manage_search_rounded,
+                                        color: Color(0xFFFFA17B), size: 37),
+                                    ]),
+                                  );
+                                }
+                                final row = Map<String, dynamic>.from(rows[index - 1] as Map);
+                                final detail = row['details'];
+                                final subtitle = [
+                                  AppSession.formatUsername((row['username'] ?? 'System').toString()),
+                                  (row['target_type']?.toString() ?? '') +
+                                      ' #' +
+                                      (row['target_id']?.toString() ?? ''),
+                                  (row['created_at'] ?? '').toString(),
+                                  if (detail != null) detail.toString(),
+                                ].join(' • ');
+                                return ListTile(
+                                  leading: Container(
+                                    width: 40,
+                                    height: 40,
+                                    decoration: BoxDecoration(
+                                      color: Theme.of(context).colorScheme.primaryContainer,
+                                      borderRadius: BorderRadius.circular(13),
+                                    ),
+                                    child: Icon(Icons.history_rounded,
+                                      color: Theme.of(context).colorScheme.onPrimaryContainer),
+                                  ),
+                                  title: Text(row['action']?.toString() ?? 'Action',
+                                    style: const TextStyle(fontWeight: FontWeight.w800)),
+                                  subtitle: Text(subtitle),
+                                );
+                              },
+                            ),
+                          ),
+          ),
+        ],
+      ),
     );
   }
 }

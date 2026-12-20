@@ -40,23 +40,37 @@ def create_app(config_object="config.Config"):
     def expose_request_id(response):
         response.headers["X-Request-ID"] = getattr(g, "request_id", "")
         response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        if request.is_secure or request.headers.get("X-Forwarded-Proto", "").split(",")[0].strip().lower() == "https":
+            response.headers.setdefault(
+                "Strict-Transport-Security",
+                "max-age=31536000; includeSubDomains",
+            )
+        response.headers.setdefault("X-Frame-Options", "DENY")
+        response.headers.setdefault("X-Permitted-Cross-Domain-Policies", "none")
         response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
         response.headers.setdefault(
             "Permissions-Policy",
             "camera=(), microphone=(self), geolocation=()",
         )
 
-        # Public/static assets may be cached, but never apply this policy to
-        # API responses or the Flutter SPA entrypoint.
-        if (
-            request.path.startswith("/static/")
-            or request.path.startswith("/webapp/")
-        ):
+        # Same-origin static Next.js/Flutter workspace. Restrict framing,
+        # plugins, forms and untrusted fetches while allowing Firebase messaging.
+        if request.path.startswith("/webapp/") or request.path == "/firebase-messaging-sw.js":
+            response.headers.setdefault(
+                "Content-Security-Policy",
+                "default-src 'self'; base-uri 'self'; object-src 'none'; "
+                "frame-ancestors 'none'; form-action 'self'; "
+                "script-src 'self' 'unsafe-inline' https://www.gstatic.com; "
+                "style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; "
+                "font-src 'self' data:; worker-src 'self' blob:; "
+                "connect-src 'self' https://*.googleapis.com https://*.firebaseio.com "
+                "wss://*.firebaseio.com; upgrade-insecure-requests",
+            )
+
+        if request.path.startswith("/static/") or request.path.startswith("/webapp/"):
             lower_path = request.path.lower()
             if not lower_path.endswith("/") and not lower_path.endswith("index.html"):
-                response.headers.setdefault(
-                    "Cache-Control", "public, max-age=86400"
-                )
+                response.headers.setdefault("Cache-Control", "public, max-age=86400")
         return response
 
     db.init_app(app)

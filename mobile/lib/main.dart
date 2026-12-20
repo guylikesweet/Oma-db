@@ -28,6 +28,7 @@ import 'new_sale_page.dart';
 import 'journey_widgets.dart';
 import 'chat_page.dart';
 import 'profile_page.dart';
+import 'widgets/user_identity_badge.dart';
 import 'presentation/controllers/dashboard_controller.dart';
 import 'presentation/controllers/session_controller.dart';
 import 'presentation/providers/app_providers.dart';
@@ -2024,11 +2025,13 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
                           ),
                         ),
                         const SizedBox(height: 3),
-                        Text(
-                          AppSession.username.isEmpty ? 'Your team' : AppSession.username,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
+                        UserIdentityBadge(
+                          username: AppSession.username.isEmpty
+                              ? 'Your team'
+                              : AppSession.username,
+                          isAdmin: AppSession.isAdmin,
+                          isPrimaryAdmin: AppSession.isPrimaryAdmin,
+                          nameStyle: const TextStyle(
                             color: Colors.white,
                             fontSize: 29,
                             height: 1.08,

@@ -1,0 +1,205 @@
+import hashlib
+import json
+from datetime import datetime
+
+import pytest
+
+from app import create_app, db
+from app.models import AuditLog, User
+
+
+class AdminApiTestConfig:
+    SECRET_KEY = "milestone3-admin-api-test"
+    SQLALCHEMY_DATABASE_URI = "sqlite:///:memory:"
+    SQLALCHEMY_TRACK_MODIFICATIONS = False
+    SESSION_COOKIE_SECURE = False
+    TESTING = True
+    PROPAGATE_EXCEPTIONS = False
+
+
+@pytest.fixture()
+def api_app():
+    app = create_app(AdminApiTestConfig)
+    with app.app_context():
+        db.create_all()
+        admin = User(
+            username="owner",
+            password_hash="test-hash",
+            role=User.ROLE_ADMIN,
+            is_primary_admin=True,
+            api_token=hashlib.sha256(b"admin-test-token").hexdigest(),
+        )
+        staff = User(
+            username="worker",
+            password_hash="test-hash",
+            role=User.ROLE_STAFF,
+            api_token=hashlib.sha256(b"staff-test-token").hexdigest(),
+        )
+        system = User(
+            username="Annie",
+            password_hash="not-a-login",
+            role=User.ROLE_STAFF,
+            is_system=True,
+        )
+        db.session.add_all([admin, staff, system])
+        db.session.commit()
+    yield app
+    with app.app_context():
+        db.session.remove()
+        db.drop_all()
+
+
+def _auth(token):
+    return {"Authorization": f"Bearer {token}"}
+
+
+def test_user_directory_is_admin_only_at_the_api_boundary(api_app):
+    client = api_app.test_client()
+
+    staff_response = client.get("/api/v1/users", headers=_auth("staff-test-token"))
+    assert staff_response.status_code == 403
+    assert staff_response.get_json()["error"] == "That action is restricted to admins."
+
+    admin_response = client.get("/api/v1/users", headers=_auth("admin-test-token"))
+    assert admin_response.status_code == 200
+    users = admin_response.get_json()
+    assert [row["username"] for row in users] == ["owner", "worker"]
+    assert all(row["username"] != "Annie" for row in users)
+
+
+def test_audit_log_supports_admin_search_and_inclusive_date_filters(api_app):
+    with api_app.app_context():
+        db.session.add_all([
+            AuditLog(
+                username="worker",
+                action="sale.create",
+                target_type="sale",
+                target_id="101",
+                outcome="success",
+                details_json=json.dumps({"customer": "Ada"}),
+                created_at=datetime(2026, 12, 1, 10, 0, 0),
+            ),
+            AuditLog(
+                username="owner",
+                action="settings.update",
+                target_type="app_settings",
+                target_id="1",
+                outcome="success",
+                details_json=json.dumps({"changed": "bank"}),
+                created_at=datetime(2026, 12, 2, 10, 0, 0),
+            ),
+        ])
+        db.session.commit()
+
+    response = api_app.test_client().get(
+        "/api/v1/audit?search=Ada&since=2026-12-01&until=2026-12-01",
+        headers=_auth("admin-test-token"),
+    )
+    assert response.status_code == 200
+    rows = response.get_json()
+    assert len(rows) == 1
+    assert rows[0]["action"] == "sale.create"
+    assert rows[0]["target_id"] == "101"
+
+
+def test_audit_log_filters_and_pagination_are_stable(api_app):
+    with api_app.app_context():
+        db.session.add_all([
+            AuditLog(username="worker", action="sale.create", target_type="sale",
+                     target_id="1", outcome="success", created_at=datetime(2026, 12, 1)),
+            AuditLog(username="worker", action="sale.void", target_type="sale",
+                     target_id="2", outcome="success", created_at=datetime(2026, 12, 2)),
+            AuditLog(username="owner", action="settings.update", target_type="app_settings",
+                     target_id="1", outcome="failure", created_at=datetime(2026, 12, 3)),
+        ])
+        db.session.commit()
+
+    client = api_app.test_client()
+    response = client.get(
+        "/api/v1/audit?username=worker&target_type=sale&limit=1&offset=1",
+        headers=_auth("admin-test-token"),
+    )
+    assert response.status_code == 200
+    rows = response.get_json()
+    assert len(rows) == 1
+    assert rows[0]["action"] == "sale.create"
+
+    staff_response = client.get("/api/v1/audit", headers=_auth("staff-test-token"))
+    assert staff_response.status_code == 403
+
+
+@pytest.mark.parametrize("query", [
+    "?since=not-a-date",
+    "?until=2026-02-30",
+    "?limit=not-a-number",
+    "?offset=-1",
+])
+def test_audit_log_rejects_invalid_filters_and_pagination(api_app, query):
+    response = api_app.test_client().get(
+        f"/api/v1/audit{query}",
+        headers=_auth("admin-test-token"),
+    )
+    assert response.status_code == 400
+
+
+
+def test_audit_history_is_append_only_through_the_orm(api_app):
+    with api_app.app_context():
+        row = AuditLog(
+            username="worker",
+            action="sale.create",
+            target_type="sale",
+            target_id="101",
+            outcome="success",
+        )
+        db.session.add(row)
+        db.session.commit()
+
+        row.action = "sale.delete"
+        with pytest.raises(ValueError, match="append-only"):
+            db.session.commit()
+        db.session.rollback()
+
+        row = AuditLog.query.filter_by(target_id="101").one()
+        db.session.delete(row)
+        with pytest.raises(ValueError, match="cannot be deleted"):
+            db.session.commit()
+        db.session.rollback()
+
+
+def test_audit_actor_foreign_key_can_be_cleared_without_rewriting_history(api_app):
+    with api_app.app_context():
+        row = AuditLog(
+            user_id=2,
+            username="worker",
+            action="user.security_event",
+            target_type="user",
+            target_id="2",
+            outcome="success",
+        )
+        db.session.add(row)
+        db.session.commit()
+
+        row.user_id = None
+        db.session.commit()
+        assert row.username == "worker"
+        assert row.action == "user.security_event"
+        assert row.target_id == "2"
+
+
+
+def test_profit_allocation_period_is_admin_only(api_app):
+    client = api_app.test_client()
+
+    staff_response = client.get(
+        "/api/v1/admin/profit-allocations/2026-12",
+        headers=_auth("staff-test-token"),
+    )
+    assert staff_response.status_code == 403
+
+    admin_response = client.get(
+        "/api/v1/admin/profit-allocations/2026-12",
+        headers=_auth("admin-test-token"),
+    )
+    assert admin_response.status_code == 200
+    assert admin_response.get_json()["totals"]["eligible_profit"] == 0
