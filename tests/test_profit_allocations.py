@@ -5,7 +5,7 @@ from types import SimpleNamespace
 import pytest
 
 from app.services.profit_allocations import (
-    ProfitAllocationError, _completion_date, _eligible_profit, _period_dates,
+    ProfitAllocationError, _completion_date, _eligible_profit, _period_dates, _split_profit,
 )
 
 
@@ -66,3 +66,11 @@ def test_period_parser_accepts_calendar_month_and_rejects_invalid_values():
     for value in ("2026-13", "26-12", "2026-1", "bad"):
         with pytest.raises(ProfitAllocationError):
             _period_dates(value)
+
+
+def test_profit_split_uses_50_30_20_and_preserves_every_kobo():
+    owner, growth, tax = _split_profit(Decimal("101.01"))
+    assert owner == Decimal("50.51")
+    assert growth == Decimal("30.30")
+    assert tax == Decimal("20.20")
+    assert owner + growth + tax == Decimal("101.01")
