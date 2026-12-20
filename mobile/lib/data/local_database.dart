@@ -17,7 +17,7 @@ class LocalDatabase {
     final path = kIsWeb ? 'oma_mobile.db' : p.join(await getDatabasesPath(), 'oma_mobile.db');
     _db = await openDatabase(
       path,
-      version: 11,
+      version: 12,
       onCreate: (database, version) => _create(database),
       onUpgrade: (database, oldVersion, newVersion) async {
         if (oldVersion < 2) {
@@ -78,6 +78,9 @@ class LocalDatabase {
         if (oldVersion < 9) {
           await database.execute("ALTER TABLE products ADD COLUMN has_image INTEGER NOT NULL DEFAULT 0");
         }
+        if (oldVersion < 12) {
+          await _createPerformanceIndexes(database);
+        }
       },
     );
     return _db!;
@@ -120,11 +123,17 @@ class LocalDatabase {
 
   Future<void> _createPerformanceIndexes(Database database) async {
     await database.execute('CREATE INDEX IF NOT EXISTS idx_products_stock ON products(stock)');
+    await database.execute('CREATE INDEX IF NOT EXISTS idx_products_name ON products(name COLLATE NOCASE)');
+    await database.execute('CREATE INDEX IF NOT EXISTS idx_products_sku ON products(sku)');
     await database.execute('CREATE INDEX IF NOT EXISTS idx_sales_sale_date ON sales(sale_date)');
     await database.execute('CREATE INDEX IF NOT EXISTS idx_sales_order_status ON sales(order_status)');
+    await database.execute('CREATE INDEX IF NOT EXISTS idx_sales_payment_status ON sales(payment_status)');
+    await database.execute('CREATE INDEX IF NOT EXISTS idx_sales_customer_phone ON sales(customer_phone)');
     await database.execute('CREATE INDEX IF NOT EXISTS idx_sales_batch_id ON sales(batch_id)');
     await database.execute('CREATE INDEX IF NOT EXISTS idx_sales_delivery_id ON sales(delivery_id)');
+    await database.execute('CREATE INDEX IF NOT EXISTS idx_sale_items_sale_id ON sale_items(sale_id)');
     await database.execute('CREATE INDEX IF NOT EXISTS idx_sync_queue_status_next_attempt ON sync_queue(status, next_attempt_at)');
+    await database.execute('CREATE INDEX IF NOT EXISTS idx_sync_queue_status_created ON sync_queue(status, created_at)');
   }
 
   Future<String?> getMeta(String key) async {
