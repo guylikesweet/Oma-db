@@ -139,7 +139,10 @@ class MorePage extends StatelessWidget {
               onTap: () => Navigator.push(
                 context,
                 MaterialPageRoute(
-                  builder: (_) => SystemDiagnosticsPage(api: api),
+                  builder: (_) => SystemDiagnosticsPage(
+                    api: api,
+                    localDatabase: widget.local,
+                  ),
                 ),
               ),
             ),

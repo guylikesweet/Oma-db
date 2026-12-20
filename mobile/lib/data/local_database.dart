@@ -21,6 +21,14 @@ class LocalDatabase {
   bool get _usesSqlCipher =>
       !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
 
+  bool get isEncryptedAtRest => _usesSqlCipher;
+
+  String get encryptionDescription => _usesSqlCipher
+      ? 'SQLCipher encrypted; key protected by Android Keystore'
+      : kIsWeb
+          ? 'Browser database; SQLCipher is not active'
+          : 'SQLite fallback; SQLCipher is not active';
+
   Future<Database> get db async {
     if (_db != null) return _db!;
     if (_usesSqlCipher) {

@@ -3,11 +3,17 @@ import 'package:flutter/material.dart';
 import '../../brand_loader.dart';
 import '../../core/network_errors.dart';
 import '../../data/api_client.dart';
+import '../../data/local_database.dart';
 
 class SystemDiagnosticsPage extends StatefulWidget {
-  const SystemDiagnosticsPage({super.key, required this.api});
+  const SystemDiagnosticsPage({
+    super.key,
+    required this.api,
+    required this.localDatabase,
+  });
 
   final ApiClient api;
+  final LocalDatabase localDatabase;
 
   @override
   State<SystemDiagnosticsPage> createState() => _SystemDiagnosticsPageState();
@@ -128,6 +134,30 @@ class _SystemDiagnosticsPageState extends State<SystemDiagnosticsPage> {
                     physics: const AlwaysScrollableScrollPhysics(),
                     padding: const EdgeInsets.all(16),
                     children: [
+                      Card(
+                        child: ListTile(
+                          leading: Icon(
+                            localDatabase.isEncryptedAtRest
+                                ? Icons.lock_rounded
+                                : Icons.lock_open_rounded,
+                            color: localDatabase.isEncryptedAtRest
+                                ? scheme.primary
+                                : scheme.error,
+                          ),
+                          title: const Text('Local business database'),
+                          subtitle: Text(localDatabase.encryptionDescription),
+                          trailing: Text(
+                            localDatabase.isEncryptedAtRest ? 'ENCRYPTED' : 'UNENCRYPTED',
+                            style: TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.w900,
+                              color: localDatabase.isEncryptedAtRest
+                                  ? scheme.primary
+                                  : scheme.error,
+                            ),
+                          ),
+                        ),
+                      ),
                       Card(
                         child: ListTile(
                           leading: Icon(

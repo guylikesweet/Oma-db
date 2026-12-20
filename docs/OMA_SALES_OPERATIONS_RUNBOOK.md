@@ -75,4 +75,6 @@ Never run destructive SQL, reset production data, or restore an older database o
 
 ## 7. Data protection note
 
-The server database, API sessions, notification outbox, chat media, and audit log have distinct retention and security controls. Local-device database encryption and its key-protection/recovery path must be verified separately before treating the device's local business data as encrypted at rest. Do not infer encryption from Android device lock or application login alone.
+On Android, the native local business database now uses SQLCipher. A random database key is stored through `flutter_secure_storage`, which protects the key with Android Keystore. First launch after this upgrade exports the existing plaintext SQLite database to an encrypted file, checks SQLCipher integrity and key table row counts, promotes the encrypted file, and only then removes the old plaintext file. Android backup is disabled so encrypted database files are not restored without their device-bound key.
+
+The browser/desktop fallback does not currently use SQLCipher. The Android encryption path still requires final device and restart verification before it is treated as production-verified. Do not infer encryption from Android device lock or application login alone.
