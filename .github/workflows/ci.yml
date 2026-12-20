@@ -356,6 +356,9 @@ jobs:
           grep -q "onBackgroundMessage" out/firebase-messaging-sw.js
           grep -q "/webapp/_next/" out/index.html
 
+      - name: Verify committed Flask export matches the tested Next.js build
+        run: diff -qr out ../app/static/next-web
+
       - name: Install Playwright Chromium
         run: npx playwright install --with-deps chromium
 
