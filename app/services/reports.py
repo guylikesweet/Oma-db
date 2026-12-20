@@ -19,15 +19,8 @@ def get_sales_in_range(start_date, end_date):
     )
 
 
-def sales_report(start_date=None, end_date=None):
-    """Filtered sales list + aggregate totals for the Sales Report screen."""
-    if not end_date:
-        end_date = date.today()
-    if not start_date:
-        start_date = end_date - timedelta(days=29)
-
-    sales = get_sales_in_range(start_date, end_date)
-
+def sales_profit_totals(sales):
+    """Canonical COGS and profit totals for an already-loaded sale collection."""
     cogs = sum(
         (item.unit_cost or 0) * (item.qty or 0)
         for sale in sales
@@ -54,15 +47,29 @@ def sales_report(start_date=None, end_date=None):
         )
         for sale in sales
     )
+    subtotal = sum((sale.subtotal_amount or 0) for sale in sales)
+    return {
+        "cogs": cogs,
+        "gross_profit": gross_profit,
+        "gross_margin_percent": (gross_profit / subtotal * 100) if subtotal else 0,
+        "net_profit": net_profit,
+    }
 
+
+def sales_report(start_date=None, end_date=None):
+    """Filtered sales list + aggregate totals for the Sales Report screen."""
+    if not end_date:
+        end_date = date.today()
+    if not start_date:
+        start_date = end_date - timedelta(days=29)
+
+    sales = get_sales_in_range(start_date, end_date)
     totals = {
         "subtotal": sum((sale.subtotal_amount or 0) for sale in sales),
         "estimated_shipping": sum((sale.estimated_shipping_cost or 0) for sale in sales),
         "actual_shipping": sum((sale.actual_shipping_cost or 0) for sale in sales),
         "total": sum((sale.total_amount or 0) for sale in sales),
-        "cogs": cogs,
-        "gross_profit": gross_profit,
-        "net_profit": net_profit,
+        **sales_profit_totals(sales),
     }
 
     return {
