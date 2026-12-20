@@ -1445,12 +1445,15 @@ class ApiClient {
   Future<Map<String, dynamic>> generateProfitAllocations(String period) =>
       _map('POST', '/v1/admin/profit-allocations/$period/generate', body: const {});
 
-  Future<Map<String, dynamic>> disburseProfitAllocations(
+  Future<Map<String, dynamic>> disburseProfitAllocation(
     String period, {
-    required Map<String, dynamic> destinations,
+    required String bucket,
+    required String account,
+    required String reference,
+    required double amount,
     String? note,
   }) => _map('POST', '/v1/admin/profit-allocations/$period/disburse', body: {
-    'destinations': destinations,
+    'bucket': bucket, 'account': account, 'reference': reference, 'amount': amount,
     if (note != null && note.trim().isNotEmpty) 'note': note.trim(),
   });
 
