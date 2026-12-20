@@ -140,3 +140,48 @@ def test_audit_log_rejects_invalid_filters_and_pagination(api_app, query):
         headers=_auth("admin-test-token"),
     )
     assert response.status_code == 400
+
+
+
+def test_audit_history_is_append_only_through_the_orm(api_app):
+    with api_app.app_context():
+        row = AuditLog(
+            username="worker",
+            action="sale.create",
+            target_type="sale",
+            target_id="101",
+            outcome="success",
+        )
+        db.session.add(row)
+        db.session.commit()
+
+        row.action = "sale.delete"
+        with pytest.raises(ValueError, match="append-only"):
+            db.session.commit()
+        db.session.rollback()
+
+        row = AuditLog.query.filter_by(target_id="101").one()
+        db.session.delete(row)
+        with pytest.raises(ValueError, match="cannot be deleted"):
+            db.session.commit()
+        db.session.rollback()
+
+
+def test_audit_actor_foreign_key_can_be_cleared_without_rewriting_history(api_app):
+    with api_app.app_context():
+        row = AuditLog(
+            user_id=2,
+            username="worker",
+            action="user.security_event",
+            target_type="user",
+            target_id="2",
+            outcome="success",
+        )
+        db.session.add(row)
+        db.session.commit()
+
+        row.user_id = None
+        db.session.commit()
+        assert row.username == "worker"
+        assert row.action == "user.security_event"
+        assert row.target_id == "2"
