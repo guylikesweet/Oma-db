@@ -140,7 +140,9 @@ def create_app(config_object="config.Config"):
         # repository temporarily so this retirement is reversible without
         # touching the API/data layer.
         from app.api import api_bp
+        from app.api_notifications import notifications_bp
         app.register_blueprint(api_bp)
+        app.register_blueprint(notifications_bp)
 
         from app.receipts import receipts_bp
         app.register_blueprint(receipts_bp)

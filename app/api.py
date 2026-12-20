@@ -3686,6 +3686,3 @@ def mobile_annie_private_chat_send_to_team():
         db.session.rollback()
         current_app.logger.exception("Primary admin Annie memo delivery failed")
         return jsonify({"error": "Annie could not send the memo. Your draft is still available; please try again."}), 503
-
-# Register feature-specific routes after the API blueprint and auth decorators exist.
-from app import api_notifications as _api_notifications  # noqa: E402,F401

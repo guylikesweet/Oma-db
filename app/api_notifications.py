@@ -2,12 +2,19 @@
 
 from datetime import datetime
 
-from flask import current_app, g, jsonify, request
+from flask import Blueprint, current_app, g, jsonify, request
 from sqlalchemy import text as sa_text
 
 from app import db
 from app.access import require_admin_api
-from app.api import api_bp, require_api_token
+from app.api import require_api_token
+notifications_bp = Blueprint(
+    "notifications_api",
+    __name__,
+    url_prefix="/api",
+)
+
+
 from app.models import (
     AnnieReplyTask,
     AuditLog,
@@ -19,7 +26,7 @@ from app.models import (
     User,
 )
 
-@api_bp.route("/v1/notifications/register-device", methods=("POST",))
+@notifications_bp.route("/v1/notifications/register-device", methods=("POST",))
 @require_api_token
 def register_push_device():
     data = request.get_json(silent=True) or {}
