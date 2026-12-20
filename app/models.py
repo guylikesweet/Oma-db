@@ -712,6 +712,9 @@ class AnniePrivateMessage(db.Model):
 class AnnieReplyTask(db.Model):
     """Durable queue entry for one tagged question in team chat."""
     __tablename__ = "annie_reply_tasks"
+    __table_args__ = (
+        db.Index("ix_annie_reply_tasks_status_claimed", "status", "claimed_at"),
+    )
 
     id = db.Column(db.Integer, primary_key=True)
     message_id = db.Column(
@@ -728,6 +731,7 @@ class AnnieReplyTask(db.Model):
     status = db.Column(db.String(20), nullable=False, default="pending", server_default="pending", index=True)
     attempts = db.Column(db.Integer, nullable=False, default=0, server_default="0")
     created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow, index=True)
+    claimed_at = db.Column(db.DateTime, nullable=True)
     processed_at = db.Column(db.DateTime, nullable=True)
     last_error = db.Column(db.Text, nullable=True)
 
