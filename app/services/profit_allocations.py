@@ -2,6 +2,7 @@
 import calendar
 from datetime import date, datetime
 from decimal import Decimal, ROUND_HALF_UP
+from zoneinfo import ZoneInfo
 
 from sqlalchemy.orm import joinedload, selectinload
 
@@ -10,6 +11,8 @@ from app.models import Sale, ProfitAllocationPeriod, ProfitAllocation, ProfitAll
 
 CENT = Decimal("0.01")
 ZERO = Decimal("0.00")
+BUSINESS_TZ = ZoneInfo("Africa/Lagos")
+UTC_TZ = ZoneInfo("UTC")
 BUCKETS = ("owner_salary", "business_growth", "tax_emergency")
 
 
@@ -29,6 +32,18 @@ def _split_profit(profit):
     return owner, growth, tax
 
 
+def _business_date(value):
+    """Interpret naive database timestamps as UTC, then use Lagos business date."""
+    if value is None:
+        return None
+    if isinstance(value, date) and not isinstance(value, datetime):
+        return value
+    timestamp = value
+    if timestamp.tzinfo is None:
+        timestamp = timestamp.replace(tzinfo=UTC_TZ)
+    return timestamp.astimezone(BUSINESS_TZ).date()
+
+
 def _completion_date(sale):
     active = [p for p in sale.payments if not p.voided_at]
     if sale.payments:
@@ -37,7 +52,7 @@ def _completion_date(sale):
             return None
         if not active:
             return None
-        return max(p.received_at for p in active).date()
+        return _business_date(max(p.received_at for p in active))
     # Compatibility for historical sales recorded as fully paid before the
     # verified installment ledger existed. New PSS orders always have ledger rows.
     if sale.payment_status == "Paid":
