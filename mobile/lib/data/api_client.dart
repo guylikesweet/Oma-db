@@ -465,10 +465,20 @@ class ApiClient {
   // PRODUCTS
   // ============================================================
 
-  Future<List<dynamic>> products() {
+  Future<List<dynamic>> products({
+    int? limit,
+    int offset = 0,
+    String? query,
+  }) {
+    final params = <String, String>{
+      if (limit != null) 'limit': '${limit.clamp(1, 500)}',
+      if (limit != null && offset > 0) 'offset': '$offset',
+      if (query != null && query.trim().isNotEmpty) 'q': query.trim(),
+    };
     return _list(
       'GET',
       '/v1/products',
+      query: params.isEmpty ? null : params,
     );
   }
 

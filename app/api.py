@@ -914,7 +914,23 @@ def mobile_dashboard():
 @api_bp.route("/v1/products", methods=("GET",))
 @require_api_token
 def v1_products():
-    return jsonify([_product_json(p) for p in Product.query.order_by(Product.name).all()])
+    query = Product.query
+    search = (request.args.get("q") or "").strip()[:120]
+    if search:
+        pattern = f"%{search}%"
+        query = query.filter(
+            or_(
+                Product.name.ilike(pattern),
+                Product.sku.ilike(pattern),
+            )
+        )
+    query = query.order_by(Product.name.asc(), Product.id.asc())
+    limit = request.args.get("limit", type=int)
+    if limit is not None:
+        limit = min(max(limit, 1), 500)
+        offset = max(request.args.get("offset", 0, type=int) or 0, 0)
+        query = query.offset(offset).limit(limit)
+    return jsonify([_product_json(product) for product in query.all()])
 
 
 @api_bp.route("/v1/products/<int:product_id>/image", methods=("GET",))
