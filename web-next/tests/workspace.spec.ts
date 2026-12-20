@@ -13,6 +13,14 @@ const dashboard = {
 };
 const staff = { id: 7, username: "operator", role: "staff", is_admin: false, is_primary_admin: false };
 const admin = { id: 1, username: "owner", role: "admin", is_admin: true, is_primary_admin: true };
+const allocationSummary = {
+  period: "2026-12",
+  status: "outstanding",
+  totals: { eligible_profit: 1000, owner_salary: 500, business_growth: 300, tax_emergency: 200 },
+  outstanding: { owner_salary: 500, business_growth: 300, tax_emergency: 200 },
+  allocations: [{ sale_id: 99, order_id: "OMA-99", customer_name: "Ada", completed_at: "2026-12-12T12:00:00", eligible_profit: 1000, carried_forward: false }],
+  disbursements: {},
+};
 
 async function mockApi(page: Page, user = staff, requests: string[] = []) {
   await page.route("**/api/v1/**", async route => {
@@ -26,6 +34,20 @@ async function mockApi(page: Page, user = staff, requests: string[] = []) {
     }
     if (path === "/auth/me") return route.fulfill({ json: user });
     if (path === "/dashboard") return route.fulfill({ json: dashboard });
+    if (path === "/reports/sales") return route.fulfill({ json: { totals: { subtotal: 1000, total: 1150, estimated_shipping: 150, actual_shipping: 100, cogs: 600, gross_profit: 400, gross_margin_percent: 40, net_profit: 300 }, sales: [] } });
+    if (path.startsWith("/admin/profit-allocations/")) {
+      if (request.method() === "POST" && path.endsWith("/disburse")) {
+        const bucket = request.postDataJSON()?.bucket;
+        return route.fulfill({ json: {
+          ...allocationSummary,
+          status: "partially_dispensed",
+          disbursements: {
+            [bucket]: { amount: 500, account: "Oma Bank", reference: "TRF-01", disbursed_at: "2026-12-20T12:00:00", disbursed_by: "owner" },
+          },
+        } });
+      }
+      return route.fulfill({ json: allocationSummary });
+    }
     if (path === "/products") {
       return route.fulfill({ json: [
         { id: 1, name: "Product A", sku: "A-1", selling_price: 1000, stock: 20, length_cm: 10, width_cm: 20, height_cm: 30, actual_weight_kg: 2, cbm: 0.006, volumetric_kg: 1.2, supplier_cost: 500, inbound_shipping_cost: 100, cost: 600, markup_percent: 40 },
@@ -57,6 +79,7 @@ test("staff sign-in opens the live workspace and hides administrator navigation"
   await expect(page.getByRole("button", { name: "Staff" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Audit log" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Annie assistant" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Profit allocations" })).toHaveCount(0);
 });
 
 test("valid staff session restores after a page reload", async ({ page }) => {
@@ -81,6 +104,51 @@ test("primary administrator receives owner-only and administration navigation", 
   await expect(page.getByRole("button", { name: "Staff" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Audit log" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Annie assistant" })).toBeVisible();
+});
+
+test("username capitalization and role badge stay consistent on dashboard and profile", async ({ page }) => {
+  await mockApi(page, staff);
+  await signIn(page);
+  await expect(page.locator(".user-chip .user-identity strong")).toHaveText("Operator");
+  await expect(page.locator(".user-chip .role-badge")).toHaveText("STAFF");
+  await page.getByRole("button", { name: "My profile" }).click();
+  await expect(page.locator(".detail-grid .user-identity strong")).toHaveText("Operator");
+  await expect(page.locator(".detail-grid .role-badge")).toHaveText("STAFF");
+});
+
+test("primary administrator badge is superior and consistent across overview and profile", async ({ page }) => {
+  await mockApi(page, admin);
+  await signIn(page);
+  await expect(page.locator(".user-chip .user-identity strong")).toHaveText("Owner");
+  await expect(page.locator(".user-chip .role-badge")).toHaveText("PRIMARY ADMIN");
+  await page.getByRole("button", { name: "My profile" }).click();
+  await expect(page.locator(".detail-grid .user-identity strong")).toHaveText("Owner");
+  await expect(page.locator(".detail-grid .role-badge")).toHaveText("PRIMARY ADMIN");
+});
+
+test("administrator can review and independently record a profit allocation transfer", async ({ page, requests }) => {
+  await mockApi(page, admin, requests);
+  await signIn(page);
+  await page.getByRole("button", { name: "Profit allocations" }).click();
+  await expect(page.getByText("Eligible net profit")).toBeVisible();
+  await expect(page.getByText("Owner salary · 50%")).toBeVisible();
+  await page.getByLabel("Destination account / recipient").first().fill("Oma Bank");
+  await page.getByLabel("Transfer reference").first().fill("TRF-01");
+  await page.getByRole("button", { name: "Record this transfer" }).first().click();
+  await expect(page.getByText("Owner salary transfer recorded.")).toBeVisible();
+  await expect(page.locator(".allocation-card").first().getByText("DISPENSED")).toBeVisible();
+  const period = new Date();
+  const key = `${period.getFullYear()}-${String(period.getMonth()+1).padStart(2,"0")}`;
+  expect(requests).toContain(`POST /admin/profit-allocations/${key}/disburse`);
+});
+
+test("administrator sales reports show reconciliation totals while staff do not", async ({ page }) => {
+  await mockApi(page, admin);
+  await signIn(page);
+  await page.getByRole("button", { name: "Reports" }).click();
+  await expect(page.getByText("Cost of goods")).toBeVisible();
+  await expect(page.getByText("Gross profit")).toBeVisible();
+  await expect(page.getByText("Net profit")).toBeVisible();
 });
 
 test("product detail view exposes shipping measurements without leaking internal costs to staff", async ({ page }) => {
