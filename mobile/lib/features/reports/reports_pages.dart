@@ -559,13 +559,41 @@ class _CustomerInsightsPageState extends State<CustomerInsightsPage> {
                     physics: const AlwaysScrollableScrollPhysics(),
                     padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
                     children: [
-                      Row(
-                        children: [
-                          Expanded(child: _TotalsCard(totals: {
-                            'customers': customers.length,
-                            'repeat_customers': repeatCustomers,
-                          })),
-                        ],
+                      Card(
+                        color: scheme.secondaryContainer,
+                        child: Padding(
+                          padding: const EdgeInsets.all(15),
+                          child: Wrap(
+                            spacing: 28,
+                            runSpacing: 12,
+                            children: [
+                              Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  const Text('Customers',
+                                    style: TextStyle(fontSize: 11)),
+                                  Text('${customers.length}',
+                                    style: const TextStyle(
+                                      fontSize: 21,
+                                      fontWeight: FontWeight.w900,
+                                    )),
+                                ],
+                              ),
+                              Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  const Text('Repeat customers',
+                                    style: TextStyle(fontSize: 11)),
+                                  Text('$repeatCustomers',
+                                    style: const TextStyle(
+                                      fontSize: 21,
+                                      fontWeight: FontWeight.w900,
+                                    )),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
                       ),
                       const SizedBox(height: 5),
                       Text(
