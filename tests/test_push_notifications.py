@@ -2,10 +2,9 @@ import hashlib
 from datetime import datetime, timedelta
 
 import pytest
-from sqlalchemy import text
 
 from app import create_app, db
-from app.models import NotificationOutbox, PushDevice
+from app.models import NotificationOutbox, PushDevice, User
 from app.services import push_notifications
 
 
@@ -118,11 +117,9 @@ def test_register_push_device_rotates_the_previous_token_for_same_user(push_app)
         device = PushDevice.query.filter_by(token="new-fcm-token").one()
         assert device.id == original_id
         assert device.enabled is True
-        owner = db.session.execute(
-            text("SELECT username FROM users WHERE id=:id"),
-            {"id": device.user_id},
-        ).scalar_one()
-        assert owner == "push-staff"
+        owner = db.session.get(User, device.user_id)
+        assert owner is not None
+        assert owner.username == "push-staff"
 
 
 def test_unregister_device_is_scoped_to_the_authenticated_owner(push_app):
