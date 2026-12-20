@@ -4,12 +4,14 @@ import 'package:flutter/material.dart';
 import '../../core/network_errors.dart';
 import '../../data/api_client.dart';
 import '../../data/local_database.dart';
+import '../../data/app_session.dart';
 import '../../data/sync_repository.dart';
 import '../../profile_page.dart';
 import '../../theme_settings_page.dart';
 import '../more/more_features_page.dart';
 import '../sync/sync_queue_page.dart';
 import '../notifications/notification_centre_page.dart';
+import '../notifications/push_diagnostics_page.dart';
 
 class MorePage extends StatelessWidget {
   const MorePage({
@@ -128,6 +130,18 @@ class MorePage extends StatelessWidget {
               ),
             ),
           ),
+          if (AppSession.isAdmin)
+            item(
+              icon: Icons.health_and_safety_outlined,
+              title: 'Push delivery health',
+              subtitle: 'Registered devices, queued alerts and delivery errors',
+              onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => PushDiagnosticsPage(api: api),
+                ),
+              ),
+            ),
           if (!kIsWeb)
             item(icon: Icons.notifications_active_outlined, title: 'Test push notifications',
               subtitle: 'Send a test notification to this device',

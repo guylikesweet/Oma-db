@@ -348,6 +348,10 @@ class ApiClient {
     return _map('POST', '/v1/notifications/read-all');
   }
 
+  Future<Map<String, dynamic>> pushNotificationDiagnostic() {
+    return _map('GET', '/v1/notifications/diagnostic');
+  }
+
   Future<Map<String, dynamic>> testPushNotification() {
     return _map(
       'POST',
