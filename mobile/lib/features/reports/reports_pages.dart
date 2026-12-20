@@ -736,6 +736,17 @@ class _ReportPageState extends State<ReportPage> {
       '${d.month.toString().padLeft(2, '0')}-'
       '${d.day.toString().padLeft(2, '0')}';
 
+  int _periodDays(dynamic data) {
+    if (data is Map) {
+      final start = DateTime.tryParse('${data['start_date'] ?? ''}');
+      final end = DateTime.tryParse('${data['end_date'] ?? ''}');
+      if (start != null && end != null) {
+        return end.difference(start).inDays.abs() + 1;
+      }
+    }
+    return 30;
+  }
+
   Future<dynamic> _fetch() {
     final lr = widget.loadRange;
     if (lr != null) {
@@ -1014,7 +1025,10 @@ class _ReportPageState extends State<ReportPage> {
                     if (totals != null)
                       _TotalsCard(totals: totals),
                     if (widget.type == 'sales' && rows.isNotEmpty)
-                      _SalesTrendChart(rows: rows),
+                      _SalesTrendChart(
+                        rows: rows,
+                        periodDays: _periodDays(data),
+                      ),
                     if (rows.isEmpty)
                       const Padding(
                         padding: EdgeInsets.all(32),
@@ -1044,9 +1058,13 @@ class _ReportPageState extends State<ReportPage> {
 }
 
 class _SalesTrendChart extends StatelessWidget {
-  const _SalesTrendChart({required this.rows});
+  const _SalesTrendChart({
+    required this.rows,
+    required this.periodDays,
+  });
 
   final List<Map<String, dynamic>> rows;
+  final int periodDays;
 
   @override
   Widget build(BuildContext context) {
@@ -1076,6 +1094,12 @@ class _SalesTrendChart extends StatelessWidget {
     final maximum = daily.values
         .map((value) => value['sales'] ?? 0)
         .fold<double>(0, (a, b) => a > b ? a : b);
+    final totalOrderedValue = daily.values.fold<double>(
+      0,
+      (sum, value) => sum + (value['sales'] ?? 0),
+    );
+    final runRateProjection = totalOrderedValue /
+        (periodDays < 1 ? 1 : periodDays) * 30;
     final totalProfit = daily.values.fold<double>(
       0,
       (sum, value) => sum + (value['profit'] ?? 0),
@@ -1098,6 +1122,11 @@ class _SalesTrendChart extends StatelessWidget {
                   ? 'Daily ordered value • Profit total ${_money(totalProfit)}'
                   : 'Daily ordered value across the selected period',
               style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              '30-day run-rate estimate: ${_money(runRateProjection)} · assumes the same average daily ordered value; not seasonally adjusted.',
+              style: TextStyle(fontSize: 10, color: scheme.onSurfaceVariant),
             ),
             const SizedBox(height: 14),
             SizedBox(
