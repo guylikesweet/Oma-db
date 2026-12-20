@@ -329,6 +329,25 @@ class ApiClient {
     );
   }
 
+  Future<Map<String, dynamic>> notifications({
+    int limit = 40,
+    int? beforeId,
+  }) {
+    final query = <String>[
+      'limit=${limit.clamp(1, 100)}',
+      if (beforeId != null) 'before_id=$beforeId',
+    ].join('&');
+    return _map('GET', '/v1/notifications?$query');
+  }
+
+  Future<Map<String, dynamic>> markNotificationRead(int id) {
+    return _map('POST', '/v1/notifications/$id/read');
+  }
+
+  Future<Map<String, dynamic>> markAllNotificationsRead() {
+    return _map('POST', '/v1/notifications/read-all');
+  }
+
   Future<Map<String, dynamic>> testPushNotification() {
     return _map(
       'POST',

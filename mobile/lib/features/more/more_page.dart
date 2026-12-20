@@ -9,6 +9,7 @@ import '../../profile_page.dart';
 import '../../theme_settings_page.dart';
 import '../more/more_features_page.dart';
 import '../sync/sync_queue_page.dart';
+import '../notifications/notification_centre_page.dart';
 
 class MorePage extends StatelessWidget {
   const MorePage({
@@ -116,6 +117,17 @@ class MorePage extends StatelessWidget {
             item(icon: Icons.sync_rounded, title: 'Sync now',
               subtitle: 'Refresh this device with the latest business data',
               onTap: () => onSync(silent: false)),
+          item(
+            icon: Icons.notifications_outlined,
+            title: 'Notification centre',
+            subtitle: 'Recent alerts, unread items and delivery status',
+            onTap: () => Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (_) => NotificationCentrePage(api: api, repo: repo),
+              ),
+            ),
+          ),
           if (!kIsWeb)
             item(icon: Icons.notifications_active_outlined, title: 'Test push notifications',
               subtitle: 'Send a test notification to this device',
