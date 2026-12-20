@@ -39,7 +39,9 @@ If push delivery is degraded:
 - Annie's Android model download stores resumable partial bytes in the app support directory. Use **More → More features → Download Resources** to resume. Pausing preserves the partial file; cancel currently means pause/resume rather than deleting the downloaded bytes.
 - Annie's on-device model uses the supplied, permission-filtered Oma snapshot. The business assistant is read-only and does not use an external paid AI provider or web search.
 
-If Annie is not responding, first check **More → System diagnostics** for recorded failed reply tasks and the Render logs for the request ID. Confirm the original tagged message still exists and the asking account is active.
+Tagged server-side `@Annie` questions are committed to the durable reply queue with the original chat message. A short-lived app-context worker normally processes them immediately; the trusted GitHub Actions scheduler also checks the queue every five minutes and recovers claims left by a worker restart. Failed tasks remain visible in diagnostics.
+
+If Annie is not responding, first check **More → System diagnostics** for pending, processing, or failed reply tasks and the Render logs for the request ID. Confirm the original tagged message still exists and the asking account is active.
 
 ## 4. Offline sync recovery
 
