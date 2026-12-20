@@ -34,7 +34,7 @@ from app.access import require_admin_api
 from app.models import (
     User, ApiSession, Product, Sale, SaleItem, SalePayment, Shipping, Delivery, DeliveryStatusEvent, ShipmentBatch,
     CourierRate, MonthlyShippingRate, MonthlyAirRate, StockLog, MobileOperation, MobileChange, AuditLog, PushDevice,
-    ChatMessage, ChatMention, ChatReaction, ChatReadCursor, NotificationOutbox, AnniePrivateMessage,
+    ChatMessage, ChatMention, ChatReaction, ChatReadCursor, NotificationOutbox, AnniePrivateMessage, AnnieReplyTask,
 )
 from app.services.sales import create_sale, SaleValidationError, shipping_cost_for_items, refresh_sale_profit
 from app.services.rates import get_rate_for_month, get_air_rate_for_month, get_volume_rate, get_rate_per_kg, RateMissingError
@@ -1573,6 +1573,76 @@ def mark_all_notifications_read():
     )
     db.session.commit()
     return jsonify({"updated": updated, "is_read": True})
+
+
+@api_bp.route("/v1/diagnostics/overview", methods=("GET",))
+@require_api_token
+@require_admin_api
+def mobile_diagnostics_overview():
+    """Return a safe operational snapshot for the authenticated administrator."""
+    try:
+        db.session.execute(sa_text("SELECT 1"))
+        database_status = "ok"
+    except Exception:
+        db.session.rollback()
+        current_app.logger.exception("Admin diagnostics database probe failed")
+        return jsonify({
+            "status": "degraded",
+            "database": "unavailable",
+        }), 503
+
+    task_counts = {
+        str(status): int(count)
+        for status, count in (
+            db.session.query(
+                AnnieReplyTask.status,
+                db.func.count(AnnieReplyTask.id),
+            )
+            .group_by(AnnieReplyTask.status)
+            .all()
+        )
+    }
+    notification_counts = {
+        str(status): int(count)
+        for status, count in (
+            db.session.query(
+                NotificationOutbox.status,
+                db.func.count(NotificationOutbox.id),
+            )
+            .group_by(NotificationOutbox.status)
+            .all()
+        )
+    }
+    latest_chat_at = db.session.query(
+        db.func.max(ChatMessage.created_at)
+    ).scalar()
+    failed_annie = (
+        AnnieReplyTask.query
+        .filter_by(status="failed")
+        .order_by(AnnieReplyTask.id.desc())
+        .limit(5)
+        .all()
+    )
+
+    return jsonify({
+        "status": "ok",
+        "database": database_status,
+        "active_users": User.query.filter_by(is_active=True, is_system=False).count(),
+        "enabled_push_devices": PushDevice.query.filter_by(enabled=True).count(),
+        "chat_messages": ChatMessage.query.count(),
+        "latest_chat_at": latest_chat_at.isoformat() if latest_chat_at else None,
+        "notification_outbox": notification_counts,
+        "annie_reply_tasks": task_counts,
+        "recent_failed_annie_tasks": [
+            {
+                "id": task.id,
+                "attempts": task.attempts,
+                "created_at": task.created_at.isoformat() if task.created_at else None,
+                "last_error": (task.last_error or "")[:1000],
+            }
+            for task in failed_annie
+        ],
+    })
 
 
 @api_bp.route("/v1/notifications/diagnostic", methods=("GET",))
