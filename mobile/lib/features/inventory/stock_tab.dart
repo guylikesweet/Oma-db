@@ -38,7 +38,7 @@ class _StockPageState extends State<StockPage> {
   void didUpdateWidget(covariant StockPage oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.refreshKey != widget.refreshKey) {
-      _refreshStock();
+      _stockFuture = _loadStock();
     }
   }
 
