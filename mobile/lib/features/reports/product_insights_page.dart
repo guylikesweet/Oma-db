@@ -91,10 +91,24 @@ class _ProductInsightsPageState extends State<ProductInsightsPage> {
         }
       }
 
+      final productById = <String, Map<String, dynamic>>{
+        for (final raw in products.whereType<Map>())
+          if (raw['id'] != null)
+            raw['id'].toString(): Map<String, dynamic>.from(raw),
+      };
       final ranked = performance.values.map<Map<String, dynamic>>((row) {
+        final product = productById[row['product_id']?.toString()];
+        final stock = num.tryParse('${product?['stock'] ?? ''}')?.toDouble();
+        final units = (row['units'] as int).toDouble();
+        final dailyUnits = units / 90;
+        final daysRemaining = stock != null && dailyUnits > 0
+            ? (stock / dailyUnits).ceil()
+            : null;
         return <String, dynamic>{
           ...row,
           'orders': (row['orders'] as Set<String>).length,
+          'current_stock': stock,
+          'estimated_days_remaining': daysRemaining,
         };
       }).toList()
         ..sort((a, b) =>
@@ -207,7 +221,7 @@ class _ProductInsightsPageState extends State<ProductInsightsPage> {
                       const OmaFeatureHero(
                         eyebrow: 'LAST 90 DAYS',
                         title: 'What is moving in your catalogue?',
-                        subtitle: 'Ordered value uses item quantity × recorded unit price. Cancelled and refunded orders are excluded.',
+                        subtitle: 'Ordered value excludes cancelled/refunded orders. Stock-cover estimates use the last 90 days of unit sales and current stock.',
                         icon: Icons.insights_rounded,
                       ),
                       _sectionTitle(context, 'Top products',
@@ -257,6 +271,18 @@ class _ProductInsightsPageState extends State<ProductInsightsPage> {
                                     '${product['units']} units • ${product['orders']} orders • Last sold ${product['last_sale_date'] ?? '—'}',
                                     style: TextStyle(fontSize: 11,
                                       color: scheme.onSurfaceVariant),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    product['current_stock'] == null
+                                        ? 'Current stock unavailable'
+                                        : product['estimated_days_remaining'] == null
+                                            ? '${product['current_stock']} in stock • No recent sales velocity to estimate stock cover'
+                                            : '${product['current_stock']} in stock • Approx. ${product['estimated_days_remaining']} days of stock at the 90-day sales rate',
+                                    style: TextStyle(
+                                      fontSize: 10,
+                                      color: scheme.onSurfaceVariant,
+                                    ),
                                   ),
                                 ],
                               ),
