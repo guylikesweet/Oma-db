@@ -4,6 +4,7 @@ from datetime import datetime
 
 from flask import Blueprint, current_app, g, jsonify, request
 from sqlalchemy import text as sa_text
+from werkzeug.exceptions import RequestEntityTooLarge
 
 from app import db
 from app.access import require_admin_api
@@ -13,6 +14,49 @@ notifications_bp = Blueprint(
     __name__,
     url_prefix="/api",
 )
+
+
+@notifications_bp.errorhandler(RequestEntityTooLarge)
+def notifications_request_too_large(error):
+    request_id = getattr(g, "request_id", "unknown")
+    current_app.logger.warning(
+        "Notifications API request too large request_id=%s",
+        request_id,
+    )
+    return jsonify({
+        "error": "Request is too large.",
+        "message": "Reduce the upload size and try again.",
+        "request_id": request_id,
+    }), 413
+
+
+@notifications_bp.errorhandler(429)
+def notifications_rate_limited(error):
+    request_id = getattr(g, "request_id", "unknown")
+    retry_after = getattr(error, "retry_after", None)
+    response = {
+        "error": "Too many requests.",
+        "message": "Please wait and try again.",
+        "request_id": request_id,
+    }
+    if retry_after is not None:
+        response["retry_after"] = retry_after
+    return jsonify(response), 429
+
+
+@notifications_bp.errorhandler(500)
+def notifications_internal_server_error(error):
+    request_id = getattr(g, "request_id", "unknown")
+    current_app.logger.exception(
+        "Unhandled notifications API exception request_id=%s",
+        request_id,
+    )
+    db.session.rollback()
+    return jsonify({
+        "error": "Internal server error.",
+        "message": "The server could not complete this request.",
+        "request_id": request_id,
+    }), 500
 
 
 from app.models import (
