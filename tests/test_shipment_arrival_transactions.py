@@ -1,6 +1,8 @@
 from decimal import Decimal
 from types import SimpleNamespace
 
+import pytest
+
 from app import create_app
 from app.models import ShipmentBatch
 from app.services import shipment_batches
@@ -46,7 +48,12 @@ def test_mark_arrived_can_leave_commit_to_mobile_idempotency_transaction(monkeyp
         )
         monkeypatch.setattr(shipment_batches, "get_volume_rate", lambda *args: Decimal("500"))
         monkeypatch.setattr(shipment_batches, "get_rate_per_kg", lambda: Decimal("0"))
-        monkeypatch.setattr(shipment_batches, "record_audit", lambda *args, **kwargs: None)
+        audit_events = []
+        monkeypatch.setattr(
+            shipment_batches,
+            "record_audit",
+            lambda *args, **kwargs: audit_events.append((args, kwargs)),
+        )
         monkeypatch.setattr(shipment_batches, "refresh_sale_profit", lambda *args, **kwargs: None)
 
         import app.services.sales as sales_service
@@ -65,6 +72,18 @@ def test_mark_arrived_can_leave_commit_to_mobile_idempotency_transaction(monkeyp
         assert result is batch
         assert batch.status == ShipmentBatch.STATUS_ARRIVED
         assert sale.actual_shipping_cost == Decimal("500")
+        assert commits == []
+        assert flushes == []
+        assert len(audit_events) == 1
+
+        # A repeated arrival is rejected before any second audit or
+        # notification-producing event can be queued.
+        with pytest.raises(
+            shipment_batches.BatchValidationError,
+            match="must be 'In Transit'",
+        ):
+            shipment_batches.mark_arrived(17, commit=False)
+        assert len(audit_events) == 1
         assert commits == []
         assert flushes == []
 
