@@ -14,6 +14,14 @@ class AppSession {
 
   static bool get isAdmin => role == 'admin';
 
+  static String formatUsername(String value) {
+    final trimmed = value.trim();
+    if (trimmed.isEmpty) return '';
+    return '${trimmed[0].toUpperCase()}${trimmed.substring(1)}';
+  }
+
+  static String get displayUsername => formatUsername(username);
+
   static Future<void> refresh(ApiClient api) async {
     try {
       final me = await api.me();
