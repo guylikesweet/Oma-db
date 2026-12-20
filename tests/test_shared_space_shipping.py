@@ -1,7 +1,7 @@
 from decimal import Decimal
 from types import SimpleNamespace
 
-from app.services.sales import shared_space_discount_for_line
+from app.services.sales import shared_space_discount_for_line, shipping_cost_components
 from app.models import ShipmentBatch
 
 
@@ -45,3 +45,23 @@ def test_ineligible_product_line_receives_no_shared_space_discount():
     assert shared_space_discount_for_line(
         item, ShipmentBatch.MODE_SEA, Decimal("600000")
     ) == Decimal("0")
+
+
+
+def test_shipping_components_keep_volume_and_actual_weight_separate():
+    volume, weight = shipping_cost_components(
+        ShipmentBatch.MODE_SEA, Decimal("0.5"), Decimal("8"), Decimal("12"),
+        Decimal("600000"), Decimal("1115"),
+    )
+    assert volume == Decimal("300000.0")
+    assert weight == Decimal("13380")
+    assert volume + weight == Decimal("313380.0")
+
+
+def test_air_shipping_components_use_volumetric_freight_and_actual_weight_packing():
+    volume, weight = shipping_cost_components(
+        ShipmentBatch.MODE_AIR, Decimal("0.5"), Decimal("8"), Decimal("12"),
+        Decimal("3000"), Decimal("1115"),
+    )
+    assert volume == Decimal("24000")
+    assert weight == Decimal("13380")

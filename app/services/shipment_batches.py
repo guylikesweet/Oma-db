@@ -168,13 +168,19 @@ def mark_arrived(batch_id):
         raise BatchValidationError(str(e))
     packing_rate = get_rate_per_kg()
 
-    from app.services.sales import line_shipping_cost, item_volumetric_kg, item_weight_kg, shared_space_discount_for_line
+    from app.services.sales import shipping_cost_components, item_volumetric_kg, item_weight_kg, shared_space_discount_for_line
     for sale in batch.sales:
         original_total = Decimal("0")
         discount_total = Decimal("0")
         final_total = Decimal("0")
+        volume_total = Decimal("0")
+        weight_total = Decimal("0")
         for item in sale.items:
-            original = line_shipping_cost(batch.transport_mode, item.line_cbm, item_volumetric_kg(item), item_weight_kg(item), volume_rate, packing_rate)
+            volume_part, weight_part = shipping_cost_components(
+                batch.transport_mode, item.line_cbm, item_volumetric_kg(item),
+                item_weight_kg(item), volume_rate, packing_rate
+            )
+            original = volume_part + weight_part
             discount = shared_space_discount_for_line(item, batch.transport_mode, volume_rate)
             item.shipping_cost_before_discount = original
             item.shipping_discount_amount = discount
@@ -182,8 +188,12 @@ def mark_arrived(batch_id):
             original_total += original
             discount_total += discount
             final_total += item.actual_shipping_cost
+            volume_total += volume_part
+            weight_total += weight_part
         sale.shipping_cost_before_discount = original_total
         sale.shipping_discount_amount = discount_total
+        sale.actual_shipping_volume_cost = volume_total
+        sale.actual_shipping_weight_cost = weight_total
         sale.actual_shipping_cost = final_total
         sale.total_amount = (sale.subtotal_amount or Decimal("0")) + sale.actual_shipping_cost
         # Recalculate net profit using the immutable landed-cost snapshots on
@@ -231,6 +241,8 @@ def mark_unarrived(batch_id, user_id=None):
 
     for sale in batch.sales:
         sale.actual_shipping_cost = None
+        sale.actual_shipping_volume_cost = None
+        sale.actual_shipping_weight_cost = None
         sale.shipping_cost_before_discount = None
         sale.shipping_discount_amount = Decimal("0")
         for item in sale.items:

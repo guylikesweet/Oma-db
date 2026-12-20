@@ -22,6 +22,10 @@ def _sale(sale_id, phone, subtotal, paid, qty, estimate=0):
         estimated_shipping_cost=Decimal(str(estimate)),
         estimated_shipping_sea=None,
         estimated_shipping_air=None,
+        estimated_shipping_sea_volume=None,
+        estimated_shipping_sea_weight=None,
+        estimated_shipping_air_volume=None,
+        estimated_shipping_air_weight=None,
         payments=payment_rows,
         items=[item],
     )

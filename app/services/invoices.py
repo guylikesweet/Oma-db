@@ -213,22 +213,45 @@ def _notice_paragraphs(sale):
     sale_month = sale.sale_date.strftime("%B %Y") if sale.sale_date else "the month of your order"
     paras = []
     if actual is not None:
+        volume_actual = getattr(sale, "actual_shipping_volume_cost", None)
+        weight_actual = getattr(sale, "actual_shipping_weight_cost", None)
+        if volume_actual is not None and weight_actual is not None:
+            paras.append([
+                ("Volume-based freight: ", False), (f"NGN {_money(volume_actual)}", True),
+                ("  •  Actual-weight packing: ", False), (f"NGN {_money(weight_actual)}", True),
+            ])
+        if (sale.shipping_discount_amount or 0) > 0:
+            paras.append([
+                ("Shared-space discount: ", False), (f"−NGN {_money(sale.shipping_discount_amount)}", True),
+                (" (applied to volume-based freight only; weight charge unchanged).", False),
+            ])
         paras.append([
-            ("Shipping for this order has been calculated at ", False),
-            (f"NGN {_money(actual)}", True),
-            (". It is based on the size and weight of your goods and the shipping rate "
-             "for the month they arrived. It is payable separately and is not included "
-             "in the total above.", False),
+            ("Final shipping due: ", False), (f"NGN {_money(actual)}", True),
+            (". It is payable separately and is not included in the product total above.", False),
         ])
         paras.append([("Please prepare your shipping payment.", False)])
         return paras
     if estimated is not None:
+        sea_volume = getattr(sale, "estimated_shipping_sea_volume", None)
+        sea_weight = getattr(sale, "estimated_shipping_sea_weight", None)
+        if sea_volume is not None and sea_weight is not None:
+            paras.append([
+                ("Sea estimate: CBM freight ", False), (f"NGN {_money(sea_volume)}", True),
+                (" + actual-weight charge ", False), (f"NGN {_money(sea_weight)}", True),
+                (" = ", False), (f"NGN {_money(sale.estimated_shipping_sea)}", True), (".", False),
+            ])
+        air_volume = getattr(sale, "estimated_shipping_air_volume", None)
+        air_weight = getattr(sale, "estimated_shipping_air_weight", None)
+        if air_volume is not None and air_weight is not None:
+            paras.append([
+                ("Normal Air estimate: volumetric freight ", False), (f"NGN {_money(air_volume)}", True),
+                (" + actual-weight charge ", False), (f"NGN {_money(air_weight)}", True),
+                (" = ", False), (f"NGN {_money(sale.estimated_shipping_air)}", True), (".", False),
+            ])
         paras.append([
-            ("Estimated shipping: ", False),
-            (f"NGN {_money(estimated)}", True),
-            (". This is only an estimate, calculated from the size and weight of your "
-             f"goods and this month's shipping rate ({sale_month}). It is not charged "
-             "now and is not included in the total above.", False),
+            ("Estimated shipping (Sea): ", False), (f"NGN {_money(estimated)}", True),
+            (f". These estimates use the saved size/weight snapshots and the rates for {sale_month}. "
+             "Shipping is not charged now and is not included in the product total above.", False),
         ])
     paras.append([(
         "The actual shipping cost will be calculated using the shipping rate of the "

@@ -31,6 +31,7 @@ Product Name: {{2}}
 Sale ID: {{3}}
 Amount Paid: {{4}}
 Total Shipping Cost Due: {{5}}
+Shared-space adjustment: {{14}}
 Outstanding Product Balance: {{11}}
 Total Pieces: {{12}}
 Demurrage: NGN 150 per piece per day from day 6
@@ -137,7 +138,10 @@ def build_batch_arrival_notices(batch):
             lines.append(
                 f"• {sale.order_id or f'#{sale.id}'} — {_product_summary(sale)} — "
                 f"Paid {format_ngn(paid)} — Shipping {format_ngn(shipping)}"
-                + (f" (before discount {format_ngn(sale.shipping_cost_before_discount)}; shared-space discount {format_ngn(sale.shipping_discount_amount)})" if (sale.shipping_discount_amount or 0) > 0 else "")
+                + (
+                    f" (original {format_ngn(sale.shipping_cost_before_discount)}; shared-space discount {format_ngn(sale.shipping_discount_amount)} applied because this line used shared space; weight charge unchanged)"
+                    if (sale.shipping_discount_amount or 0) > 0 else ""
+                )
             )
 
         total_product = sum((Decimal(str(s.subtotal_amount or 0)) for s in sales), Decimal("0"))
@@ -218,6 +222,12 @@ def build_arrival_notice(sale):
         "{{12}}": str(sum(int(item.qty or 0) for item in sale.items)),
         "{{13}}": format_ngn(sum(int(item.qty or 0) for item in sale.items) * 150),
     }
+    values["{{14}}"] = (
+        f"{format_ngn(sale.shipping_discount_amount)} was deducted because your product line used shared space. "
+        "The discount applies to volume freight only; actual-weight charges are unchanged."
+        if (sale.shipping_discount_amount or 0) > 0
+        else "No shared-space discount was applied to this order."
+    )
     # One pass over the template, so text inside a value (a product name, say)
     # can never be mistaken for another placeholder.
     message = re.sub(r"\{\{\d+\}\}", lambda m: values.get(m.group(0), m.group(0)), ARRIVAL_TEMPLATE)

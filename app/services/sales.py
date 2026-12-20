@@ -37,18 +37,22 @@ def generate_order_id(sale_type=SALE_TYPE_PREORDER):
     raise RuntimeError("Could not generate a unique order ID after 50 attempts.")
 
 
-def line_shipping_cost(mode, line_cbm, line_volumetric_kg, line_kg, volume_rate, packing_rate):
-    """
-    One product line's shipping, by the batch's method:
-      sea: (CBM x sea rate)               + (actual kg x packing rate)
-      air: (volumetric kg x air rate)     + (actual kg x packing rate)
-    The single formula behind every shipping figure.
-    """
+def shipping_cost_components(mode, line_cbm, line_volumetric_kg, line_kg, volume_rate, packing_rate):
+    """Return (volume-based freight, actual-weight packing charge) separately."""
     if mode in ShipmentBatch.AIR_MODES:
         volume_part = (line_volumetric_kg or Decimal("0")) * volume_rate
     else:
         volume_part = (line_cbm or Decimal("0")) * volume_rate
-    return volume_part + (line_kg or Decimal("0")) * packing_rate
+    weight_part = (line_kg or Decimal("0")) * packing_rate
+    return volume_part, weight_part
+
+
+def line_shipping_cost(mode, line_cbm, line_volumetric_kg, line_kg, volume_rate, packing_rate):
+    """One product line's complete shipping cost, using the shared component formula."""
+    volume_part, weight_part = shipping_cost_components(
+        mode, line_cbm, line_volumetric_kg, line_kg, volume_rate, packing_rate
+    )
+    return volume_part + weight_part
 
 
 def sale_cogs(sale):
@@ -234,6 +238,10 @@ def create_sale(customer_name, customer_phone, customer_address, customer_state,
     packing_rate = None if is_stock else get_rate_per_kg()
     estimated_sea = Decimal("0")
     estimated_air = Decimal("0")
+    estimated_sea_volume = Decimal("0")
+    estimated_sea_weight = Decimal("0")
+    estimated_air_volume = Decimal("0")
+    estimated_air_weight = Decimal("0")
 
     for line in line_items:
         product = products[line["product_id"]]
@@ -260,14 +268,20 @@ def create_sale(customer_name, customer_phone, customer_address, customer_state,
         # stored estimate is the sea one.)
         line_estimate = None
         line_estimate_air = None
+        line_sea_volume = None
+        line_sea_weight = None
+        line_air_volume = None
+        line_air_weight = None
         if not is_stock:
-            line_estimate = line_shipping_cost(
+            line_sea_volume, line_sea_weight = shipping_cost_components(
                 ShipmentBatch.MODE_SEA, line_cbm, line_volumetric_kg, line_weight_kg, sea_rate, packing_rate
             )
+            line_estimate = line_sea_volume + line_sea_weight
             if air_rate is not None:
-                line_estimate_air = line_shipping_cost(
+                line_air_volume, line_air_weight = shipping_cost_components(
                     ShipmentBatch.MODE_AIR, line_cbm, line_volumetric_kg, line_weight_kg, air_rate, packing_rate
                 )
+                line_estimate_air = line_air_volume + line_air_weight
 
         db.session.add(SaleItem(
             sale_id=sale.id,
@@ -281,6 +295,9 @@ def create_sale(customer_name, customer_phone, customer_address, customer_state,
             line_volumetric_kg=line_volumetric_kg,
             line_weight_kg=line_weight_kg,
             line_shipping_estimate=line_estimate,
+            line_shipping_volume_estimate_sea=line_sea_volume,
+            line_shipping_volume_estimate_air=line_air_volume,
+            line_shipping_weight_estimate=line_sea_weight,
             shared_space_eligible=bool(line.get("shared_space_eligible")) if not is_stock else False,
             variant_note=line.get("variant_note") or None,
         ))
@@ -293,8 +310,12 @@ def create_sale(customer_name, customer_phone, customer_address, customer_state,
         subtotal += unit_price * qty
         if line_estimate is not None:
             estimated_sea += line_estimate
+            estimated_sea_volume += line_sea_volume or Decimal("0")
+            estimated_sea_weight += line_sea_weight or Decimal("0")
         if line_estimate_air is not None:
             estimated_air += line_estimate_air
+            estimated_air_volume += line_air_volume or Decimal("0")
+            estimated_air_weight += line_air_weight or Decimal("0")
 
     sale.subtotal_amount = subtotal
     if is_stock:
@@ -303,6 +324,10 @@ def create_sale(customer_name, customer_phone, customer_address, customer_state,
         sale.estimated_shipping_cost = estimated_sea  # the older single figure = the sea estimate
         sale.estimated_shipping_sea = estimated_sea
         sale.estimated_shipping_air = estimated_air if air_rate is not None else None
+        sale.estimated_shipping_sea_volume = estimated_sea_volume
+        sale.estimated_shipping_sea_weight = estimated_sea_weight
+        sale.estimated_shipping_air_volume = estimated_air_volume if air_rate is not None else None
+        sale.estimated_shipping_air_weight = estimated_air_weight if air_rate is not None else None
     sale.total_amount = subtotal  # goods only; actual shipping added once the batch arrives
     # Store the first profit snapshot immediately. Preorders are refreshed with
     # actual shipping when their batch arrives; stock sales have no shipping cost.

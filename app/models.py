@@ -314,6 +314,10 @@ class Sale(db.Model):
     estimated_shipping_cost = db.Column(db.Numeric(12, 2))  # Backward-compatible sea estimate
     estimated_shipping_sea = db.Column(db.Numeric(12, 2))
     estimated_shipping_air = db.Column(db.Numeric(12, 2))
+    estimated_shipping_sea_volume = db.Column(db.Numeric(12, 2))
+    estimated_shipping_sea_weight = db.Column(db.Numeric(12, 2))
+    estimated_shipping_air_volume = db.Column(db.Numeric(12, 2))
+    estimated_shipping_air_weight = db.Column(db.Numeric(12, 2))
     total_amount = db.Column(db.Numeric(12, 2), default=0.00)
     profit = db.Column(db.Numeric(12, 2))  # Stage 8: NULL until shipping is settled (see services/sales.py)
 
@@ -329,6 +333,8 @@ class Sale(db.Model):
     # Locked in only when the batch arrives, using that month's MonthlyShippingRate.
     # Distinct from estimated_shipping_cost (the by-state estimate made at order time).
     actual_shipping_cost = db.Column(db.Numeric(12, 2))
+    actual_shipping_volume_cost = db.Column(db.Numeric(12, 2))
+    actual_shipping_weight_cost = db.Column(db.Numeric(12, 2))
     shipping_cost_before_discount = db.Column(db.Numeric(12, 2))
     shipping_discount_amount = db.Column(db.Numeric(12, 2), nullable=False, default=0, server_default="0")
     # Stage 8: settlement is per-order, not per-batch — a batch arrives as one unit,
@@ -400,6 +406,9 @@ class SaleItem(db.Model):
     # NULL on older sales, which fall back to the product's current weight.
     line_weight_kg = db.Column(db.Numeric(12, 3))
     line_shipping_estimate = db.Column(db.Numeric(12, 2))
+    line_shipping_volume_estimate_sea = db.Column(db.Numeric(12, 2))
+    line_shipping_volume_estimate_air = db.Column(db.Numeric(12, 2))
+    line_shipping_weight_estimate = db.Column(db.Numeric(12, 2))
     shared_space_eligible = db.Column(db.Boolean, nullable=False, default=False, server_default="false")
     shared_space_discount_percent = db.Column(db.Numeric(5, 2), nullable=True)
     shipping_cost_before_discount = db.Column(db.Numeric(12, 2), nullable=True)
