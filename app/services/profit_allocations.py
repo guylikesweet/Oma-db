@@ -102,7 +102,7 @@ def period_summary(period):
 
 
 def prepare_period(period_key):
-    """Snapshot each newly eligible sale exactly once into its completion month."""
+    """Reconcile an outstanding month; a sale can be snapshotted only once."""
     start, end = _period_dates(period_key)
     period = ProfitAllocationPeriod.query.filter_by(period_key=period_key).with_for_update().first()
     if period is None:
@@ -111,32 +111,40 @@ def prepare_period(period_key):
         db.session.flush()
     if period.status == "dispensed":
         return period
-
     sales = (
         Sale.query.options(selectinload(Sale.items), selectinload(Sale.payments))
-        .filter(Sale.sale_date <= end, Sale.order_status != "Cancelled")
+        .filter(Sale.sale_date <= end)
         .order_by(Sale.id.asc()).all()
     )
-    existing_ids = {row.sale_id for row in ProfitAllocation.query.with_entities(ProfitAllocation.sale_id).all()}
+    period_rows = {row.sale_id: row for row in ProfitAllocation.query.filter_by(period_id=period.id).all()}
+    elsewhere = {row.sale_id for row in ProfitAllocation.query.filter(ProfitAllocation.period_id != period.id).all()}
+    eligible_ids = set()
     for sale in sales:
-        if sale.id in existing_ids:
-            continue
         eligible = _eligible_profit(sale)
         if eligible is None:
             continue
         completed, profit = eligible
-        if completed < start or completed > end:
+        if completed < start or completed > end or sale.id in elsewhere:
             continue
+        eligible_ids.add(sale.id)
         owner = _money(profit * Decimal("0.50"))
         growth = _money(profit * Decimal("0.30"))
         tax = profit - owner - growth
-        db.session.add(ProfitAllocation(
-            period_id=period.id, sale_id=sale.id, completed_at=datetime.combine(completed, datetime.min.time()),
-            eligible_profit=profit, owner_salary=owner, business_growth=growth, tax_emergency=tax,
-        ))
+        row = period_rows.get(sale.id)
+        if row is None:
+            row = ProfitAllocation(period_id=period.id, sale_id=sale.id)
+            db.session.add(row)
+        row.completed_at = datetime.combine(completed, datetime.min.time())
+        row.eligible_profit = profit
+        row.owner_salary = owner
+        row.business_growth = growth
+        row.tax_emergency = tax
+    for sale_id, row in period_rows.items():
+        if sale_id not in eligible_ids:
+            db.session.delete(row)
     db.session.flush()
+    db.session.expire(period, ["allocations"])
     return period
-
 
 def record_period_disbursement(period_key, details, user):
     period = ProfitAllocationPeriod.query.filter_by(period_key=period_key).with_for_update().first()
