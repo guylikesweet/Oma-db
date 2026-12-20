@@ -19,7 +19,11 @@ Audit baseline: `main` at `3a25e014ab70b480e21acd9f4b9935fcabd3669b` (2026-12-20
 - A read-only staging schema smoke-check script and tests are present. It compares physical tables/columns against ORM metadata and applied Alembic revisions against repository heads.
 - The Next.js workspace has role-aware navigation, an encrypted offline-sale queue, browser push, CSV export, and operational pages for sales, products, payments, shipping, batches, deliveries, reports, chat, notifications, Annie, settings, staff and audit.
 - The Next.js UI now includes the 50/30/20 profit-allocation ledger with independent per-bucket transfer recording; admin-only COGS/profit/margin report totals; and the shared-space discount 0-or-10–40% validation.
-- Dashboard and profile now use the same identity component: usernames display with an initial capital; admin/primary-admin badges sit above the name and staff badges below it.
+- Dashboard and profile use the same identity treatment in both clients: usernames display with an initial capital; admin/primary-admin badges sit above the name and staff badges below it. Flutter shares a reusable `UserIdentityBadge` widget; Next.js uses a shared `UserIdentity` component.
+- Both clients use the canonical OmaBuy cart wordmark. The Next.js public logo is copied from the same repository asset and included in the Flask-served static export.
+- FCM token rotation is supported end-to-end: Flutter persists the previous token in local metadata, browser push persists it in local storage, and the API only retires a previous token belonging to the authenticated user. Logout attempts to unregister the device.
+- Duplicate alert handling uses a stable outbox notification ID across FCM payloads, Android notification tags, the Flutter local-notification ID and the Web service-worker notification tag. Mobile batch arrival/reversal and the idempotency response commit in one transaction; repeated arrival is rejected before a second notification event.
+- Sales search filters on order/customer/address/product/SKU before pagination and de-duplicates sale rows. Delivery consolidation suggestions and validation are scoped to one real shipment batch; delivered status requires recipient and proof-of-delivery details.
 - A dedicated workflow now rebuilds and synchronizes the Next.js static export into `app/static/next-web`. The CI job compares the generated build against the committed Flask-served export to prevent stale assets.
 
 ## Automated validation
@@ -27,7 +31,8 @@ Audit baseline: `main` at `3a25e014ab70b480e21acd9f4b9935fcabd3669b` (2026-12-20
 - The first PR CI run reached the backend suite: 82 passed, one new pagination test failed because a negative offset was clamped. The implementation was corrected to reject out-of-range pagination.
 - Further changes added report, staging-schema and audit-immutability tests.
 - CI run `50620828434` at head `5a9bce44` passed: 103 backend tests; Flutter analyze/unit/architecture/sync tests; Android 14+ ARM64 debug compile and package/platform contract; Flutter Web release build; Next.js strict typecheck/static build and 30 Playwright tests.
-- Subsequent changes added profit-allocation UI and tests, role identity consistency, extra regression suites from the previously validated implementation, static-export synchronization and a stale-export diff gate. They still require a fresh complete CI run on the latest PR head.
+- CI run `50623491663` on head `7fee9617` passed: 131 backend tests, 35 Playwright tests, Flutter analysis/unit/architecture/sync checks, Android 14+ ARM64 debug build and platform contract, and Flutter Web release build.
+- The final logo update was synchronized successfully by run `50624128543`; the canonical image is present in `app/static/next-web/logo.png`. A fresh complete CI run is required on the post-sync head before staging.
 
 ## Render environment audit
 
@@ -50,8 +55,8 @@ Audit baseline: `main` at `3a25e014ab70b480e21acd9f4b9935fcabd3669b` (2026-12-20
 
 ## Remaining acceptance gates — not signed off
 
-- [ ] Latest Milestone 3 PR backend, Flutter, Android compile, Flutter Web and Next.js/Playwright CI complete successfully, including the static-export equality check.
-- [ ] Complete the new profit-allocation, username/badge and report-privacy Playwright tests; confirm desktop/tablet/phone and keyboard/screen-reader acceptance.
+- [ ] Final post-logo Milestone 3 PR backend, Flutter, Android compile, Flutter Web and Next.js/Playwright CI complete successfully, including the static-export equality check.
+- [ ] Confirm desktop/tablet/phone and keyboard/screen-reader acceptance on the deployed staging workspace.
 - [ ] Correct production Render HTTP health-check configuration to `/healthz`.
 - [ ] Repoint or replace staging without touching `native-android-migration` or PR #47; verify the staging database is isolated; deploy the PR and run the schema smoke gate.
 - [ ] Run staging workflows for user roles, audit immutability, financial reports, profit allocations, sales/payments, batches, delivery, notifications and sync.
