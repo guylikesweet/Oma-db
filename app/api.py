@@ -3392,11 +3392,11 @@ def mobile_disburse_profit_allocations(period_key):
     from app.services.profit_allocations import ProfitAllocationError, record_period_disbursement
     data = request.get_json(silent=True) or {}
     try:
-        period = record_period_disbursement(period_key, data, g.api_user)
+        period = record_period_disbursement(period_key, data.get("bucket"), data, g.api_user)
         record_audit(
             "profit_allocations.disburse", target_type="profit_allocation_period",
             target_id=period.period_key,
-            details={"period": period.period_key, "disbursed_at": period.disbursed_at.isoformat()},
+            details={"period": period.period_key, "bucket": data.get("bucket"), "amount": str(data.get("amount")), "reference": data.get("reference")},
             user=g.api_user,
         )
         db.session.commit()
