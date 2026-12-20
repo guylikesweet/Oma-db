@@ -148,9 +148,12 @@ def record_period_disbursement(period_key, details, user):
         raise ProfitAllocationError("There are no eligible profit allocations to disburse.")
     if not isinstance(details, dict):
         raise ProfitAllocationError("Disbursement details are required for all three destinations.")
+    destinations = details.get("destinations", details)
+    if not isinstance(destinations, dict):
+        raise ProfitAllocationError("Disbursement details are required for all three destinations.")
     clean = {}
     for bucket in BUCKETS:
-        item = details.get(bucket)
+        item = destinations.get(bucket)
         if not isinstance(item, dict):
             raise ProfitAllocationError("Enter an account and transaction reference for all three allocations.")
         account = str(item.get("account") or "").strip()
