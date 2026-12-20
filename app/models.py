@@ -447,25 +447,21 @@ class Shipping(db.Model):
 
 
 class ProfitAllocationPeriod(db.Model):
-    """One accounting month and its one-time, fully auditable payout record."""
+    """One accounting month and its independent payout buckets."""
     __tablename__ = "profit_allocation_periods"
 
     id = db.Column(db.Integer, primary_key=True)
     period_key = db.Column(db.String(7), nullable=False, unique=True)
     start_date = db.Column(db.Date, nullable=False)
     end_date = db.Column(db.Date, nullable=False)
-    status = db.Column(db.String(20), nullable=False, default="outstanding", server_default="outstanding")
-    disbursement_details_json = db.Column(db.Text, nullable=True)
-    disbursed_at = db.Column(db.DateTime, nullable=True)
-    disbursed_by_user_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    status = db.Column(db.String(24), nullable=False, default="outstanding", server_default="outstanding")
     created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow, server_default=db.func.now())
-
     allocations = db.relationship("ProfitAllocation", backref="period", lazy="selectin")
-    disbursed_by = db.relationship("User", foreign_keys=[disbursed_by_user_id])
+    disbursements = db.relationship("ProfitAllocationDisbursement", backref="period", lazy="selectin")
 
 
 class ProfitAllocation(db.Model):
-    """Immutable per-sale 50/30/20 snapshot; a sale can be allocated only once."""
+    """Per-sale immutable 50/30/20 allocation with independent bucket status."""
     __tablename__ = "profit_allocations"
     __table_args__ = (db.UniqueConstraint("sale_id", name="uq_profit_allocation_sale"),)
 
@@ -477,12 +473,31 @@ class ProfitAllocation(db.Model):
     owner_salary = db.Column(db.Numeric(12, 2), nullable=False)
     business_growth = db.Column(db.Numeric(12, 2), nullable=False)
     tax_emergency = db.Column(db.Numeric(12, 2), nullable=False)
-    status = db.Column(db.String(20), nullable=False, default="outstanding", server_default="outstanding")
-    dispensed_at = db.Column(db.DateTime, nullable=True)
+    owner_salary_dispensed_at = db.Column(db.DateTime, nullable=True)
+    business_growth_dispensed_at = db.Column(db.DateTime, nullable=True)
+    tax_emergency_dispensed_at = db.Column(db.DateTime, nullable=True)
     created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow, server_default=db.func.now())
-
     sale = db.relationship("Sale", lazy="joined")
 
+
+class ProfitAllocationDisbursement(db.Model):
+    """One transfer per accounting bucket; unique per period and bucket."""
+    __tablename__ = "profit_allocation_disbursements"
+    __table_args__ = (
+        db.UniqueConstraint("period_id", "bucket", name="uq_profit_disbursement_period_bucket"),
+        db.UniqueConstraint("transaction_reference", name="uq_profit_disbursement_reference"),
+    )
+
+    id = db.Column(db.Integer, primary_key=True)
+    period_id = db.Column(db.Integer, db.ForeignKey("profit_allocation_periods.id", ondelete="RESTRICT"), nullable=False, index=True)
+    bucket = db.Column(db.String(32), nullable=False)
+    amount = db.Column(db.Numeric(12, 2), nullable=False)
+    destination_account = db.Column(db.String(160), nullable=False)
+    transaction_reference = db.Column(db.String(160), nullable=False)
+    note = db.Column(db.String(500), nullable=True)
+    disbursed_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+    disbursed_by_user_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    disbursed_by = db.relationship("User", foreign_keys=[disbursed_by_user_id])
 
 # ---------------------------------------------------------------------------
 # AUDIT_LOG — Stage 3 immutable actor/action history.
