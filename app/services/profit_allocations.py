@@ -139,7 +139,7 @@ def prepare_period(period_key):
     # Reconcile every outstanding snapshot if a payment is voided or completed in a later month.
     outstanding_rows = ProfitAllocation.query.options(joinedload(ProfitAllocation.period), joinedload(ProfitAllocation.sale).selectinload(Sale.payments)).all()
     for existing in outstanding_rows:
-        if existing.period.status == "dispensed":
+        if existing.period.disbursements:
             continue
         current = _eligible_profit(existing.sale)
         current_period = current[0].strftime("%Y-%m") if current else None
