@@ -6200,7 +6200,7 @@ class _UsersPageState
               )
             : ListView.builder(
                 padding: const EdgeInsets.fromLTRB(12, 10, 12, 24),
-                itemCount: rows.length + 1,
+                itemCount: rows.length + 1 + (loadError == null ? 0 : 1),
                 itemBuilder: (_, index) {
                   if (index == 0) {
                     return Container(
@@ -6241,9 +6241,26 @@ class _UsersPageState
                       ),
                     );
                   }
+                  if (loadError != null && index == 1) {
+                    return Card(
+                      child: ListTile(
+                        leading: Icon(
+                          Icons.cloud_off_rounded,
+                          color: Theme.of(context).colorScheme.error,
+                        ),
+                        title: const Text('Showing the last loaded team list'),
+                        subtitle: Text(loadError!),
+                        trailing: IconButton(
+                          tooltip: 'Retry loading team members',
+                          onPressed: load,
+                          icon: const Icon(Icons.refresh_rounded),
+                        ),
+                      ),
+                    );
+                  }
                   final user =
                       Map<String, dynamic>.from(
-                    rows[index - 1] as Map,
+                    rows[index - 1 - (loadError == null ? 0 : 1)] as Map,
                   );
 
                   final isPrimary = user['is_primary_admin'] == true;
