@@ -225,7 +225,7 @@ class _ProfitAllocationsPageState extends State<ProfitAllocationsPage> {
                           return Card(child: ListTile(
                             leading: const CircleAvatar(child: Icon(Icons.receipt_long_rounded)),
                             title: Text('${row['order_id'] ?? 'Sale #${row['sale_id']}'}', style: const TextStyle(fontWeight: FontWeight.w800)),
-                            subtitle: Text('${row['customer_name'] ?? 'Customer'} • ${row['completed_at'] ?? ''}'),
+                            subtitle: Text('${row['customer_name'] ?? 'Customer'} • ${row['completed_at'] ?? ''}${row['carried_forward'] == true ? ' • Carried forward' : ''}'),
                             trailing: Text(money(row['eligible_profit']), style: const TextStyle(fontWeight: FontWeight.w800)),
                           ));
                         }),
