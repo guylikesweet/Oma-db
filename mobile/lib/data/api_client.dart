@@ -1319,6 +1319,18 @@ class ApiClient {
     );
   }
 
+  Future<Map<String, dynamic>> markChatRead(int lastReadMessageId) {
+    return _map(
+      'POST',
+      '/v1/chat/read',
+      body: {'last_read_message_id': lastReadMessageId},
+    );
+  }
+
+  Future<List<dynamic>> chatReadCursors() {
+    return _list('GET', '/v1/chat/read-cursors');
+  }
+
   Future<Map<String, dynamic>> chatMessage(int id) {
     return _map('GET', '/v1/chat/messages/$id');
   }
