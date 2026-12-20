@@ -23,11 +23,7 @@ import 'features/sales/sales_tab.dart';
 import 'features/inventory/stock_tab.dart';
 import 'features/more/more_page.dart';
 import 'features/home/dashboard_page.dart';
-import 'new_sale_page.dart';
-import 'journey_widgets.dart';
 import 'chat_page.dart';
-import 'widgets/user_identity_badge.dart';
-import 'presentation/controllers/dashboard_controller.dart';
 import 'presentation/controllers/session_controller.dart';
 import 'presentation/providers/app_providers.dart';
 
