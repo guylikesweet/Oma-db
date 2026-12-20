@@ -1,13 +1,12 @@
 """Period-based profit allocation and one-time disbursement ledger."""
 import calendar
-import json
 from datetime import date, datetime
 from decimal import Decimal, ROUND_HALF_UP
 
 from sqlalchemy.orm import joinedload, selectinload
 
 from app import db
-from app.models import Sale, SalePayment, ProfitAllocationPeriod, ProfitAllocation
+from app.models import Sale, ProfitAllocationPeriod, ProfitAllocation, ProfitAllocationDisbursement
 
 CENT = Decimal("0.01")
 ZERO = Decimal("0.00")
@@ -84,8 +83,11 @@ def _allocation_json(row):
         "owner_salary": float(row.owner_salary),
         "business_growth": float(row.business_growth),
         "tax_emergency": float(row.tax_emergency),
-        "status": row.status,
-        "dispensed_at": row.dispensed_at.isoformat() if row.dispensed_at else None,
+        "bucket_status": {
+            "owner_salary": "dispensed" if row.owner_salary_dispensed_at else "outstanding",
+            "business_growth": "dispensed" if row.business_growth_dispensed_at else "outstanding",
+            "tax_emergency": "dispensed" if row.tax_emergency_dispensed_at else "outstanding",
+        },
     }
 
 
@@ -97,19 +99,25 @@ def period_summary(period):
         "business_growth": sum((Decimal(str(r.business_growth)) for r in rows), ZERO),
         "tax_emergency": sum((Decimal(str(r.tax_emergency)) for r in rows), ZERO),
     }
-    return {
-        "period": period.period_key,
-        "start_date": period.start_date.isoformat(),
-        "end_date": period.end_date.isoformat(),
-        "status": period.status,
-        "is_disbursed": period.status == "dispensed",
-        "totals": {key: float(value) for key, value in totals.items()},
-        "allocations": [_allocation_json(row) for row in rows],
-        "disbursement": json.loads(period.disbursement_details_json) if period.disbursement_details_json else None,
-        "disbursed_at": period.disbursed_at.isoformat() if period.disbursed_at else None,
-        "disbursed_by": period.disbursed_by.username if period.disbursed_by else None,
+    transfers = {
+        row.bucket: {
+            "amount": float(row.amount), "account": row.destination_account,
+            "reference": row.transaction_reference, "note": row.note,
+            "disbursed_at": row.disbursed_at.isoformat(),
+            "disbursed_by": row.disbursed_by.username if row.disbursed_by else None,
+        }
+        for row in period.disbursements
     }
-
+    count = len(transfers)
+    status = "dispensed" if count == len(BUCKETS) else ("partially_dispensed" if count else "outstanding")
+    period.status = status
+    return {
+        "period": period.period_key, "start_date": period.start_date.isoformat(),
+        "end_date": period.end_date.isoformat(), "status": status,
+        "is_disbursed": status == "dispensed", "totals": {key: float(value) for key, value in totals.items()},
+        "outstanding": {key: (0.0 if key in transfers else float(totals[key])) for key in BUCKETS},
+        "allocations": [_allocation_json(row) for row in rows], "disbursements": transfers,
+    }
 
 def prepare_period(period_key):
     """Reconcile an outstanding month; a sale can be snapshotted only once."""
@@ -119,7 +127,9 @@ def prepare_period(period_key):
         period = ProfitAllocationPeriod(period_key=period_key, start_date=start, end_date=end, status="outstanding")
         db.session.add(period)
         db.session.flush()
-    if period.status == "dispensed":
+    if period.disbursements:
+        # Once any transfer is sent, freeze this month's allocation snapshot;
+        # unsent buckets remain outstanding against the same locked totals.
         return period
     sales = (
         Sale.query.options(selectinload(Sale.items), selectinload(Sale.payments))
@@ -164,45 +174,43 @@ def prepare_period(period_key):
     db.session.expire(period, ["allocations"])
     return period
 
-def record_period_disbursement(period_key, details, user):
+def record_period_disbursement(period_key, bucket, details, user):
+    if bucket not in BUCKETS:
+        raise ProfitAllocationError("Choose one valid allocation: owner salary, business growth, or tax/emergency.")
     period = ProfitAllocationPeriod.query.filter_by(period_key=period_key).with_for_update().first()
     if period is None:
         raise ProfitAllocationError("Generate this period's allocations before recording a disbursement.")
-    if period.status == "dispensed":
-        raise ProfitAllocationError("This period has already been dispensed. Duplicate disbursement is blocked.")
     if not period.allocations:
         raise ProfitAllocationError("There are no eligible profit allocations to disburse.")
+    if any(row.bucket == bucket for row in period.disbursements):
+        raise ProfitAllocationError("This allocation has already been dispensed. Duplicate disbursement is blocked.")
     if not isinstance(details, dict):
-        raise ProfitAllocationError("Disbursement details are required for all three destinations.")
-    destinations = details.get("destinations", details)
-    if not isinstance(destinations, dict):
-        raise ProfitAllocationError("Disbursement details are required for all three destinations.")
-    clean = {}
-    expected = {bucket: sum((Decimal(str(getattr(row, bucket))) for row in period.allocations), ZERO) for bucket in BUCKETS}
-    for bucket in BUCKETS:
-        item = destinations.get(bucket)
-        if not isinstance(item, dict):
-            raise ProfitAllocationError("Enter an account and transaction reference for all three allocations.")
-        account = str(item.get("account") or "").strip()
-        reference = str(item.get("reference") or "").strip()
-        try:
-            amount = _money(item.get("amount"))
-        except Exception:
-            raise ProfitAllocationError("Enter the exact amount transferred for each allocation.") from None
-        if amount != expected[bucket]:
-            raise ProfitAllocationError("The recorded transfer amount must match the calculated allocation for each destination.")
-        if not account or not reference or len(account) > 160 or len(reference) > 160:
-            raise ProfitAllocationError("Each destination needs a valid account name and transaction reference.")
-        clean[bucket] = {"account": account, "reference": reference, "amount": str(amount)}
+        raise ProfitAllocationError("Destination account and transfer reference are required.")
+    account = str(details.get("account") or "").strip()
+    reference = str(details.get("reference") or "").strip()
+    if not account or not reference or len(account) > 160 or len(reference) > 160:
+        raise ProfitAllocationError("Enter a valid destination account and transaction reference.")
+    try:
+        amount = _money(details.get("amount"))
+    except Exception:
+        raise ProfitAllocationError("Enter the exact amount transferred for this allocation.") from None
+    expected = sum((Decimal(str(getattr(row, bucket))) for row in period.allocations), ZERO)
+    if amount != expected:
+        raise ProfitAllocationError("The recorded transfer amount must match this allocation's calculated total.")
     note = str(details.get("note") or "").strip()
     if len(note) > 500:
         raise ProfitAllocationError("Disbursement note must be 500 characters or fewer.")
-    period.disbursement_details_json = json.dumps({"destinations": clean, "note": note or None}, sort_keys=True)
-    period.status = "dispensed"
-    period.disbursed_at = datetime.utcnow()
+    now = datetime.utcnow()
+    transfer = ProfitAllocationDisbursement(
+        period_id=period.id, bucket=bucket, amount=amount, destination_account=account,
+        transaction_reference=reference, note=note or None, disbursed_at=now,
+        disbursed_by_user_id=user.id,
+    )
+    db.session.add(transfer)
+    field = bucket + "_dispensed_at"
     for allocation in period.allocations:
-        allocation.status = "dispensed"
-        allocation.dispensed_at = period.disbursed_at
-    period.disbursed_by_user_id = user.id
+        setattr(allocation, field, now)
+    count = len(period.disbursements) + 1
+    period.status = "dispensed" if count == len(BUCKETS) else "partially_dispensed"
     db.session.flush()
     return period
