@@ -126,7 +126,8 @@ test("primary administrator badge is superior and consistent across overview and
   await expect(page.locator(".detail-grid .role-badge")).toHaveText("PRIMARY ADMIN");
 });
 
-test("administrator can review and independently record a profit allocation transfer", async ({ page, requests }) => {
+test("administrator can review and independently record a profit allocation transfer", async ({ page }) => {
+  const requests: string[] = [];
   await mockApi(page, admin, requests);
   await signIn(page);
   await page.getByRole("button", { name: "Profit allocations" }).click();
@@ -142,13 +143,22 @@ test("administrator can review and independently record a profit allocation tran
   expect(requests).toContain(`POST /admin/profit-allocations/${key}/disburse`);
 });
 
-test("administrator sales reports show reconciliation totals while staff do not", async ({ page }) => {
+test("administrator sales reports show profit reconciliation totals", async ({ page }) => {
   await mockApi(page, admin);
   await signIn(page);
   await page.getByRole("button", { name: "Reports" }).click();
   await expect(page.getByText("Cost of goods")).toBeVisible();
   await expect(page.getByText("Gross profit")).toBeVisible();
   await expect(page.getByText("Net profit")).toBeVisible();
+});
+
+test("staff sales reports do not reveal internal profit reconciliation totals", async ({ page }) => {
+  await mockApi(page, staff);
+  await signIn(page);
+  await page.getByRole("button", { name: "Reports" }).click();
+  await expect(page.getByText("Cost of goods")).toHaveCount(0);
+  await expect(page.getByText("Gross profit")).toHaveCount(0);
+  await expect(page.getByText("Net profit")).toHaveCount(0);
 });
 
 test("product detail view exposes shipping measurements without leaking internal costs to staff", async ({ page }) => {
