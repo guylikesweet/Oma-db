@@ -934,6 +934,8 @@ class _ReportPageState extends State<ReportPage> {
                       ),
                     if (totals != null)
                       _TotalsCard(totals: totals),
+                    if (widget.type == 'sales' && rows.isNotEmpty)
+                      _SalesTrendChart(rows: rows),
                     if (rows.isEmpty)
                       const Padding(
                         padding: EdgeInsets.all(32),
@@ -957,6 +959,116 @@ class _ReportPageState extends State<ReportPage> {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _SalesTrendChart extends StatelessWidget {
+  const _SalesTrendChart({required this.rows});
+
+  final List<Map<String, dynamic>> rows;
+
+  @override
+  Widget build(BuildContext context) {
+    final daily = <String, Map<String, double>>{};
+    for (final sale in rows) {
+      if (sale['order_status'] == 'Cancelled' ||
+          sale['payment_status'] == 'Refunded') {
+        continue;
+      }
+      final date = '${sale['sale_date'] ?? ''}'.split('T').first;
+      if (date.isEmpty) continue;
+      final bucket = daily.putIfAbsent(
+        date,
+        () => {'sales': 0, 'profit': 0},
+      );
+      final total = sale['total_amount'];
+      bucket['sales'] = bucket['sales']! +
+          (total is num ? total.toDouble() : double.tryParse('$total') ?? 0);
+      final profit = sale['profit'];
+      if (profit is num) {
+        bucket['profit'] = bucket['profit']! + profit.toDouble();
+      }
+    }
+
+    final days = daily.keys.toList()..sort();
+    if (days.isEmpty) return const SizedBox.shrink();
+    final maximum = daily.values
+        .map((value) => value['sales'] ?? 0)
+        .fold<double>(0, (a, b) => a > b ? a : b);
+    final totalProfit = daily.values.fold<double>(
+      0,
+      (sum, value) => sum + (value['profit'] ?? 0),
+    );
+    final hasProfit = rows.any((sale) => sale['profit'] != null);
+    final scheme = Theme.of(context).colorScheme;
+
+    return Card(
+      margin: const EdgeInsets.only(bottom: 12),
+      child: Padding(
+        padding: const EdgeInsets.all(15),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('Sales trend',
+              style: TextStyle(fontSize: 15, fontWeight: FontWeight.w900)),
+            const SizedBox(height: 3),
+            Text(
+              hasProfit
+                  ? 'Daily ordered value • Profit total ${_money(totalProfit)}'
+                  : 'Daily ordered value across the selected period',
+              style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant),
+            ),
+            const SizedBox(height: 14),
+            SizedBox(
+              height: 142,
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: days.map((day) {
+                    final value = daily[day]!['sales'] ?? 0;
+                    final height = maximum <= 0
+                        ? 4.0
+                        : (value / maximum * 92).clamp(4.0, 92.0).toDouble();
+                    final label = day.length >= 10 ? day.substring(5) : day;
+                    return Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 5),
+                      child: SizedBox(
+                        width: 42,
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.end,
+                          children: [
+                            Tooltip(
+                              message: '$day • ${_money(value)}',
+                              child: Container(
+                                height: height,
+                                decoration: BoxDecoration(
+                                  color: scheme.primary,
+                                  borderRadius: const BorderRadius.vertical(
+                                    top: Radius.circular(7),
+                                  ),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            Text(label,
+                              maxLines: 1,
+                              style: TextStyle(
+                                fontSize: 9,
+                                color: scheme.onSurfaceVariant,
+                              )),
+                          ],
+                        ),
+                      ),
+                    );
+                  }).toList(),
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
