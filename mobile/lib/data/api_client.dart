@@ -4,7 +4,6 @@ import 'dart:math';
 
 import 'package:flutter/foundation.dart'
     show defaultTargetPlatform, kIsWeb, TargetPlatform;
-import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
