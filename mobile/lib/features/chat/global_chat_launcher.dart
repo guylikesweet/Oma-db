@@ -178,11 +178,6 @@ class _GlobalChatLauncherState extends State<GlobalChatLauncher>
           .toList();
       _consecutivePollFailures = 0;
       if (!mounted || rows.isEmpty) return;
-          .whereType<Map>()
-          .map((row) => Map<String, dynamic>.from(row))
-          .toList();
-
-      if (!mounted || rows.isEmpty) return;
 
       rows.sort(
         (a, b) => (int.tryParse('${a['id']}') ?? 0)
@@ -232,7 +227,8 @@ class _GlobalChatLauncherState extends State<GlobalChatLauncher>
         _pulseController.value = 0;
       }
     } catch (_) {
-      _consecutivePollFailures = (_consecutivePollFailures + 1).clamp(0, 5).toInt();
+      _consecutivePollFailures =
+          (_consecutivePollFailures + 1).clamp(0, 5).toInt();
     }
   }
 
