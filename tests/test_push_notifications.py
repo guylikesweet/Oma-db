@@ -90,6 +90,41 @@ def test_register_push_device_is_authenticated_and_updates_token_owner(push_app)
     assert removed_platform.get_json()["error"] == "Unsupported notification platform."
 
 
+def test_register_push_device_rotates_the_previous_token_for_same_user(push_app):
+    client = push_app.test_client()
+    headers = {"Authorization": "Bearer push-staff-token"}
+    first = client.post(
+        "/api/v1/notifications/register-device",
+        json={"token": "old-fcm-token", "platform": "android"},
+        headers=headers,
+    )
+    assert first.status_code == 200
+    with push_app.app_context():
+        original = PushDevice.query.filter_by(token="old-fcm-token").one()
+        original_id = original.id
+
+    rotated = client.post(
+        "/api/v1/notifications/register-device",
+        json={
+            "token": "new-fcm-token",
+            "previous_token": "old-fcm-token",
+            "platform": "android",
+        },
+        headers=headers,
+    )
+    assert rotated.status_code == 200
+    with push_app.app_context():
+        assert PushDevice.query.filter_by(token="old-fcm-token").count() == 0
+        device = PushDevice.query.filter_by(token="new-fcm-token").one()
+        assert device.id == original_id
+        assert device.enabled is True
+        owner = db.session.execute(
+            text("SELECT username FROM users WHERE id=:id"),
+            {"id": device.user_id},
+        ).scalar_one()
+        assert owner == "push-staff"
+
+
 def test_unregister_device_is_scoped_to_the_authenticated_owner(push_app):
     client = push_app.test_client()
     with push_app.app_context():
