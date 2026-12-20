@@ -3,7 +3,7 @@ import 'api_client.dart';
 class SyncPolicy {
   const SyncPolicy._();
 
-  static bool isPermanentError(Object error) {
+  static bool isAuthenticationError(Object error) =>\n      error is ApiException && error.statusCode == 401;\n\n  static bool isPermanentError(Object error) {
     if (error is ApiException) {
       return const {400, 403, 404, 409, 410, 422}.contains(error.statusCode);
     }
