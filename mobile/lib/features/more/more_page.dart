@@ -12,6 +12,7 @@ import '../more/more_features_page.dart';
 import '../sync/sync_queue_page.dart';
 import '../notifications/notification_centre_page.dart';
 import '../notifications/push_diagnostics_page.dart';
+import '../notifications/system_diagnostics_page.dart';
 
 class MorePage extends StatelessWidget {
   const MorePage({
@@ -130,6 +131,18 @@ class MorePage extends StatelessWidget {
               ),
             ),
           ),
+          if (AppSession.isAdmin)
+            item(
+              icon: Icons.monitor_heart_outlined,
+              title: 'System diagnostics',
+              subtitle: 'Database, Annie tasks, chat and notification queues',
+              onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => SystemDiagnosticsPage(api: api),
+                ),
+              ),
+            ),
           if (AppSession.isAdmin)
             item(
               icon: Icons.health_and_safety_outlined,
