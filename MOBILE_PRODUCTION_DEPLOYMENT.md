@@ -3,11 +3,11 @@
 This repository contains the Flask backend/database plus the Flutter Web and Android client.
 
 - Render deploys the Flask backend from the repository root using render.yaml / run.py.
-- The compiled Flutter Web application is served under /webapp/; the root route redirects to it.
-- The former Flask/Jinja staff interface is retired. The old /classic bookmark permanently redirects to /webapp/.
-- The Milestone 3 audit found no React/Next.js application in the current main branch. Do not switch the staff entrypoint or retire Flutter until a replacement web client has feature parity and has passed staging and production acceptance.
-- The Flutter client uses the Flask /api/v1/* endpoints and the same PostgreSQL database.
-- Android uses an offline SQLite/IndexedDB-compatible local data layer and an idempotent sync queue; the Web build intentionally performs online writes rather than exposing the mobile sync queue.
+- The root route redirects to the same-origin staff workspace at /webapp/.
+- The retired Flask/Jinja staff interface is not registered; the old /classic bookmark permanently redirects to /webapp/.
+- The `/webapp/` route selects the React/Next.js static export when `OMA_NEXT_WEB_ENABLED=true`; otherwise it serves the proven Flutter Web build. Production must remain on Flutter until Next.js feature parity and staging acceptance are signed off.
+- The Next.js client uses the Flask `/api/v1/*` API and the same database, with an encrypted browser offline-sale queue, browser push and CSV export. Android retains its local SQLite/idempotent sync workflow.
+- The `sync-next-web.yml` workflow builds and copies the Next.js export to `app/static/next-web/`; CI compares that committed export with the build output to prevent stale bundles.
 - Database migrations for mobile sync, session security, chat, profile data and landed-cost pricing are part of the production migration chain.
 
 ## Before releasing an APK
@@ -18,8 +18,16 @@ This repository contains the Flask backend/database plus the Flutter Web and And
 4. Confirm the APK/AAB build completes.
 5. Keep the Android signing configuration stable so updates preserve the installed app's local data.
 
+## Before promoting the Next.js workspace
+
+1. Require the latest backend, Flutter, Next.js typecheck/build and Playwright checks to pass.
+2. Confirm the committed `app/static/next-web/` exactly matches the tested `web-next/out/` export.
+3. Deploy to the isolated staging service with `OMA_NEXT_WEB_ENABLED=true` and verify the browser, API, push and offline-sale flows.
+4. Keep production's flag unset until staging acceptance, backup/restore and rollback checks pass.
+5. Promote only with an explicit release decision; Flutter remains the fallback by setting the flag false/unset.
+
 ## Before promoting Flutter Web
 
-Run the manual .github/workflows/build-oma-web.yml workflow and verify the compiled Web application against the deployed /api/v1/* backend. The workflow publishes the compiled build to app/static/webapp/; the next Render deployment serves that build from / and /webapp/.
+Run the manual `.github/workflows/build-oma-web.yml` workflow and verify the compiled Web application against the deployed `/api/v1/*` backend. The workflow publishes the compiled build to `app/static/webapp/`; the next Render deployment serves it from `/webapp/` when the Next.js flag is disabled.
 
 Do not deploy an intermediate milestone without checking both the backend migration result and the generated client build.
