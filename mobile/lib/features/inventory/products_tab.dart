@@ -7,6 +7,7 @@ import '../../data/api_client.dart';
 import '../../data/local_database.dart';
 import '../../data/sync_repository.dart';
 import '../../product_photo.dart';
+import 'barcode_scanner_page.dart';
 import 'product_dialog.dart';
 
 class ProductsPage extends StatefulWidget {
@@ -144,6 +145,23 @@ class _ProductsPageState extends State<ProductsPage> {
                     hintText: 'Search name or SKU',
                     filled: true,
                     fillColor: scheme.surfaceContainerLowest,
+                    suffixIcon: IconButton(
+                      tooltip: 'Scan barcode or QR code',
+                      icon: const Icon(Icons.qr_code_scanner_rounded),
+                      onPressed: () async {
+                        final code = await Navigator.of(context).push<String>(
+                          MaterialPageRoute(
+                            builder: (_) => const BarcodeScannerPage(),
+                          ),
+                        );
+                        if (code == null || !mounted) return;
+                        search.text = code;
+                        setState(() {
+                          q = code.trim();
+                          _productsFuture = _load();
+                        });
+                      },
+                    ),
                     border: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(16),
                       borderSide: BorderSide(color: scheme.outlineVariant)),

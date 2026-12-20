@@ -10,6 +10,7 @@ import '../../presentation/controllers/product_controller.dart';
 import '../../presentation/controllers/sales_controller.dart';
 import '../../presentation/providers/app_providers.dart';
 import '../../core/network_errors.dart';
+import '../inventory/barcode_scanner_page.dart';
 
 class NewSalePage extends ConsumerStatefulWidget {
   const NewSalePage({
@@ -671,7 +672,14 @@ class _ProductPickerSheetState extends State<_ProductPickerSheet> {
     final query = search.text.trim().toLowerCase();
 
     final matches = widget.products.where((p) {
-      return '${p['name']}'.toLowerCase().contains(query);
+      final name = (p['name'] ?? '').toString().toLowerCase();
+      final sku = (p['sku'] ?? '').toString().toLowerCase();
+      final barcode = (p['barcode'] ?? '').toString().toLowerCase();
+      final id = (p['id'] ?? '').toString().toLowerCase();
+      return name.contains(query) ||
+          sku.contains(query) ||
+          barcode.contains(query) ||
+          id == query;
     }).toList();
 
     return Padding(
@@ -690,6 +698,20 @@ class _ProductPickerSheetState extends State<_ProductPickerSheet> {
                 decoration: const InputDecoration(
                   labelText: 'Search products',
                   prefixIcon: Icon(Icons.search),
+                  suffixIcon: IconButton(
+                    tooltip: 'Scan barcode or QR code',
+                    icon: const Icon(Icons.qr_code_scanner_rounded),
+                    onPressed: () async {
+                      final code = await Navigator.of(context).push<String>(
+                        MaterialPageRoute(
+                          builder: (_) => const BarcodeScannerPage(),
+                        ),
+                      );
+                      if (code == null || !mounted) return;
+                      search.text = code;
+                      setState(() {});
+                    },
+                  ),
                   border: OutlineInputBorder(),
                 ),
                 onChanged: (_) => setState(() {}),
