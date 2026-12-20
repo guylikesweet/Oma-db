@@ -667,6 +667,28 @@ class ChatMessage(db.Model):
         return f"<ChatMessage #{self.id} by {self.sender_user_id}>"
 
 
+class ChatReadCursor(db.Model):
+    """The newest team-chat message each active user has read."""
+
+    __tablename__ = "chat_read_cursors"
+
+    user_id = db.Column(
+        db.Integer,
+        db.ForeignKey("users.id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+    last_read_message_id = db.Column(
+        db.Integer,
+        db.ForeignKey("chat_messages.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+    updated_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+    user = db.relationship("User")
+    last_read_message = db.relationship("ChatMessage")
+
+
 class AnniePrivateMessage(db.Model):
     """Private owner-only conversation with Annie; never appears in team chat."""
     __tablename__ = "annie_private_messages"

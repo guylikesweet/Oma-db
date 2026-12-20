@@ -34,7 +34,7 @@ from app.access import require_admin_api
 from app.models import (
     User, ApiSession, Product, Sale, SaleItem, SalePayment, Shipping, Delivery, DeliveryStatusEvent, ShipmentBatch,
     CourierRate, MonthlyShippingRate, MonthlyAirRate, StockLog, MobileOperation, MobileChange, AuditLog, PushDevice,
-    ChatMessage, ChatMention, ChatReaction, NotificationOutbox, AnniePrivateMessage,
+    ChatMessage, ChatMention, ChatReaction, ChatReadCursor, NotificationOutbox, AnniePrivateMessage,
 )
 from app.services.sales import create_sale, SaleValidationError, shipping_cost_for_items, refresh_sale_profit
 from app.services.rates import get_rate_for_month, get_air_rate_for_month, get_volume_rate, get_rate_per_kg, RateMissingError
@@ -2926,6 +2926,68 @@ def mobile_chat_messages():
             "error": "Team chat is temporarily unavailable.",
             "diagnostic": detail,
         }), 503
+
+
+@api_bp.route("/v1/chat/read-cursors", methods=("GET",))
+@require_api_token
+def mobile_chat_read_cursors():
+    """Return active teammates' last-read cursors for read receipts."""
+    rows = (
+        db.session.query(ChatReadCursor, User)
+        .join(User, User.id == ChatReadCursor.user_id)
+        .filter(User.is_active.is_(True), User.is_system.is_(False))
+        .all()
+    )
+    return jsonify([
+        {
+            "user_id": user.id,
+            "username": user.username,
+            "last_read_message_id": cursor.last_read_message_id,
+            "updated_at": cursor.updated_at.isoformat() if cursor.updated_at else None,
+        }
+        for cursor, user in rows
+    ])
+
+
+@api_bp.route("/v1/chat/read", methods=("POST",))
+@require_api_token
+def mobile_mark_chat_read():
+    """Advance this account's read cursor without allowing it to move backwards."""
+    data = request.get_json(silent=True) or {}
+    try:
+        message_id = int(data.get("last_read_message_id") or 0)
+    except (TypeError, ValueError):
+        return jsonify({"error": "A valid last_read_message_id is required."}), 400
+    if message_id < 1:
+        return jsonify({"error": "A valid last_read_message_id is required."}), 400
+    message = ChatMessage.query.get(message_id)
+    if message is None:
+        return jsonify({"error": "Chat message not found."}), 404
+    if (
+        g.api_user.created_at is not None
+        and message.created_at < g.api_user.created_at
+    ):
+        return jsonify({"error": "This message predates your account."}), 403
+
+    cursor = ChatReadCursor.query.filter_by(user_id=g.api_user.id).first()
+    if cursor is None:
+        cursor = ChatReadCursor(
+            user_id=g.api_user.id,
+            last_read_message_id=message_id,
+            updated_at=datetime.utcnow(),
+        )
+        db.session.add(cursor)
+    elif (
+        cursor.last_read_message_id is None
+        or message_id > cursor.last_read_message_id
+    ):
+        cursor.last_read_message_id = message_id
+        cursor.updated_at = datetime.utcnow()
+    db.session.commit()
+    return jsonify({
+        "last_read_message_id": cursor.last_read_message_id,
+        "updated_at": cursor.updated_at.isoformat() if cursor.updated_at else None,
+    })
 
 
 @api_bp.route("/v1/chat/messages/<int:message_id>", methods=("GET",))
