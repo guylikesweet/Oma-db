@@ -291,16 +291,16 @@ class ApiClient {
   }
 
   Future<void> logout() async {
-    final local = LocalDatabase.instance;
-    final registeredToken = await local.getMeta('fcm_registered_token');
-    if (registeredToken != null && registeredToken.isNotEmpty) {
-      try {
+    try {
+      final local = LocalDatabase.instance;
+      final registeredToken = await local.getMeta('fcm_registered_token');
+      if (registeredToken != null && registeredToken.isNotEmpty) {
         await unregisterPushDevice(registeredToken);
         await local.setMeta('fcm_registered_token', '');
-      } catch (_) {
-        // Keep the previous token locally when offline so the next successful
-        // authenticated registration can attempt a safe same-user rotation.
       }
+    } catch (_) {
+      // Keep the previous token locally when offline so the next successful
+      // authenticated registration can attempt a safe same-user rotation.
     }
     await _request(
       'POST',
