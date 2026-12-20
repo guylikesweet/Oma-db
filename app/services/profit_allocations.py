@@ -84,6 +84,8 @@ def _allocation_json(row):
         "owner_salary": float(row.owner_salary),
         "business_growth": float(row.business_growth),
         "tax_emergency": float(row.tax_emergency),
+        "status": row.status,
+        "dispensed_at": row.dispensed_at.isoformat() if row.dispensed_at else None,
     }
 
 
@@ -188,6 +190,9 @@ def record_period_disbursement(period_key, details, user):
     period.disbursement_details_json = json.dumps({"destinations": clean, "note": note or None}, sort_keys=True)
     period.status = "dispensed"
     period.disbursed_at = datetime.utcnow()
+    for allocation in period.allocations:
+        allocation.status = "dispensed"
+        allocation.dispensed_at = period.disbursed_at
     period.disbursed_by_user_id = user.id
     db.session.flush()
     return period
