@@ -109,6 +109,7 @@ test("primary administrator receives owner-only and administration navigation", 
 test("username capitalization and role badge stay consistent on dashboard and profile", async ({ page }) => {
   await mockApi(page, staff);
   await signIn(page);
+  await expect(page.getByRole("img", { name: "OmaBuy with shopping cart" })).toBeVisible();
   await expect(page.locator(".user-chip .user-identity strong")).toHaveText("Operator");
   await expect(page.locator(".user-chip .role-badge")).toHaveText("STAFF");
   await page.getByRole("button", { name: "My profile" }).click();
