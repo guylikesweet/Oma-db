@@ -1,0 +1,765 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+import '../../brand_loader.dart';
+import '../../core/biometric_guard.dart';
+import '../../core/network_errors.dart';
+import '../../data/api_client.dart';
+import '../../data/sale_kind.dart';
+import '../../data/sync_repository.dart';
+import '../sales/arrival_notice.dart';
+
+String _money(dynamic value) {
+  if (value == null) return '₦0.00';
+  final number = value is num ? value : num.tryParse('$value') ?? 0;
+  return '₦${number.toStringAsFixed(2)}';
+}
+
+class BatchesPage extends StatefulWidget {
+  const BatchesPage({
+    super.key,
+    required this.api,
+    required this.repo,
+    this.isAdmin = false,
+  });
+
+  final ApiClient api;
+  final SyncRepository repo;
+  final bool isAdmin;
+
+  @override
+  State<BatchesPage> createState() => _BatchesPageState();
+}
+
+class _BatchesPageState extends State<BatchesPage> {
+  List<dynamic> rows = [];
+  bool busy = true;
+  String? loadError;
+
+  @override
+  void initState() {
+    super.initState();
+    load();
+  }
+
+  Future<void> load() async {
+    if (mounted) {
+      setState(() {
+        busy = true;
+        loadError = null;
+      });
+    }
+    try {
+      final result = await widget.api.batches();
+      await widget.repo.local.cacheFulfilmentSnapshots(batches: result);
+      if (!mounted) return;
+      setState(() {
+        rows = result;
+        busy = false;
+        loadError = null;
+      });
+    } catch (error) {
+      final cached = await widget.repo.local.cachedBatches();
+      if (!mounted) return;
+      setState(() {
+        rows = cached;
+        busy = false;
+        loadError = cached.isNotEmpty
+            ? 'Connection unavailable. Showing the last saved shipment-batch snapshot.'
+            : userFacingError(error);
+      });
+    }
+  }
+
+  Future<void> create() async {
+    List<dynamic> allSales;
+    try {
+      allSales = await widget.api.sales();
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(userFacingError(e))));
+      return;
+    }
+    if (!mounted) return;
+    final available = allSales.where((sale) =>
+      sale['id'] is int && sale['batch_id'] == null &&
+      sale['order_status'] != 'Cancelled' && !isStockSale(sale) &&
+      sale['shipping_payment_settled'] != true && sale['delivery_id'] == null
+    ).toList();
+    final name = TextEditingController();
+    final notes = TextEditingController();
+    final selected = <int>{};
+    final discountControllers = <int, TextEditingController>{};
+    List<Map<String, dynamic>> selectedEligibleLines() {
+      final result = <Map<String, dynamic>>[];
+      for (final rawSale in available) {
+        final sale = Map<String, dynamic>.from(rawSale as Map);
+        if (!selected.contains(sale['id'])) continue;
+        for (final rawItem in (sale['items'] as List? ?? const [])) {
+          final item = Map<String, dynamic>.from(rawItem as Map);
+          if (item['shared_space_eligible'] == true) {
+            result.add({
+              'id': item['id'] as int,
+              'product_name': item['product_name'] ?? 'Product',
+              'order_id': sale['order_id'] ?? sale['id'],
+            });
+          }
+        }
+      }
+      return result;
+    }
+    bool discountsValid() => selectedEligibleLines().every((item) {
+      final controller = discountControllers.putIfAbsent(
+        item['id'] as int,
+        () => TextEditingController(),
+      );
+      final value = double.tryParse(controller.text.trim());
+      return value != null && value >= 10 && value <= 40;
+    });
+    String mode = 'sea';
+
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, setDialogState) => AlertDialog(
+          title: const Text('New shipment batch'),
+          content: SizedBox(
+            width: 520,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text('Creating this batch means it has departed. Select its complete sales manifest now; sales cannot be added or removed afterwards.', style: TextStyle(color: Colors.grey)),
+                  const SizedBox(height: 14),
+                  TextField(
+                    controller: name,
+                    onChanged: (_) => setDialogState(() {}),
+                    decoration: const InputDecoration(labelText: 'Batch name'),
+                  ),
+                  const SizedBox(height: 14),
+                  const Text('Travels by'),
+                  const SizedBox(height: 6),
+                  SegmentedButton<String>(
+                    segments: const [
+                      ButtonSegment(value: 'sea', label: Text('Sea'), icon: Icon(Icons.directions_boat)),
+                      ButtonSegment(value: 'air', label: Text('Normal Air'), icon: Icon(Icons.flight)),
+                      ButtonSegment(value: 'air_express', label: Text('Express Air'), icon: Icon(Icons.bolt)),
+                    ],
+                    selected: {mode},
+                    onSelectionChanged: (value) => setDialogState(() => mode = value.first),
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(controller: notes, decoration: const InputDecoration(labelText: 'Notes (optional)')),
+                  const SizedBox(height: 18),
+                  Text('Select sales (${selected.length} selected)', style: const TextStyle(fontWeight: FontWeight.bold)),
+                  const SizedBox(height: 6),
+                  if (available.isEmpty)
+                    const Text('No eligible unassigned preorder sales.', style: TextStyle(color: Colors.grey))
+                  else
+                    Container(
+                      constraints: const BoxConstraints(maxHeight: 280),
+                      decoration: BoxDecoration(border: Border.all(color: Theme.of(context).dividerColor), borderRadius: BorderRadius.circular(10)),
+                      child: ListView.builder(
+                        shrinkWrap: true,
+                        itemCount: available.length,
+                        itemBuilder: (_, index) {
+                          final sale = Map<String, dynamic>.from(available[index] as Map);
+                          final id = sale['id'] as int;
+                          return CheckboxListTile(
+                            dense: true,
+                            value: selected.contains(id),
+                            onChanged: (checked) => setDialogState(() {
+                              if (checked == true) { selected.add(id); } else { selected.remove(id); }
+                            }),
+                            title: Text('${sale['order_id'] ?? id} • ${sale['customer_name'] ?? 'Customer'}'),
+                            subtitle: Text('${sale['customer_phone'] ?? 'No phone'} • ${sale['customer_state'] ?? 'No state'}'),
+                            controlAffinity: ListTileControlAffinity.leading,
+                            contentPadding: EdgeInsets.zero,
+                          );
+                        },
+                      ),
+                    ),
+                  if (selectedEligibleLines().isNotEmpty) ...[
+                    const SizedBox(height: 16),
+                    const Text('Shared-space discount per eligible product line',
+                      style: TextStyle(fontWeight: FontWeight.bold)),
+                    const Text('Enter the approved percentage for each eligible line (10%–40%). Other lines remain undiscounted.',
+                      style: TextStyle(color: Colors.grey, fontSize: 12)),
+                    const SizedBox(height: 8),
+                    ...selectedEligibleLines().map((item) {
+                      final itemId = item['id'] as int;
+                      final controller = discountControllers.putIfAbsent(
+                        itemId, () => TextEditingController(),
+                      );
+                      return Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: TextField(
+                          controller: controller,
+                          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                          onChanged: (_) => setDialogState(() {}),
+                          decoration: InputDecoration(
+                            labelText: '${item['order_id']} • ${item['product_name']} discount',
+                            suffixText: '%',
+                            helperText: 'Allowed range: 10% to 40%',
+                          ),
+                        ),
+                      );
+                    }),
+                  ],
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancel')),
+            FilledButton(
+              onPressed: name.text.trim().isNotEmpty && selected.isNotEmpty && discountsValid()
+                  ? () => Navigator.pop(dialogContext, true)
+                  : null,
+              child: Text('Create & lock manifest (${selected.length})'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (ok != true) {
+      for (final controller in discountControllers.values) {
+        controller.dispose();
+      }
+      return;
+    }
+
+    final sharedSpaceDiscounts = <String, String>{
+      for (final item in selectedEligibleLines())
+        '${item['id']}': discountControllers[item['id']]!.text.trim(),
+    };
+    for (final controller in discountControllers.values) {
+      controller.dispose();
+    }
+
+    try {
+      // A shipment is a server-side departure event: validate and lock the
+      // complete manifest online in one transaction rather than queueing
+      // separate, race-prone add-sale operations while offline.
+      await widget.api.createBatch({
+        'operation_id': 'batch-create-${DateTime.now().microsecondsSinceEpoch}',
+        'name': name.text.trim(),
+        'transport_mode': mode,
+        'notes': notes.text.trim(),
+        'sale_ids': selected.toList(),
+        'shared_space_discounts': sharedSpaceDiscounts,
+      });
+      await load();
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Shipment batch created. Its sales manifest is now locked.')));
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(userFacingError(e))));
+    }
+  }
+
+  Future<void> manageBatch(Map<String, dynamic> batch) async {
+    final allSales = await widget.api.sales();
+    if (!mounted) return;
+    final saleIds = List<int>.from((batch['sale_ids'] as List? ?? const []).map((x) => x is int ? x : int.parse('${x}')));
+    final assigned = allSales.where((sale) => sale['id'] is int && saleIds.contains(sale['id'] as int)).toList();
+    final inTransit = batch['status'] == 'In Transit';
+    final arrived = batch['status'] == 'Arrived - Awaiting Shipping Payment';
+    final createdAt = DateTime.tryParse('${batch['created_at'] ?? ''}')?.toLocal();
+    final remindAt = createdAt?.add(const Duration(days: 35));
+    final reminderDue = inTransit && remindAt != null && !DateTime.now().isBefore(remindAt);
+
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (sheetContext) => SafeArea(
+        child: SizedBox(
+          height: MediaQuery.of(sheetContext).size.height * .88,
+          child: ListView(
+            padding: const EdgeInsets.all(16),
+            children: [
+              Text('${batch['name'] ?? 'Batch'} • ${batch['status'] ?? ''}', style: Theme.of(sheetContext).textTheme.titleLarge),
+              const SizedBox(height: 8),
+              Text('This shipment departed when it was created. Its sales manifest is locked; no sales can be added or removed.', style: TextStyle(color: Theme.of(sheetContext).colorScheme.onSurfaceVariant)),
+              const SizedBox(height: 14),
+              if (inTransit) ...[
+                FilledButton.icon(
+                  onPressed: reminderDue ? () => notifyBatchPaymentReminders(sheetContext, batch['id'] as int) : null,
+                  icon: const Icon(Icons.notifications_active_outlined),
+                  label: Text(reminderDue ? 'Remind customers of shipping cost' : remindAt == null ? 'Shipping reminder unavailable' : 'Reminder available ${MaterialLocalizations.of(sheetContext).formatMediumDate(remindAt)}'),
+                ),
+                const SizedBox(height: 6),
+                const Text('The 35-day reminder uses estimated shipping cost and groups matching phone numbers within this batch only.', style: TextStyle(color: Colors.grey, fontSize: 12)),
+              ],
+              if (arrived) ...[
+                FilledButton.icon(
+                  onPressed: () => notifyBatchCustomers(sheetContext, batch['id'] as int),
+                  icon: const Icon(Icons.chat_outlined),
+                  label: const Text('Notify customers of arrival'),
+                ),
+                const SizedBox(height: 6),
+                const Text('Arrival messages use the actual shipping cost calculated for this batch.', style: TextStyle(color: Colors.grey, fontSize: 12)),
+              ],
+              const Divider(height: 28),
+              Text('Sales in this batch (${assigned.length})', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+              const SizedBox(height: 8),
+              if (assigned.isEmpty) const Text('No sales are assigned to this batch.')
+              else ...assigned.map((raw) {
+                final sale = Map<String, dynamic>.from(raw as Map);
+                final settled = sale['shipping_payment_settled'] == true;
+                final cost = sale['actual_shipping_cost'];
+                return Card(child: ListTile(
+                  title: Text('${sale['order_id'] ?? sale['id']} • ${sale['customer_name'] ?? 'Customer'}'),
+                  subtitle: Text(arrived && cost != null
+                    ? 'Volume freight ₦${_money(sale['actual_shipping_volume_cost'])} + weight ₦${_money(sale['actual_shipping_weight_cost'])}'
+                      '${(sale['shipping_discount_amount'] as num? ?? 0) > 0 ? ' − shared-space discount ₦${_money(sale['shipping_discount_amount'])}' : ''}'
+                      ' = final ₦${_money(cost)} • ${settled ? 'Settled' : 'Pending'}'
+                    : '${sale['customer_phone'] ?? 'No phone'} • ${sale['customer_state'] ?? 'No state'}'),
+                  trailing: arrived && !settled
+                    ? TextButton(onPressed: () => settleFromBatch(sheetContext, sale['id'] as int), child: const Text('Settle'))
+                    : settled ? const Icon(Icons.check_circle, color: Colors.green) : null,
+                ));
+              }),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> arriveBatch(int id) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Mark batch as arrived?'),
+        content: const Text(
+          'This calculates the actual shipping cost for every sale in '
+          'this batch using this month\'s rate for the way it travelled '
+          '(Sea: CBM × the Sea rate. Air: volumetric kg × the Air rate), '
+          'plus each sale\'s weight × the packing rate. '
+          'An admin can undo an accidental arrival before any sale is settled.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Confirm arrival'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+
+    if (!await BiometricGuard.require(
+      context,
+      reason: 'Verify your identity before marking this shipment batch as arrived.',
+    )) return;
+
+    try {
+      if (kIsWeb) {
+        await widget.api.arriveBatch(id, {});
+      } else {
+        await widget.repo.queueBatchArrive(id);
+        await widget.repo.syncOnce();
+      }
+      await load();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Batch marked arrived — shipping costs calculated.',
+            ),
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(userFacingError(e))),
+        );
+      }
+    }
+  }
+
+  Future<void> undoArrival(int id) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Undo batch arrival?'),
+        content: const Text(
+          'This returns every sale in the batch to its travel milestone '
+          '(On sea or On air), clears the arrival shipping calculation and '
+          'puts the batch back In Transit. It is only allowed before any '
+          'sale in the batch has settled shipping or entered a delivery.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Undo arrival'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+
+    if (!await BiometricGuard.require(
+      context,
+      reason: 'Verify your identity before undoing a shipment arrival.',
+    )) return;
+
+    try {
+      await widget.api.undoBatchArrival(id);
+      await load();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Batch returned to In Transit.')),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(userFacingError(e))),
+        );
+      }
+    }
+  }
+
+  Future<void> notifyBatchPaymentReminders(BuildContext context, int batchId) async {
+    try {
+      final notices = await widget.api.batchPaymentReminders(batchId);
+      if (!context.mounted) return;
+      if (notices.isEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('No customers with a valid phone number are ready for a reminder.')),
+        );
+        return;
+      }
+      await showModalBottomSheet<void>(
+        context: context, isScrollControlled: true,
+        builder: (sheetContext) => SafeArea(
+          child: SizedBox(
+            height: MediaQuery.of(sheetContext).size.height * .72,
+            child: ListView(
+              padding: const EdgeInsets.all(16),
+              children: [
+                Text('Shipping cost reminders', style: Theme.of(sheetContext).textTheme.titleLarge),
+                const Text('One WhatsApp reminder per normalized customer phone number in this batch. Each message includes estimated shipping, outstanding product balance and the post-arrival payment deadline.'),
+                ...notices.map((raw) {
+                  final n = Map<String, dynamic>.from(raw as Map);
+                  return Card(child: ListTile(
+                    title: Text('${n['customer_name'] ?? 'Customer'}'),
+                    subtitle: Text(
+                      '${n['piece_count']} pieces • Product balance NGN ${n['product_outstanding']}'
+                      '${n['estimated_shipping_volume'] != null && n['estimated_shipping_weight'] != null ? ' • Volume freight NGN ${_money(n['estimated_shipping_volume'])} + weight NGN ${_money(n['estimated_shipping_weight'])}' : ''}'
+                      ' • Estimated shipping NGN ${_money(n['estimated_shipping'])}'
+                      '${(n['estimated_shipping_discount'] as num? ?? 0) > 0 ? ' • Possible shared-space reduction NGN ${_money(n['estimated_shipping_discount'])}' : ''}'
+                      ' • Demurrage NGN ${n['daily_demurrage']}/day from day 6',
+                    ),
+                    trailing: FilledButton(
+                      onPressed: () async {
+                        final url = '${n['whatsapp_url'] ?? ''}';
+                        if (url.isNotEmpty) await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
+                      },
+                      child: const Text('Remind'),
+                    ),
+                  ));
+                }),
+              ],
+            ),
+          ),
+        ),
+      );
+    } catch (e) {
+      if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(userFacingError(e))));
+    }
+  }
+
+  Future<void> notifyCustomer(
+    BuildContext sheetContext,
+    int saleId,
+  ) =>
+      openArrivalNotice(sheetContext, widget.api, saleId);
+
+  Future<void> notifyBatchCustomers(BuildContext context, int batchId) async {
+    try {
+      final notices = await widget.api.batchArrivalNotices(batchId);
+      if (!context.mounted) return;
+      if (notices.isEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('No unsettled customer shipping notices are ready for this batch.')),
+        );
+        return;
+      }
+      await showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        builder: (sheetContext) => SafeArea(
+          child: SizedBox(
+            height: MediaQuery.of(sheetContext).size.height * .7,
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+              children: [
+                Text('Notify customers', style: Theme.of(sheetContext).textTheme.titleLarge),
+                const SizedBox(height: 6),
+                const Text(
+                  'Sales sharing the same phone number are merged into one WhatsApp message. Each message uses the shipping cost already calculated when this batch arrived.',
+                  style: TextStyle(color: Colors.grey),
+                ),
+                const SizedBox(height: 12),
+                ...notices.map((raw) {
+                  final notice = Map<String, dynamic>.from(raw as Map);
+                  final count = notice['sale_count'] ?? 0;
+                  final total = notice['total_shipping'];
+                  return Card(
+                    child: ListTile(
+                      title: Text('${notice['customer_name'] ?? 'Customer'}'),
+                      subtitle: Text(
+                        '$count sale${count == 1 ? '' : 's'} • Shipping NGN ${total is num ? total.toStringAsFixed(2) : total}',
+                      ),
+                      trailing: FilledButton(
+                        onPressed: () async {
+                          final url = '${notice['whatsapp_url'] ?? ''}';
+                          if (url.isEmpty) return;
+                          final opened = await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
+                          if (!opened && sheetContext.mounted) {
+                            ScaffoldMessenger.of(sheetContext).showSnackBar(
+                              const SnackBar(content: Text('Could not open WhatsApp on this device.')),
+                            );
+                          }
+                        },
+                        child: const Text('Notify'),
+                      ),
+                    ),
+                  );
+                }),
+              ],
+            ),
+          ),
+        ),
+      );
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(userFacingError(e))));
+      }
+    }
+  }
+
+  Future<void> settleFromBatch(
+    BuildContext sheetContext,
+    int saleId,
+  ) async {
+    if (!await BiometricGuard.require(
+      sheetContext,
+      reason: 'Verify your identity before settling this shipping payment.',
+    )) return;
+
+    try {
+      if (kIsWeb) {
+        await widget.api.settleShipping(saleId, {});
+      } else {
+        await widget.repo.queueSettleShipping(saleId);
+        await widget.repo.syncOnce();
+      }
+      if (sheetContext.mounted) {
+        Navigator.pop(sheetContext);
+      }
+      await load();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Shipping settled — sale is now ready for delivery.',
+            ),
+          ),
+        );
+      }
+    } catch (e) {
+      if (sheetContext.mounted) {
+        ScaffoldMessenger.of(sheetContext).showSnackBar(
+          SnackBar(content: Text(userFacingError(e))),
+        );
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Shipment batches'),
+        actions: [
+          IconButton(
+            onPressed: create,
+            icon: const Icon(Icons.add),
+          ),
+        ],
+      ),
+      body: RefreshIndicator(
+        onRefresh: load,
+        child: busy
+            ? ListView(
+                children: const [
+                  SizedBox(height: 160),
+                  Center(child: BrandLoader()),
+                ],
+              )
+            : loadError != null
+                ? ListView(
+                    padding: const EdgeInsets.all(24),
+                    children: [
+                      const SizedBox(height: 100),
+                      const Icon(Icons.cloud_off_rounded, size: 42),
+                      const SizedBox(height: 12),
+                      const Center(child: Text('Shipment batches could not be loaded',
+                        style: TextStyle(fontWeight: FontWeight.w800))),
+                      const SizedBox(height: 8),
+                      Center(child: Text(loadError!, textAlign: TextAlign.center)),
+                      const SizedBox(height: 14),
+                      Center(child: FilledButton.icon(
+                        onPressed: load,
+                        icon: const Icon(Icons.refresh_rounded),
+                        label: const Text('Try again'),
+                      )),
+                    ],
+                  )
+                : rows.isEmpty
+            ? ListView(
+                children: const [
+                  SizedBox(height: 160),
+                  Center(
+                    child: Text('No shipment batches.'),
+                  ),
+                ],
+              )
+            : ListView.builder(
+                padding: const EdgeInsets.only(top: 8, bottom: 24),
+                itemCount: rows.length + 1,
+                itemBuilder: (_, index) {
+                  if (index == 0) {
+                    return Container(
+                      margin: const EdgeInsets.fromLTRB(12, 4, 12, 10),
+                      padding: const EdgeInsets.fromLTRB(18, 17, 18, 18),
+                      decoration: BoxDecoration(
+                        gradient: const LinearGradient(
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                          colors: [Color(0xFF073B2C), Color(0xFF087653)],
+                        ),
+                        borderRadius: BorderRadius.circular(22),
+                      ),
+                      child: Row(
+                        children: [
+                          const Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text('GLOBAL FULFILMENT',
+                                  style: TextStyle(color: Color(0xFFBCE8D5),
+                                    fontSize: 9, fontWeight: FontWeight.w900,
+                                    letterSpacing: 1.2)),
+                                SizedBox(height: 7),
+                                Text('Shipment control',
+                                  style: TextStyle(color: Colors.white,
+                                    fontSize: 22, fontWeight: FontWeight.w900,
+                                    letterSpacing: -.6)),
+                                SizedBox(height: 4),
+                                Text('Track departures, manifests and arrivals.',
+                                  style: TextStyle(color: Colors.white70, fontSize: 11)),
+                              ],
+                            ),
+                          ),
+                          const Icon(Icons.public_rounded,
+                            color: Color(0xFFFFA17B), size: 39),
+                        ],
+                      ),
+                    );
+                  }
+                  final batch =
+                      Map<String, dynamic>.from(
+                    rows[index - 1] as Map,
+                  );
+
+                  final saleCount =
+                      (batch['sale_ids'] as List?)
+                              ?.length ??
+                          0;
+
+                  final scheme = Theme.of(context).colorScheme;
+                  final isAir = batch['transport_mode'] == 'air' || batch['transport_mode'] == 'air_express';
+                  final status = '${batch['status'] ?? 'Unknown status'}';
+                  return Card(
+                    margin: const EdgeInsets.fromLTRB(12, 5, 12, 5),
+                    clipBehavior: Clip.antiAlias,
+                    child: InkWell(
+                      onTap: () => manageBatch(batch),
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(14, 13, 6, 13),
+                        child: Row(children: [
+                          Container(
+                            width: 46,
+                            height: 46,
+                            decoration: BoxDecoration(
+                              color: (isAir ? scheme.primary : scheme.secondary).withValues(alpha: .12),
+                              borderRadius: BorderRadius.circular(15),
+                            ),
+                            child: Icon(isAir ? Icons.flight_rounded : Icons.directions_boat_rounded,
+                              color: isAir ? scheme.primary : scheme.secondary, size: 23),
+                          ),
+                          const SizedBox(width: 13),
+                          Expanded(child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text('${batch['name'] ?? ''}', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14)),
+                              const SizedBox(height: 5),
+                              Wrap(spacing: 6, runSpacing: 5, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                                Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                  decoration: BoxDecoration(color: scheme.surfaceContainerHigh, borderRadius: BorderRadius.circular(20)),
+                                  child: Text(batch['transport_mode'] == 'air_express' ? 'EXPRESS AIR' : (isAir ? 'NORMAL AIR' : 'SEA'), style: TextStyle(fontSize: 9, fontWeight: FontWeight.w900, color: scheme.onSurfaceVariant)),
+                                ),
+                                Text(status, style: TextStyle(fontSize: 10, color: scheme.onSurfaceVariant, fontWeight: FontWeight.w600)),
+                                Text('• $saleCount sales', style: TextStyle(fontSize: 10, color: scheme.onSurfaceVariant)),
+                              ]),
+                            ],
+                          )),
+                          PopupMenuButton<String>(
+                        onSelected: (value) async {
+                          if (value == 'remind') {
+                            await notifyBatchPaymentReminders(context, batch['id'] as int);
+                          } else if (value == 'arrive' && widget.isAdmin) {
+                            await arriveBatch(batch['id'] as int);
+                          } else if (value == 'notify' && widget.isAdmin) {
+                            await notifyBatchCustomers(context, batch['id'] as int);
+                          } else if (value == 'undo' && widget.isAdmin) {
+                            await undoArrival(batch['id'] as int);
+                          }
+                        },
+                        itemBuilder: (_) => [
+                          if (batch['status'] == 'In Transit' && batch['created_at'] != null &&
+                              DateTime.now().difference(DateTime.tryParse('${batch['created_at']}') ?? DateTime.now()).inDays >= 35)
+                            const PopupMenuItem(value: 'remind', child: Text('Remind customers of shipping cost')),
+                          if (widget.isAdmin && batch['status'] == 'In Transit')
+                            const PopupMenuItem(value: 'arrive', child: Text('Mark arrived')),
+                          if (widget.isAdmin && batch['status'] == 'Arrived - Awaiting Shipping Payment')
+                            const PopupMenuItem(value: 'notify', child: Text('Notify customers on WhatsApp')),
+                          if (widget.isAdmin && batch['status'] == 'Arrived - Awaiting Shipping Payment')
+                            const PopupMenuItem(value: 'undo', child: Text('Undo arrival')),
+                        ],
+                      ),
+                    ]),
+                  ),
+                ),
+              );
+                },
+              ),
+      ),
+    );
+  }
+}
+
