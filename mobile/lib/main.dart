@@ -4421,19 +4421,42 @@ class _SaleDetailPageState extends State<SaleDetailPage> {
         title: Text(orderId),
         actions: [
           IconButton(
-            tooltip: 'Copy all sale details',
-            onPressed: () => _copySaleValue('sale details', _allSaleDetails(s)),
-            icon: const Icon(Icons.copy_all_rounded),
+            tooltip: 'Print receipt',
+            onPressed: printInvoice,
+            icon: const Icon(Icons.print_rounded),
           ),
           IconButton(
-            tooltip: 'Copy order ID',
-            onPressed: () => _copySaleValue('order ID', orderId),
-            icon: const Icon(Icons.copy_rounded),
-          ),
-          IconButton(
-            tooltip: 'Generate receipt',
+            tooltip: 'Share receipt',
             onPressed: shareInvoice,
-            icon: const Icon(Icons.receipt_long_outlined),
+            icon: const Icon(Icons.share_rounded),
+          ),
+          PopupMenuButton<String>(
+            tooltip: 'More sale actions',
+            onSelected: (action) {
+              if (action == 'copy_details') {
+                _copySaleValue('sale details', _allSaleDetails(s));
+              } else if (action == 'copy_order') {
+                _copySaleValue('order ID', orderId);
+              }
+            },
+            itemBuilder: (_) => const [
+              PopupMenuItem(
+                value: 'copy_details',
+                child: ListTile(
+                  dense: true,
+                  leading: Icon(Icons.copy_all_rounded),
+                  title: Text('Copy all sale details'),
+                ),
+              ),
+              PopupMenuItem(
+                value: 'copy_order',
+                child: ListTile(
+                  dense: true,
+                  leading: Icon(Icons.copy_rounded),
+                  title: Text('Copy order ID'),
+                ),
+              ),
+            ],
           ),
         ],
       ),
