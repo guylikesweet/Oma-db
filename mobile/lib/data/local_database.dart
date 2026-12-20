@@ -1,89 +1,348 @@
 import 'dart:convert';
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'dart:math';
+
+import 'package:flutter/foundation.dart'
+    show defaultTargetPlatform, kIsWeb, TargetPlatform;
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqflite_sqlcipher/sqflite.dart';
+
+import 'database_file_ops_stub.dart'
+    if (dart.library.io) 'database_file_ops_io.dart' as database_files;
 
 class LocalDatabase {
   LocalDatabase._();
   static final LocalDatabase instance = LocalDatabase._();
+  static const String _databaseKeyName = 'oma_local_database_key_v1';
+  static const FlutterSecureStorage _secureStorage = FlutterSecureStorage();
+
   Database? _db;
+
+  bool get _usesSqlCipher =>
+      !kIsWeb &&
+      (defaultTargetPlatform == TargetPlatform.android ||
+          defaultTargetPlatform == TargetPlatform.iOS ||
+          defaultTargetPlatform == TargetPlatform.macOS);
 
   Future<Database> get db async {
     if (_db != null) return _db!;
-    // On web, databaseFactory is set to databaseFactoryFfiWeb (see main.dart)
-    // before this is ever called. That factory stores data in IndexedDB, not
-    // a filesystem, so there is no real directory to resolve — a plain
-    // database name is all it needs.
-    final path = kIsWeb ? 'oma_mobile.db' : p.join(await getDatabasesPath(), 'oma_mobile.db');
-    _db = await openDatabase(
+    if (_usesSqlCipher) {
+      _db = await _openProtectedDatabase();
+    } else {
+      final path = kIsWeb
+          ? 'oma_mobile.db'
+          : p.join(await getDatabasesPath(), 'oma_mobile.db');
+      _db = await databaseFactory.openDatabase(
+        path,
+        options: OpenDatabaseOptions(
+          version: 12,
+          onCreate: _create,
+          onUpgrade: _upgrade,
+        ),
+      );
+    }
+    return _db!;
+  }
+
+  String _newDatabaseKey() {
+    final bytes = List<int>.generate(32, (_) => Random.secure().nextInt(256));
+    return base64Url.encode(bytes).replaceAll('=', '');
+  }
+
+  Future<Database> _openProtectedDatabase() async {
+    final directory = await getDatabasesPath();
+    final legacyPath = p.join(directory, 'oma_mobile.db');
+    final encryptedPath = p.join(directory, 'oma_mobile_encrypted.db');
+    final temporaryPath = '$encryptedPath.migrating';
+
+    var key = await _secureStorage.read(key: _databaseKeyName);
+    final hasKey = key != null && key.isNotEmpty;
+    final encryptedExists =
+        await database_files.databaseFileExists(encryptedPath);
+    final legacyExists =
+        await database_files.databaseFileExists(legacyPath);
+    final temporaryExists =
+        await database_files.databaseFileExists(temporaryPath);
+
+    if (encryptedExists) {
+      if (!hasKey) {
+        throw StateError(
+          'OmaSales local database key is missing. The encrypted business data '
+          'has been preserved; do not clear app storage or reinstall the app.',
+        );
+      }
+      final database = await _openEncrypted(encryptedPath, key!);
+      if (legacyExists) {
+        // A prior migration may have completed the encrypted rename but been
+        // interrupted before deleting the old plaintext database.
+        await database_files.deleteDatabaseFiles(legacyPath);
+      }
+      if (temporaryExists) {
+        await database_files.deleteDatabaseFiles(temporaryPath);
+      }
+      return database;
+    }
+
+    if (!hasKey && !legacyExists) {
+      if (temporaryExists) {
+        throw StateError(
+          'An interrupted encrypted database migration was found, but its '
+          'Keystore key is unavailable. The files were preserved for recovery.',
+        );
+      }
+      key = _newDatabaseKey();
+      await _secureStorage.write(key: _databaseKeyName, value: key);
+      return _openEncrypted(encryptedPath, key);
+    }
+
+    if (!hasKey && legacyExists) {
+      key = _newDatabaseKey();
+      await _secureStorage.write(key: _databaseKeyName, value: key);
+    }
+
+    if (legacyExists) {
+      await _migratePlaintextDatabase(
+        legacyPath: legacyPath,
+        encryptedPath: encryptedPath,
+        temporaryPath: temporaryPath,
+        key: key!,
+      );
+      return _openEncrypted(encryptedPath, key);
+    }
+
+    if (temporaryExists && hasKey) {
+      // Recovery for a process interruption after export but before the
+      // atomic rename. Validate the complete temporary database first.
+      await _verifyEncryptedDatabase(temporaryPath, key!);
+      await database_files.renameDatabaseFile(
+        temporaryPath,
+        encryptedPath,
+      );
+      return _openEncrypted(encryptedPath, key);
+    }
+
+    throw StateError(
+      'OmaSales has a saved local database key but no database file. '
+      'The app will not create an empty database over potentially recoverable '
+      'business data.',
+    );
+  }
+
+  Future<Database> _openEncrypted(String path, String key) {
+    return openDatabase(
       path,
+      password: key,
       version: 12,
-      onCreate: (database, version) => _create(database),
-      onUpgrade: (database, oldVersion, newVersion) async {
-        if (oldVersion < 2) {
-          await database.execute('ALTER TABLE products ADD COLUMN cost TEXT');
-          await database.execute('ALTER TABLE sales ADD COLUMN notes TEXT');
-        }
-        if (oldVersion < 3) {
-          await database.execute("ALTER TABLE sales ADD COLUMN local_only INTEGER NOT NULL DEFAULT 0");
-          await database.execute("ALTER TABLE sales ADD COLUMN sync_error TEXT");
-          await database.execute("ALTER TABLE sync_queue ADD COLUMN local_sale_id INTEGER");
-        }
-        if (oldVersion < 4) {
-          await database.execute('''CREATE TABLE IF NOT EXISTS batches (id INTEGER PRIMARY KEY, name TEXT, status TEXT, departed_at TEXT, arrived_at TEXT, notes TEXT, created_at TEXT)''');
-          await database.execute('''CREATE TABLE IF NOT EXISTS deliveries (id INTEGER PRIMARY KEY, method TEXT, status TEXT, is_consolidated INTEGER DEFAULT 0, consolidation_type TEXT, delivery_address TEXT, notes TEXT, created_at TEXT, shipped_at TEXT, delivered_at TEXT, package_weight_kg TEXT, package_dimensions TEXT, remarks TEXT, sale_ids_json TEXT)''');
-          await database.execute('''CREATE TABLE IF NOT EXISTS shipping (id INTEGER PRIMARY KEY, sale_id INTEGER, courier TEXT, tracking_number TEXT, chargeable_weight_kg TEXT, total_cbm TEXT, shipping_status TEXT, shipped_at TEXT, delivered_at TEXT, notes TEXT)''');
-        }
-        if (oldVersion < 5) {
-          await database.execute("ALTER TABLE sync_queue ADD COLUMN depends_on_operation_id TEXT");
-          await database.execute("ALTER TABLE sync_queue ADD COLUMN next_attempt_at TEXT");
-          await database.execute("ALTER TABLE sync_queue ADD COLUMN response_json TEXT");
-        }
-        if (oldVersion < 10) {
-          await database.execute('ALTER TABLE sale_items ADD COLUMN shared_space_eligible INTEGER NOT NULL DEFAULT 0');
-          await database.execute('ALTER TABLE sale_items ADD COLUMN shared_space_discount_percent TEXT');
-          await database.execute('ALTER TABLE sale_items ADD COLUMN shipping_cost_before_discount TEXT');
-          await database.execute('ALTER TABLE sale_items ADD COLUMN shipping_discount_amount TEXT');
-          await database.execute('ALTER TABLE sale_items ADD COLUMN actual_shipping_cost TEXT');
-        }
-        if (oldVersion < 11) {
-          for (final statement in [
-            'ALTER TABLE batches ADD COLUMN transport_mode TEXT',
-            'ALTER TABLE batches ADD COLUMN payment_settled_at TEXT',
-            'ALTER TABLE batches ADD COLUMN sale_ids_json TEXT',
-            'ALTER TABLE batches ADD COLUMN raw_json TEXT',
-            'ALTER TABLE deliveries ADD COLUMN returned_at TEXT',
-            'ALTER TABLE deliveries ADD COLUMN courier_name TEXT',
-            'ALTER TABLE deliveries ADD COLUMN courier_phone TEXT',
-            'ALTER TABLE deliveries ADD COLUMN recipient_name TEXT',
-            'ALTER TABLE deliveries ADD COLUMN proof_reference TEXT',
-            'ALTER TABLE deliveries ADD COLUMN failure_reason TEXT',
-            'ALTER TABLE deliveries ADD COLUMN raw_json TEXT',
-          ]) {
-            try { await database.execute(statement); } catch (_) {}
+      onCreate: _create,
+      onUpgrade: _upgrade,
+    );
+  }
+
+  Future<void> _migratePlaintextDatabase({
+    required String legacyPath,
+    required String encryptedPath,
+    required String temporaryPath,
+    required String key,
+  }) async {
+    if (await database_files.databaseFileExists(temporaryPath)) {
+      await database_files.deleteDatabaseFiles(temporaryPath);
+    }
+
+    Database? source;
+    try {
+      // Opening the old database without a password preserves the existing
+      // SQLite file. Its schema upgrades run transactionally before export.
+      source = await openDatabase(
+        legacyPath,
+        version: 12,
+        onCreate: _create,
+        onUpgrade: _upgrade,
+      );
+      final sourceCounts = await _tableCounts(source);
+
+      await source.execute(
+        'ATTACH DATABASE ? AS encrypted KEY ?',
+        [temporaryPath, key],
+      );
+      await source.rawQuery("SELECT sqlcipher_export('encrypted')");
+      await source.execute('PRAGMA encrypted.user_version = 12');
+      await source.execute('DETACH DATABASE encrypted');
+      await source.close();
+      source = null;
+
+      await _verifyEncryptedDatabase(
+        temporaryPath,
+        key,
+        expectedCounts: sourceCounts,
+      );
+
+      // Both files are in the same private database directory, so this rename
+      // is atomic on the supported mobile filesystems.
+      await database_files.renameDatabaseFile(
+        temporaryPath,
+        encryptedPath,
+      );
+
+      // Never remove the only copy until the encrypted export has passed
+      // integrity and row-count checks and has been atomically promoted.
+      await database_files.deleteDatabaseFiles(legacyPath);
+    } catch (_) {
+      try {
+        await source?.close();
+      } catch (_) {}
+      try {
+        await database_files.deleteDatabaseFiles(temporaryPath);
+      } catch (_) {}
+      rethrow;
+    }
+  }
+
+  Future<Map<String, int>> _tableCounts(Database database) async {
+    const tables = [
+      'products',
+      'sales',
+      'sale_items',
+      'sync_queue',
+      'sync_meta',
+      'batches',
+      'deliveries',
+      'shipping',
+    ];
+    final counts = <String, int>{};
+    for (final table in tables) {
+      final rows = await database.rawQuery(
+        'SELECT COUNT(*) AS row_count FROM $table',
+      );
+      counts[table] = (rows.first['row_count'] as num).toInt();
+    }
+    return counts;
+  }
+
+  Future<void> _verifyEncryptedDatabase(
+    String path,
+    String key, {
+    Map<String, int>? expectedCounts,
+  }) async {
+    final database = await openDatabase(path, password: key);
+    try {
+      final cipher = await database.rawQuery('PRAGMA cipher_version');
+      if (cipher.isEmpty ||
+          cipher.first.values.first.toString().trim().isEmpty) {
+        throw StateError('SQLCipher did not report an active cipher.');
+      }
+
+      final integrity = await database.rawQuery('PRAGMA integrity_check');
+      if (integrity.isEmpty ||
+          integrity.first.values.first.toString().toLowerCase() != 'ok') {
+        throw StateError('Encrypted local database integrity check failed.');
+      }
+
+      final version = await database.rawQuery('PRAGMA user_version');
+      final userVersion = (version.first.values.first as num).toInt();
+      if (userVersion != 12) {
+        throw StateError('Encrypted local database schema version is invalid.');
+      }
+
+      if (expectedCounts != null) {
+        final actualCounts = await _tableCounts(database);
+        for (final entry in expectedCounts.entries) {
+          if (actualCounts[entry.key] != entry.value) {
+            throw StateError(
+              'Encrypted local database verification failed for '
+              '${entry.key}; original data has been retained.',
+            );
           }
         }
-        if (oldVersion < 7) {
-          await database.execute("ALTER TABLE products ADD COLUMN supplier_cost TEXT");
-          await database.execute("ALTER TABLE products ADD COLUMN inbound_shipping_cost TEXT");
-          await database.execute("ALTER TABLE products ADD COLUMN markup_percent TEXT");
-          await database.execute("ALTER TABLE products ADD COLUMN selling_price TEXT");
-        }
-        if (oldVersion < 6) {
-          await database.execute("ALTER TABLE sales ADD COLUMN sale_type TEXT NOT NULL DEFAULT 'preorder'");
-        }
-        if (oldVersion < 8) {
-          await _createPerformanceIndexes(database);
-        }
-        if (oldVersion < 9) {
-          await database.execute("ALTER TABLE products ADD COLUMN has_image INTEGER NOT NULL DEFAULT 0");
-        }
-        if (oldVersion < 12) {
-          await _createPerformanceIndexes(database);
-        }
-      },
-    );
-    return _db!;
+      }
+    } finally {
+      await database.close();
+    }
+  }
+
+  Future<void> _upgrade(
+    Database database,
+    int oldVersion,
+    int newVersion,
+  ) async {
+    if (oldVersion < 2) {
+      await database.execute('ALTER TABLE products ADD COLUMN cost TEXT');
+      await database.execute('ALTER TABLE sales ADD COLUMN notes TEXT');
+    }
+    if (oldVersion < 3) {
+      await database.execute(
+        "ALTER TABLE sales ADD COLUMN local_only INTEGER NOT NULL DEFAULT 0",
+      );
+      await database.execute("ALTER TABLE sales ADD COLUMN sync_error TEXT");
+      await database.execute(
+        "ALTER TABLE sync_queue ADD COLUMN local_sale_id INTEGER",
+      );
+    }
+    if (oldVersion < 4) {
+      await database.execute(
+        '''CREATE TABLE IF NOT EXISTS batches (id INTEGER PRIMARY KEY, name TEXT, status TEXT, departed_at TEXT, arrived_at TEXT, notes TEXT, created_at TEXT)''',
+      );
+      await database.execute(
+        '''CREATE TABLE IF NOT EXISTS deliveries (id INTEGER PRIMARY KEY, method TEXT, status TEXT, is_consolidated INTEGER DEFAULT 0, consolidation_type TEXT, delivery_address TEXT, notes TEXT, created_at TEXT, shipped_at TEXT, delivered_at TEXT, package_weight_kg TEXT, package_dimensions TEXT, remarks TEXT, sale_ids_json TEXT)''',
+      );
+      await database.execute(
+        '''CREATE TABLE IF NOT EXISTS shipping (id INTEGER PRIMARY KEY, sale_id INTEGER, courier TEXT, tracking_number TEXT, chargeable_weight_kg TEXT, total_cbm TEXT, shipping_status TEXT, shipped_at TEXT, delivered_at TEXT, notes TEXT)''',
+      );
+    }
+    if (oldVersion < 5) {
+      await database.execute(
+        "ALTER TABLE sync_queue ADD COLUMN depends_on_operation_id TEXT",
+      );
+      await database.execute(
+        "ALTER TABLE sync_queue ADD COLUMN next_attempt_at TEXT",
+      );
+      await database.execute(
+        "ALTER TABLE sync_queue ADD COLUMN response_json TEXT",
+      );
+    }
+    if (oldVersion < 10) {
+      await database.execute(
+        'ALTER TABLE sale_items ADD COLUMN shared_space_eligible INTEGER NOT NULL DEFAULT 0',
+      );
+      await database.execute(
+        'ALTER TABLE sale_items ADD COLUMN shared_space_discount_percent TEXT',
+      );
+      await database.execute(
+        'ALTER TABLE sale_items ADD COLUMN shipping_cost_before_discount TEXT',
+      );
+      await database.execute(
+        'ALTER TABLE sale_items ADD COLUMN shipping_discount_amount TEXT',
+      );
+      await database.execute(
+        'ALTER TABLE sale_items ADD COLUMN actual_shipping_cost TEXT',
+      );
+    }
+    if (oldVersion < 11) {
+      for (final statement in [
+        'ALTER TABLE batches ADD COLUMN transport_mode TEXT',
+        'ALTER TABLE batches ADD COLUMN payment_settled_at TEXT',
+        'ALTER TABLE batches ADD COLUMN sale_ids_json TEXT',
+        'ALTER TABLE batches ADD COLUMN raw_json TEXT',
+        'ALTER TABLE deliveries ADD COLUMN returned_at TEXT',
+        'ALTER TABLE deliveries ADD COLUMN courier_name TEXT',
+        'ALTER TABLE deliveries ADD COLUMN courier_phone TEXT',
+        'ALTER TABLE deliveries ADD COLUMN recipient_name TEXT',
+        'ALTER TABLE deliveries ADD COLUMN proof_reference TEXT',
+        'ALTER TABLE deliveries ADD COLUMN failure_reason TEXT',
+        'ALTER TABLE deliveries ADD COLUMN raw_json TEXT',
+      ]) {
+        try {
+          await database.execute(statement);
+        } catch (_) {}
+      }
+    }
+    if (oldVersion < 9) {
+      await database.execute(
+        "ALTER TABLE products ADD COLUMN has_image INTEGER NOT NULL DEFAULT 0",
+      );
+    }
+    if (oldVersion < 12) {
+      await _createPerformanceIndexes(database);
+    }
   }
 
   Future<void> _create(Database database) async {
