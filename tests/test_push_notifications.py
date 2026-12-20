@@ -2,6 +2,7 @@ import hashlib
 from datetime import datetime, timedelta
 
 import pytest
+from sqlalchemy import text
 
 from app import create_app, db
 from app.models import NotificationOutbox, PushDevice, User
