@@ -134,9 +134,10 @@ def test_period_generation_is_idempotent_and_disbursement_is_one_time():
         }
         # Once any bucket is sent, the remaining balances stay tied to the same snapshot.
         sale.profit = Decimal("999")
-        frozen = prepare_period("2026-12")
+        next_month = prepare_period("2027-01")
         db.session.commit()
-        assert period_summary(frozen)["totals"]["eligible_profit"] == 200.0
+        assert period_summary(period)["totals"]["eligible_profit"] == 200.0
+        assert period_summary(next_month)["allocations"] == []
 
         with pytest.raises(ProfitAllocationError, match="already been dispensed"):
             record_period_disbursement("2026-12", "owner_salary", owner_details, admin)
