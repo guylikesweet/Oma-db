@@ -46,8 +46,8 @@ class UserIdentityBadge extends StatelessWidget {
           borderRadius: BorderRadius.circular(999),
           border: Border.all(
             color: isAdmin
-                ? adminBadgeBackground.withOpacity(.9)
-                : staffBadgeForeground.withOpacity(.18),
+                ? adminBadgeBackground.withValues(alpha: .9)
+                : staffBadgeForeground.withValues(alpha: .18),
           ),
         ),
         child: Text(
