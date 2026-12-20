@@ -66,7 +66,7 @@ test("administrator-only views have no WCAG A/AA accessibility violations", asyn
   test.setTimeout(120_000);
   await mockApi(page, { id: 1, username: "owner", role: "admin", is_admin: true, is_primary_admin: true });
   await signIn(page);
-  for (const tab of ["Annie assistant", "Staff", "Audit log"]) {
+  for (const tab of ["Annie assistant", "Profit allocations", "Staff", "Audit log"]) {
     await page.getByRole("button", { name: new RegExp(tab + "$") }).click();
     await expect(page.locator(".welcome h1")).toBeVisible();
     const results = await new AxeBuilder({ page })
