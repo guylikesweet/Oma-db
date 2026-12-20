@@ -560,6 +560,29 @@ class SyncRepository {
 
     final db = await local.db;
 
+    // Operations rejected only because the bearer session expired are held
+    // safely until a fresh authenticated session is available. Do not retry
+    // them in a tight background loop with a known-invalid token.
+    final authBlocked = await db.query(
+      'sync_queue',
+      columns: ['local_id'],
+      where: "status = 'auth_required'",
+      limit: 1,
+    );
+    if (authBlocked.isNotEmpty) {
+      await api.me();
+      await db.update(
+        'sync_queue',
+        {
+          'status': 'retry',
+          'last_error': null,
+          'next_attempt_at': null,
+          'updated_at': DateTime.now().toUtc().toIso8601String(),
+        },
+        where: "status = 'auth_required'",
+      );
+    }
+
     final now = DateTime.now().toUtc();
 
     final rows = await db.query(
@@ -751,29 +774,25 @@ class SyncRepository {
 
         final errorText = e.toString();
 
+        final authenticationRequired = SyncPolicy.isAuthenticationError(e);
         final permanent = SyncPolicy.isPermanentError(e);
         final delay = SyncPolicy.retryDelay(attempts).inSeconds;
 
         await db.update(
           'sync_queue',
           {
-            'status':
-                permanent ? 'failed' : 'retry',
+            'status': authenticationRequired
+                ? 'auth_required'
+                : permanent ? 'failed' : 'retry',
             'attempts': attempts,
             'last_error': errorText,
-            'next_attempt_at':
-                DateTime.now()
+            'next_attempt_at': authenticationRequired
+                ? null
+                : DateTime.now()
                     .toUtc()
-                    .add(
-                      Duration(
-                        seconds: delay,
-                      ),
-                    )
+                    .add(Duration(seconds: delay))
                     .toIso8601String(),
-            'updated_at':
-                DateTime.now()
-                    .toUtc()
-                    .toIso8601String(),
+            'updated_at': DateTime.now().toUtc().toIso8601String(),
           },
           where: 'operation_id = ?',
           whereArgs: [op],
