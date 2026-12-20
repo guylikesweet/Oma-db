@@ -2641,6 +2641,9 @@ def mobile_update_user(user_id):
             # Password, role, and account-state changes invalidate every
             # previously issued device session for the affected account.
             _revoke_user_api_sessions(u.id)
+        if role_changed:
+            u.api_token = None
+            u.api_last_activity_at = None
         record_audit(
             "user.update",
             target_type="user",
