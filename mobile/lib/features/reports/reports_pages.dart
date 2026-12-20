@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../brand_loader.dart';
 
 import '../../data/api_client.dart';
+import '../../core/network_errors.dart';
 
 class ReportsPage extends StatelessWidget {
   const ReportsPage({super.key, required this.api});
@@ -137,6 +138,10 @@ class _ReportPageState extends State<ReportPage> {
     return widget.load();
   }
 
+  void _reload() {
+    setState(() => future = _fetch());
+  }
+
   Future<void> pick() async {
     final now = DateTime.now();
     final picked = await showDateRangePicker(
@@ -163,7 +168,16 @@ class _ReportPageState extends State<ReportPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: Text(widget.title)),
+      appBar: AppBar(
+        title: Text(widget.title),
+        actions: [
+          IconButton(
+            tooltip: 'Refresh report',
+            onPressed: _reload,
+            icon: const Icon(Icons.refresh_rounded),
+          ),
+        ],
+      ),
       body: Column(
         children: [
           Container(
@@ -223,8 +237,42 @@ class _ReportPageState extends State<ReportPage> {
                 if (snapshot.hasError) {
                   return Center(
                     child: Padding(
-                      padding: const EdgeInsets.all(16),
-                      child: Text('${snapshot.error}'),
+                      padding: const EdgeInsets.all(20),
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 440),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.cloud_off_rounded,
+                              size: 38,
+                              color: Theme.of(context).colorScheme.error,
+                            ),
+                            const SizedBox(height: 12),
+                            const Text(
+                              'Report could not be loaded',
+                              style: TextStyle(
+                                fontWeight: FontWeight.w900,
+                                fontSize: 16,
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            Text(
+                              userFacingError(snapshot.error!),
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                color: Theme.of(context).colorScheme.onSurfaceVariant,
+                              ),
+                            ),
+                            const SizedBox(height: 14),
+                            OutlinedButton.icon(
+                              onPressed: _reload,
+                              icon: const Icon(Icons.refresh_rounded),
+                              label: const Text('Try again'),
+                            ),
+                          ],
+                        ),
+                      ),
                     ),
                   );
                 }
