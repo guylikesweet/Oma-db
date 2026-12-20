@@ -32,6 +32,7 @@ class _ProductsPageState extends State<ProductsPage> {
   final search = TextEditingController();
   String q = '';
   Future<List<Map<String, dynamic>>>? _catalogueFuture;
+  late Future<List<Map<String, dynamic>>> _productsFuture;
 
   @override
   void initState() {
@@ -39,9 +40,13 @@ class _ProductsPageState extends State<ProductsPage> {
     // Refresh photo flags and product details directly from the live API.
     // Photo uploads do not necessarily create a stock/catalogue sync event.
     _catalogueFuture = _fetchCatalogue();
+    _productsFuture = _load();
     widget.repo.syncOnce().then((_) {
       if (!mounted) return;
-      setState(() => _catalogueFuture = _fetchCatalogue());
+      setState(() {
+        _catalogueFuture = _fetchCatalogue();
+        _productsFuture = _load();
+      });
     }).catchError((_) {
       // The direct catalogue fetch and local cache remain available offline.
     });
@@ -122,7 +127,10 @@ class _ProductsPageState extends State<ProductsPage> {
                 const SizedBox(height: 14),
                 TextField(
                   controller: search,
-                  onChanged: (v) => setState(() => q = v.trim()),
+                  onChanged: (v) => setState(() {
+                    q = v.trim();
+                    _productsFuture = _load();
+                  }),
                   decoration: InputDecoration(
                     prefixIcon: const Icon(Icons.search_rounded),
                     hintText: 'Search name or SKU',
@@ -141,8 +149,36 @@ class _ProductsPageState extends State<ProductsPage> {
           ),
           Expanded(
             child: FutureBuilder<List<Map<String, dynamic>>>(
-              future: _load(),
+              future: _productsFuture,
               builder: (_, s) {
+                if (s.hasError) {
+                  return Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(22),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.cloud_off_rounded, size: 38,
+                            color: Theme.of(context).colorScheme.error),
+                          const SizedBox(height: 10),
+                          const Text('Products could not be loaded',
+                            style: TextStyle(fontWeight: FontWeight.w900)),
+                          const SizedBox(height: 6),
+                          Text(userFacingError(s.error!), textAlign: TextAlign.center),
+                          const SizedBox(height: 12),
+                          OutlinedButton.icon(
+                            onPressed: () => setState(() {
+                              _catalogueFuture = _fetchCatalogue();
+                              _productsFuture = _load();
+                            }),
+                            icon: const Icon(Icons.refresh_rounded),
+                            label: const Text('Try again'),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                }
                 if (!s.hasData) {
                   return const Center(child: BrandLoader());
                 }
@@ -167,8 +203,15 @@ class _ProductsPageState extends State<ProductsPage> {
                     await widget.repo.syncOnce().catchError((_) => SyncResult(
                       completed: 0, downloaded: 0, cursor: 0));
                     if (!mounted) return;
-                    setState(() => _catalogueFuture = _fetchCatalogue());
-                    await _catalogueFuture;
+                    setState(() {
+                      _catalogueFuture = _fetchCatalogue();
+                      _productsFuture = _load();
+                    });
+                    try {
+                      await _productsFuture;
+                    } catch (_) {
+                      // FutureBuilder displays the retryable error state.
+                    }
                   },
                   child: ListView.builder(
                     padding: const EdgeInsets.fromLTRB(14, 0, 14, 24),
@@ -303,7 +346,10 @@ class _ProductsPageState extends State<ProductsPage> {
     );
 
     if (result == true && mounted) {
-      setState(() => _catalogueFuture = _fetchCatalogue());
+      setState(() {
+        _catalogueFuture = _fetchCatalogue();
+        _productsFuture = _load();
+      });
     }
   }
 }
