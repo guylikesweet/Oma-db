@@ -8,6 +8,7 @@ import '../../data/app_session.dart';
 import '../../data/local_database.dart';
 import '../../data/sync_repository.dart';
 import '../../invoice_actions.dart';
+import 'arrival_notice.dart';
 import '../../journey_widgets.dart';
 import '../../new_sale_page.dart';
 import '../../widgets/feature_hero.dart';

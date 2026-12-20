@@ -25,6 +25,7 @@ import 'services/annie_local_ai.dart';
 import 'profit_allocations_page.dart';
 import 'widgets/feature_hero.dart';
 import 'features/sales/sales_management_page.dart';
+import 'features/sales/arrival_notice.dart';
 
 class WebsiteFeaturesPage extends StatefulWidget {
   const WebsiteFeaturesPage({
@@ -1244,40 +1245,6 @@ class _ProductThumb extends StatelessWidget {
 /// pre-filled with the "your goods have arrived" message. The message is
 /// built on the server from the sale and the bank details in Settings, so
 /// an account change never needs an app update.
-Future<void> openArrivalNotice(
-  BuildContext context,
-  ApiClient api,
-  int saleId,
-) async {
-  void say(String text) {
-    if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(text)),
-      );
-    }
-  }
-
-  try {
-    final notice = await api.arrivalNotice(saleId);
-    final url = '${notice['whatsapp_url'] ?? ''}';
-
-    if (url.isEmpty) {
-      throw Exception('No WhatsApp link was returned.');
-    }
-
-    final opened = await launchUrl(
-      Uri.parse(url),
-      mode: LaunchMode.externalApplication,
-    );
-
-    if (!opened) {
-      say('Could not open WhatsApp on this device.');
-    }
-  } catch (e) {
-    say(userFacingError(e));
-  }
-}
-
 class FulfilmentCentrePage extends StatefulWidget {
   const FulfilmentCentrePage({
     super.key, required this.api, required this.repo, this.isAdmin = false,
