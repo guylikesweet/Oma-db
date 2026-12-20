@@ -1497,6 +1497,84 @@ def test_push_notification():
         }), 503
 
 
+@api_bp.route("/v1/notifications", methods=("GET",))
+@require_api_token
+def mobile_notifications():
+    """Return the signed-in user's durable notification inbox."""
+    limit = min(max(request.args.get("limit", 40, type=int) or 40, 1), 100)
+    before_id = request.args.get("before_id", type=int)
+    base_query = NotificationOutbox.query.filter_by(
+        target_user_id=g.api_user.id,
+    )
+    unread_count = base_query.filter(
+        NotificationOutbox.read_at.is_(None),
+    ).count()
+    query = base_query
+    if before_id:
+        query = query.filter(NotificationOutbox.id < before_id)
+    rows = (
+        query.order_by(NotificationOutbox.id.desc())
+        .limit(limit + 1)
+        .all()
+    )
+    has_more = len(rows) > limit
+    rows = rows[:limit]
+    return jsonify({
+        "items": [
+            {
+                "id": row.id,
+                "event_type": row.event_type,
+                "title": row.title,
+                "body": row.body,
+                "data": row.data_json or {},
+                "status": row.status,
+                "created_at": row.created_at.isoformat() if row.created_at else None,
+                "sent_at": row.sent_at.isoformat() if row.sent_at else None,
+                "read_at": row.read_at.isoformat() if row.read_at else None,
+                "is_read": row.read_at is not None,
+            }
+            for row in rows
+        ],
+        "unread_count": unread_count,
+        "next_cursor": rows[-1].id if has_more and rows else None,
+    })
+
+
+@api_bp.route("/v1/notifications/<int:notification_id>/read", methods=("POST",))
+@require_api_token
+def mark_notification_read(notification_id):
+    """Mark one inbox item read, scoped strictly to the current account."""
+    row = NotificationOutbox.query.filter_by(
+        id=notification_id,
+        target_user_id=g.api_user.id,
+    ).first_or_404()
+    if row.read_at is None:
+        row.read_at = datetime.utcnow()
+        db.session.commit()
+    return jsonify({
+        "id": row.id,
+        "read_at": row.read_at.isoformat(),
+        "is_read": True,
+    })
+
+
+@api_bp.route("/v1/notifications/read-all", methods=("POST",))
+@require_api_token
+def mark_all_notifications_read():
+    """Idempotently mark all of the current user's inbox items as read."""
+    now = datetime.utcnow()
+    updated = NotificationOutbox.query.filter_by(
+        target_user_id=g.api_user.id,
+    ).filter(
+        NotificationOutbox.read_at.is_(None),
+    ).update(
+        {NotificationOutbox.read_at: now},
+        synchronize_session=False,
+    )
+    db.session.commit()
+    return jsonify({"updated": updated, "is_read": True})
+
+
 @api_bp.route("/v1/notifications/diagnostic", methods=("GET",))
 @require_api_token
 def push_notification_diagnostic():

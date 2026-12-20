@@ -568,6 +568,10 @@ class PushDevice(db.Model):
 
 class NotificationOutbox(db.Model):
     __tablename__ = "notification_outbox"
+    __table_args__ = (
+        db.Index("ix_notification_outbox_user_id_id", "target_user_id", "id"),
+        db.Index("ix_notification_outbox_user_read_id", "target_user_id", "read_at", "id"),
+    )
 
     id = db.Column(db.Integer, primary_key=True)
     event_type = db.Column(db.String(80), nullable=False)
@@ -580,6 +584,7 @@ class NotificationOutbox(db.Model):
     last_error = db.Column(db.Text)
     sent_at = db.Column(db.DateTime)
     created_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
+    read_at = db.Column(db.DateTime, nullable=True)
 
     target_user = db.relationship("User", backref=db.backref("notification_outbox", lazy=True))
 
