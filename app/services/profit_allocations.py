@@ -22,6 +22,14 @@ def _money(value):
     return Decimal(str(value or 0)).quantize(CENT, rounding=ROUND_HALF_UP)
 
 
+def _split_profit(profit):
+    profit = _money(profit)
+    owner = _money(profit * Decimal("0.50"))
+    growth = _money(profit * Decimal("0.30"))
+    tax = profit - owner - growth
+    return owner, growth, tax
+
+
 def _completion_date(sale):
     active = [p for p in sale.payments if not p.voided_at]
     if sale.payments:
@@ -127,9 +135,7 @@ def prepare_period(period_key):
         if completed < start or completed > end or sale.id in elsewhere:
             continue
         eligible_ids.add(sale.id)
-        owner = _money(profit * Decimal("0.50"))
-        growth = _money(profit * Decimal("0.30"))
-        tax = profit - owner - growth
+        owner, growth, tax = _split_profit(profit)
         row = period_rows.get(sale.id)
         if row is None:
             row = ProfitAllocation(period_id=period.id, sale_id=sale.id)
