@@ -477,6 +477,8 @@ class ProfitAllocation(db.Model):
     owner_salary = db.Column(db.Numeric(12, 2), nullable=False)
     business_growth = db.Column(db.Numeric(12, 2), nullable=False)
     tax_emergency = db.Column(db.Numeric(12, 2), nullable=False)
+    status = db.Column(db.String(20), nullable=False, default="outstanding", server_default="outstanding")
+    dispensed_at = db.Column(db.DateTime, nullable=True)
     created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow, server_default=db.func.now())
 
     sale = db.relationship("Sale", lazy="joined")
