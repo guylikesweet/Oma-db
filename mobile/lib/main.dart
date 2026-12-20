@@ -31,11 +31,9 @@ Future<void> _initializeOma() async {
     // The browser uses the IndexedDB-backed SQLite factory. Android uses the
     // SQLCipher factory below; both expose the same sqflite_common API.
     databaseFactory = databaseFactoryFfiWeb;
-  } else if (defaultTargetPlatform == TargetPlatform.android ||
-      defaultTargetPlatform == TargetPlatform.iOS ||
-      defaultTargetPlatform == TargetPlatform.macOS) {
-    // SQLCipher's factory also supplies the compatible SQLite API on Apple
-    // platforms; Android additionally opens the database with a Keystore key.
+  } else if (defaultTargetPlatform == TargetPlatform.android) {
+    // Android opens the local database through SQLCipher; its key is held by
+    // Android Keystore via flutter_secure_storage.
     databaseFactory = sqlcipher.databaseFactory;
   }
 
