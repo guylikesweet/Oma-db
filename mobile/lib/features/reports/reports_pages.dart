@@ -321,7 +321,9 @@ class _ProductInsightsPageState extends State<ProductInsightsPage> {
                         ...topProducts.take(12).map((product) {
                           final value = product['ordered_value'] as double;
                           final maximum = (topProducts.first['ordered_value'] as double);
-                          final ratio = maximum <= 0 ? 0.0 : (value / maximum).clamp(0.0, 1.0);
+                          final ratio = maximum <= 0
+                              ? 0.0
+                              : (value / maximum).clamp(0.0, 1.0).toDouble();
                           return Card(
                             margin: const EdgeInsets.only(bottom: 9),
                             child: Padding(
