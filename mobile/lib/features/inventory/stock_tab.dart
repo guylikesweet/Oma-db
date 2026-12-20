@@ -26,6 +26,32 @@ class StockPage extends StatefulWidget {
 
 class _StockPageState extends State<StockPage> {
   int? selected;
+  late Future<List<Map<String, dynamic>>> _stockFuture;
+
+  @override
+  void initState() {
+    super.initState();
+    _stockFuture = _loadStock();
+  }
+
+  @override
+  void didUpdateWidget(covariant StockPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.refreshKey != widget.refreshKey) {
+      _refreshStock();
+    }
+  }
+
+  Future<List<Map<String, dynamic>>> _loadStock() async {
+    final db = await widget.local.db;
+    final rows = await db.query('products', orderBy: 'stock ASC, name ASC');
+    return rows.map((row) => Map<String, dynamic>.from(row)).toList();
+  }
+
+  void _refreshStock() {
+    if (!mounted) return;
+    setState(() => _stockFuture = _loadStock());
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -42,8 +68,7 @@ class _StockPageState extends State<StockPage> {
         ],
       ),
       body: FutureBuilder<List<Map<String, dynamic>>>(
-        future: widget.local.db.then((db) => db.query(
-          'products', orderBy: 'stock ASC, name ASC')),
+        future: _stockFuture,
         builder: (_, s) {
           if (s.hasError) {
             return Center(
@@ -69,7 +94,7 @@ class _StockPageState extends State<StockPage> {
                     ),
                     const SizedBox(height: 12),
                     OutlinedButton.icon(
-                      onPressed: () => setState(() {}),
+                      onPressed: _refreshStock,
                       icon: const Icon(Icons.refresh_rounded),
                       label: const Text('Try again'),
                     ),

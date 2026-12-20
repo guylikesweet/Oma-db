@@ -52,6 +52,15 @@ class _ProductsPageState extends State<ProductsPage> {
   }
 
   @override
+  void didUpdateWidget(covariant ProductsPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.refreshKey != widget.refreshKey) {
+      _catalogueFuture = _fetchCatalogue();
+      _productsFuture = _load();
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     return Scaffold(
