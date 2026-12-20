@@ -32,7 +32,7 @@ def validate_shared_space_discount_percent(value):
     try:
         percent = Decimal(str(value))
     except Exception as exc:
-        raise BatchValidationError("Enter a valid shared-space discount percentage.") from exc
+        raise BatchValidationError("Shared-space discount must be a valid number between 10% and 40%.") from exc
     if not percent.is_finite() or percent < Decimal("10") or percent > Decimal("40"):
         raise BatchValidationError("Shared-space discount must be between 10% and 40%.")
     return percent

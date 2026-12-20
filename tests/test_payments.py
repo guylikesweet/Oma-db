@@ -213,3 +213,37 @@ def test_voided_only_payment_does_not_unlock_order_receipt():
         payments=[SimpleNamespace(amount=Decimal("11000"), voided_at=datetime(2026, 11, 29))],
     )
     assert receipt_block_reason(sale) == "A receipt is available after the first verified payment is recorded."
+
+
+
+def test_batch_reminder_shows_saved_volume_and_weight_components_and_volume_only_discount():
+    created = datetime(2026, 1, 1)
+    sale = _sale(15, "08012345678", 10000, 0, 1, estimate=1500)
+    sale.estimated_shipping_sea = Decimal("1500")
+    sale.estimated_shipping_sea_volume = Decimal("1000")
+    sale.estimated_shipping_sea_weight = Decimal("500")
+    item = SimpleNamespace(
+        qty=1,
+        product=SimpleNamespace(name="Shared-space product"),
+        shared_space_eligible=True,
+        shared_space_discount_percent=Decimal("20"),
+        line_shipping_volume_estimate_sea=Decimal("1000"),
+        line_shipping_volume_estimate_air=None,
+    )
+    sale.items = [item]
+    batch = SimpleNamespace(
+        status=ShipmentBatch.STATUS_IN_TRANSIT,
+        is_air=False,
+        transport_mode="sea",
+        created_at=created,
+        sales=[sale],
+    )
+    notice = build_batch_payment_reminders(batch, now=created + timedelta(days=35))[0]
+    assert notice["estimated_shipping_volume"] == 1000
+    assert notice["estimated_shipping_weight"] == 500
+    assert notice["estimated_shipping"] == 1500
+    assert notice["estimated_shipping_discount"] == 200
+    assert notice["estimated_shipping_after_discount"] == 1300
+    assert "Volume freight (CBM/volumetric): NGN 1,000.00" in notice["message"]
+    assert "Actual-weight packing: NGN 500.00" in notice["message"]
+    assert "weight charges are unchanged" in notice["message"]
