@@ -127,7 +127,7 @@ def prepare_period(period_key):
         .order_by(Sale.id.asc()).all()
     )
     # Reconcile every outstanding snapshot if a payment is voided or completed in a later month.
-    outstanding_rows = ProfitAllocation.query.options(joinedload(ProfitAllocation.period)).all()
+    outstanding_rows = ProfitAllocation.query.options(joinedload(ProfitAllocation.period), joinedload(ProfitAllocation.sale).selectinload(Sale.payments)).all()
     for existing in outstanding_rows:
         if existing.period.status == "dispensed":
             continue
