@@ -43,7 +43,7 @@ class _NotificationCentrePageState extends State<NotificationCentrePage> {
       setState(() => _loadingMore = true);
     } else if (mounted) {
       setState(() {
-        _loading = true;
+        _loading = _items.isEmpty;
         _error = null;
       });
     }
@@ -82,6 +82,7 @@ class _NotificationCentrePageState extends State<NotificationCentrePage> {
     final id = (item['id'] as num?)?.toInt();
     if (id == null) return;
     final previous = List<Map<String, dynamic>>.from(_items);
+    final previousUnreadCount = _unreadCount;
     setState(() {
       _items = _items.map((row) => row['id'] == id
           ? {...row, 'is_read': true}
@@ -94,7 +95,7 @@ class _NotificationCentrePageState extends State<NotificationCentrePage> {
       if (!mounted) return;
       setState(() {
         _items = previous;
-        _unreadCount = _items.where((row) => row['is_read'] != true).length;
+        _unreadCount = previousUnreadCount;
       });
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(userFacingError(error))),
