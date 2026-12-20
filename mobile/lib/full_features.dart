@@ -4481,6 +4481,7 @@ class _RateList extends StatefulWidget {
 class _RateListState extends State<_RateList> {
   List<dynamic> rows = [];
   bool busy = true;
+  String? loadError;
 
   @override
   void initState() {
@@ -4489,13 +4490,21 @@ class _RateListState extends State<_RateList> {
   }
 
   Future<void> load() async {
+    if (mounted) {
+      setState(() {
+        busy = true;
+        loadError = null;
+      });
+    }
     try {
       rows = widget.courier
           ? await widget.api.courierRates()
           : widget.air
               ? (await widget.api.airRates()).where((row) => (row is Map ? (row['rate_type'] ?? 'normal') : 'normal') == widget.airType).toList()
               : await widget.api.monthlyRates();
-    } catch (_) {}
+    } catch (error) {
+      loadError = userFacingError(error);
+    }
 
     if (mounted) {
       setState(() => busy = false);
@@ -4785,6 +4794,30 @@ class _RateListState extends State<_RateList> {
               const Padding(
                 padding: EdgeInsets.symmetric(vertical: 40),
                 child: Center(child: BrandLoader()),
+              )
+            else if (loadError != null)
+              Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  children: [
+                    Icon(
+                      Icons.cloud_off_rounded,
+                      color: Theme.of(context).colorScheme.error,
+                      size: 30,
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      loadError!,
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: 10),
+                    OutlinedButton.icon(
+                      onPressed: load,
+                      icon: const Icon(Icons.refresh_rounded),
+                      label: const Text('Try again'),
+                    ),
+                  ],
+                ),
               )
             else
             ...rows.map(
@@ -5324,6 +5357,7 @@ class _SettingsPageState
   final kgRate = TextEditingController();
 
   bool loading = true;
+  String? loadError;
 
   @override
   void initState() {
@@ -5332,6 +5366,12 @@ class _SettingsPageState
   }
 
   Future<void> load() async {
+    if (mounted) {
+      setState(() {
+        loading = true;
+        loadError = null;
+      });
+    }
     try {
       final settings =
           await widget.api.settings();
@@ -5369,7 +5409,9 @@ class _SettingsPageState
               ? rawKg.round().toString()
               : rawKg.toString())
           : '${rawKg ?? ''}';
-    } catch (_) {}
+    } catch (error) {
+      loadError = userFacingError(error);
+    }
 
     if (mounted) {
       setState(() => loading = false);
@@ -5536,6 +5578,22 @@ class _SettingsPageState
                     ])),
                   ]),
                 ),
+                if (loadError != null)
+                  Card(
+                    child: ListTile(
+                      leading: Icon(
+                        Icons.cloud_off_rounded,
+                        color: Theme.of(context).colorScheme.error,
+                      ),
+                      title: const Text('Settings could not be refreshed'),
+                      subtitle: Text(loadError!),
+                      trailing: IconButton(
+                        tooltip: 'Retry loading settings',
+                        onPressed: load,
+                        icon: const Icon(Icons.refresh_rounded),
+                      ),
+                    ),
+                  ),
                 const SizedBox(height: 14),
                 Card(
                   color: Theme.of(context).colorScheme.secondaryContainer,
@@ -5865,6 +5923,7 @@ class _UsersPageState
     extends State<UsersPage> {
   List<dynamic> rows = [];
   bool busy = true;
+  String? loadError;
 
   @override
   void initState() {
@@ -5873,9 +5932,17 @@ class _UsersPageState
   }
 
   Future<void> load() async {
+    if (mounted) {
+      setState(() {
+        busy = true;
+        loadError = null;
+      });
+    }
     try {
       rows = await widget.api.users();
-    } catch (_) {}
+    } catch (error) {
+      loadError = userFacingError(error);
+    }
 
     if (mounted) {
       setState(() => busy = false);
@@ -6126,11 +6193,38 @@ class _UsersPageState
               )
             : rows.isEmpty
             ? ListView(
-                children: const [
-                  SizedBox(height: 160),
-                  Center(
-                    child: Text('No users found.'),
+                padding: const EdgeInsets.all(20),
+                children: [
+                  const SizedBox(height: 120),
+                  Icon(
+                    loadError == null
+                        ? Icons.people_outline_rounded
+                        : Icons.cloud_off_rounded,
+                    size: 38,
+                    color: loadError == null
+                        ? Theme.of(context).colorScheme.primary
+                        : Theme.of(context).colorScheme.error,
                   ),
+                  const SizedBox(height: 12),
+                  Center(
+                    child: Text(
+                      loadError == null ? 'No users found.' : 'Team members could not be loaded.',
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(fontWeight: FontWeight.w800),
+                    ),
+                  ),
+                  if (loadError != null) ...[
+                    const SizedBox(height: 6),
+                    Center(child: Text(loadError!, textAlign: TextAlign.center)),
+                    const SizedBox(height: 12),
+                    Center(
+                      child: OutlinedButton.icon(
+                        onPressed: load,
+                        icon: const Icon(Icons.refresh_rounded),
+                        label: const Text('Try again'),
+                      ),
+                    ),
+                  ],
                 ],
               )
             : ListView.builder(
