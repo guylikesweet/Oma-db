@@ -79,6 +79,7 @@ def _allocation_json(row):
         "order_id": row.sale.order_id if row.sale else None,
         "customer_name": row.sale.customer_name if row.sale else None,
         "completed_at": row.completed_at.isoformat() if row.completed_at else None,
+        "carried_forward": bool(row.completed_at and row.completed_at.date() < row.period.start_date),
         "eligible_profit": float(row.eligible_profit),
         "owner_salary": float(row.owner_salary),
         "business_growth": float(row.business_growth),
@@ -154,8 +155,14 @@ def prepare_period(period_key):
         if eligible is None:
             continue
         completed, profit = eligible
-        if completed < start or completed > end or sale.id in elsewhere:
+        if completed > end or sale.id in elsewhere:
             continue
+        if completed < start:
+            # A sale completed in a month already partly paid out is carried
+            # into this open month instead of being silently stranded.
+            prior_period = ProfitAllocationPeriod.query.filter_by(period_key=completed.strftime("%Y-%m")).first()
+            if prior_period is None or not prior_period.disbursements:
+                continue
         eligible_ids.add(sale.id)
         owner, growth, tax = _split_profit(profit)
         row = period_rows.get(sale.id)
