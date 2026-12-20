@@ -2209,8 +2209,63 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
                       onTap: () => widget.onSync(silent: false)),
                   ],
                 )
+              else if (dashboard.hasError)
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(20),
+                  decoration: BoxDecoration(
+                    color: scheme.errorContainer.withValues(alpha: .42),
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(
+                      color: scheme.error.withValues(alpha: .22),
+                    ),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Icon(
+                            Icons.cloud_off_rounded,
+                            color: scheme.error,
+                            size: 22,
+                          ),
+                          const SizedBox(width: 9),
+                          Expanded(
+                            child: Text(
+                              'Dashboard could not load',
+                              style: TextStyle(
+                                color: scheme.onSurface,
+                                fontWeight: FontWeight.w900,
+                                fontSize: 15,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        userFacingError(dashboard.error!),
+                        style: TextStyle(
+                          color: scheme.onSurfaceVariant,
+                          height: 1.45,
+                          fontSize: 12,
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                      OutlinedButton.icon(
+                        onPressed: load,
+                        icon: const Icon(Icons.refresh_rounded, size: 18),
+                        label: const Text('Try again'),
+                      ),
+                    ],
+                  ),
+                )
               else
-                const SizedBox(height: 150, child: Center(child: BrandLoader(size: 52))),
+                const SizedBox(
+                  height: 150,
+                  child: Center(child: BrandLoader(size: 52)),
+                ),
               sectionTitle('Shortcuts', trailing: 'COMMON TASKS'),
               GridView.count(
                 crossAxisCount: wide ? 3 : 2,
