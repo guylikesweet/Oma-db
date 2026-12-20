@@ -41,7 +41,7 @@ If push delivery is degraded:
 
 Tagged server-side `@Annie` questions are committed to the durable reply queue with the original chat message. A short-lived app-context worker normally processes them immediately; the trusted GitHub Actions scheduler also checks the queue every five minutes and recovers claims left by a worker restart. Failed tasks remain visible in diagnostics.
 
-If Annie is not responding, first check **More → System diagnostics** for pending, processing, or failed reply tasks and the Render logs for the request ID. Confirm the original tagged message still exists and the asking account is active.
+If Annie is not responding, first check **More → System diagnostics** for pending, processing, or failed reply tasks and the Render logs for the request ID. Confirm the original tagged message still exists and the asking account is active. An administrator can retry an individual failed task from that diagnostics screen after reviewing its error; retries reset the attempt counter and remain idempotent against the original message.
 
 ## 4. Offline sync recovery
 
