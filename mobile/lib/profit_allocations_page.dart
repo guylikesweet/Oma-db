@@ -84,13 +84,14 @@ class _ProfitAllocationsPageState extends State<ProfitAllocationsPage> {
         return;
       }
     }
+    final totals = Map<String, dynamic>.from(data?['totals'] as Map? ?? const {});
     setState(() => saving = true);
     try {
       final result = await widget.api.disburseProfitAllocations(
         period,
         destinations: {
           for (final key in account.keys)
-            key: {'account': account[key]!.text.trim(), 'reference': reference[key]!.text.trim()},
+            key: {'account': account[key]!.text.trim(), 'reference': reference[key]!.text.trim(), 'amount': totals[key] ?? 0},
         },
         note: note.text,
       );
