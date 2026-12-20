@@ -5874,8 +5874,8 @@ class _UsersPageState
 
     final nextRole = isAdmin ? 'staff' : 'admin';
     final label = nextRole == 'admin'
-        ? 'Upgrade ${user['username'] ?? 'user'} to admin?'
-        : 'Downgrade ${user['username'] ?? 'user'} to staff?';
+        ? 'Upgrade ${AppSession.formatUsername('${user['username'] ?? 'user'}')} to admin?'
+        : 'Downgrade ${AppSession.formatUsername('${user['username'] ?? 'user'}')} to staff?';
 
     final confirmed = await showDialog<bool>(
       context: context,
@@ -5949,7 +5949,7 @@ class _UsersPageState
         return AlertDialog(
           title: const Text('Delete user'),
           content: Text(
-            'Remove "${user['username'] ?? ''}"?',
+            'Remove "${AppSession.formatUsername('${user['username'] ?? ''}')}"?',
           ),
           actions: [
             TextButton(
@@ -6074,7 +6074,7 @@ class _UsersPageState
                       role == 'admin' ? Icons.shield : Icons.person_outline,
                     ),
                     title: Text(
-                      '${user['username'] ?? ''}',
+                      AppSession.formatUsername('${user['username'] ?? ''}'),
                     ),
                     subtitle: Text(
                       isPrimary
@@ -6581,7 +6581,7 @@ class _AuditLogPageState extends State<AuditLogPage> {
                                 final row = Map<String, dynamic>.from(rows[index - 1] as Map);
                                 final detail = row['details'];
                                 final subtitle = [
-                                  (row['username'] ?? 'System').toString(),
+                                  AppSession.formatUsername((row['username'] ?? 'System').toString()),
                                   (row['target_type']?.toString() ?? '') +
                                       ' #' +
                                       (row['target_id']?.toString() ?? ''),
