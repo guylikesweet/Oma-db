@@ -190,6 +190,8 @@ def record_period_disbursement(period_key, bucket, details, user):
     reference = str(details.get("reference") or "").strip()
     if not account or not reference or len(account) > 160 or len(reference) > 160:
         raise ProfitAllocationError("Enter a valid destination account and transaction reference.")
+    if ProfitAllocationDisbursement.query.filter_by(transaction_reference=reference).first():
+        raise ProfitAllocationError("This transfer reference has already been recorded.")
     try:
         amount = _money(details.get("amount"))
     except Exception:
