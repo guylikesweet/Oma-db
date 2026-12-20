@@ -19,10 +19,7 @@ class LocalDatabase {
   Database? _db;
 
   bool get _usesSqlCipher =>
-      !kIsWeb &&
-      (defaultTargetPlatform == TargetPlatform.android ||
-          defaultTargetPlatform == TargetPlatform.iOS ||
-          defaultTargetPlatform == TargetPlatform.macOS);
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
 
   Future<Database> get db async {
     if (_db != null) return _db!;
@@ -160,9 +157,10 @@ class LocalDatabase {
       );
       final sourceCounts = await _tableCounts(source);
 
+      final escapedPath = temporaryPath.replaceAll("'", "''");
+      final escapedKey = key.replaceAll("'", "''");
       await source.execute(
-        'ATTACH DATABASE ? AS encrypted KEY ?',
-        [temporaryPath, key],
+        "ATTACH DATABASE '$escapedPath' AS encrypted KEY '$escapedKey'",
       );
       await source.rawQuery("SELECT sqlcipher_export('encrypted')");
       await source.execute('PRAGMA encrypted.user_version = 12');
@@ -243,8 +241,8 @@ class LocalDatabase {
         throw StateError('Encrypted local database schema version is invalid.');
       }
 
+      final actualCounts = await _tableCounts(database);
       if (expectedCounts != null) {
-        final actualCounts = await _tableCounts(database);
         for (final entry in expectedCounts.entries) {
           if (actualCounts[entry.key] != entry.value) {
             throw StateError(
