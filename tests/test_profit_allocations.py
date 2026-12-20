@@ -5,7 +5,7 @@ from types import SimpleNamespace
 import pytest
 
 from app.services.profit_allocations import (
-    ProfitAllocationError, _completion_date, _eligible_profit, _period_dates, _split_profit,
+    ProfitAllocationError, _business_date, _completion_date, _eligible_profit, _period_dates, _split_profit,
 )
 
 
@@ -19,6 +19,13 @@ def sale(**overrides):
     obj = SimpleNamespace(**values)
     obj.is_stock_sale = obj.sale_type == "stock"
     return obj
+
+
+def test_business_date_uses_lagos_timezone_for_utc_payment_timestamps():
+    # 23:30 UTC is 00:30 the following day in Lagos.
+    assert _business_date(datetime(2026, 12, 31, 23, 30)) == date(2027, 1, 1)
+    from datetime import timezone
+    assert _business_date(datetime(2026, 12, 31, 22, 30, tzinfo=timezone.utc)) == date(2026, 12, 31)
 
 
 def test_fully_paid_legacy_sale_uses_sale_date_without_payment_ledger():
