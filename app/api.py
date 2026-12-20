@@ -210,15 +210,53 @@ def mobile_audit_log():
 
     try:
         limit = min(max(int(request.args.get("limit", 100)), 1), 500)
+        offset = min(max(int(request.args.get("offset", 0)), 0), 100000)
     except (TypeError, ValueError):
-        return jsonify({"error": "Invalid limit. Use an integer from 1 to 500."}), 400
-    query = AuditLog.query.order_by(AuditLog.created_at.desc())
+        return jsonify({"error": "Invalid pagination. Use limit 1–500 and offset 0–100000."}), 400
 
+    query = AuditLog.query
     action = (request.args.get("action") or "").strip()
+    username = (request.args.get("username") or "").strip()
+    target_type = (request.args.get("target_type") or "").strip()
+    outcome = (request.args.get("outcome") or "").strip()
+    search = (request.args.get("search") or "").strip()[:120]
+
     if action:
         query = query.filter(AuditLog.action == action)
+    if username:
+        query = query.filter(AuditLog.username.ilike(f"%{username}%"))
+    if target_type:
+        query = query.filter(AuditLog.target_type == target_type)
+    if outcome:
+        query = query.filter(AuditLog.outcome == outcome)
+    if search:
+        pattern = f"%{search}%"
+        query = query.filter(or_(
+            AuditLog.username.ilike(pattern),
+            AuditLog.action.ilike(pattern),
+            AuditLog.target_type.ilike(pattern),
+            AuditLog.target_id.ilike(pattern),
+            AuditLog.details_json.ilike(pattern),
+        ))
 
-    rows = query.limit(limit).all()
+    since = (request.args.get("since") or "").strip()
+    until = (request.args.get("until") or "").strip()
+    try:
+        if since:
+            query = query.filter(
+                AuditLog.created_at >= datetime.combine(date.fromisoformat(since), datetime.min.time())
+            )
+        if until:
+            # Date-only end filters are inclusive for the entire calendar day.
+            query = query.filter(
+                AuditLog.created_at < datetime.combine(
+                    date.fromisoformat(until) + timedelta(days=1), datetime.min.time()
+                )
+            )
+    except ValueError:
+        return jsonify({"error": "Invalid date filter. Use YYYY-MM-DD for since and until."}), 400
+
+    rows = query.order_by(AuditLog.created_at.desc(), AuditLog.id.desc()).offset(offset).limit(limit).all()
     return jsonify([
         {
             "id": row.id,
@@ -2525,6 +2563,7 @@ def mobile_user_avatar(user_id):
 
 @api_bp.route("/v1/users", methods=("GET",))
 @require_api_token
+@require_admin_api
 def mobile_users():
     return jsonify([{
         'id': u.id, 'username': u.username, 'role': u.role,
