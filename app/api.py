@@ -209,9 +209,11 @@ def mobile_audit_log():
         return jsonify({"error": "Admin access required."}), 403
 
     try:
-        limit = min(max(int(request.args.get("limit", 100)), 1), 500)
-        offset = min(max(int(request.args.get("offset", 0)), 0), 100000)
+        limit = int(request.args.get("limit", 100))
+        offset = int(request.args.get("offset", 0))
     except (TypeError, ValueError):
+        return jsonify({"error": "Invalid pagination. Use limit 1–500 and offset 0–100000."}), 400
+    if not 1 <= limit <= 500 or not 0 <= offset <= 100000:
         return jsonify({"error": "Invalid pagination. Use limit 1–500 and offset 0–100000."}), 400
 
     query = AuditLog.query
