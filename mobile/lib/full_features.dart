@@ -2274,6 +2274,33 @@ class _BatchesPageState extends State<BatchesPage> {
     final name = TextEditingController();
     final notes = TextEditingController();
     final selected = <int>{};
+    final discountControllers = <int, TextEditingController>{};
+    List<Map<String, dynamic>> selectedEligibleLines() {
+      final result = <Map<String, dynamic>>[];
+      for (final rawSale in available) {
+        final sale = Map<String, dynamic>.from(rawSale as Map);
+        if (!selected.contains(sale['id'])) continue;
+        for (final rawItem in (sale['items'] as List? ?? const [])) {
+          final item = Map<String, dynamic>.from(rawItem as Map);
+          if (item['shared_space_eligible'] == true) {
+            result.add({
+              'id': item['id'] as int,
+              'product_name': item['product_name'] ?? 'Product',
+              'order_id': sale['order_id'] ?? sale['id'],
+            });
+          }
+        }
+      }
+      return result;
+    }
+    bool discountsValid() => selectedEligibleLines().every((item) {
+      final controller = discountControllers.putIfAbsent(
+        item['id'] as int,
+        () => TextEditingController(),
+      );
+      final value = double.tryParse(controller.text.trim());
+      return value != null && value >= 10 && value <= 40;
+    });
     String mode = 'sea';
 
     final ok = await showDialog<bool>(
@@ -2338,6 +2365,33 @@ class _BatchesPageState extends State<BatchesPage> {
                         },
                       ),
                     ),
+                  if (selectedEligibleLines().isNotEmpty) ...[
+                    const SizedBox(height: 16),
+                    const Text('Shared-space discount per eligible product line',
+                      style: TextStyle(fontWeight: FontWeight.bold)),
+                    const Text('Enter the approved percentage for each eligible line (10%–40%). Other lines remain undiscounted.',
+                      style: TextStyle(color: Colors.grey, fontSize: 12)),
+                    const SizedBox(height: 8),
+                    ...selectedEligibleLines().map((item) {
+                      final itemId = item['id'] as int;
+                      final controller = discountControllers.putIfAbsent(
+                        itemId, () => TextEditingController(),
+                      );
+                      return Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: TextField(
+                          controller: controller,
+                          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                          onChanged: (_) => setDialogState(() {}),
+                          decoration: InputDecoration(
+                            labelText: '${item['order_id']} • ${item['product_name']} discount',
+                            suffixText: '%',
+                            helperText: 'Allowed range: 10% to 40%',
+                          ),
+                        ),
+                      );
+                    }),
+                  ],
                 ],
               ),
             ),
@@ -2345,14 +2399,29 @@ class _BatchesPageState extends State<BatchesPage> {
           actions: [
             TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancel')),
             FilledButton(
-              onPressed: name.text.trim().isNotEmpty && selected.isNotEmpty ? () => Navigator.pop(dialogContext, true) : null,
+              onPressed: name.text.trim().isNotEmpty && selected.isNotEmpty && discountsValid()
+                  ? () => Navigator.pop(dialogContext, true)
+                  : null,
               child: Text('Create & lock manifest (${selected.length})'),
             ),
           ],
         ),
       ),
     );
-    if (ok != true) return;
+    if (ok != true) {
+      for (final controller in discountControllers.values) {
+        controller.dispose();
+      }
+      return;
+    }
+
+    final sharedSpaceDiscounts = <String, String>{
+      for (final item in selectedEligibleLines())
+        '${item['id']}': discountControllers[item['id']]!.text.trim(),
+    };
+    for (final controller in discountControllers.values) {
+      controller.dispose();
+    }
 
     try {
       // A shipment is a server-side departure event: validate and lock the
@@ -2364,6 +2433,7 @@ class _BatchesPageState extends State<BatchesPage> {
         'transport_mode': mode,
         'notes': notes.text.trim(),
         'sale_ids': selected.toList(),
+        'shared_space_discounts': sharedSpaceDiscounts,
       });
       await load();
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Shipment batch created. Its sales manifest is now locked.')));
@@ -2424,7 +2494,11 @@ class _BatchesPageState extends State<BatchesPage> {
                 final cost = sale['actual_shipping_cost'];
                 return Card(child: ListTile(
                   title: Text('${sale['order_id'] ?? sale['id']} • ${sale['customer_name'] ?? 'Customer'}'),
-                  subtitle: Text(arrived && cost != null ? 'Actual shipping ₦${(cost as num).toStringAsFixed(2)} • ${settled ? 'Settled' : 'Pending'}' : '${sale['customer_phone'] ?? 'No phone'} • ${sale['customer_state'] ?? 'No state'}'),
+                  subtitle: Text(arrived && cost != null
+                    ? 'Volume freight ₦${_money(sale['actual_shipping_volume_cost'])} + weight ₦${_money(sale['actual_shipping_weight_cost'])}'
+                      '${(sale['shipping_discount_amount'] as num? ?? 0) > 0 ? ' − shared-space discount ₦${_money(sale['shipping_discount_amount'])}' : ''}'
+                      ' = final ₦${_money(cost)} • ${settled ? 'Settled' : 'Pending'}'
+                    : '${sale['customer_phone'] ?? 'No phone'} • ${sale['customer_state'] ?? 'No state'}'),
                   trailing: arrived && !settled
                     ? TextButton(onPressed: () => settleFromBatch(sheetContext, sale['id'] as int), child: const Text('Settle'))
                     : settled ? const Icon(Icons.check_circle, color: Colors.green) : null,
@@ -2565,7 +2639,13 @@ class _BatchesPageState extends State<BatchesPage> {
                   final n = Map<String, dynamic>.from(raw as Map);
                   return Card(child: ListTile(
                     title: Text('${n['customer_name'] ?? 'Customer'}'),
-                    subtitle: Text('${n['piece_count']} pieces • Product balance NGN ${n['product_outstanding']} • Estimated shipping NGN ${n['estimated_shipping']} • Demurrage NGN ${n['daily_demurrage']}/day from day 6'),
+                    subtitle: Text(
+                      '${n['piece_count']} pieces • Product balance NGN ${n['product_outstanding']}'
+                      '${n['estimated_shipping_volume'] != null && n['estimated_shipping_weight'] != null ? ' • Volume freight NGN ${_money(n['estimated_shipping_volume'])} + weight NGN ${_money(n['estimated_shipping_weight'])}' : ''}'
+                      ' • Estimated shipping NGN ${_money(n['estimated_shipping'])}'
+                      '${(n['estimated_shipping_discount'] as num? ?? 0) > 0 ? ' • Possible shared-space reduction NGN ${_money(n['estimated_shipping_discount'])}' : ''}'
+                      ' • Demurrage NGN ${n['daily_demurrage']}/day from day 6',
+                    ),
                     trailing: FilledButton(
                       onPressed: () async {
                         final url = '${n['whatsapp_url'] ?? ''}';
