@@ -267,8 +267,12 @@ class _ProductDialogState extends State<ProductDialog> {
                 const SizedBox(height: 14),
                 TextField(
                   controller: sku,
-                  decoration:
-                      const InputDecoration(labelText: 'SKU'),
+                  textCapitalization: TextCapitalization.characters,
+                  decoration: const InputDecoration(
+                    labelText: 'SKU / Barcode',
+                    hintText: 'Scan or enter the product code',
+                    prefixIcon: Icon(Icons.qr_code_2_rounded),
+                  ),
                 ),
                 const SizedBox(height: 10),
                 Row(
