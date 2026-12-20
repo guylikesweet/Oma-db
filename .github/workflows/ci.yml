@@ -21,6 +21,10 @@ on:
     branches: [main]
     paths:
       - "app/**"
+      - "app/static/next-web/**"
+      - "web-next/**"
+      - "docs/**"
+      - "scripts/**"
       - "migrations/**"
       - "mobile/**"
       - "tests/**"
@@ -47,6 +51,7 @@ jobs:
       ADMIN_USERNAME: oma-ci-admin
       ADMIN_PASSWORD: oma-ci-password
       OMA_PUBLIC_BASE_URL: https://oma-ci.example
+      OMA_NEXT_WEB_ENABLED: "true"
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
