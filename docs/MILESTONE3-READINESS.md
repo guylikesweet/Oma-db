@@ -7,7 +7,7 @@ Audit baseline: `main` at `3a25e014ab70b480e21acd9f4b9935fcabd3669b` (2026-12-20
 - Flask is the backend and JSON API.
 - The current staff browser client is the compiled Flutter Web application under `/webapp/`; `/` redirects there.
 - `/classic` is a permanent redirect to Flutter Web. The former Flask/Jinja staff interface is not registered.
-- There is no React/Next.js application in the audited `main` tree. A Next.js replacement/parallel desktop client remains a distinct, uncompleted deliverable; the Flutter client must remain available until feature parity and acceptance are demonstrated.
+- The audited `main` tree remains Flutter Web. The `milestone-3-platform` branch now contains the React/Next.js workspace and its Flask-served static export. `OMA_NEXT_WEB_ENABLED=true` selects Next.js at `/webapp/`; unset/false keeps Flutter Web. Production remains on Flutter because the production service does not currently define this flag.
 
 ## Implemented on `milestone-3-platform` / PR #49
 
@@ -16,14 +16,18 @@ Audit baseline: `main` at `3a25e014ab70b480e21acd9f4b9935fcabd3669b` (2026-12-20
 - Flutter audit viewer exposes search and date filters.
 - Audit events are protected against normal ORM edits/deletes. Clearing only the actor foreign key is allowed when a user is removed; the captured username and event details remain.
 - Sales report API now returns admin-only COGS, gross profit, gross margin and net profit using the shared server-side calculation. Staff responses do not receive these financial totals.
-- A read-only staging schema smoke-check script and tests are present. It compares the physical database against ORM tables/columns and the Alembic heads.
+- A read-only staging schema smoke-check script and tests are present. It compares physical tables/columns against ORM metadata and applied Alembic revisions against repository heads.
+- The Next.js workspace has role-aware navigation, an encrypted offline-sale queue, browser push, CSV export, and operational pages for sales, products, payments, shipping, batches, deliveries, reports, chat, notifications, Annie, settings, staff and audit.
+- The Next.js UI now includes the 50/30/20 profit-allocation ledger with independent per-bucket transfer recording; admin-only COGS/profit/margin report totals; and the shared-space discount 0-or-10–40% validation.
+- Dashboard and profile now use the same identity component: usernames display with an initial capital; admin/primary-admin badges sit above the name and staff badges below it.
+- A dedicated workflow now rebuilds and synchronizes the Next.js static export into `app/static/next-web`. The CI job compares the generated build against the committed Flask-served export to prevent stale assets.
 
 ## Automated validation
 
 - The first PR CI run reached the backend suite: 82 passed, one new pagination test failed because a negative offset was clamped. The implementation was corrected to reject out-of-range pagination.
 - Further changes added report, staging-schema and audit-immutability tests.
-- The latest full CI attempt has not completed; GitHub Actions has an older mobile job still marked in progress with no job steps/logs, while later attempts are queued/cancelled. Do not mark CI green until a run for the latest PR head completes.
-- The previous main-source CI run at `a5110c67d354994fbef04b72c51ee9d3d57129ee` passed its backend and mobile jobs, but that does not validate the new Milestone 3 changes.
+- CI run `50620828434` at head `5a9bce44` passed: 103 backend tests; Flutter analyze/unit/architecture/sync tests; Android 14+ ARM64 debug compile and package/platform contract; Flutter Web release build; Next.js strict typecheck/static build and 30 Playwright tests.
+- Subsequent changes added profit-allocation UI and tests, role identity consistency, extra regression suites from the previously validated implementation, static-export synchronization and a stale-export diff gate. They still require a fresh complete CI run on the latest PR head.
 
 ## Render environment audit
 
@@ -46,8 +50,8 @@ Audit baseline: `main` at `3a25e014ab70b480e21acd9f4b9935fcabd3669b` (2026-12-20
 
 ## Remaining acceptance gates — not signed off
 
-- [ ] Latest Milestone 3 PR backend and mobile CI complete successfully.
-- [ ] Build and inspect the new React/Next.js desktop/tablet client; establish feature parity before switching the browser entrypoint.
+- [ ] Latest Milestone 3 PR backend, Flutter, Android compile, Flutter Web and Next.js/Playwright CI complete successfully, including the static-export equality check.
+- [ ] Complete the new profit-allocation, username/badge and report-privacy Playwright tests; confirm desktop/tablet/phone and keyboard/screen-reader acceptance.
 - [ ] Correct production Render HTTP health-check configuration to `/healthz`.
 - [ ] Repoint or replace staging without touching `native-android-migration` or PR #47; verify the staging database is isolated; deploy the PR and run the schema smoke gate.
 - [ ] Run staging workflows for user roles, audit immutability, financial reports, profit allocations, sales/payments, batches, delivery, notifications and sync.
