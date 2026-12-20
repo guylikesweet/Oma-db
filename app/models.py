@@ -1,6 +1,6 @@
 from datetime import datetime, date
 from decimal import Decimal
-from sqlalchemy import Computed, event
+from sqlalchemy import Computed, event, inspect as sa_inspect
 from sqlalchemy.orm import Session
 from flask_login import UserMixin
 from app import db
@@ -521,6 +521,29 @@ class AuditLog(db.Model):
 
     def __repr__(self):
         return f"<AuditLog {self.action} by {self.username or self.user_id}>"
+
+@event.listens_for(Session, "before_flush")
+def _enforce_audit_log_append_only(session, flush_context, instances):
+    """Prevent normal ORM code from rewriting or deleting historical audit events.
+
+    Deleting a user may null only the actor foreign key; the captured username,
+    action, target, outcome, timestamp and details remain preserved.
+    """
+    for row in session.dirty:
+        if not isinstance(row, AuditLog):
+            continue
+        changed = {
+            attribute.key
+            for attribute in sa_inspect(row).attrs
+            if attribute.history.has_changes()
+        }
+        if changed == {"user_id"} and row.user_id is None:
+            continue
+        raise ValueError("Audit history is append-only and cannot be edited.")
+
+    for row in session.deleted:
+        if isinstance(row, AuditLog):
+            raise ValueError("Audit history is append-only and cannot be deleted.")
 
 
 # ---------------------------------------------------------------------------
