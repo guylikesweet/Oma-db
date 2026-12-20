@@ -459,6 +459,7 @@ def flush_outbox(limit=100):
                         headers={
                             "apns-push-type": "alert",
                             "apns-priority": "10",
+                            "apns-collapse-id": str(row.id)[:64],
                         },
                         payload=messaging.APNSPayload(
                             aps=messaging.Aps(
