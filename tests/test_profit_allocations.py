@@ -47,10 +47,10 @@ def test_completed_ledger_uses_final_verified_payment_date():
     assert _completion_date(row) == date(2026, 12, 8)
 
 
-def test_preorder_waits_for_shipping_settlement_before_profit_allocation():
+def test_fully_paid_preorder_qualifies_before_separate_shipping_settlement():
+    # Product payment is the profit-allocation gate. Shipping is billed and
+    # settled separately after arrival and must not hold back earned profit.
     row = sale(sale_type="preorder", shipping_payment_settled=False)
-    assert _eligible_profit(row) is None
-    row.shipping_payment_settled = True
     assert _eligible_profit(row) == (date(2026, 12, 3), Decimal("300.00"))
 
 
