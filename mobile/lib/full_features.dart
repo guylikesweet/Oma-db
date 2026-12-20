@@ -1294,6 +1294,7 @@ class WebSalesPage extends StatefulWidget {
 class _WebSalesPageState extends State<WebSalesPage> {
   List<dynamic> rows = [];
   bool busy = true;
+  String? loadError;
 
   @override
   void initState() {
@@ -1302,6 +1303,12 @@ class _WebSalesPageState extends State<WebSalesPage> {
   }
 
   Future<void> load() async {
+    if (mounted) {
+      setState(() {
+        busy = true;
+        loadError = null;
+      });
+    }
     try {
       if (kIsWeb) {
         rows = await widget.api.sales();
@@ -1328,7 +1335,9 @@ class _WebSalesPageState extends State<WebSalesPage> {
           if (rows.isEmpty) rows = remote;
         }
       }
-    } catch (_) {}
+    } catch (error) {
+      loadError = userFacingError(error);
+    }
 
     if (mounted) {
       setState(() => busy = false);
@@ -1556,33 +1565,89 @@ class _WebSalesPageState extends State<WebSalesPage> {
                 children: [
                   _webSalesHero(context, 0),
                   const SizedBox(height: 16),
-                  Card(
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 28, horizontal: 18),
-                      child: Column(children: [
-                        Icon(Icons.receipt_long_outlined, size: 38,
-                          color: Theme.of(context).colorScheme.primary),
-                        const SizedBox(height: 10),
-                        const Text('No sales yet',
-                          style: TextStyle(fontWeight: FontWeight.w900, fontSize: 15)),
-                        const SizedBox(height: 4),
-                        Text('Create a preorder or stock sale to start tracking orders.',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant,
-                            fontSize: 12)),
-                      ]),
+                  if (loadError != null)
+                    Card(
+                      child: Padding(
+                        padding: const EdgeInsets.all(20),
+                        child: Column(
+                          children: [
+                            Icon(
+                              Icons.cloud_off_rounded,
+                              size: 38,
+                              color: Theme.of(context).colorScheme.error,
+                            ),
+                            const SizedBox(height: 10),
+                            const Text(
+                              'Sales could not be loaded',
+                              style: TextStyle(
+                                fontWeight: FontWeight.w900,
+                                fontSize: 15,
+                              ),
+                            ),
+                            const SizedBox(height: 5),
+                            Text(
+                              loadError!,
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                color: Theme.of(context).colorScheme.onSurfaceVariant,
+                                fontSize: 12,
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                            OutlinedButton.icon(
+                              onPressed: load,
+                              icon: const Icon(Icons.refresh_rounded),
+                              label: const Text('Try again'),
+                            ),
+                          ],
+                        ),
+                      ),
+                    )
+                  else
+                    Card(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 28, horizontal: 18),
+                        child: Column(children: [
+                          Icon(Icons.receipt_long_outlined, size: 38,
+                            color: Theme.of(context).colorScheme.primary),
+                          const SizedBox(height: 10),
+                          const Text('No sales yet',
+                            style: TextStyle(fontWeight: FontWeight.w900, fontSize: 15)),
+                          const SizedBox(height: 4),
+                          Text('Create a preorder or stock sale to start tracking orders.',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant,
+                              fontSize: 12)),
+                        ]),
+                      ),
                     ),
-                  ),
                 ],
               )
             : ListView.builder(
                 padding: const EdgeInsets.fromLTRB(12, 10, 12, 24),
-                itemCount: rows.length + 1,
+                itemCount: rows.length + 1 + (loadError == null ? 0 : 1),
                 itemBuilder: (_, index) {
                   if (index == 0) return _webSalesHero(context, rows.length);
+                  if (loadError != null && index == 1) {
+                    return Card(
+                      child: ListTile(
+                        leading: Icon(
+                          Icons.cloud_off_rounded,
+                          color: Theme.of(context).colorScheme.error,
+                        ),
+                        title: const Text('Showing saved sales'),
+                        subtitle: Text(loadError!),
+                        trailing: IconButton(
+                          tooltip: 'Retry loading sales',
+                          onPressed: load,
+                          icon: const Icon(Icons.refresh_rounded),
+                        ),
+                      ),
+                    );
+                  }
                   final sale =
                       Map<String, dynamic>.from(
-                    rows[index - 1] as Map,
+                    rows[index - 1 - (loadError == null ? 0 : 1)] as Map,
                   );
 
                   return Card(
