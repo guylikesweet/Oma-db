@@ -66,7 +66,9 @@ class _SalesPageState extends State<SalesPage> {
       // than waiting for a connectivity-change event or a manual pull-to-
       // refresh that the person may not think to do.
       widget.repo.syncOnce().then((_) {
-        if (mounted) setState(() {});
+        if (!mounted) return;
+        _serverRowsCache = null;
+        setState(() => _salesFuture = _load());
       }).catchError((_) {});
     }
   }
