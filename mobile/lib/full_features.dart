@@ -1,35 +1,20 @@
-import 'dart:typed_data';
-
 import 'package:flutter/foundation.dart' show kIsWeb;
-
 import 'package:flutter/material.dart';
-import 'package:image_picker/image_picker.dart';
-import 'package:printing/printing.dart';
-import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-import 'brand_loader.dart';
-import 'core/biometric_guard.dart';
 import 'data/api_client.dart';
-import 'core/network_errors.dart';
 import 'data/app_session.dart';
 import 'data/local_database.dart';
 import 'data/sync_repository.dart';
-import 'data/sale_kind.dart';
-import 'invoice_actions.dart';
 import 'journey_widgets.dart';
 import 'chat_page.dart';
-import 'new_sale_page.dart';
 import 'profile_page.dart';
 import 'services/annie_local_ai.dart';
 import 'profit_allocations_page.dart';
-import 'widgets/feature_hero.dart';
 import 'features/sales/sales_management_page.dart';
-import 'features/sales/arrival_notice.dart';
 import 'features/inventory/products_page.dart';
 import 'features/reports/reports_pages.dart';
 import 'features/admin/admin_pages.dart';
-import 'widgets/password_field.dart';
 import 'features/shipping/shipping_pages.dart';
 import 'features/shipping/shipping_rates_page.dart';
 
