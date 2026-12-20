@@ -5039,6 +5039,14 @@ class _TotalsCard extends StatelessWidget {
               totals['actual_shipping'],
             ),
             _totalItem('Total', totals['total']),
+            if (totals.containsKey('cogs'))
+              _totalItem('Cost of goods', totals['cogs']),
+            if (totals.containsKey('gross_profit'))
+              _totalItem('Gross profit', totals['gross_profit']),
+            if (totals.containsKey('gross_margin_percent'))
+              _totalItem('Gross margin', '${(totals['gross_margin_percent'] as num).toStringAsFixed(1)}%'),
+            if (totals.containsKey('net_profit'))
+              _totalItem('Net profit', totals['net_profit']),
           ],
         ),
       ),
