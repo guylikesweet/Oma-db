@@ -27,7 +27,7 @@ class ChatPage extends StatefulWidget {
   State<ChatPage> createState() => _ChatPageState();
 }
 
-class _ChatPageState extends State<ChatPage> {
+class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
   final TextEditingController composer = TextEditingController();
   final ScrollController scroll = ScrollController();
   final ImagePicker picker = ImagePicker();
@@ -69,6 +69,7 @@ class _ChatPageState extends State<ChatPage> {
   String? error;
   int _localSequence = 0;
   Timer? poller;
+  bool _isForeground = true;
   bool _loadInFlight = false;
   int _consecutiveLoadFailures = 0;
   List<Map<String, dynamic>> mentionOptions = [];
@@ -82,6 +83,7 @@ class _ChatPageState extends State<ChatPage> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     composer.addListener(_onComposerChanged);
     scroll.addListener(_onScrollChanged);
     load();
@@ -94,6 +96,7 @@ class _ChatPageState extends State<ChatPage> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     poller?.cancel();
     poller = null;
     _teamIntroTimer?.cancel();
@@ -149,12 +152,25 @@ class _ChatPageState extends State<ChatPage> {
 
   void _scheduleNextPoll() {
     poller?.cancel();
-    if (!mounted) return;
+    if (!mounted || !_isForeground) return;
     final seconds = _consecutiveLoadFailures == 0 ? 3 : (_consecutiveLoadFailures < 3 ? 6 : 15);
     poller = Timer(Duration(seconds: seconds), () async {
       await load(silent: true);
       _scheduleNextPoll();
     });
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _isForeground = true;
+      unawaited(load(silent: true));
+      _scheduleNextPoll();
+    } else {
+      _isForeground = false;
+      poller?.cancel();
+      poller = null;
+    }
   }
 
   Future<void> _refreshReadReceipts(int latestMessageId) async {
