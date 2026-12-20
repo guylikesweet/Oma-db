@@ -51,6 +51,12 @@ class OmaPushNotifications {
     }
   }
 
+  static String? _registrationPlatform() {
+    if (kIsWeb) return 'web';
+    if (defaultTargetPlatform == TargetPlatform.android) return 'android';
+    return null;
+  }
+
   static Future<void> initialize(ApiClient api) async {
     _api = api;
     try {
@@ -97,26 +103,30 @@ class OmaPushNotifications {
       final token = kIsWeb
           ? await messaging.getToken(vapidKey: vapid)
           : await messaging.getToken();
+      final registrationPlatform = _registrationPlatform();
 
-      if (token == null || token.isEmpty) {
+      if (registrationPlatform == null) {
+        debugPrint('OmaPush: this platform is not enabled for server push registration.');
+      } else if (token == null || token.isEmpty) {
         debugPrint('OmaPush: Firebase returned no FCM token.');
       } else {
         await _registerTokenWithRetry(
           api,
           token,
-          kIsWeb ? 'web' : defaultTargetPlatform.name,
+          registrationPlatform,
           notificationChannelVersion: kIsWeb ? null : 'v3',
         );
       }
 
       if (!_tokenRefreshAttached) {
         messaging.onTokenRefresh.listen((next) async {
-          if (next.isNotEmpty) {
+          final refreshPlatform = _registrationPlatform();
+          if (next.isNotEmpty && refreshPlatform != null) {
             try {
               await _registerTokenWithRetry(
                 api,
                 next,
-                kIsWeb ? 'web' : defaultTargetPlatform.name,
+                refreshPlatform,
                 notificationChannelVersion: kIsWeb ? null : 'v3',
               );
             } catch (error, stackTrace) {
@@ -166,11 +176,14 @@ class OmaPushNotifications {
     Object? lastError;
     for (var attempt = 1; attempt <= 3; attempt++) {
       try {
+        final previousToken = await LocalDatabase.instance.getMeta('fcm_registered_token');
         final response = await api.registerPushDevice(
           token,
           platform,
           notificationChannelVersion: notificationChannelVersion,
+          previousToken: previousToken,
         );
+        await LocalDatabase.instance.setMeta('fcm_registered_token', token);
         debugPrint(
           'OmaPush: FCM device registered '
           '(platform=$platform, channel=${notificationChannelVersion ?? 'legacy'}, '
@@ -362,11 +375,12 @@ class OmaPushNotifications {
       final token = kIsWeb
           ? await messaging.getToken(vapidKey: const String.fromEnvironment('FCM_WEB_VAPID_KEY'))
           : await messaging.getToken();
-      if (token == null || token.isEmpty) return;
+      final registrationPlatform = _registrationPlatform();
+      if (token == null || token.isEmpty || registrationPlatform == null) return;
       await _registerTokenWithRetry(
         api,
         token,
-        kIsWeb ? 'web' : defaultTargetPlatform.name,
+        registrationPlatform,
         notificationChannelVersion: kIsWeb ? null : 'v3',
       );
     } catch (error, stackTrace) {
