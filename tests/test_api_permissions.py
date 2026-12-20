@@ -1,0 +1,418 @@
+import hashlib
+from datetime import datetime, timedelta
+
+from sqlalchemy import text
+
+from app import create_app, db
+from app.models import ChatMessage, NotificationOutbox, PushDevice
+
+
+class TestConfig:
+    SECRET_KEY = "permission-test-secret"
+    SQLALCHEMY_DATABASE_URI = "sqlite:///:memory:"
+    SQLALCHEMY_TRACK_MODIFICATIONS = False
+    TESTING = True
+
+
+def _staff_client():
+    app = create_app(TestConfig)
+    with app.app_context():
+        db.create_all()
+        token = "staff-permission-test-token"
+        db.session.execute(text("""
+            INSERT INTO users (
+                username, password_hash, api_token, role, is_active,
+                is_primary_admin, is_system
+            )
+            VALUES ('permission-staff', 'unused', :token_hash, 'staff', TRUE, FALSE, FALSE)
+        """), {"token_hash": hashlib.sha256(token.encode()).hexdigest()})
+        db.session.commit()
+    return app.test_client(), {"Authorization": "Bearer staff-permission-test-token"}
+
+
+def test_staff_cannot_access_admin_only_api_mutations():
+    client, headers = _staff_client()
+    admin_only_requests = [
+        ("POST", "/api/v1/monthly-shipping-rates", {}),
+        ("PATCH", "/api/v1/monthly-shipping-rates/1", {}),
+        ("POST", "/api/v1/monthly-air-rates", {}),
+        ("PATCH", "/api/v1/monthly-air-rates/1", {}),
+        ("POST", "/api/v1/courier-rates", {}),
+        ("PATCH", "/api/v1/courier-rates/1", {}),
+        ("GET", "/api/v1/users", {}),
+        ("GET", "/api/v1/audit", {}),
+        ("GET", "/api/v1/annie/private-chat", {}),
+        ("GET", "/api/v1/chat/diagnostic", {}),
+        ("POST", "/api/v1/annie/private-chat", {"content": "attempt private prompt"}),
+        ("POST", "/api/v1/products/cost-calculator", {"supplier_cost": 1000}),
+        ("POST", "/api/v1/settings", {}),
+        ("POST", "/api/v1/users", {"username": "another", "password": "long-enough-password"}),
+        ("DELETE", "/api/v1/users/1", {}),
+        ("POST", "/api/v1/sales/1/payments/1/void", {"reason": "Incorrect payment entry"}),
+        ("POST", "/api/v1/batches/1/arrive", {"operation_id": "staff-arrival-attempt"}),
+        ("POST", "/api/v1/batches/1/undo-arrival", {"operation_id": "staff-undo-arrival"}),
+        ("DELETE", "/api/v1/admin/sales/1", {}),
+        ("DELETE", "/api/v1/admin/batches/1", {}),
+        ("POST", "/api/v1/admin/clear-test-data", {"confirmation": "not-the-confirmation"}),
+    ]
+
+    for method, path, payload in admin_only_requests:
+        response = client.open(path, method=method, json=payload, headers=headers)
+        assert response.status_code == 403, f"staff unexpectedly accessed {path}: {response.get_data(as_text=True)}"
+
+
+def test_staff_can_access_regular_sales_api_without_admin_privileges():
+    client, headers = _staff_client()
+
+    response = client.get("/api/v1/sales", headers=headers)
+
+    assert response.status_code == 200
+    assert response.get_json() == []
+
+
+def test_staff_product_response_does_not_disclose_internal_cost_or_profit():
+    client, headers = _staff_client()
+    with client.application.app_context():
+        db.session.execute(text("""
+            INSERT INTO products (name, sku, supplier_cost, cost, selling_price, stock)
+            VALUES ('Confidential cost product', 'COST-PRIVATE', 4000, 6500, 10000, 5)
+        """))
+        db.session.commit()
+
+    response = client.get("/api/v1/products", headers=headers)
+
+    assert response.status_code == 200
+    product = next(row for row in response.get_json() if row["sku"] == "COST-PRIVATE")
+    assert product["cost"] is None
+    assert product["supplier_cost"] is None
+    assert product["inbound_shipping_cost"] is None
+    assert product["landed_cost"] is None
+    assert product["gross_profit"] is None
+    assert product["gross_margin_percent"] is None
+
+
+
+def test_staff_self_update_cannot_escalate_role_or_admin_flags():
+    client, headers = _staff_client()
+
+    with client.application.app_context():
+        staff_row = db.session.execute(
+            text("SELECT id, is_system FROM users WHERE username = 'permission-staff'")
+        ).one()
+        staff_id = staff_row.id
+        assert staff_row.is_system in (False, 0, '0')
+
+    identity = client.get("/api/v1/auth/me", headers=headers)
+    assert identity.status_code == 200
+    assert identity.get_json()["id"] == staff_id
+
+    response = client.patch(
+        f"/api/v1/users/{staff_id}",
+        headers=headers,
+        json={
+            "operation_id": "staff-self-escalation",
+            "role": "admin",
+            "is_admin": True,
+            "is_primary_admin": True,
+            "is_active": False,
+        },
+    )
+
+    assert response.status_code == 200, response.get_json()
+    with client.application.app_context():
+        row = db.session.execute(
+            text("SELECT role, is_active FROM users WHERE username = 'permission-staff'")
+        ).one()
+        assert row.role == "staff"
+        assert row.is_active in (True, 1)
+
+
+def test_staff_cannot_edit_another_users_account():
+    client, headers = _staff_client()
+    with client.application.app_context():
+        db.session.execute(text("""
+            INSERT INTO users (
+                username, password_hash, role, is_active, is_primary_admin, is_system
+            )
+            VALUES ('permission-other', 'unused', 'staff', TRUE, FALSE, FALSE)
+        """))
+        db.session.commit()
+        other_id = db.session.execute(
+            text("SELECT id FROM users WHERE username = 'permission-other'")
+        ).scalar_one()
+
+    response = client.patch(
+        f"/api/v1/users/{other_id}",
+        headers=headers,
+        json={"operation_id": "staff-edit-other", "username": "changed-by-staff"},
+    )
+
+    assert response.status_code == 403
+    with client.application.app_context():
+        username = db.session.execute(
+            text("SELECT username FROM users WHERE id = :user_id"),
+            {"user_id": other_id},
+        ).scalar_one()
+        assert username == "permission-other"
+
+
+def test_sensitive_media_and_document_routes_require_bearer_authentication():
+    client, _ = _staff_client()
+    with client.application.app_context():
+        staff_id = db.session.execute(
+            text("SELECT id FROM users WHERE username = 'permission-staff'")
+        ).scalar_one()
+        message = ChatMessage(
+            sender_user_id=staff_id,
+            content="",
+            audio_data=b"test-audio",
+            audio_mimetype="audio/wav",
+            audio_filename="voice.wav",
+        )
+        db.session.add(message)
+        db.session.commit()
+        message_id = message.id
+
+    protected_gets = [
+        "/api/v1/products/1/image",
+        "/api/v1/chat/messages/1/attachment",
+        "/api/v1/sales/1/receipt.pdf",
+        "/api/v1/sales/1/invoice.pdf",
+        "/api/v1/deliveries/1/label.pdf",
+        "/api/v1/users/1/avatar",
+        f"/api/v1/chat/messages/{message_id}/audio",
+    ]
+
+    for path in protected_gets:
+        response = client.get(path)
+        assert response.status_code == 401, (
+            f"Unauthenticated request unexpectedly reached {path}: "
+            f"{response.status_code} {response.get_data(as_text=True)}"
+        )
+
+def test_chat_upload_rejects_invalid_payloads_without_persisting_media():
+    client, headers = _staff_client()
+    invalid_requests = [
+        (
+            {"content": "", "attachment_base64": "not-base64"},
+            "Invalid photo data.",
+        ),
+        (
+            {"content": "", "attachment_base64": "bm90LWEtcGhvdG8="},
+            "The uploaded file is not a valid image.",
+        ),
+        (
+            {"content": "", "audio_base64": "bm90LWF1ZGlv", "audio_mimetype": "application/x-executable"},
+            "Unsupported voice recording format.",
+        ),
+        (
+            {"content": "", "audio_base64": "not-base64"},
+            "Invalid audio data.",
+        ),
+    ]
+
+    for payload, expected_error in invalid_requests:
+        response = client.post("/api/v1/chat/messages", headers=headers, json=payload)
+        assert response.status_code == 400
+        assert expected_error in response.get_json()["error"]
+
+    with client.application.app_context():
+        assert ChatMessage.query.count() == 0
+
+
+def test_chat_audio_media_token_is_message_bound_and_expires(monkeypatch):
+    client, headers = _staff_client()
+    with client.application.app_context():
+        staff_id = db.session.execute(
+            text("SELECT id FROM users WHERE username = 'permission-staff'")
+        ).scalar_one()
+        message = ChatMessage(
+            sender_user_id=staff_id,
+            content="",
+            audio_data=b"test-audio",
+            audio_mimetype="audio/wav",
+            audio_filename="voice.wav",
+        )
+        db.session.add(message)
+        db.session.commit()
+        message_id = message.id
+
+    token_response = client.get(
+        f"/api/v1/chat/messages/{message_id}/audio-token",
+        headers=headers,
+    )
+    assert token_response.status_code == 200
+    media_url = token_response.get_json()["url"]
+    assert token_response.get_json()["expires_in"] == 300
+
+    from urllib.parse import urlsplit, parse_qs
+    token = parse_qs(urlsplit(media_url).query)["media_token"][0]
+    from itsdangerous import URLSafeTimedSerializer
+    serializer = URLSafeTimedSerializer(
+        client.application.secret_key,
+        salt="oma-chat-audio",
+    )
+    wrong_message_token = serializer.dumps({
+        "user_id": staff_id,
+        "message_id": message_id + 999,
+    })
+    wrong_message = client.get(
+        f"/api/v1/chat/messages/{message_id}/audio?media_token={wrong_message_token}"
+    )
+    assert wrong_message.status_code == 401
+
+    valid_audio = client.get(media_url)
+    assert valid_audio.status_code == 200
+    assert valid_audio.data == b"test-audio"
+    assert valid_audio.headers["Cache-Control"] == "private, no-store"
+
+    # A signed URL must stop working immediately if its issuing account is disabled.
+    with client.application.app_context():
+        db.session.execute(
+            text("UPDATE users SET is_active = FALSE WHERE id = :user_id"),
+            {"user_id": staff_id},
+        )
+        db.session.commit()
+    revoked_audio = client.get(media_url)
+    assert revoked_audio.status_code == 401
+    assert "no longer valid" in revoked_audio.get_json()["error"].lower()
+    with client.application.app_context():
+        db.session.execute(
+            text("UPDATE users SET is_active = TRUE WHERE id = :user_id"),
+            {"user_id": staff_id},
+        )
+        db.session.commit()
+
+    import itsdangerous.timed
+    original_time = itsdangerous.timed.time.time
+    monkeypatch.setattr(itsdangerous.timed.time, "time", lambda: original_time() + 301)
+    expired_audio = client.get(media_url)
+    assert expired_audio.status_code == 401
+    assert "expired" in expired_audio.get_json()["error"].lower()
+
+def test_staff_cannot_retrieve_chat_media_created_before_their_account():
+    client, headers = _staff_client()
+    with client.application.app_context():
+        staff_id = db.session.execute(
+            text("SELECT id FROM users WHERE username = 'permission-staff'")
+        ).scalar_one()
+        message = ChatMessage(
+            sender_user_id=staff_id,
+            content="historical media",
+            attachment_data=b"image-bytes",
+            attachment_mimetype="image/jpeg",
+            attachment_filename="photo.jpg",
+            attachment_created_at=datetime.utcnow(),
+            audio_data=b"audio-bytes",
+            audio_mimetype="audio/wav",
+            audio_filename="voice.wav",
+            audio_created_at=datetime.utcnow(),
+        )
+        db.session.add(message)
+        db.session.flush()
+        message_id = message.id
+        db.session.execute(
+            text("UPDATE users SET created_at = :created_at WHERE id = :user_id"),
+            {"created_at": datetime.utcnow() + timedelta(days=1), "user_id": staff_id},
+        )
+        db.session.commit()
+
+    photo = client.get(
+        f"/api/v1/chat/messages/{message_id}/attachment",
+        headers=headers,
+    )
+    assert photo.status_code == 403
+
+    audio_token = client.get(
+        f"/api/v1/chat/messages/{message_id}/audio-token",
+        headers=headers,
+    )
+    assert audio_token.status_code == 403
+
+def test_staff_notification_diagnostics_are_scoped_to_the_authenticated_account():
+    client, headers = _staff_client()
+    with client.application.app_context():
+        staff_id = db.session.execute(
+            text("SELECT id FROM users WHERE username = 'permission-staff'")
+        ).scalar_one()
+        db.session.execute(text("""
+            INSERT INTO users (
+                username, password_hash, role, is_active, is_primary_admin, is_system
+            )
+            VALUES ('permission-other-notifications', 'unused', 'staff', TRUE, FALSE, FALSE)
+        """))
+        db.session.commit()
+        other_id = db.session.execute(
+            text("SELECT id FROM users WHERE username = 'permission-other-notifications'")
+        ).scalar_one()
+        db.session.add_all([
+            PushDevice(user_id=staff_id, token="staff-device-token", platform="android"),
+            PushDevice(user_id=other_id, token="other-device-token", platform="ios"),
+            NotificationOutbox(
+                event_type="staff-private-error",
+                target_user_id=staff_id,
+                title="Staff notification",
+                body="Staff body",
+                status="pending",
+                last_error="staff delivery detail",
+            ),
+            NotificationOutbox(
+                event_type="other-private-error",
+                target_user_id=other_id,
+                title="Other notification",
+                body="Other body",
+                status="failed",
+                last_error="other user's private delivery detail",
+            ),
+        ])
+        db.session.commit()
+
+    response = client.get("/api/v1/notifications/diagnostic", headers=headers)
+    assert response.status_code == 200
+    data = response.get_json()
+    assert [device["platform"] for device in data["devices"]] == ["android"]
+    assert data["pending_outbox"] == 1
+    assert data["failed_outbox"] == 0
+    assert [row["event_type"] for row in data["recent_errors"]] == ["staff-private-error"]
+    assert "other user's private delivery detail" not in response.get_data(as_text=True)
+
+def test_staff_cannot_edit_or_delete_another_staff_members_chat_message():
+    client, headers = _staff_client()
+    with client.application.app_context():
+        db.session.execute(text("""
+            INSERT INTO users (
+                username, password_hash, role, is_active, is_primary_admin, is_system
+            )
+            VALUES ('permission-chat-owner', 'unused', 'staff', TRUE, FALSE, FALSE)
+        """))
+        db.session.commit()
+        other_id = db.session.execute(
+            text("SELECT id FROM users WHERE username = 'permission-chat-owner'")
+        ).scalar_one()
+        message = ChatMessage(
+            sender_user_id=other_id,
+            content="Message belonging to another staff member",
+        )
+        db.session.add(message)
+        db.session.commit()
+        message_id = message.id
+
+    edit = client.put(
+        f"/api/v1/chat/messages/{message_id}",
+        headers=headers,
+        json={"content": "unauthorized edit"},
+    )
+    assert edit.status_code == 403
+
+    delete = client.delete(
+        f"/api/v1/chat/messages/{message_id}",
+        headers=headers,
+    )
+    assert delete.status_code == 403
+
+    with client.application.app_context():
+        stored = db.session.get(ChatMessage, message_id)
+        assert stored is not None
+        assert stored.content == "Message belonging to another staff member"
+        assert stored.deleted_at is None
+
