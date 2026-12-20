@@ -1,5 +1,10 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math';
+
+import 'package:flutter/foundation.dart'
+    show defaultTargetPlatform, kIsWeb, TargetPlatform;
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -255,16 +260,43 @@ class ApiClient {
   // AUTH
   // ============================================================
 
+  Future<Map<String, String>> _deviceIdentity() async {
+    final local = LocalDatabase.instance;
+    var deviceId = await local.getMeta('api_device_id');
+    if (deviceId == null || deviceId.length < 32) {
+      final bytes = List<int>.generate(
+        24,
+        (_) => Random.secure().nextInt(256),
+      );
+      deviceId = base64Url.encode(bytes).replaceAll('=', '');
+      await local.setMeta('api_device_id', deviceId);
+    }
+
+    final deviceName = kIsWeb
+        ? 'OmaSales Web'
+        : switch (defaultTargetPlatform) {
+            TargetPlatform.android => 'OmaSales Android device',
+            TargetPlatform.iOS => 'OmaSales iOS device',
+            TargetPlatform.macOS => 'OmaSales Mac device',
+            TargetPlatform.windows => 'OmaSales Windows device',
+            TargetPlatform.linux => 'OmaSales Linux device',
+            TargetPlatform.fuchsia => 'OmaSales device',
+          };
+    return {'device_id': deviceId, 'device_name': deviceName};
+  }
+
   Future<Map<String, dynamic>> login(
     String username,
     String password,
-  ) {
+  ) async {
+    final device = await _deviceIdentity();
     return _map(
       'POST',
       '/v1/auth/login',
       body: {
         'username': username,
         'password': password,
+        ...device,
       },
     );
   }
@@ -279,13 +311,15 @@ class ApiClient {
   Future<Map<String, dynamic>> biometricLogin(
     String username,
     String credential,
-  ) {
+  ) async {
+    final device = await _deviceIdentity();
     return _map(
       'POST',
       '/v1/auth/biometric-login',
       body: {
         'username': username,
         'credential': credential,
+        ...device,
       },
     );
   }
