@@ -1,9 +1,8 @@
 import 'api_client.dart';
 
-/// In-memory cache of the signed-in user's role, so screens can check
-/// `AppSession.isAdmin` synchronously instead of awaiting /v1/auth/me on
-/// every build. Call [refresh] on login and whenever a screen that gates on
-/// role is opened, so a role change (or a fresh login) is picked up quickly.
+/// In-memory cache of the signed-in user's role. A cached identity is retained
+/// during temporary network failures, but never after the server rejects the
+/// bearer token: a 401 is authoritative evidence that this session is invalid.
 class AppSession {
   AppSession._();
 
@@ -29,9 +28,14 @@ class AppSession {
       username = '${me['username'] ?? ''}';
       role = '${me['role'] ?? 'staff'}';
       isPrimaryAdmin = me['is_primary_admin'] == true;
+    } on ApiException catch (error) {
+      if (error.statusCode == 401) {
+        reset();
+        await api.clearToken();
+      }
+      // Keep the cached identity only for non-authentication failures.
     } catch (_) {
-      // Transient network error — keep whatever we already had rather than
-      // yanking admin screens away mid-session.
+      // Network/server outage: preserve the cached identity temporarily.
     }
   }
 
