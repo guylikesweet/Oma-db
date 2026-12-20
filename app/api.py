@@ -215,12 +215,18 @@ def annie_scheduled_reminders():
     from app.services.annie import (
         is_trusted_annie_scheduler_claims,
         process_due_payment_reminders,
+        process_pending_annie_replies,
     )
     if not is_trusted_annie_scheduler_claims(claims):
         return jsonify({"error": "This workflow is not authorized to run Annie reminders."}), 403
 
+    replies_processed = process_pending_annie_replies(limit=3)
     posted = process_due_payment_reminders()
-    return jsonify({"assistant": "Annie", "reminders_posted": posted}), 200
+    return jsonify({
+        "assistant": "Annie",
+        "replies_processed": replies_processed,
+        "reminders_posted": posted,
+    }), 200
 
 
 @api_bp.route("/v1/audit", methods=("GET",))

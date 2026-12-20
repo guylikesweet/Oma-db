@@ -2,7 +2,7 @@ name: Annie Scheduled Reminders
 
 on:
   schedule:
-    - cron: "*/15 * * * *"
+    - cron: "*/5 * * * *"
   workflow_dispatch:
 
 permissions:
@@ -18,7 +18,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - name: Request GitHub OIDC token and process due reminders
+      - name: Request GitHub OIDC token and process Annie replies and reminders
         shell: bash
         run: |
           set -euo pipefail
