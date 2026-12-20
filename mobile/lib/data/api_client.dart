@@ -1439,6 +1439,21 @@ class ApiClient {
     );
   }
 
+  Future<Map<String, dynamic>> profitAllocations(String period) =>
+      _map('GET', '/v1/admin/profit-allocations/$period');
+
+  Future<Map<String, dynamic>> generateProfitAllocations(String period) =>
+      _map('POST', '/v1/admin/profit-allocations/$period/generate', body: const {});
+
+  Future<Map<String, dynamic>> disburseProfitAllocations(
+    String period, {
+    required Map<String, dynamic> destinations,
+    String? note,
+  }) => _map('POST', '/v1/admin/profit-allocations/$period/disburse', body: {
+    'destinations': destinations,
+    if (note != null && note.trim().isNotEmpty) 'note': note.trim(),
+  });
+
   Future<List<dynamic>> shippingReport() {
     return _list(
       'GET',
