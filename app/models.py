@@ -572,6 +572,7 @@ class NotificationOutbox(db.Model):
         db.Index("ix_notification_outbox_user_id_id", "target_user_id", "id"),
         db.Index("ix_notification_outbox_user_read_id", "target_user_id", "read_at", "id"),
         db.Index("ix_notification_outbox_status_created", "status", "created_at"),
+        db.Index("ix_notification_outbox_status_claimed", "status", "claimed_at"),
     )
 
     id = db.Column(db.Integer, primary_key=True)

@@ -24,6 +24,11 @@ def upgrade():
         ["status", "created_at"],
     )
     op.create_index(
+        "ix_notification_outbox_status_claimed",
+        "notification_outbox",
+        ["status", "claimed_at"],
+    )
+    op.create_index(
         "ix_notification_outbox_user_id_id",
         "notification_outbox",
         ["target_user_id", "id"],
@@ -36,6 +41,10 @@ def upgrade():
 
 
 def downgrade():
+    op.drop_index(
+        "ix_notification_outbox_status_claimed",
+        table_name="notification_outbox",
+    )
     op.drop_index(
         "ix_notification_outbox_status_created",
         table_name="notification_outbox",
