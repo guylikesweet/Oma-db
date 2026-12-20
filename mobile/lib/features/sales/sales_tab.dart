@@ -109,7 +109,11 @@ class _SalesPageState extends State<SalesPage> {
     _serverRowsCache = null;
     if (!mounted) return;
     setState(() => _salesFuture = _load());
-    await _salesFuture;
+    try {
+      await _salesFuture;
+    } catch (_) {
+      // The FutureBuilder renders the actionable error state.
+    }
   }
 
   @override
