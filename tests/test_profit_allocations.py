@@ -118,18 +118,36 @@ def test_period_generation_is_idempotent_and_disbursement_is_one_time():
         db.session.commit()
         assert len(period_summary(period)["allocations"]) == 1
 
-        details = {"destinations": {
-            "owner_salary": {"account": "Owner account", "reference": "TRF-1", "amount": 100},
-            "business_growth": {"account": "Growth account", "reference": "TRF-2", "amount": 60},
-            "tax_emergency": {"account": "Tax reserve", "reference": "TRF-3", "amount": 40},
-        }, "note": "December allocation sent"}
-        period = record_period_disbursement("2026-12", details, admin)
+        owner_details = {"account": "Owner account", "reference": "TRF-1", "amount": 100, "note": "Owner transfer sent"}
+        period = record_period_disbursement("2026-12", "owner_salary", owner_details, admin)
         db.session.commit()
-        assert period.status == "dispensed"
-        assert period_summary(period)["disbursement"]["note"] == "December allocation sent"
-        assert all(row["status"] == "dispensed" for row in period_summary(period)["allocations"])
+        partial = period_summary(period)
+        assert partial["status"] == "partially_dispensed"
+        assert partial["disbursements"]["owner_salary"]["reference"] == "TRF-1"
+        assert partial["outstanding"]["business_growth"] == 60.0
+        assert partial["outstanding"]["tax_emergency"] == 40.0
+        assert partial["allocations"][0]["bucket_status"] == {
+            "owner_salary": "dispensed", "business_growth": "outstanding", "tax_emergency": "outstanding",
+        }
 
         with pytest.raises(ProfitAllocationError, match="already been dispensed"):
-            record_period_disbursement("2026-12", details, admin)
+            record_period_disbursement("2026-12", "owner_salary", owner_details, admin)
+        db.session.rollback()
+
+        record_period_disbursement("2026-12", "business_growth", {
+            "account": "Growth account", "reference": "TRF-2", "amount": 60,
+        }, admin)
+        db.session.commit()
+        record_period_disbursement("2026-12", "tax_emergency", {
+            "account": "Tax reserve", "reference": "TRF-3", "amount": 40,
+        }, admin)
+        db.session.commit()
+        assert period_summary(period)["status"] == "dispensed"
+        assert all(value == "dispensed" for value in period_summary(period)["allocations"][0]["bucket_status"].values())
+
+        with pytest.raises(ProfitAllocationError, match="already been dispensed"):
+            record_period_disbursement("2026-12", "business_growth", {
+                "account": "Growth account", "reference": "TRF-2", "amount": 60,
+            }, admin)
         db.session.rollback()
         db.drop_all()
