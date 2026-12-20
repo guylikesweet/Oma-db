@@ -8,6 +8,7 @@ import 'brand_loader.dart';
 import 'data/api_client.dart';
 import 'core/network_errors.dart';
 import 'data/app_session.dart';
+import 'widgets/user_identity_badge.dart';
 
 class ProfilePage extends StatefulWidget {
   const ProfilePage({super.key, required this.api});
@@ -259,11 +260,17 @@ class _ProfilePageState extends State<ProfilePage> {
                 Expanded(child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      username.text.trim().isEmpty ? 'Your account' : username.text.trim(),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(color: Colors.white, fontSize: 19, fontWeight: FontWeight.w900),
+                    UserIdentityBadge(
+                      username: AppSession.username.isNotEmpty
+                          ? AppSession.username
+                          : username.text,
+                      isAdmin: AppSession.isAdmin,
+                      isPrimaryAdmin: AppSession.isPrimaryAdmin,
+                      nameStyle: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 19,
+                        fontWeight: FontWeight.w900,
+                      ),
                     ),
                     const SizedBox(height: 5),
                     Text(
