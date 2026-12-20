@@ -1632,6 +1632,23 @@ def mobile_diagnostics_overview():
     latest_chat_at = db.session.query(
         db.func.max(ChatMessage.created_at)
     ).scalar()
+    latest_audit_at = db.session.query(
+        db.func.max(AuditLog.created_at)
+    ).scalar()
+    latest_change_sequence = db.session.query(
+        db.func.max(MobileChange.sequence)
+    ).scalar()
+    mobile_operation_counts = {
+        str(status): int(count)
+        for status, count in (
+            db.session.query(
+                MobileOperation.status,
+                db.func.count(MobileOperation.id),
+            )
+            .group_by(MobileOperation.status)
+            .all()
+        )
+    }
     failed_annie = (
         AnnieReplyTask.query
         .filter_by(status="failed")
@@ -1647,6 +1664,11 @@ def mobile_diagnostics_overview():
         "enabled_push_devices": PushDevice.query.filter_by(enabled=True).count(),
         "chat_messages": ChatMessage.query.count(),
         "latest_chat_at": latest_chat_at.isoformat() if latest_chat_at else None,
+        "audit_log_entries": AuditLog.query.count(),
+        "latest_audit_at": latest_audit_at.isoformat() if latest_audit_at else None,
+        "mobile_change_rows": MobileChange.query.count(),
+        "latest_mobile_change_sequence": int(latest_change_sequence) if latest_change_sequence is not None else None,
+        "mobile_operation_statuses": mobile_operation_counts,
         "notification_outbox": notification_counts,
         "annie_reply_tasks": task_counts,
         "recent_failed_annie_tasks": [

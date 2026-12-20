@@ -68,6 +68,7 @@ class _SystemDiagnosticsPageState extends State<SystemDiagnosticsPage> {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final notifications = Map<String, dynamic>.from(_data?['notification_outbox'] as Map? ?? const {});
+    final operations = Map<String, dynamic>.from(_data?['mobile_operation_statuses'] as Map? ?? const {});
     final annie = Map<String, dynamic>.from(_data?['annie_reply_tasks'] as Map? ?? const {});
     final failed = (_data?['recent_failed_annie_tasks'] as List? ?? const [])
         .whereType<Map>().map((row) => Map<String, dynamic>.from(row)).toList();
@@ -146,6 +147,23 @@ class _SystemDiagnosticsPageState extends State<SystemDiagnosticsPage> {
                         ],
                       ),
                       const SizedBox(height: 18),
+                      Text('OFFLINE SYNC OPERATIONS', style: TextStyle(fontSize: 10, letterSpacing: 1.1, fontWeight: FontWeight.w900, color: scheme.onSurfaceVariant)),
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          _metric(context, 'Change feed rows', '${_data?['mobile_change_rows'] ?? 0}', Icons.sync_alt_rounded),
+                          _metric(context, 'Latest cursor', '${_data?['latest_mobile_change_sequence'] ?? '—'}', Icons.timeline_rounded),
+                          ...operations.entries.map((entry) => _metric(
+                            context,
+                            'Operations · ${entry.key}',
+                            entry.value.toString(),
+                            entry.key == 'failed' ? Icons.error_outline_rounded : Icons.cloud_sync_outlined,
+                          )),
+                        ],
+                      ),
+                      const SizedBox(height: 18),
                       Text('ANNIE REPLY QUEUE', style: TextStyle(fontSize: 10, letterSpacing: 1.1, fontWeight: FontWeight.w900, color: scheme.onSurfaceVariant)),
                       const SizedBox(height: 8),
                       Wrap(
@@ -183,11 +201,14 @@ class _SystemDiagnosticsPageState extends State<SystemDiagnosticsPage> {
                             ),
                           ),
                         )),
-                      if (_data?['latest_chat_at'] != null) ...[
-                        const SizedBox(height: 18),
+                      const SizedBox(height: 18),
+                      Text(
+                        'Audit history: ${_data?['audit_log_entries'] ?? 0} entries · Latest: ${_data?['latest_audit_at'] ?? '—'}',
+                        style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant),
+                      ),
+                      if (_data?['latest_chat_at'] != null)
                         Text('Latest team chat activity: ${_data?['latest_chat_at']}',
                           style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant)),
-                      ],
                     ],
                   ),
                 ),
