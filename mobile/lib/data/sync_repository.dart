@@ -816,7 +816,7 @@ class SyncRepository {
           await rollbackFailedStockAdjustment(payload);
         }
 
-        if (!permanent) {
+        if (!permanent || authenticationRequired) {
           break;
         }
       }
