@@ -5874,7 +5874,7 @@ class _UsersPageState
 
     final nextRole = isAdmin ? 'staff' : 'admin';
     final label = nextRole == 'admin'
-        ? 'Upgrade ${AppSession.formatUsername('${user['username'] ?? 'user'}')} to admin?'
+        ? 'Upgrade ${AppSession.formatUsername((user['username'] ?? "user").toString())} to admin?'
         : 'Downgrade ${AppSession.formatUsername('${user['username'] ?? 'user'}')} to staff?';
 
     final confirmed = await showDialog<bool>(
@@ -5949,7 +5949,7 @@ class _UsersPageState
         return AlertDialog(
           title: const Text('Delete user'),
           content: Text(
-            'Remove "${AppSession.formatUsername('${user['username'] ?? ''}')}"?',
+            'Remove "${AppSession.formatUsername((user['username'] ?? "").toString())}"?',
           ),
           actions: [
             TextButton(
