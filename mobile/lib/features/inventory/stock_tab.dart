@@ -45,6 +45,39 @@ class _StockPageState extends State<StockPage> {
         future: widget.local.db.then((db) => db.query(
           'products', orderBy: 'stock ASC, name ASC')),
         builder: (_, s) {
+          if (s.hasError) {
+            return Center(
+              child: Padding(
+                padding: const EdgeInsets.all(22),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.cloud_off_rounded,
+                      size: 38,
+                      color: Theme.of(context).colorScheme.error,
+                    ),
+                    const SizedBox(height: 10),
+                    const Text(
+                      'Stock levels could not be loaded',
+                      style: TextStyle(fontWeight: FontWeight.w900),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      userFacingError(s.error!),
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: 12),
+                    OutlinedButton.icon(
+                      onPressed: () => setState(() {}),
+                      icon: const Icon(Icons.refresh_rounded),
+                      label: const Text('Try again'),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          }
           if (!s.hasData) return const Center(child: BrandLoader());
           final rows = s.data!;
           final totalUnits = rows.fold<int>(0, (sum, p) =>
