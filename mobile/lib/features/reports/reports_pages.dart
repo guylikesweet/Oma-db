@@ -175,8 +175,8 @@ class _ProductInsightsPageState extends State<ProductInsightsPage> {
         }
       }
 
-      final ranked = performance.values.map((row) {
-        return {
+      final ranked = performance.values.map<Map<String, dynamic>>((row) {
+        return <String, dynamic>{
           ...row,
           'orders': (row['orders'] as Set<String>).length,
         };
@@ -478,13 +478,13 @@ class _CustomerInsightsPageState extends State<CustomerInsightsPage> {
         }
       }
 
-      final ranked = grouped.values.map((customer) {
+      final ranked = grouped.values.map<Map<String, dynamic>>((customer) {
         final orders = List<Map<String, dynamic>>.from(
           customer['orders'] as List,
         )..sort((a, b) => '${b['sale_date'] ?? ''}'.compareTo(
             '${a['sale_date'] ?? ''}',
           ));
-        return {
+        return <String, dynamic>{
           ...customer,
           'orders': orders,
           'order_count': orders.length,
