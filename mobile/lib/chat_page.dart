@@ -54,6 +54,10 @@ class _ChatPageState extends State<ChatPage> {
 
   List<Map<String, dynamic>> messages = [];
   List<Map<String, dynamic>> users = [];
+  List<Map<String, dynamic>> _readCursors = [];
+  int? _lastReadSentId;
+  DateTime? _lastReadCursorRefresh;
+  bool _readReceiptRequestInFlight = false;
   Map<String, dynamic>? replyTo;
   bool loading = true;
   int _sendingCount = 0;
@@ -153,6 +157,34 @@ class _ChatPageState extends State<ChatPage> {
     });
   }
 
+  Future<void> _refreshReadReceipts(int latestMessageId) async {
+    if (_readReceiptRequestInFlight || !mounted) return;
+    _readReceiptRequestInFlight = true;
+    try {
+      if (_lastReadSentId == null || latestMessageId > _lastReadSentId!) {
+        await widget.api.markChatRead(latestMessageId);
+        _lastReadSentId = latestMessageId;
+      }
+      final now = DateTime.now();
+      if (_lastReadCursorRefresh == null ||
+          now.difference(_lastReadCursorRefresh!) >= const Duration(seconds: 8)) {
+        final raw = await widget.api.chatReadCursors();
+        if (!mounted) return;
+        setState(() {
+          _readCursors = raw
+              .whereType<Map>()
+              .map((row) => Map<String, dynamic>.from(row))
+              .toList();
+        });
+        _lastReadCursorRefresh = now;
+      }
+    } catch (_) {
+      // Read receipts are secondary; message sending and reading stay usable.
+    } finally {
+      _readReceiptRequestInFlight = false;
+    }
+  }
+
   Future<void> load({bool silent = false}) async {
     if (_loadInFlight) return;
     _loadInFlight = true;
@@ -230,6 +262,13 @@ class _ChatPageState extends State<ChatPage> {
 
       final nextLastId =
           nextMessages.isEmpty ? null : nextMessages.last['id'];
+      final latestServerId = serverMessages
+          .map((message) => _asInt(message['id']))
+          .whereType<int>()
+          .fold<int?>(null, (latest, id) => latest == null || id > latest ? id : latest);
+      if (latestServerId != null) {
+        unawaited(_refreshReadReceipts(latestServerId));
+      }
 
       if (widget.initialMessageId != null && !_initialMessageHandled) {
         final target = widget.initialMessageId!;
@@ -984,6 +1023,18 @@ class _ChatPageState extends State<ChatPage> {
   int? _asInt(dynamic value) {
     if (value is int) return value;
     return int.tryParse(value?.toString() ?? '');
+  }
+
+  int _seenByCount(int messageId) {
+    final currentUserId = _asInt(AppSession.userId);
+    return _readCursors.where((cursor) {
+      final userId = _asInt(cursor['user_id']);
+      final lastReadId = _asInt(cursor['last_read_message_id']);
+      return userId != null &&
+          userId != currentUserId &&
+          lastReadId != null &&
+          lastReadId >= messageId;
+    }).length;
   }
 
   String _quoteText(Map<String, dynamic> message) {
@@ -1941,6 +1992,7 @@ class _ChatPageState extends State<ChatPage> {
           );
 
     final messageId = _asInt(message['id']);
+    final seenBy = messageId == null ? 0 : _seenByCount(messageId);
     final messageKey =
         messageId == null ? null : (messageKeys[messageId] ??= GlobalKey());
     final maxBubbleWidth = MediaQuery.sizeOf(context).width * .82;
@@ -2221,8 +2273,21 @@ class _ChatPageState extends State<ChatPage> {
                                         Icon(
                                           Icons.done_all_rounded,
                                           size: 13,
-                                          color: Colors.white.withValues(alpha: .82),
+                                          color: seenBy > 0
+                                              ? const Color(0xFF79D8FF)
+                                              : Colors.white.withValues(alpha: .82),
                                         ),
+                                        if (seenBy > 0) ...[
+                                          const SizedBox(width: 4),
+                                          Text(
+                                            'Seen by $seenBy',
+                                            style: TextStyle(
+                                              fontSize: 9,
+                                              fontWeight: FontWeight.w700,
+                                              color: Colors.white.withValues(alpha: .82),
+                                            ),
+                                          ),
+                                        ],
                                       ],
                                     ],
                                   ],
