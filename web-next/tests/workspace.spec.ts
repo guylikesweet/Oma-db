@@ -132,7 +132,7 @@ test("administrator can review and independently record a profit allocation tran
   await signIn(page);
   await page.getByRole("button", { name: "Profit allocations" }).click();
   await expect(page.getByText("Eligible net profit")).toBeVisible();
-  await expect(page.getByText("Owner salary · 50%")).toBeVisible();
+  await expect(page.locator(".allocation-card").first().getByText("Owner salary · 50%")).toBeVisible();
   await page.getByLabel("Destination account / recipient").first().fill("Oma Bank");
   await page.getByLabel("Transfer reference").first().fill("TRF-01");
   await page.getByRole("button", { name: "Record this transfer" }).first().click();
