@@ -53,10 +53,12 @@ class _SalesPageState extends State<SalesPage> {
   // requests. On mobile the snapshot is also written into SQLite, repairing
   // a stale or empty local sales table without discarding offline-only sales.
   List<Map<String, dynamic>>? _serverRowsCache;
+  late Future<List<Map<String, dynamic>>> _salesFuture;
 
   @override
   void initState() {
     super.initState();
+    _salesFuture = _load();
     if (!kIsWeb) {
       // Opening this tab is also a good moment to pull anything that
       // happened server-side since the last sync (a deletion via "clear
@@ -97,7 +99,15 @@ class _SalesPageState extends State<SalesPage> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.refreshKey != widget.refreshKey) {
       _serverRowsCache = null;
+      _salesFuture = _load();
     }
+  }
+
+  Future<void> _refreshSales() async {
+    _serverRowsCache = null;
+    if (!mounted) return;
+    setState(() => _salesFuture = _load());
+    await _salesFuture;
   }
 
   @override
@@ -114,7 +124,7 @@ class _SalesPageState extends State<SalesPage> {
                     stocked: true,
                   ),
                 ),
-              ).then((_) => setState(() {})),
+              ).then((_) => _refreshSales()),
               icon: const Icon(Icons.inventory_2_outlined),
             ),
             IconButton(
@@ -125,7 +135,7 @@ class _SalesPageState extends State<SalesPage> {
                   builder: (_) => NewSalePage(
                   ),
                 ),
-              ).then((_) => setState(() {})),
+              ).then((_) => _refreshSales()),
               icon: const Icon(Icons.add_shopping_cart),
             ),
           ],
@@ -256,19 +266,76 @@ class _SalesPageState extends State<SalesPage> {
             Expanded(
               child:
                   FutureBuilder<List<Map<String, dynamic>>>(
-                future: _load(),
+                future: _salesFuture,
                 builder: (_, s) {
-                  if (!s.hasData) {
-                    return const Center(
-                      child: BrandLoader(),
+                  if (s.hasError) {
+                    return Center(
+                      child: Padding(
+                        padding: const EdgeInsets.all(22),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.cloud_off_rounded,
+                              size: 38,
+                              color: Theme.of(context).colorScheme.error,
+                            ),
+                            const SizedBox(height: 10),
+                            const Text(
+                              'Sales could not be loaded',
+                              style: TextStyle(fontWeight: FontWeight.w900),
+                            ),
+                            const SizedBox(height: 6),
+                            Text(
+                              userFacingError(s.error!),
+                              textAlign: TextAlign.center,
+                            ),
+                            const SizedBox(height: 12),
+                            OutlinedButton.icon(
+                              onPressed: _refreshSales,
+                              icon: const Icon(Icons.refresh_rounded),
+                              label: const Text('Try again'),
+                            ),
+                          ],
+                        ),
+                      ),
                     );
+                  }
+                  if (!s.hasData) {
+                    return const Center(child: BrandLoader());
                   }
 
                   final rows = s.data!;
 
                   if (rows.isEmpty) {
-                    return const Center(
-                      child: Text('No sales found.'),
+                    return Center(
+                      child: Padding(
+                        padding: const EdgeInsets.all(22),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.receipt_long_outlined,
+                              size: 38,
+                              color: Theme.of(context).colorScheme.primary,
+                            ),
+                            const SizedBox(height: 10),
+                            const Text(
+                              'No sales found',
+                              style: TextStyle(fontWeight: FontWeight.w900),
+                            ),
+                            const SizedBox(height: 5),
+                            Text(
+                              'Create a preorder or stock sale to start building your sales history.',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                color: Theme.of(context).colorScheme.onSurfaceVariant,
+                                fontSize: 12,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
                     );
                   }
 
@@ -278,8 +345,6 @@ class _SalesPageState extends State<SalesPage> {
                       // web (see _webRowsCache) instead of reusing the
                       // cached fetch — that's the whole point of a manual
                       // refresh.
-                      _serverRowsCache = null;
-
                       await widget.repo
                           .syncOnce()
                           .catchError(
@@ -290,7 +355,7 @@ class _SalesPageState extends State<SalesPage> {
                             ),
                           );
 
-                      if (mounted) setState(() {});
+                      await _refreshSales();
                     },
                     child: ListView.separated(
                       itemCount: rows.length,
@@ -317,7 +382,7 @@ class _SalesPageState extends State<SalesPage> {
                                   saleId: x['id'] as int,
                                 ),
                               ),
-                            ).then((_) => setState(() {})),
+                            ).then((_) => _refreshSales()),
                             child: Padding(
                               padding: const EdgeInsets.all(14),
                               child: Row(
