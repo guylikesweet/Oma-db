@@ -50,7 +50,12 @@ class _AnniePrivateChatPageState extends State<AnniePrivateChatPage> {
       }
       return;
     }
-    if (mounted) setState(() => _error = null);
+    if (mounted) {
+      setState(() {
+        _error = null;
+        loading = messages.isEmpty;
+      });
+    }
     try {
       final rows = await widget.api.anniePrivateMessages();
       if (!mounted) return;
