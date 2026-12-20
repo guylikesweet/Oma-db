@@ -1,15 +1,11 @@
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../../brand_loader.dart';
 import '../../core/network_errors.dart';
 import '../../data/api_client.dart';
-import '../../data/app_session.dart';
 import '../../data/local_database.dart';
 import '../../data/sync_repository.dart';
-import '../../invoice_actions.dart';
-import '../../journey_widgets.dart';
 import '../../new_sale_page.dart';
 import 'sale_detail_page.dart';
 import 'sales_components.dart';
