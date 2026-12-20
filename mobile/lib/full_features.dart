@@ -5054,6 +5054,9 @@ class _TotalsCard extends StatelessWidget {
   }
 
   Widget _totalItem(String label, dynamic value) {
+    final displayValue = value is String && value.endsWith('%')
+        ? value
+        : _money(value);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -5062,7 +5065,7 @@ class _TotalsCard extends StatelessWidget {
           style: const TextStyle(fontSize: 12),
         ),
         Text(
-          _money(value),
+          displayValue,
           style: const TextStyle(
             fontWeight: FontWeight.bold,
             fontSize: 16,
