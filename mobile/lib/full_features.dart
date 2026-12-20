@@ -4819,6 +4819,11 @@ class _RateListState extends State<_RateList> {
                   ],
                 ),
               )
+            else if (rows.isEmpty)
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 30, horizontal: 16),
+                child: Center(child: Text('No rates have been added yet.')),
+              )
             else
             ...rows.map(
               (raw) {
@@ -5419,6 +5424,15 @@ class _SettingsPageState
   }
 
   Future<void> save() async {
+    if (loadError != null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Refresh business settings successfully before saving changes.'),
+        ),
+      );
+      return;
+    }
+
     final kg = double.tryParse(kgRate.text.trim().replaceAll(',', ''));
 
     if (kg == null || kg < 0) {
