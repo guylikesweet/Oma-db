@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../brand_loader.dart';
+
 import '../../data/api_client.dart';
 
 class ReportsPage extends StatelessWidget {
