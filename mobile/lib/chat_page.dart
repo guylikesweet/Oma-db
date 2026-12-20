@@ -174,7 +174,7 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
   }
 
   Future<void> _refreshReadReceipts(int latestMessageId) async {
-    if (_readReceiptRequestInFlight || !mounted) return;
+    if (_readReceiptRequestInFlight || !mounted || !_isForeground) return;
     _readReceiptRequestInFlight = true;
     try {
       if (_lastReadSentId == null || latestMessageId > _lastReadSentId!) {
