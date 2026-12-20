@@ -432,6 +432,7 @@ class WebProductsPage extends StatefulWidget {
 class _WebProductsPageState extends State<WebProductsPage> {
   List<dynamic> rows = [];
   bool busy = true;
+  String? loadError;
 
   @override
   void initState() {
@@ -440,6 +441,12 @@ class _WebProductsPageState extends State<WebProductsPage> {
   }
 
   Future<void> load() async {
+    if (mounted) {
+      setState(() {
+        busy = true;
+        loadError = null;
+      });
+    }
     try {
       // Always refresh the catalogue from the server first. The local
       // database is an offline fallback, not the authority for image metadata:
@@ -459,15 +466,18 @@ class _WebProductsPageState extends State<WebProductsPage> {
                 },
           ]);
         }
-      } catch (_) {
+      } catch (error) {
         if (!kIsWeb) {
+          loadError = userFacingError(error);
           final db = await LocalDatabase.instance.db;
           rows = await db.query('products', orderBy: 'name ASC');
         } else {
           rethrow;
         }
       }
-    } catch (_) {}
+    } catch (error) {
+      loadError = userFacingError(error);
+    }
 
     if (mounted) {
       setState(() => busy = false);
@@ -953,16 +963,38 @@ class _WebProductsPageState extends State<WebProductsPage> {
                           child: Padding(
                             padding: const EdgeInsets.symmetric(vertical: 28, horizontal: 18),
                             child: Column(children: [
-                              Icon(Icons.inventory_2_outlined, size: 38,
-                                color: Theme.of(context).colorScheme.primary),
+                              Icon(
+                                loadError == null
+                                    ? Icons.inventory_2_outlined
+                                    : Icons.cloud_off_rounded,
+                                size: 38,
+                                color: loadError == null
+                                    ? Theme.of(context).colorScheme.primary
+                                    : Theme.of(context).colorScheme.error,
+                              ),
                               const SizedBox(height: 10),
-                              const Text('Your catalogue is ready',
-                                style: TextStyle(fontWeight: FontWeight.w900, fontSize: 15)),
+                              Text(
+                                loadError == null
+                                    ? 'Your catalogue is ready'
+                                    : 'Catalogue could not be loaded',
+                                style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 15),
+                              ),
                               const SizedBox(height: 4),
-                              Text('Add products to manage pricing, photos and stock in one place.',
+                              Text(
+                                loadError ??
+                                    'Add products to manage pricing, photos and stock in one place.',
                                 textAlign: TextAlign.center,
                                 style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant,
-                                  fontSize: 12)),
+                                  fontSize: 12),
+                              ),
+                              if (loadError != null) ...[
+                                const SizedBox(height: 12),
+                                OutlinedButton.icon(
+                                  onPressed: load,
+                                  icon: const Icon(Icons.refresh_rounded),
+                                  label: const Text('Try again'),
+                                ),
+                              ],
                             ]),
                           ),
                         ),
@@ -970,12 +1002,29 @@ class _WebProductsPageState extends State<WebProductsPage> {
                     )
                   : ListView.builder(
                       padding: const EdgeInsets.fromLTRB(12, 10, 12, 24),
-                      itemCount: rows.length + 1,
+                      itemCount: rows.length + 1 + (loadError == null ? 0 : 1),
                       itemBuilder: (_, index) {
                         if (index == 0) return _webProductsHero(context, rows.length);
+                        if (loadError != null && index == 1) {
+                          return Card(
+                            child: ListTile(
+                              leading: Icon(
+                                Icons.cloud_off_rounded,
+                                color: Theme.of(context).colorScheme.error,
+                              ),
+                              title: const Text('Showing saved catalogue'),
+                              subtitle: Text(loadError!),
+                              trailing: IconButton(
+                                tooltip: 'Retry loading products',
+                                onPressed: load,
+                                icon: const Icon(Icons.refresh_rounded),
+                              ),
+                            ),
+                          );
+                        }
                         final product =
                             Map<String, dynamic>.from(
-                          rows[index - 1] as Map,
+                          rows[index - 1 - (loadError == null ? 0 : 1)] as Map,
                         );
 
                         return Card(
