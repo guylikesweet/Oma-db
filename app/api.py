@@ -3459,8 +3459,21 @@ def mobile_sales_report():
         except ValueError:return None
     end=parse(request.args.get('end_date')) or date.today();start=parse(request.args.get('start_date')) or end-timedelta(days=29)
     sales=_sale_query_with_details().filter(Sale.sale_date>=start,Sale.sale_date<=end).order_by(Sale.sale_date.desc(),Sale.id.desc()).all()
-    totals={'subtotal':sum((s.subtotal_amount or 0) for s in sales),'estimated_shipping':sum((s.estimated_shipping_cost or 0) for s in sales),'actual_shipping':sum((s.actual_shipping_cost or 0) for s in sales),'total':sum((s.total_amount or 0) for s in sales)}
-    return jsonify({'start_date':start.isoformat(),'end_date':end.isoformat(),'totals':{k:float(v) for k,v in totals.items()},'sales':[_sale_json(s) for s in sales]})
+    totals = {
+        'subtotal': sum((s.subtotal_amount or 0) for s in sales),
+        'estimated_shipping': sum((s.estimated_shipping_cost or 0) for s in sales),
+        'actual_shipping': sum((s.actual_shipping_cost or 0) for s in sales),
+        'total': sum((s.total_amount or 0) for s in sales),
+    }
+    if g.api_user.is_admin:
+        from app.services.reports import sales_profit_totals
+        totals.update(sales_profit_totals(sales))
+    return jsonify({
+        'start_date': start.isoformat(),
+        'end_date': end.isoformat(),
+        'totals': {k: float(v) for k, v in totals.items()},
+        'sales': [_sale_json(s) for s in sales],
+    })
 
 @api_bp.route("/v1/reports/shipping", methods=("GET",))
 @require_api_token
