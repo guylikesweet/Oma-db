@@ -143,7 +143,9 @@ def mark_notification_read(notification_id):
     row = NotificationOutbox.query.filter_by(
         id=notification_id,
         target_user_id=g.api_user.id,
-    ).first_or_404()
+    ).first()
+    if row is None:
+        return jsonify({"error": "Notification not found."}), 404
     if row.read_at is None:
         row.read_at = datetime.utcnow()
         db.session.commit()
