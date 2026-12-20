@@ -4,7 +4,7 @@ import json
 from datetime import date, datetime
 from decimal import Decimal, ROUND_HALF_UP
 
-from sqlalchemy.orm import selectinload
+from sqlalchemy.orm import joinedload, selectinload
 
 from app import db
 from app.models import Sale, SalePayment, ProfitAllocationPeriod, ProfitAllocation
@@ -126,6 +126,16 @@ def prepare_period(period_key):
         .filter(Sale.sale_date <= end)
         .order_by(Sale.id.asc()).all()
     )
+    # Reconcile every outstanding snapshot if a payment is voided or completed in a later month.
+    outstanding_rows = ProfitAllocation.query.options(joinedload(ProfitAllocation.period)).all()
+    for existing in outstanding_rows:
+        if existing.period.status == "dispensed":
+            continue
+        current = _eligible_profit(existing.sale)
+        current_period = current[0].strftime("%Y-%m") if current else None
+        if current_period != existing.period.period_key:
+            db.session.delete(existing)
+    db.session.flush()
     period_rows = {row.sale_id: row for row in ProfitAllocation.query.filter_by(period_id=period.id).all()}
     elsewhere = {row.sale_id for row in ProfitAllocation.query.filter(ProfitAllocation.period_id != period.id).all()}
     eligible_ids = set()
