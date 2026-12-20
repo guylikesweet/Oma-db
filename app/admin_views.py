@@ -13,6 +13,7 @@ from wtforms.validators import Optional, Length
 from app import db
 from app.access import admin_required, password_recently_confirmed, reauth_url
 from app.services.audit import record_audit
+from app.services.auth_sessions import revoke_user_api_sessions
 from app.models import (
     User,
     Product,
@@ -105,11 +106,15 @@ class UserView(AdminOnlyModelView):
             model.api_token = None
             model.api_last_activity_at = None
             model.biometric_credential_hash = None
+            revoke_user_api_sessions(model.id)
         if model.is_primary_admin:
             model.role = "admin"
             model.is_active = True
         role_changed = (not is_created) and old_role != model.role
         if role_changed:
+            model.api_token = None
+            model.api_last_activity_at = None
+            revoke_user_api_sessions(model.id)
             if model.id == current_user.id and model.role != User.ROLE_ADMIN:
                 raise Exception("You cannot demote your own account.")
             if old_role == User.ROLE_ADMIN and model.role == User.ROLE_STAFF and not current_user.is_primary_admin:
@@ -117,6 +122,7 @@ class UserView(AdminOnlyModelView):
         if not model.is_active:
             model.api_token = None
             model.api_last_activity_at = None
+            revoke_user_api_sessions(model.id)
         record_audit(
             "user.create" if is_created else "user.update",
             target_type="user",
@@ -139,6 +145,7 @@ class UserView(AdminOnlyModelView):
             raise Exception("You cannot remove your own account.")
         if model.is_admin and not current_user.is_primary_admin:
             raise Exception("Only the original admin can remove another admin account.")
+        revoke_user_api_sessions(model.id)
         record_audit(
             "user.delete",
             target_type="user",

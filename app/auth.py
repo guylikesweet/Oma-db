@@ -7,6 +7,7 @@ from app import login_manager, limiter
 from app.models import User
 from app import db
 from app.services.audit import record_audit
+from app.services.auth_sessions import revoke_user_api_sessions
 
 auth_bp = Blueprint("auth", __name__, template_folder="templates/auth")
 
@@ -131,6 +132,7 @@ def change_password():
             current_user.api_token = None
             current_user.biometric_credential_hash = None
             current_user.api_last_activity_at = None
+            revoke_user_api_sessions(current_user.id)
             record_audit(
                 "password.change",
                 target_type="user",
