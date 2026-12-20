@@ -74,3 +74,61 @@ def test_profit_split_uses_50_30_20_and_preserves_every_kobo():
     assert growth == Decimal("30.30")
     assert tax == Decimal("20.20")
     assert owner + growth + tax == Decimal("101.01")
+
+
+def test_period_generation_is_idempotent_and_disbursement_is_one_time():
+    from app import create_app, db
+    from app.models import User, Sale, SalePayment
+    from app.services.profit_allocations import prepare_period, record_period_disbursement, period_summary
+
+    class TestConfig:
+        SECRET_KEY = "profit-test-secret"
+        SQLALCHEMY_DATABASE_URI = "sqlite:///:memory:"
+        SQLALCHEMY_TRACK_MODIFICATIONS = False
+        TESTING = True
+
+    app = create_app(TestConfig)
+    with app.app_context():
+        db.create_all()
+        admin = User(username="owner", password_hash="test-hash", role="admin", is_primary_admin=True)
+        sale = Sale(
+            sale_date=date(2026, 12, 2), customer_name="Ada", order_status="Delivered",
+            sale_type="preorder", subtotal_amount=Decimal("1000"), total_amount=Decimal("1200"),
+            profit=Decimal("200"), payment_status="Paid", shipping_payment_settled=True,
+        )
+        db.session.add_all([admin, sale])
+        db.session.flush()
+        db.session.add(SalePayment(
+            sale_id=sale.id, amount=Decimal("1000"), transaction_reference="PROFIT-TEST-1",
+            received_at=datetime(2026, 12, 12), verified_at=datetime(2026, 12, 12),
+        ))
+        db.session.commit()
+
+        period = prepare_period("2026-12")
+        db.session.commit()
+        summary = period_summary(period)
+        assert len(summary["allocations"]) == 1
+        assert summary["totals"] == {
+            "eligible_profit": 200.0, "owner_salary": 100.0,
+            "business_growth": 60.0, "tax_emergency": 40.0,
+        }
+
+        # Re-running generation cannot duplicate the sale allocation.
+        period = prepare_period("2026-12")
+        db.session.commit()
+        assert len(period_summary(period)["allocations"]) == 1
+
+        details = {"destinations": {
+            "owner_salary": {"account": "Owner account", "reference": "TRF-1", "amount": 100},
+            "business_growth": {"account": "Growth account", "reference": "TRF-2", "amount": 60},
+            "tax_emergency": {"account": "Tax reserve", "reference": "TRF-3", "amount": 40},
+        }, "note": "December allocation sent"}
+        period = record_period_disbursement("2026-12", details, admin)
+        db.session.commit()
+        assert period.status == "dispensed"
+        assert period_summary(period)["disbursement"]["note"] == "December allocation sent"
+
+        with pytest.raises(ProfitAllocationError, match="already been dispensed"):
+            record_period_disbursement("2026-12", details, admin)
+        db.session.rollback()
+        db.drop_all()
