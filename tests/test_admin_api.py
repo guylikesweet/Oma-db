@@ -185,3 +185,21 @@ def test_audit_actor_foreign_key_can_be_cleared_without_rewriting_history(api_ap
         assert row.username == "worker"
         assert row.action == "user.security_event"
         assert row.target_id == "2"
+
+
+
+def test_profit_allocation_period_is_admin_only(api_app):
+    client = api_app.test_client()
+
+    staff_response = client.get(
+        "/api/v1/admin/profit-allocations/2026-12",
+        headers=_auth("staff-test-token"),
+    )
+    assert staff_response.status_code == 403
+
+    admin_response = client.get(
+        "/api/v1/admin/profit-allocations/2026-12",
+        headers=_auth("admin-test-token"),
+    )
+    assert admin_response.status_code == 200
+    assert admin_response.get_json()["totals"]["eligible_profit"] == 0
