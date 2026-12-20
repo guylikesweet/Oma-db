@@ -1,11 +1,13 @@
 import 'dart:async';
 import 'package:firebase_messaging/firebase_messaging.dart';
-import 'package:flutter/foundation.dart' show debugPrint, kIsWeb;
+import 'package:flutter/foundation.dart'
+    show debugPrint, defaultTargetPlatform, kIsWeb, TargetPlatform;
 import 'package:flutter/material.dart';
 import 'core/brand_theme.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:sqflite_sqlcipher/sqflite.dart' show databaseFactory;
+import 'package:sqflite_common/sqflite.dart' show databaseFactory;
+import 'package:sqflite_sqlcipher/sqflite.dart' as sqlcipher show databaseFactory;
 import 'package:sqflite_common_ffi_web/sqflite_ffi_web.dart';
 import 'brand_loader.dart';
 import 'data/api_client.dart';
@@ -26,11 +28,11 @@ Future<void> omaFirebaseMessagingBackgroundHandler(RemoteMessage message) async 
 
 Future<void> _initializeOma() async {
   if (kIsWeb) {
-    // Plain sqflite has no browser implementation — this swaps in the
-    // IndexedDB-backed factory so the exact same LocalDatabase/SyncRepository
-    // code (queries, transactions, the offline sync queue) works unmodified
-    // on the web build too, instead of needing a separate web-only data layer.
+    // The browser uses the IndexedDB-backed SQLite factory. Android uses the
+    // SQLCipher factory below; both expose the same sqflite_common API.
     databaseFactory = databaseFactoryFfiWeb;
+  } else if (defaultTargetPlatform == TargetPlatform.android) {
+    databaseFactory = sqlcipher.databaseFactory;
   }
 
   await LocalDatabase.instance.db;

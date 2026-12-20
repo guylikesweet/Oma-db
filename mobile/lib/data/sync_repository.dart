@@ -5,7 +5,7 @@ import 'package:uuid/uuid.dart';
 import 'api_client.dart';
 import 'local_database.dart';
 import 'sync_policy.dart';
-import 'package:sqflite_sqlcipher/sqflite.dart';
+import 'package:sqflite_common/sqflite.dart';
 
 class SyncRepository {
   SyncRepository(this.api, this.local);

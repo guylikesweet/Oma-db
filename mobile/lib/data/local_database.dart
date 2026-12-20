@@ -5,7 +5,8 @@ import 'package:flutter/foundation.dart'
     show defaultTargetPlatform, kIsWeb, TargetPlatform;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:path/path.dart' as p;
-import 'package:sqflite_sqlcipher/sqflite.dart';
+import 'package:sqflite_common/sqflite.dart';
+import 'package:sqflite_sqlcipher/sqflite.dart' as sqlcipher;
 
 import 'database_file_ops_stub.dart'
     if (dart.library.io) 'database_file_ops_io.dart' as database_files;
@@ -141,7 +142,7 @@ class LocalDatabase {
   }
 
   Future<Database> _openEncrypted(String path, String key) {
-    return openDatabase(
+    return sqlcipher.openDatabase(
       path,
       password: key,
       version: 12,
@@ -164,7 +165,7 @@ class LocalDatabase {
     try {
       // Opening the old database without a password preserves the existing
       // SQLite file. Its schema upgrades run transactionally before export.
-      source = await openDatabase(
+      source = await sqlcipher.openDatabase(
         legacyPath,
         version: 12,
         onCreate: _create,
@@ -236,7 +237,7 @@ class LocalDatabase {
     String key, {
     Map<String, int>? expectedCounts,
   }) async {
-    final database = await openDatabase(path, password: key);
+    final database = await sqlcipher.openDatabase(path, password: key);
     try {
       final cipher = await database.rawQuery('PRAGMA cipher_version');
       if (cipher.isEmpty ||
