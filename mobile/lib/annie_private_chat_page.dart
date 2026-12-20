@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'brand_loader.dart';
 import 'core/network_errors.dart';
 import 'data/api_client.dart';
+import 'data/app_session.dart';
 
 class AnniePrivateChatPage extends StatefulWidget {
   const AnniePrivateChatPage({super.key, required this.api});
@@ -19,11 +20,17 @@ class _AnniePrivateChatPageState extends State<AnniePrivateChatPage> {
   final List<Map<String, dynamic>> messages = [];
   bool loading = true;
   bool sending = false;
+  String? _error;
 
   @override
   void initState() {
     super.initState();
-    load();
+    if (!AppSession.isPrimaryAdmin) {
+      loading = false;
+      _error = 'This private conversation is available only to the primary admin.';
+    } else {
+      load();
+    }
   }
 
   @override
@@ -34,6 +41,16 @@ class _AnniePrivateChatPageState extends State<AnniePrivateChatPage> {
   }
 
   Future<void> load() async {
+    if (!AppSession.isPrimaryAdmin) {
+      if (mounted) {
+        setState(() {
+          loading = false;
+          _error = 'This private conversation is available only to the primary admin.';
+        });
+      }
+      return;
+    }
+    if (mounted) setState(() => _error = null);
     try {
       final rows = await widget.api.anniePrivateMessages();
       if (!mounted) return;
@@ -46,10 +63,10 @@ class _AnniePrivateChatPageState extends State<AnniePrivateChatPage> {
       _scrollToBottom();
     } catch (error) {
       if (mounted) {
-        setState(() => loading = false);
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(userFacingError(error))),
-        );
+        setState(() {
+          loading = false;
+          _error = userFacingError(error);
+        });
       }
     }
   }
@@ -67,6 +84,7 @@ class _AnniePrivateChatPageState extends State<AnniePrivateChatPage> {
   }
 
   Future<void> send() async {
+    if (!AppSession.isPrimaryAdmin) return;
     final text = composer.text.trim();
     if (text.isEmpty || sending) return;
     setState(() => sending = true);
@@ -99,6 +117,7 @@ class _AnniePrivateChatPageState extends State<AnniePrivateChatPage> {
   }
 
   Future<void> sendDraft(String content) async {
+    if (!AppSession.isPrimaryAdmin) return;
     final draft = _draftFrom(content);
     if (draft == null || sending) return;
     final approved = await showDialog<bool>(
@@ -201,8 +220,37 @@ class _AnniePrivateChatPageState extends State<AnniePrivateChatPage> {
       ),
       body: loading
           ? const Center(child: BrandLoader())
-          : Column(
-              children: [
+          : !AppSession.isPrimaryAdmin || _error != null
+              ? Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.lock_outline_rounded,
+                          size: 42,
+                          color: Theme.of(context).colorScheme.primary,
+                        ),
+                        const SizedBox(height: 12),
+                        Text(
+                          _error ?? 'This private conversation is available only to the primary admin.',
+                          textAlign: TextAlign.center,
+                        ),
+                        if (AppSession.isPrimaryAdmin) ...[
+                          const SizedBox(height: 12),
+                          OutlinedButton.icon(
+                            onPressed: load,
+                            icon: const Icon(Icons.refresh_rounded),
+                            label: const Text('Try again'),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                )
+              : Column(
+                  children: [
                 Container(
                   width: double.infinity,
                   margin: const EdgeInsets.fromLTRB(12, 8, 12, 4),
