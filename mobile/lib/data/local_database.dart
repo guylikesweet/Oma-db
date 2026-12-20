@@ -17,6 +17,7 @@ class LocalDatabase {
   static const FlutterSecureStorage _secureStorage = FlutterSecureStorage();
 
   Database? _db;
+  Future<Database>? _opening;
 
   bool get _usesSqlCipher =>
       !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
@@ -31,22 +32,28 @@ class LocalDatabase {
 
   Future<Database> get db async {
     if (_db != null) return _db!;
-    if (_usesSqlCipher) {
-      _db = await _openProtectedDatabase();
-    } else {
-      final path = kIsWeb
-          ? 'oma_mobile.db'
-          : p.join(await getDatabasesPath(), 'oma_mobile.db');
-      _db = await databaseFactory.openDatabase(
-        path,
-        options: OpenDatabaseOptions(
-          version: 12,
-          onCreate: _create,
-          onUpgrade: _upgrade,
-        ),
-      );
+    _opening ??= _openDatabase();
+    try {
+      _db = await _opening!;
+      return _db!;
+    } finally {
+      _opening = null;
     }
-    return _db!;
+  }
+
+  Future<Database> _openDatabase() async {
+    if (_usesSqlCipher) return _openProtectedDatabase();
+    final path = kIsWeb
+        ? 'oma_mobile.db'
+        : p.join(await getDatabasesPath(), 'oma_mobile.db');
+    return databaseFactory.openDatabase(
+      path,
+      options: OpenDatabaseOptions(
+        version: 12,
+        onCreate: _create,
+        onUpgrade: _upgrade,
+      ),
+    );
   }
 
   String _newDatabaseKey() {
