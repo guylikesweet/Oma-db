@@ -160,15 +160,22 @@ def record_period_disbursement(period_key, details, user):
     if not isinstance(destinations, dict):
         raise ProfitAllocationError("Disbursement details are required for all three destinations.")
     clean = {}
+    expected = {bucket: sum((Decimal(str(getattr(row, bucket))) for row in period.allocations), ZERO) for bucket in BUCKETS}
     for bucket in BUCKETS:
         item = destinations.get(bucket)
         if not isinstance(item, dict):
             raise ProfitAllocationError("Enter an account and transaction reference for all three allocations.")
         account = str(item.get("account") or "").strip()
         reference = str(item.get("reference") or "").strip()
+        try:
+            amount = _money(item.get("amount"))
+        except Exception:
+            raise ProfitAllocationError("Enter the exact amount transferred for each allocation.") from None
+        if amount != expected[bucket]:
+            raise ProfitAllocationError("The recorded transfer amount must match the calculated allocation for each destination.")
         if not account or not reference or len(account) > 160 or len(reference) > 160:
             raise ProfitAllocationError("Each destination needs a valid account name and transaction reference.")
-        clean[bucket] = {"account": account, "reference": reference}
+        clean[bucket] = {"account": account, "reference": reference, "amount": str(amount)}
     note = str(details.get("note") or "").strip()
     if len(note) > 500:
         raise ProfitAllocationError("Disbursement note must be 500 characters or fewer.")
