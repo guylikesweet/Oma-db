@@ -73,6 +73,10 @@ def validate_database(engine, metadata, expected_heads: set[str] | None = None) 
 
 
 def main() -> None:
+    # Suppress the app-factory's production-only runtime repair: this command
+    # is a verification gate after migrations, not a schema-mutating step.
+    import os
+    os.environ["FLASK_RUN_FROM_CLI"] = "true"
     app = create_app()
     with app.app_context():
         report = validate_database(db.engine, db.metadata, expected_migration_heads())
