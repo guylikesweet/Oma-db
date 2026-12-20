@@ -1,4 +1,8 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
+import 'package:share_plus/share_plus.dart';
 
 import '../../brand_loader.dart';
 
@@ -747,6 +751,69 @@ class _ReportPageState extends State<ReportPage> {
     setState(() => future = _fetch());
   }
 
+  String _csvCell(dynamic value) {
+    final text = value == null ? '' : '$value';
+    return '"${text.replaceAll('"', '""')}"';
+  }
+
+  Future<void> _exportCsv(List<Map<String, dynamic>> rows) async {
+    if (rows.isEmpty) return;
+    final columns = switch (widget.type) {
+      'shipping' => const [
+          'sale_id',
+          'customer_name',
+          'batch_name',
+          'batch_status',
+          'estimated_shipping_cost',
+          'actual_shipping_cost',
+          'shipping_payment_settled',
+        ],
+      'inventory' => const [
+          'id',
+          'name',
+          'sku',
+          'stock',
+          'cost',
+          'selling_price',
+        ],
+      _ => const [
+          'order_id',
+          'sale_date',
+          'customer_name',
+          'payment_status',
+          'order_status',
+          'total_amount',
+          'amount_paid',
+          'product_balance',
+          'profit',
+        ],
+    };
+    final lines = <String>[
+      columns.map(_csvCell).join(','),
+      for (final row in rows)
+        columns.map((column) => _csvCell(row[column])).join(','),
+    ];
+    final bytes = Uint8List.fromList(utf8.encode(lines.join('\r\n')));
+    try {
+      await Share.shareXFiles(
+        [
+          XFile.fromData(
+            bytes,
+            mimeType: 'text/csv',
+            name: 'oma-${widget.type}-report.csv',
+          ),
+        ],
+        text: 'OmaSales ${widget.title} report',
+      );
+    } catch (exception) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(userFacingError(exception))),
+        );
+      }
+    }
+  }
+
   Future<void> pick() async {
     final now = DateTime.now();
     final picked = await showDateRangePicker(
@@ -929,6 +996,18 @@ class _ReportPageState extends State<ReportPage> {
                           period,
                           style: const TextStyle(
                             color: Colors.grey,
+                          ),
+                        ),
+                      ),
+                    if (rows.isNotEmpty)
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: Padding(
+                          padding: const EdgeInsets.only(bottom: 8),
+                          child: OutlinedButton.icon(
+                            onPressed: () => _exportCsv(rows),
+                            icon: const Icon(Icons.file_download_outlined),
+                            label: const Text('Export CSV'),
                           ),
                         ),
                       ),
