@@ -233,9 +233,34 @@ jobs:
           }
           JSON
 
+      - name: Cache Gradle dependencies
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ runner.os }}-gradle-${{ hashFiles('mobile/android/**/*.gradle*', 'mobile/android/gradle/wrapper/gradle-wrapper.properties', 'mobile/pubspec.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-gradle-
+
       - name: Build Android 14+ ARM64 debug APK
         working-directory: mobile
-        run: flutter build apk --debug --target-platform android-arm64 --dart-define=API_BASE_URL=https://oma-db.onrender.com/api
+        shell: bash
+        run: |
+          set -euo pipefail
+          for attempt in 1 2 3; do
+            echo "Android compile attempt ${attempt}/3"
+            if flutter build apk --debug --target-platform android-arm64 --dart-define=API_BASE_URL=https://oma-db.onrender.com/api; then
+              exit 0
+            fi
+            if [ "${attempt}" -lt 3 ]; then
+              delay=$((attempt * 45))
+              echo "Gradle dependency retrieval/build failed; retrying after ${delay}s."
+              sleep "${delay}"
+            fi
+          done
+          echo "Android APK compile failed after three attempts."
+          exit 1
 
       - name: Verify Android APK platform contract
         working-directory: mobile
