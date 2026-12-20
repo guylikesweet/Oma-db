@@ -90,6 +90,9 @@ def test_period_generation_is_idempotent_and_disbursement_is_one_time():
     app = create_app(TestConfig)
     with app.app_context():
         db.create_all()
+        # The sync-change listener needs a PostgreSQL sequence unavailable in SQLite.
+        # This focused accounting-service test intentionally bypasses that unrelated listener.
+        db.session.info["_recording_sync_changes"] = True
         admin = User(username="owner", password_hash="test-hash", role="admin", is_primary_admin=True)
         sale = Sale(
             sale_date=date(2026, 12, 2), customer_name="Ada", order_status="Delivered",
