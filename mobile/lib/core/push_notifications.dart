@@ -239,6 +239,24 @@ class OmaPushNotifications {
     }
   }
 
+  static int _stableNotificationId(Map<String, dynamic> data) {
+    final identity = [
+      data['type'],
+      data['chat_message_id'],
+      data['batch_id'],
+      data['delivery_id'],
+      data['sale_id'],
+      data['title'],
+      data['body'],
+    ].map((value) => value?.toString() ?? '').join('|');
+    var hash = 0x811c9dc5;
+    for (final unit in identity.codeUnits) {
+      hash ^= unit;
+      hash = (hash * 0x01000193) & 0x7fffffff;
+    }
+    return hash == 0 ? 1 : hash;
+  }
+
   static Future<void> _showAndRepeat(Map<String, dynamic> data) async {
     final title = '${data['title'] ?? 'OmaSales'}';
     final body = '${data['body'] ?? ''}';
@@ -314,8 +332,7 @@ class OmaPushNotifications {
     final rawId = int.tryParse(
       '${data['notification_id'] ?? ''}',
     );
-    final id =
-        rawId ?? DateTime.now().millisecondsSinceEpoch.remainder(2147483647);
+    final id = rawId ?? _stableNotificationId(data);
 
     final payload = jsonEncode(data);
     await _local.show(id, title, body, notificationDetails, payload: payload);
