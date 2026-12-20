@@ -8,6 +8,7 @@ import '../../brand_loader.dart';
 
 import '../../data/api_client.dart';
 import '../../core/network_errors.dart';
+import '../../widgets/feature_hero.dart';
 
 class ReportsPage extends StatelessWidget {
   const ReportsPage({super.key, required this.api});
@@ -61,18 +62,11 @@ class ReportsPage extends StatelessWidget {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
         children: [
-          Container(
-            padding: const EdgeInsets.all(18),
-            decoration: BoxDecoration(color: scheme.primaryContainer.withValues(alpha: .72), borderRadius: BorderRadius.circular(22)),
-            child: Row(children: [
-              Icon(Icons.insights_rounded, color: scheme.onPrimaryContainer, size: 28),
-              const SizedBox(width: 12),
-              Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('Business performance', style: TextStyle(color: scheme.onPrimaryContainer, fontWeight: FontWeight.w900, fontSize: 17)),
-                const SizedBox(height: 4),
-                Text('Explore your sales, fulfilment and inventory records.', style: TextStyle(color: scheme.onPrimaryContainer.withValues(alpha: .82), fontSize: 11, height: 1.35)),
-              ])),
-            ]),
+          const OmaFeatureHero(
+            eyebrow: 'BUSINESS INTELLIGENCE',
+            title: 'Business performance',
+            subtitle: 'Explore sales trends, customer value, fulfilment and inventory.',
+            icon: Icons.insights_rounded,
           ),
           const SizedBox(height: 18),
           reportCard(icon: Icons.point_of_sale_rounded, title: 'Sales performance', subtitle: 'Revenue, orders and sales activity', detail: 'Includes date-range filtering', accent: scheme.primary,
@@ -288,33 +282,11 @@ class _ProductInsightsPageState extends State<ProductInsightsPage> {
                     physics: const AlwaysScrollableScrollPhysics(),
                     padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
                     children: [
-                      Container(
-                        padding: const EdgeInsets.all(17),
-                        decoration: BoxDecoration(
-                          gradient: const LinearGradient(
-                            begin: Alignment.topLeft,
-                            end: Alignment.bottomRight,
-                            colors: [Color(0xFF062F24), Color(0xFF087653)],
-                          ),
-                          borderRadius: BorderRadius.circular(22),
-                        ),
-                        child: const Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text('LAST 90 DAYS',
-                              style: TextStyle(color: Color(0xFFBCE8D5),
-                                fontSize: 9, fontWeight: FontWeight.w900,
-                                letterSpacing: 1.1)),
-                            SizedBox(height: 7),
-                            Text('What is moving in your catalogue?',
-                              style: TextStyle(color: Colors.white,
-                                fontSize: 19, fontWeight: FontWeight.w900)),
-                            SizedBox(height: 4),
-                            Text('Ordered value is based on item quantity × recorded unit price. Cancelled and refunded orders are excluded.',
-                              style: TextStyle(color: Colors.white70,
-                                fontSize: 11, height: 1.4)),
-                          ],
-                        ),
+                      const OmaFeatureHero(
+                        eyebrow: 'LAST 90 DAYS',
+                        title: 'What is moving in your catalogue?',
+                        subtitle: 'Ordered value uses item quantity × recorded unit price. Cancelled and refunded orders are excluded.',
+                        icon: Icons.insights_rounded,
                       ),
                       _sectionTitle(context, 'Top products',
                         'Ranked by ordered value, not by profit.'),
@@ -863,30 +835,14 @@ class _ReportPageState extends State<ReportPage> {
       ),
       body: Column(
         children: [
-          Container(
-            width: double.infinity,
-            margin: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-            padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
-            decoration: const BoxDecoration(
-              gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight,
-                colors: [Color(0xFF062F24), Color(0xFF087653)]),
-              borderRadius: BorderRadius.all(Radius.circular(22)),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+            child: OmaFeatureHero(
+              eyebrow: 'BUSINESS INTELLIGENCE',
+              title: widget.title,
+              subtitle: 'A focused view of your business performance.',
+              icon: Icons.insights_rounded,
             ),
-            child: Row(children: [
-              Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                const Text('BUSINESS INTELLIGENCE',
-                  style: TextStyle(color: Color(0xFFBCE8D5), fontSize: 9,
-                    fontWeight: FontWeight.w900, letterSpacing: 1.15)),
-                const SizedBox(height: 6),
-                Text(widget.title,
-                  style: const TextStyle(color: Colors.white, fontSize: 20,
-                    fontWeight: FontWeight.w900, letterSpacing: -.5)),
-                const SizedBox(height: 3),
-                Text('A focused view of your business performance.',
-                  style: TextStyle(color: Colors.white.withValues(alpha: .78), fontSize: 11)),
-              ])),
-              const Icon(Icons.insights_rounded, color: Color(0xFFFFA17B), size: 31),
-            ]),
           ),
           if (widget.loadRange != null)
             Padding(
