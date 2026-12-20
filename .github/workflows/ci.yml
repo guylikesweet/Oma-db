@@ -357,7 +357,31 @@ jobs:
           grep -q "/webapp/_next/" out/index.html
 
       - name: Verify committed Flask export matches the tested Next.js build
-        run: diff -qr out ../app/static/next-web
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import hashlib
+          import sys
+
+          def manifest(root):
+              return {
+                  path.relative_to(root).as_posix(): hashlib.sha256(path.read_bytes()).hexdigest()
+                  for path in root.rglob("*")
+                  if path.is_file()
+              }
+
+          built = manifest(Path("out"))
+          served = manifest(Path("../app/static/next-web"))
+          if built != served:
+              missing = sorted(set(built) - set(served))
+              extra = sorted(set(served) - set(built))
+              changed = sorted(name for name in set(built) & set(served) if built[name] != served[name])
+              print(f"Missing from Flask export: {missing}")
+              print(f"Extra in Flask export: {extra}")
+              print(f"Content mismatches: {changed}")
+              sys.exit(1)
+          print(f"Verified {len(built)} identical static files.")
+          PY
 
       - name: Install Playwright Chromium
         run: npx playwright install --with-deps chromium
