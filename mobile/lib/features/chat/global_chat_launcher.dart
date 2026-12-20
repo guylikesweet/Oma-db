@@ -18,7 +18,7 @@ class GlobalChatLauncher extends StatefulWidget {
 }
 
 class _GlobalChatLauncherState extends State<GlobalChatLauncher>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   static const _lastReadKey = 'team_chat_last_read_id';
 
   bool open = false;
@@ -27,12 +27,15 @@ class _GlobalChatLauncherState extends State<GlobalChatLauncher>
   bool _initialised = false;
   int? _pendingChatMessageId;
   Timer? _poller;
+  bool _isForeground = true;
+  int? _pendingNotificationId;
   late final AnimationController _pulseController;
   VoidCallback? _pushListener;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _pulseController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 900),
@@ -59,9 +62,12 @@ class _GlobalChatLauncherState extends State<GlobalChatLauncher>
   }
 
   void _handlePushRequest(Map<String, dynamic>? data) {
-    if (!mounted || data == null || data['type'] != 'chat_message') return;
-        final messageId = int.tryParse('${data['chat_message_id'] ?? ''}');
+    if (!mounted || data == null) return;
+    final type = data['type']?.toString();
+    if (type != 'chat_message' && type != 'chat_reaction') return;
+    final messageId = int.tryParse('${data['chat_message_id'] ?? ''}');
     _pendingChatMessageId = messageId;
+    _pendingNotificationId = int.tryParse('${data['notification_id'] ?? ''}');
     OmaPushNotifications.chatOpenRequest.value = null;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && !open) _openChat();
@@ -70,6 +76,7 @@ class _GlobalChatLauncherState extends State<GlobalChatLauncher>
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _poller?.cancel();
     if (_pushListener != null) {
       OmaPushNotifications.chatOpenRequest.removeListener(_pushListener!);
@@ -78,8 +85,24 @@ class _GlobalChatLauncherState extends State<GlobalChatLauncher>
     super.dispose();
   }
 
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _isForeground = true;
+      _checkForUnreadMessages();
+      _poller ??= Timer.periodic(
+        const Duration(seconds: 4),
+        (_) => _checkForUnreadMessages(),
+      );
+    } else {
+      _isForeground = false;
+      _poller?.cancel();
+      _poller = null;
+    }
+  }
+
   Future<void> _checkForUnreadMessages() async {
-    if (open) return;
+    if (open || !_isForeground) return;
 
     try {
       final rows = (await widget.api.chatMessages(limit: 100))
@@ -169,6 +192,15 @@ class _GlobalChatLauncherState extends State<GlobalChatLauncher>
   Future<void> _openChat() async {
     setState(() => open = true);
     await _markChatRead();
+    final notificationId = _pendingNotificationId;
+    _pendingNotificationId = null;
+    if (notificationId != null) {
+      try {
+        await widget.api.markNotificationRead(notificationId);
+      } catch (_) {
+        // Keep opening chat even if inbox read state cannot sync right now.
+      }
+    }
 
     final targetMessageId = _pendingChatMessageId;
     _pendingChatMessageId = null;
