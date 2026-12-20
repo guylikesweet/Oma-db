@@ -392,12 +392,24 @@ class ApiClient {
   // DASHBOARD
   // ============================================================
 
-  Future<List<dynamic>> auditLog({int limit = 200}) {
-    return _list(
-      'GET',
-      '/v1/audit',
-      query: {'limit': '$limit'},
-    );
+  Future<List<dynamic>> auditLog({
+    int limit = 200,
+    int offset = 0,
+    String? search,
+    String? username,
+    String? targetType,
+    String? outcome,
+    String? since,
+    String? until,
+  }) {
+    final query = <String, String>{'limit': '$limit', 'offset': '$offset'};
+    if (search != null && search.trim().isNotEmpty) query['search'] = search.trim();
+    if (username != null && username.trim().isNotEmpty) query['username'] = username.trim();
+    if (targetType != null && targetType.trim().isNotEmpty) query['target_type'] = targetType.trim();
+    if (outcome != null && outcome.trim().isNotEmpty) query['outcome'] = outcome.trim();
+    if (since != null && since.isNotEmpty) query['since'] = since;
+    if (until != null && until.isNotEmpty) query['until'] = until;
+    return _list('GET', '/v1/audit', query: query);
   }
 
   Future<Map<String, dynamic>> dashboard() {
