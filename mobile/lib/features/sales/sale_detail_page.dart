@@ -43,6 +43,7 @@ class _SaleDetailPageState extends State<SaleDetailPage> {
   List<Map<String, dynamic>> items = [];
   List<Map<String, dynamic>> paymentRows = [];
   bool loading = true;
+  bool _receiptBusy = false;
 
   @override
   void initState() {
@@ -137,19 +138,30 @@ class _SaleDetailPageState extends State<SaleDetailPage> {
     }
   }
 
-  Future<void> shareInvoice() => showInvoiceDialog(
+  Future<void> _openReceipt() async {
+    if (_receiptBusy || !mounted) return;
+    setState(() => _receiptBusy = true);
+    try {
+      await showInvoiceDialog(
         context,
         widget.api,
         widget.saleId,
         label: '${sale?['order_id'] ?? widget.saleId}',
       );
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(userFacingError(error))),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _receiptBusy = false);
+    }
+  }
 
-  Future<void> printInvoice() => showInvoiceDialog(
-        context,
-        widget.api,
-        widget.saleId,
-        label: '${sale?['order_id'] ?? widget.saleId}',
-      );
+  Future<void> shareInvoice() => _openReceipt();
+
+  Future<void> printInvoice() => _openReceipt();
 
   Future<void> status(String value) async {
     try {
@@ -756,13 +768,25 @@ class _SaleDetailPageState extends State<SaleDetailPage> {
         actions: [
           IconButton(
             tooltip: 'Print receipt',
-            onPressed: printInvoice,
-            icon: const Icon(Icons.print_rounded),
+            onPressed: _receiptBusy ? null : printInvoice,
+            icon: _receiptBusy
+                ? const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.print_rounded),
           ),
           IconButton(
             tooltip: 'Share receipt',
-            onPressed: shareInvoice,
-            icon: const Icon(Icons.share_rounded),
+            onPressed: _receiptBusy ? null : shareInvoice,
+            icon: _receiptBusy
+                ? const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.share_rounded),
           ),
           PopupMenuButton<String>(
             tooltip: 'More sale actions',
