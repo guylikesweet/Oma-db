@@ -2482,6 +2482,14 @@ def mobile_profile():
         user.biometric_credential_hash = None
         user.api_token = None
         user.api_last_activity_at = None
+        _revoke_user_api_sessions(user.id)
+        record_audit(
+            "password.change",
+            target_type="user",
+            target_id=user.id,
+            details={"source": "profile_api"},
+            user=user,
+        )
         # The caller must sign in again after changing the password.
         db.session.commit()
         return jsonify({
@@ -2602,12 +2610,14 @@ def mobile_update_user(user_id):
             n=str(data['username']).strip()
             if User.query.filter(User.username==n,User.id!=u.id).first():raise ValueError('Username already exists.')
             u.username=n
-        if data.get('password'):
+        password_changed = bool(data.get('password'))
+        if password_changed:
             if len(str(data['password']))<8:raise ValueError('Password must be at least 8 characters.')
             u.password_hash=generate_password_hash(str(data['password']))
             u.biometric_credential_hash = None
             u.api_token = None
             u.api_last_activity_at = None
+        was_active = bool(u.is_active)
         if 'is_active' in data and g.api_user.is_admin:
             if u.is_primary_admin and not bool(data['is_active']):
                 raise ValueError('The original admin cannot be deactivated.')
@@ -2626,6 +2636,11 @@ def mobile_update_user(user_id):
                 raise PermissionError('Only the original admin can downgrade another admin to staff.')
             u.role=role
         role_changed = old_role != u.role
+        deactivated = was_active and not bool(u.is_active)
+        if password_changed or role_changed or deactivated:
+            # Password, role, and account-state changes invalidate every
+            # previously issued device session for the affected account.
+            _revoke_user_api_sessions(u.id)
         record_audit(
             "user.update",
             target_type="user",
@@ -2633,7 +2648,7 @@ def mobile_update_user(user_id):
             details={"source": "api", "role_changed": role_changed, "previous_role": old_role, "new_role": u.role},
             user=g.api_user,
         )
-        return _mobile_finish(op,'update_user',200,{'id':u.id,'username':u.username,'role':u.role,'is_admin':u.is_admin,'is_primary_admin':u.is_primary_admin,'is_active':u.is_active,'created_at':u.created_at.isoformat() if u.created_at else None})
+        return _mobile_finish(op,'update_user',200,{'id':u.id,'username':u.username,'role':u.role,'is_admin':u.is_admin,'is_primary_admin':u.is_primary_admin,'is_active':u.is_active,'reauth_required':bool(password_changed and u.id == g.api_user.id),'created_at':u.created_at.isoformat() if u.created_at else None})
     except ValueError as e:db.session.rollback();return jsonify({'error':str(e)}),400
     except PermissionError as e:db.session.rollback();return jsonify({'error':str(e)}),403
 
