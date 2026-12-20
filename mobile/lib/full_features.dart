@@ -22,6 +22,7 @@ import 'chat_page.dart';
 import 'new_sale_page.dart';
 import 'profile_page.dart';
 import 'services/annie_local_ai.dart';
+import 'profit_allocations_page.dart';
 
 class WebsiteFeaturesPage extends StatefulWidget {
   const WebsiteFeaturesPage({
@@ -264,6 +265,13 @@ class _WebsiteFeaturesPageState extends State<WebsiteFeaturesPage> {
                 : _adminOnlySnack,
             locked: !isAdmin,
           ),
+          if (isAdmin)
+            _tile(
+              Icons.account_balance_wallet_rounded,
+              'Profit allocation',
+              'Review fully paid profit and record monthly 50/30/20 disbursements',
+              () => open(ProfitAllocationsPage(api: widget.api)),
+            ),
           if (isAdmin)
             _tile(
               Icons.history,
