@@ -32,7 +32,7 @@ from app import db, limiter
 from app.services.journey import journey_public, flow_for, manual_stages_for, stage_label, set_manual_stage_bulk, JourneyError
 from app.access import require_admin_api
 from app.models import (
-    User, Product, Sale, SaleItem, SalePayment, Shipping, Delivery, DeliveryStatusEvent, ShipmentBatch,
+    User, ApiSession, Product, Sale, SaleItem, SalePayment, Shipping, Delivery, DeliveryStatusEvent, ShipmentBatch,
     CourierRate, MonthlyShippingRate, MonthlyAirRate, StockLog, MobileOperation, MobileChange, AuditLog, PushDevice,
     ChatMessage, ChatMention, ChatReaction, NotificationOutbox, AnniePrivateMessage,
 )
@@ -98,59 +98,80 @@ def api_internal_server_error(error):
 # ---------------------------------------------------------------------------
 # Authentication
 # ---------------------------------------------------------------------------
+def _issue_api_session(user, device_id=None, device_name=None):
+    """Issue an independent opaque bearer token; persist only its SHA-256 digest."""
+    raw = secrets.token_hex(32)
+    now = datetime.utcnow()
+    session = ApiSession(
+        user_id=user.id,
+        token_hash=hashlib.sha256(raw.encode("utf-8")).hexdigest(),
+        device_id=(str(device_id or secrets.token_urlsafe(18)).strip()[:128]),
+        device_name=(str(device_name or "Mobile device").strip()[:120]),
+        created_at=now,
+        last_activity_at=now,
+        expires_at=now + timedelta(days=30),
+    )
+    db.session.add(session)
+    return raw, session
+
+
+def _revoke_user_api_sessions(user_id, except_session_id=None):
+    query = ApiSession.query.filter_by(user_id=user_id, revoked_at=None)
+    if except_session_id is not None:
+        query = query.filter(ApiSession.id != except_session_id)
+    query.update({"revoked_at": datetime.utcnow()}, synchronize_session=False)
+
+
 def require_api_token(f):
     @wraps(f)
     def wrapper(*args, **kwargs):
         auth_header = request.headers.get("Authorization", "")
         if not auth_header.startswith("Bearer "):
             return jsonify({"error": "Missing or malformed Authorization header. Use 'Bearer <token>'."}), 401
-
         token = auth_header[len("Bearer "):].strip()
-        token_digest = hashlib.sha256(token.encode("utf-8")).hexdigest() if token else ""
-        user = (
-            User.query.filter_by(api_token=token_digest).first()
-            if token_digest
-            else None
-        )
+        digest = hashlib.sha256(token.encode("utf-8")).hexdigest() if token else ""
+        now = datetime.utcnow()
+        session = ApiSession.query.filter_by(token_hash=digest, revoked_at=None).first() if digest else None
+        user = db.session.get(User, session.user_id) if session else None
 
-        # One-time compatibility upgrade for sessions issued before bearer
-        # tokens were stored hashed.
-        if user is None and token:
-            legacy_user = User.query.filter_by(api_token=token).first()
-            if legacy_user is not None:
-                legacy_user.api_token = token_digest
-                db.session.commit()
-                user = legacy_user
+        # Compatibility path for already-installed clients. New logins always
+        # use api_sessions; legacy tokens remain accepted until their own expiry.
+        if session is None and token:
+            user = User.query.filter_by(api_token=digest).first()
+            if user is None:
+                legacy = User.query.filter_by(api_token=token).first()
+                if legacy is not None:
+                    legacy.api_token = digest
+                    db.session.commit()
+                    user = legacy
 
         if not user or not user.is_active:
             return jsonify({"error": "This user account is inactive or the session is invalid."}), 401
 
-        now = datetime.utcnow()
-        last = user.api_last_activity_at
-        if last is not None and now - last >= timedelta(hours=6):
-            record_audit(
-                "logout.timeout",
-                target_type="user",
-                target_id=user.id,
-                outcome="success",
-                details={"source": "api", "timeout_minutes": 360},
-                user=user,
-            )
-            user.api_token = None
-            user.api_last_activity_at = None
+        last = session.last_activity_at if session else user.api_last_activity_at
+        expired = (
+            (session is not None and (session.expires_at <= now or last is None or now - last >= timedelta(hours=6)))
+            or (session is None and last is not None and now - last >= timedelta(hours=6))
+        )
+        if expired:
+            if session is not None:
+                session.revoked_at = now
+            else:
+                user.api_token = None
+                user.api_last_activity_at = None
+            record_audit("logout.timeout", target_type="user", target_id=user.id,
+                         outcome="success", details={"source": "api", "timeout_minutes": 360}, user=user)
             db.session.commit()
             return jsonify({"error": "Your session expired after 6 hours of inactivity. Please sign in again."}), 401
 
-        # Avoid a database write on every authenticated request. Mobile sync,
-        # chat polling and dashboards can otherwise turn normal reads into a
-        # steady stream of writes. Refresh activity at most every five minutes.
         if last is None or now - last >= timedelta(minutes=5):
-            user.api_last_activity_at = now
+            if session is not None:
+                session.last_activity_at = now
+            else:
+                user.api_last_activity_at = now
             db.session.commit()
-
         g.api_user = user
-        # Reminder announcements run only through the dedicated authenticated
-        # scheduler endpoint. Do not query optional task tables on every API call.
+        g.api_session = session
         return f(*args, **kwargs)
     return wrapper
 
@@ -290,11 +311,11 @@ def api_login():
     if not user or not user.is_active or not check_password_hash(user.password_hash, password):
         return jsonify({"error": "Invalid username or password."}), 401
 
-    token = secrets.token_hex(32)
+    token, session = _issue_api_session(
+        user, data.get("device_id"), data.get("device_name")
+    )
     biometric_credential = secrets.token_urlsafe(48)
-    user.api_token = hashlib.sha256(token.encode("utf-8")).hexdigest()
     user.biometric_credential_hash = generate_password_hash(biometric_credential)
-    user.api_last_activity_at = datetime.utcnow()
     record_audit(
         "login",
         target_type="user",
@@ -305,6 +326,7 @@ def api_login():
     db.session.commit()
     return jsonify({
         "token": token,
+        "session_id": session.id,
         "user": {
             "id": user.id, "username": user.username,
             "role": user.role, "is_admin": user.is_admin,
@@ -363,11 +385,9 @@ def api_biometric_login():
     ):
         return jsonify({"error": "This username does not have a valid biometric login on this device."}), 401
 
-    token = secrets.token_hex(32)
-    # Store only a digest at rest, just like password-login sessions. The raw
-    # token is returned once to the client and is never persisted in plaintext.
-    user.api_token = hashlib.sha256(token.encode("utf-8")).hexdigest()
-    user.api_last_activity_at = datetime.utcnow()
+    token, session = _issue_api_session(
+        user, data.get("device_id"), data.get("device_name")
+    )
 
     record_audit(
         "login.biometric",
@@ -379,6 +399,7 @@ def api_biometric_login():
     db.session.commit()
     return jsonify({
         "token": token,
+        "session_id": session.id,
         "user": {
             "id": user.id,
             "username": user.username,
@@ -387,6 +408,34 @@ def api_biometric_login():
             "is_primary_admin": user.is_primary_admin,
         },
     })
+
+
+@api_bp.route("/v1/auth/sessions", methods=("GET",))
+@require_api_token
+def mobile_list_sessions():
+    rows = ApiSession.query.filter_by(user_id=g.api_user.id).order_by(ApiSession.created_at.desc()).all()
+    return jsonify([{
+        "id": row.id, "device_id": row.device_id, "device_name": row.device_name,
+        "created_at": row.created_at.isoformat(), "last_activity_at": row.last_activity_at.isoformat(),
+        "expires_at": row.expires_at.isoformat(), "revoked_at": row.revoked_at.isoformat() if row.revoked_at else None,
+        "current": bool(getattr(g, "api_session", None) and row.id == g.api_session.id),
+    } for row in rows])
+
+
+@api_bp.route("/v1/auth/sessions/<int:session_id>", methods=("DELETE",))
+@require_api_token
+def mobile_revoke_session(session_id):
+    row = ApiSession.query.filter_by(id=session_id, user_id=g.api_user.id).first()
+    if row is None:
+        return jsonify({"error": "Session not found."}), 404
+    if row.revoked_at is not None:
+        return jsonify({"ok": True, "already_revoked": True})
+    row.revoked_at = datetime.utcnow()
+    record_audit("session.revoke", target_type="api_session", target_id=row.id,
+                 details={"source": "mobile", "self": bool(getattr(g, "api_session", None) and row.id == g.api_session.id)},
+                 user=g.api_user)
+    db.session.commit()
+    return jsonify({"ok": True})
 
 
 @api_bp.route("/v1/auth/me", methods=("GET",))
@@ -1331,8 +1380,14 @@ def mobile_change_password():
     g.api_user.password_hash = generate_password_hash(new)
     # Rotate the API session and keep only its digest at rest. The raw token
     # is returned once so the current device can continue without re-login.
-    new_token = secrets.token_hex(32)
-    g.api_user.api_token = hashlib.sha256(new_token.encode("utf-8")).hexdigest()
+    new_token, new_session = _issue_api_session(
+        g.api_user,
+        getattr(g, "api_session", None).device_id if getattr(g, "api_session", None) else None,
+        getattr(g, "api_session", None).device_name if getattr(g, "api_session", None) else "Mobile device",
+    )
+    _revoke_user_api_sessions(g.api_user.id, except_session_id=new_session.id)
+    g.api_user.api_token = None
+    g.api_user.api_last_activity_at = None
     g.api_user.biometric_credential_hash = None
     record_audit(
         "password.change",
@@ -1342,7 +1397,7 @@ def mobile_change_password():
         user=g.api_user,
     )
     db.session.commit()
-    return jsonify({"ok": True, "token": new_token})
+    return jsonify({"ok": True, "token": new_token, "session_id": new_session.id})
 
 
 @api_bp.route("/v1/auth/change-username", methods=("POST",))
@@ -1520,8 +1575,11 @@ def mobile_logout():
         details={"source": "api"},
         user=user,
     )
-    user.api_token = None
-    user.api_last_activity_at = None
+    if getattr(g, "api_session", None) is not None:
+        g.api_session.revoked_at = datetime.utcnow()
+    else:
+        user.api_token = None
+        user.api_last_activity_at = None
     db.session.commit()
     return jsonify({"ok": True})
 

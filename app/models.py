@@ -962,3 +962,23 @@ class SalePayment(db.Model):
     voided_by = db.relationship("User", foreign_keys=[voided_by_user_id])
     def __repr__(self):
         return f"<SalePayment #{self.id} sale={self.sale_id} amount={self.amount}>"
+
+
+class ApiSession(db.Model):
+    """One independently revocable bearer session per signed-in device."""
+    __tablename__ = "api_sessions"
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    token_hash = db.Column(db.String(64), nullable=False, unique=True, index=True)
+    device_id = db.Column(db.String(128), nullable=False)
+    device_name = db.Column(db.String(120), nullable=True)
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+    last_activity_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+    expires_at = db.Column(db.DateTime, nullable=False)
+    revoked_at = db.Column(db.DateTime, nullable=True)
+    user = db.relationship("User", backref=db.backref("api_sessions", lazy="dynamic", cascade="all, delete-orphan"))
+
+    @property
+    def is_active(self):
+        now = datetime.utcnow()
+        return self.revoked_at is None and self.expires_at > now and now - self.last_activity_at < __import__("datetime").timedelta(hours=6)
