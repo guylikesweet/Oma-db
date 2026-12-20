@@ -1007,7 +1007,7 @@ class _ChatPageState extends State<ChatPage> {
 
   Widget _quotedMessage(Map<String, dynamic> reply, {String? replyAuthor}) {
     final scheme = Theme.of(context).colorScheme;
-    final sender = AppSession.formatUsername('${reply['sender_username'] ?? 'User'}');
+    final sender = AppSession.formatUsername((reply['sender_username'] ?? 'User').toString());
     final deleted = reply['deleted'] == true;
     final hasPhoto = '${reply['attachment_url'] ?? ''}'.isNotEmpty ||
         reply['_attachment_bytes'] is Uint8List;
@@ -1279,7 +1279,8 @@ class _ChatPageState extends State<ChatPage> {
     if (match == null) return;
 
     final start = match.start + (match.group(1)?.length ?? 0);
-    final replacement = '@${AppSession.formatUsername('${user['username'] ?? ''}')} ';
+    final mentionUsername = AppSession.formatUsername((user['username'] ?? '').toString());
+    final replacement = '@$mentionUsername ';
     final next = text.replaceRange(start, cursor, replacement);
 
     controller.value = TextEditingValue(
@@ -1369,7 +1370,7 @@ class _ChatPageState extends State<ChatPage> {
                       const SizedBox(width: 7),
                       Expanded(
                         child: Text(
-                          'Replying to ${AppSession.formatUsername('${replyTo!['sender_username'] ?? 'user'}')}: '
+                          'Replying to ${AppSession.formatUsername((replyTo!['sender_username'] ?? 'user').toString())}: '
                           '${_quoteText(replyTo!)}',
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
