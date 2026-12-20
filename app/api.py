@@ -3006,17 +3006,33 @@ def mobile_create_chat_message():
         )
         _schedule_outbox_flush()
 
-        # The message and its durable push outbox rows commit together. FCM
-        # delivery is attempted by the response callback after this commit.
+        server_annie_requested = (
+            re.search(r"(?<![A-Za-z0-9_])@annie\b", content, re.IGNORECASE)
+            and data.get("local_annie") is not True
+        )
+        if server_annie_requested:
+            db.session.add(
+                AnnieReplyTask(
+                    message_id=message.id,
+                    asker_user_id=g.api_user.id,
+                    status="pending",
+                )
+            )
+
+        # The chat message, push outbox entries, and optional durable Annie
+        # task commit together. Reply generation runs after the response path
+        # is no longer holding the request's database transaction.
         db.session.commit()
 
-        if re.search(r"(?<![A-Za-z0-9_])@annie\b", content, re.IGNORECASE) and data.get("local_annie") is not True:
+        if server_annie_requested:
             try:
-                from app.services.annie import process_annie_question
-                process_annie_question(message.id, g.api_user.id)
+                from app.services.annie import schedule_annie_reply_processing
+                schedule_annie_reply_processing(current_app._get_current_object())
             except Exception:
-                db.session.rollback()
-                current_app.logger.exception("Annie could not answer a tagged chat question")
+                current_app.logger.exception(
+                    "Could not schedule Annie reply task for chat message %s",
+                    message.id,
+                )
         return jsonify(_chat_message_json(message)), 201
     except ValueError as exc:
         db.session.rollback()
