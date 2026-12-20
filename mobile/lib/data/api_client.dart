@@ -8,6 +8,7 @@ import 'package:http/http.dart' as http;
 
 import '../core/config.dart';
 import '../core/network_errors.dart';
+import 'local_database.dart';
 
 class ApiException implements Exception {
   ApiException(this.statusCode, this.message, {this.cause});
@@ -290,6 +291,17 @@ class ApiClient {
   }
 
   Future<void> logout() async {
+    final local = LocalDatabase.instance;
+    final registeredToken = await local.getMeta('fcm_registered_token');
+    if (registeredToken != null && registeredToken.isNotEmpty) {
+      try {
+        await unregisterPushDevice(registeredToken);
+        await local.setMeta('fcm_registered_token', '');
+      } catch (_) {
+        // Keep the previous token locally when offline so the next successful
+        // authenticated registration can attempt a safe same-user rotation.
+      }
+    }
     await _request(
       'POST',
       '/v1/auth/logout',
@@ -300,6 +312,7 @@ class ApiClient {
     String token,
     String platform, {
     String? notificationChannelVersion,
+    String? previousToken,
   }) {
     return _map(
       'POST',
@@ -307,6 +320,8 @@ class ApiClient {
       body: {
         'token': token,
         'platform': platform,
+        if (previousToken != null && previousToken.isNotEmpty)
+          'previous_token': previousToken,
         if (notificationChannelVersion != null &&
             notificationChannelVersion.isNotEmpty)
           'notification_channel_version': notificationChannelVersion,
