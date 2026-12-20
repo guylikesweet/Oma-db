@@ -37,6 +37,7 @@ class _GlobalChatLauncherState extends State<GlobalChatLauncher>
   int? _pendingChatMessageId;
   Timer? _poller;
   bool _isForeground = true;
+  int _consecutivePollFailures = 0;
   int? _pendingNotificationId;
   late final AnimationController _pulseController;
   VoidCallback? _pushListener;
@@ -49,10 +50,8 @@ class _GlobalChatLauncherState extends State<GlobalChatLauncher>
       vsync: this,
       duration: const Duration(milliseconds: 900),
     );
-    _poller = Timer.periodic(
-      const Duration(seconds: 4),
-      (_) => _checkForUnreadMessages(),
-    );
+    _scheduleUnreadPoll();
+    unawaited(_checkForUnreadMessages());
     _pushListener = () => _handlePushRequest(
           OmaPushNotifications.chatOpenRequest.value,
         );
@@ -144,11 +143,8 @@ class _GlobalChatLauncherState extends State<GlobalChatLauncher>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       _isForeground = true;
-      _checkForUnreadMessages();
-      _poller ??= Timer.periodic(
-        const Duration(seconds: 4),
-        (_) => _checkForUnreadMessages(),
-      );
+      unawaited(_checkForUnreadMessages());
+      _scheduleUnreadPoll();
     } else {
       _isForeground = false;
       _poller?.cancel();
@@ -156,11 +152,32 @@ class _GlobalChatLauncherState extends State<GlobalChatLauncher>
     }
   }
 
+  void _scheduleUnreadPoll() {
+    _poller?.cancel();
+    if (!mounted || !_isForeground || open) return;
+    final seconds = _consecutivePollFailures == 0
+        ? 4
+        : _consecutivePollFailures == 1
+            ? 8
+            : _consecutivePollFailures == 2
+                ? 16
+                : 30;
+    _poller = Timer(Duration(seconds: seconds), () async {
+      await _checkForUnreadMessages();
+      _scheduleUnreadPoll();
+    });
+  }
+
   Future<void> _checkForUnreadMessages() async {
     if (open || !_isForeground) return;
 
     try {
       final rows = (await widget.api.chatMessages(limit: 100))
+          .whereType<Map>()
+          .map((row) => Map<String, dynamic>.from(row))
+          .toList();
+      _consecutivePollFailures = 0;
+      if (!mounted || rows.isEmpty) return;
           .whereType<Map>()
           .map((row) => Map<String, dynamic>.from(row))
           .toList();
@@ -214,7 +231,9 @@ class _GlobalChatLauncherState extends State<GlobalChatLauncher>
         _pulseController.stop();
         _pulseController.value = 0;
       }
-    } catch (_) {}
+    } catch (_) {
+      _consecutivePollFailures = (_consecutivePollFailures + 1).clamp(0, 5).toInt();
+    }
   }
 
   Future<void> _markChatRead() async {
@@ -245,6 +264,8 @@ class _GlobalChatLauncherState extends State<GlobalChatLauncher>
   }
 
   Future<void> _openChat() async {
+    _poller?.cancel();
+    _poller = null;
     setState(() => open = true);
     await _markChatRead();
     final notificationId = _pendingNotificationId;
@@ -316,7 +337,8 @@ class _GlobalChatLauncherState extends State<GlobalChatLauncher>
     if (mounted) {
       setState(() => open = false);
       await _markChatRead();
-      _checkForUnreadMessages();
+      unawaited(_checkForUnreadMessages());
+      _scheduleUnreadPoll();
     }
   }
 
