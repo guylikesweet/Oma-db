@@ -31,6 +31,8 @@ def upgrade():
         sa.Column("owner_salary", sa.Numeric(12, 2), nullable=False),
         sa.Column("business_growth", sa.Numeric(12, 2), nullable=False),
         sa.Column("tax_emergency", sa.Numeric(12, 2), nullable=False),
+        sa.Column("status", sa.String(20), nullable=False, server_default="outstanding"),
+        sa.Column("dispensed_at", sa.DateTime(), nullable=True),
         sa.Column("created_at", sa.DateTime(), nullable=False, server_default=sa.func.now()),
     )
 
