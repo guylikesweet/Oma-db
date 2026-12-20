@@ -127,6 +127,7 @@ def test_period_generation_is_idempotent_and_disbursement_is_one_time():
         db.session.commit()
         assert period.status == "dispensed"
         assert period_summary(period)["disbursement"]["note"] == "December allocation sent"
+        assert all(row["status"] == "dispensed" for row in period_summary(period)["allocations"])
 
         with pytest.raises(ProfitAllocationError, match="already been dispensed"):
             record_period_disbursement("2026-12", details, admin)
