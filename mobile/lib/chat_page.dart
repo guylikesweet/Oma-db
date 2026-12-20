@@ -1409,7 +1409,7 @@ class _ChatPageState extends State<ChatPage> {
                     ),
                     itemBuilder: (context, index) {
                       final user = mentionOptions[index];
-                      final username = (user['username'] ?? 'User').toString();
+                      final username = AppSession.formatUsername((user['username'] ?? 'User').toString());
                       final isAnnie = user['is_bot'] == true;
                       final scheme = Theme.of(context).colorScheme;
                       return InkWell(
