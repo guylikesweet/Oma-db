@@ -140,7 +140,7 @@ class _ProfitAllocationsPageState extends State<ProfitAllocationsPage> {
         padding: const EdgeInsets.all(14),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [Expanded(child: Text(title, style: const TextStyle(fontWeight: FontWeight.w800))),
-            Text(transfer == null ? 'OUTSTANDING' : 'DISPENSED', style: TextStyle(fontSize: 9, fontWeight: FontWeight.w900, color: transfer == null ? Theme.of(context).colorScheme.error : Colors.green)),
+            Text(transfer != null ? 'DISPENSED' : (amount <= 0 ? 'OFFSET PENDING' : 'OUTSTANDING'), style: TextStyle(fontSize: 9, fontWeight: FontWeight.w900, color: transfer != null ? Colors.green : Theme.of(context).colorScheme.error)),
           ]),
           const SizedBox(height: 7),
           Text('Amount: ${money(totals[key])}', style: const TextStyle(fontWeight: FontWeight.w800)),
