@@ -1,6 +1,5 @@
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
-import 'package:share_plus/share_plus.dart';
 
 import '../../brand_loader.dart';
 import '../../core/biometric_guard.dart';
@@ -10,11 +9,10 @@ import '../../data/app_session.dart';
 import '../../data/local_database.dart';
 import '../../data/sync_repository.dart';
 import '../../invoice_actions.dart';
-import '../../journey_widgets.dart';
 import '../../new_sale_page.dart';
 import '../../widgets/feature_hero.dart';
 import 'arrival_notice.dart';
-import 'sales_management_formatters.dart';
+import 'sale_payments_page.dart';
 
 class WebSalesPage extends StatefulWidget {
   const WebSalesPage({super.key, required this.api, required this.repo});
