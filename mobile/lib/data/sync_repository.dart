@@ -929,7 +929,7 @@ class SyncRepository {
 
   Future<int> pendingCount() async {
     return _count(
-      "status IN ('pending','retry')",
+      "status IN ('pending','retry','auth_required')",
     );
   }
 
