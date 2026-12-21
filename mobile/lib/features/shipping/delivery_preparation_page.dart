@@ -2,7 +2,6 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
-import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../data/api_client.dart';
@@ -232,23 +231,6 @@ class _DeliveryPreparationPageState extends State<DeliveryPreparationPage> {
     }
   }
 
-  Future<void> shareCustomerNotice() async {
-    try {
-      if (!phoneConfirmed || openedBytes == null || sealedBytes == null || collageBytes == null) {
-        snack('Confirm the customer number and upload both parcel photographs first.');
-        return;
-      }
-      final notice = await widget.api.deliveryNotification(id);
-      final image = collageBytes!;
-      await Share.shareXFiles(
-        [XFile.fromData(image, mimeType: 'image/jpeg', name: 'OmaSales-parcel-$id.jpg')],
-        text: notice['message']?.toString() ?? 'Your parcel is on its way.',
-        subject: 'OmaSales delivery update',
-      );
-    } catch (e) {
-      snack(e.toString());
-    }
-  }
 
   Widget _photoCard(String title, String subtitle, String kind, Uint8List? bytes) {
     return Expanded(child: Card(
@@ -393,11 +375,6 @@ class _DeliveryPreparationPageState extends State<DeliveryPreparationPage> {
             label: Text(saving ? 'Saving…' : 'Save parcel preparation'),
           ),
           const SizedBox(height: 8),
-          OutlinedButton.icon(
-            onPressed: saving || !phoneConfirmed || openedBytes == null || sealedBytes == null || collageBytes == null ? null : shareCustomerNotice,
-            icon: const Icon(Icons.share_rounded),
-            label: const Text('Prepare WhatsApp update with parcel collage'),
-          ),
         ],
       ),
     );
