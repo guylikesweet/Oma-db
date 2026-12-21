@@ -86,7 +86,7 @@ def test_profit_split_uses_50_30_20_and_preserves_every_kobo():
 
 def test_period_generation_is_idempotent_and_disbursement_is_one_time():
     from app import create_app, db
-    from app.models import User, Sale, SalePayment
+    from app.models import User, Sale, SalePayment, ProfitAllocation
     from app.services.profit_allocations import prepare_period, record_period_disbursement, period_summary, reverse_sale_allocation
 
     class TestConfig:
@@ -194,6 +194,25 @@ def test_period_generation_is_idempotent_and_disbursement_is_one_time():
         assert period_summary(following)["totals"]["owner_salary"] == -50.0
         assert period_summary(following)["totals"]["business_growth"] == -30.0
         assert period_summary(following)["totals"]["tax_emergency"] == -20.0
+
+        # A deleted sale with no disbursement is removed from the allocation
+        # ledger before the sale row itself is deleted.
+        deletable_sale = Sale(
+            sale_date=date(2027, 3, 5), customer_name="Deleted customer",
+            order_status="Delivered", sale_type="stock",
+            subtotal_amount=Decimal("200"), total_amount=Decimal("200"),
+            profit=Decimal("80"), payment_status="Paid",
+        )
+        db.session.add(deletable_sale)
+        db.session.commit()
+        march = prepare_period("2027-03")
+        db.session.commit()
+        assert ProfitAllocation.query.filter_by(sale_id=deletable_sale.id).first() is not None
+        assert reverse_sale_allocation(deletable_sale, "deleted") is True
+        db.session.delete(deletable_sale)
+        db.session.commit()
+        assert ProfitAllocation.query.filter_by(sale_id=deletable_sale.id).first() is None
+
 
 
         with pytest.raises(ProfitAllocationError, match="already been dispensed"):
