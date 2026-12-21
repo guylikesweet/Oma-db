@@ -97,7 +97,9 @@ class _ShippingCostCalculatorPageState extends State<ShippingCostCalculatorPage>
     controller:c,keyboardType:keyboard??const TextInputType.numberWithOptions(decimal:true),
     onChanged:(_){setState((){
       if(c==_orderYuan||c==_units)_clearOrderResult();
-      if(c==_parcelKg||c==_parcelUnits){_freightRate=null;_cartonShare=null;_chargeableKg=null;_parcelCost=null;_unitFreight=null;}
+      if(c==_bill||c==_shipmentKg||c==_cartonKg||c==_parcelCount||c==_parcelKg||c==_parcelUnits){
+        _freightRate=null;_cartonShare=null;_chargeableKg=null;_parcelCost=null;_unitFreight=null;
+      }
     });},
     decoration:InputDecoration(labelText:label,prefixText:prefix,suffixText:suffix,border:const OutlineInputBorder(),isDense:true),
   );
