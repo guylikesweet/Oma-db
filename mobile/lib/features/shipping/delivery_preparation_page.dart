@@ -154,7 +154,7 @@ class _DeliveryPreparationPageState extends State<DeliveryPreparationPage> {
     }
     final uri = Uri.https('www.google.com', '/maps/dir/', {
       'api': '1', 'origin': origin.text.trim(), 'destination': address.text.trim(),
-      'travelmode': 'driving',
+      'travelmode': deliveryType == 'intra_city_public_transport' ? 'transit' : 'driving',
     });
     if (!await launchUrl(uri, mode: LaunchMode.externalApplication)) {
       snack('Could not open the route planner.');
@@ -194,6 +194,7 @@ class _DeliveryPreparationPageState extends State<DeliveryPreparationPage> {
     }
     if (phone.text.trim().isEmpty) { snack('Enter the customer delivery phone number.'); return; }
     if (!phoneConfirmed) { snack('Confirm with the customer that this is the correct delivery number.'); return; }
+    if (minutes == null || minutes <= 0) { snack('Enter the estimated travel time in minutes before dispatch.'); return; }
     if (deliveryType == 'courier' && (companyId == null || tracking.text.trim().isEmpty)) {
       snack('Select the courier company and enter its tracking number.');
       return;
@@ -217,6 +218,7 @@ class _DeliveryPreparationPageState extends State<DeliveryPreparationPage> {
         'customer_contact_phone': phone.text.trim(),
         'customer_phone_confirmed': phoneConfirmed,
         'handler_origin': origin.text.trim(),
+        'delivery_address': address.text.trim(),
         'route_distance_km': km, 'route_duration_minutes': minutes,
         'expected_delivery_at': eta,
       });
