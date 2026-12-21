@@ -78,6 +78,38 @@ class _SyncQueuePageState
     }
   }
 
+  Widget _syncQueueHero(BuildContext context, int count) {
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: scheme.primaryContainer,
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.sync_rounded, color: scheme.onPrimaryContainer, size: 30),
+          const SizedBox(width: 13),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Offline operations', style: TextStyle(
+                  color: scheme.onPrimaryContainer,
+                  fontSize: 17,
+                  fontWeight: FontWeight.w900,
+                )),
+                const SizedBox(height: 4),
+                Text('$count operation(s) in this device queue',
+                  style: TextStyle(color: scheme.onPrimaryContainer, fontSize: 11)),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(
