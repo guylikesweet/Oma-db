@@ -141,7 +141,7 @@ class MorePage extends StatelessWidget {
                 MaterialPageRoute(
                   builder: (_) => SystemDiagnosticsPage(
                     api: api,
-                    localDatabase: widget.local,
+                    localDatabase: local,
                   ),
                 ),
               ),
