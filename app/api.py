@@ -2116,8 +2116,11 @@ def mobile_delivery_status(delivery_id):
         if status == Delivery.STATUS_OUT_FOR_DELIVERY and d.route_duration_minutes:
             d.expected_delivery_at = now + timedelta(minutes=d.route_duration_minutes)
         d.status = status
-        if status == Delivery.STATUS_OUT_FOR_DELIVERY and not d.shipped_at:
-            d.shipped_at = now
+        if status == Delivery.STATUS_OUT_FOR_DELIVERY:
+            if not d.shipped_at:
+                d.shipped_at = now
+            for sale in d.sales:
+                sale.order_status = "Shipped"
         if status == Delivery.STATUS_DELIVERED:
             d.delivered_at = now
             for sale in d.sales:
