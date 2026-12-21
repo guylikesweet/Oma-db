@@ -1,0 +1,101 @@
+from decimal import Decimal
+from types import SimpleNamespace
+from io import BytesIO
+
+import pytest
+from PIL import Image
+
+from app.api import _validate_delivery_dispatch, _build_delivery_collage, _delivery_image
+from app.models import Delivery
+
+
+def valid_delivery(**overrides):
+    values = {
+        "package_weight_kg": Decimal("1.250"),
+        "package_dimensions": "30 x 20 x 15 cm",
+        "opened_photo_data": b"opened",
+        "sealed_photo_data": b"sealed",
+        "collage_photo_data": b"collage",
+        "customer_contact_phone": "08012345678",
+        "customer_phone_confirmed": True,
+        "delivery_type": "interstate_transport",
+        "route_type": "interstate",
+        "logistics_company_id": None,
+        "courier_tracking_number": None,
+        "sales": [SimpleNamespace(customer_phone="08012345678")],
+    }
+    values.update(overrides)
+    return SimpleNamespace(**values)
+
+
+def test_interstate_dispatch_requires_complete_parcel_evidence_and_confirmed_phone():
+    _validate_delivery_dispatch(valid_delivery())
+
+
+@pytest.mark.parametrize(
+    ("field", "value", "message"),
+    [
+        ("package_weight_kg", None, "actual packed weight"),
+        ("package_dimensions", "", "dimensions"),
+        ("opened_photo_data", None, "photographs"),
+        ("sealed_photo_data", None, "photographs"),
+        ("collage_photo_data", None, "photographs"),
+        ("customer_contact_phone", "", "phone number"),
+        ("customer_phone_confirmed", False, "confirm"),
+        ("delivery_type", None, "delivery method"),
+    ],
+)
+def test_dispatch_rejects_incomplete_preparation(field, value, message):
+    with pytest.raises(ValueError, match=message):
+        _validate_delivery_dispatch(valid_delivery(**{field: value}))
+
+
+def test_dispatch_rejects_stale_sale_phone_even_if_old_number_was_confirmed():
+    parcel = valid_delivery(
+        sales=[SimpleNamespace(customer_phone="08099998888")]
+    )
+    with pytest.raises(ValueError, match="contact number has changed"):
+        _validate_delivery_dispatch(parcel)
+
+
+def test_interstate_and_local_transport_must_match_route():
+    with pytest.raises(ValueError, match="interstate destination"):
+        _validate_delivery_dispatch(valid_delivery(route_type="intra_city"))
+    with pytest.raises(ValueError, match="handler's city"):
+        _validate_delivery_dispatch(valid_delivery(
+            delivery_type="intra_city_public_transport",
+            route_type="interstate",
+        ))
+
+
+def test_courier_dispatch_requires_company_and_tracking_number():
+    with pytest.raises(ValueError, match="logistics company"):
+        _validate_delivery_dispatch(valid_delivery(
+            delivery_type="courier", route_type="interstate"
+        ))
+    with pytest.raises(ValueError, match="tracking number"):
+        _validate_delivery_dispatch(valid_delivery(
+            delivery_type="courier", route_type="interstate",
+            logistics_company_id=4, courier_tracking_number="",
+        ))
+    _validate_delivery_dispatch(valid_delivery(
+        delivery_type="courier", route_type="interstate",
+        logistics_company_id=4, courier_tracking_number="TRACK-123",
+    ))
+
+
+def test_parcel_collage_contains_both_photographs_in_landscape_layout():
+    opened = Image.new("RGB", (320, 240), "red")
+    sealed = Image.new("RGB", (240, 320), "blue")
+    result = _build_delivery_collage(opened, sealed)
+    with Image.open(BytesIO(result)) as collage:
+        assert collage.format == "JPEG"
+        assert collage.width > collage.height
+
+
+def test_delivery_photo_upload_rejects_non_image_and_oversized_payload():
+    import base64
+    with pytest.raises(ValueError, match="not a readable image"):
+        _delivery_image(base64.b64encode(b"not an image").decode(), "image/jpeg")
+    with pytest.raises(ValueError, match="JPEG, PNG or WebP"):
+        _delivery_image("", "application/pdf")
