@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 
 import '../../core/biometric_guard.dart';
@@ -310,6 +311,7 @@ class _LoginPageState extends State<LoginPage> {
                             style: TextStyle(fontSize: 9, letterSpacing: 1.3,
                               fontWeight: FontWeight.w900,
                               color: scheme.onSurfaceVariant))),
+                          if (!kIsWeb) ...[
                           const SizedBox(height: 13),
                           OutlinedButton.icon(
                             style: OutlinedButton.styleFrom(
@@ -331,6 +333,7 @@ class _LoginPageState extends State<LoginPage> {
                             textAlign: TextAlign.center,
                             style: TextStyle(fontSize: 10,
                               color: scheme.onSurfaceVariant)),
+                          ],
                         ]),
                       ),
                     ]),
