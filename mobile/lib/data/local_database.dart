@@ -367,7 +367,14 @@ class LocalDatabase {
       ]) {
         try {
           await database.execute(statement);
-        } catch (_) {}
+        } catch (error) {
+          // Older installs may already contain a column added by a partially
+          // completed legacy upgrade. Ignore only that idempotent condition;
+          // every other schema error must abort migration and preserve data.
+          if (!error.toString().toLowerCase().contains('duplicate column name')) {
+            rethrow;
+          }
+        }
       }
     }
     if (oldVersion < 9) {
