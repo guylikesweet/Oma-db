@@ -33,6 +33,9 @@ class _ProfilePageState extends State<ProfilePage> {
   bool obscurePassword = true;
   bool obscureConfirm = true;
   String? error;
+  List<Map<String, dynamic>> _sessions = [];
+  bool _sessionsLoading = true;
+  String? _sessionsError;
 
   @override
   void initState() {
@@ -63,8 +66,52 @@ class _ProfilePageState extends State<ProfilePage> {
         }
       }
       if (mounted) setState(() => loading = false);
+      await loadSessions();
     } catch (e) {
       if (mounted) setState(() { loading = false; error = userFacingError(e); });
+    }
+  }
+
+  Future<void> loadSessions() async {
+    if (mounted) setState(() { _sessionsLoading = true; _sessionsError = null; });
+    try {
+      final rows = await widget.api.apiSessions();
+      if (!mounted) return;
+      setState(() {
+        _sessions = rows.whereType<Map>().map((row) => Map<String, dynamic>.from(row)).toList();
+        _sessionsLoading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() { _sessionsLoading = false; _sessionsError = userFacingError(e); });
+    }
+  }
+
+  Future<void> revokeSession(Map<String, dynamic> session) async {
+    final id = int.tryParse('${session['id'] ?? ''}');
+    if (id == null || session['current'] == true) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Revoke this device?'),
+        content: Text('This signs out ${session['device_name'] ?? 'the selected device'} and blocks its saved session token.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('Revoke device')),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    try {
+      await widget.api.revokeApiSession(id);
+      await loadSessions();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Device session revoked.')),
+        );
+      }
+    } catch (e) {
+      if (mounted) showNetworkError(context, e, onRetry: () => revokeSession(session));
     }
   }
 
@@ -337,6 +384,52 @@ class _ProfilePageState extends State<ProfilePage> {
               Text(
                 'Changing your password resets the saved biometric sign-in on this device.',
                 style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant, height: 1.4),
+              ),
+            ]),
+            const SizedBox(height: 12),
+            _section('Signed-in devices', 'Review active sessions and revoke access from devices you no longer use.', Icons.devices_rounded, [
+              if (_sessionsLoading)
+                const Center(child: Padding(
+                  padding: EdgeInsets.all(12),
+                  child: CircularProgressIndicator(),
+                ))
+              else if (_sessionsError != null)
+                ListTile(
+                  leading: const Icon(Icons.cloud_off_rounded),
+                  title: const Text('Could not load device sessions'),
+                  subtitle: Text(_sessionsError!),
+                  trailing: IconButton(onPressed: loadSessions, icon: const Icon(Icons.refresh_rounded)),
+                )
+              else if (_sessions.isEmpty)
+                const Text('No device sessions were returned.')
+              else
+                ..._sessions.map((session) {
+                  final current = session['current'] == true;
+                  final deviceName = '${session['device_name'] ?? 'OmaSales device'}';
+                  final lastActive = '${session['last_activity_at'] ?? 'Unknown'}';
+                  return Card(
+                    margin: const EdgeInsets.only(bottom: 8),
+                    child: ListTile(
+                      leading: Icon(current ? Icons.phone_android_rounded : Icons.devices_other_rounded),
+                      title: Text(deviceName, style: const TextStyle(fontWeight: FontWeight.w800)),
+                      subtitle: Text('${current ? 'This device' : 'Other device'} • Last active: $lastActive'),
+                      trailing: current
+                          ? const Chip(label: Text('CURRENT'))
+                          : IconButton(
+                              tooltip: 'Revoke this device session',
+                              onPressed: () => revokeSession(session),
+                              icon: const Icon(Icons.logout_rounded),
+                            ),
+                    ),
+                  );
+                }),
+              Align(
+                alignment: Alignment.centerRight,
+                child: TextButton.icon(
+                  onPressed: _sessionsLoading ? null : loadSessions,
+                  icon: const Icon(Icons.refresh_rounded),
+                  label: const Text('Refresh devices'),
+                ),
               ),
             ]),
             if (error != null) ...[
