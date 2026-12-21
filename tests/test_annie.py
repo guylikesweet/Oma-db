@@ -238,6 +238,9 @@ def test_annie_aggregates_sales_and_bounds_customer_detail_results():
     app = create_app(AnnieContextTestConfig)
     with app.app_context():
         db.create_all()
+        # This test targets Annie's read/query behaviour, not the mobile
+        # change-feed listener (whose BigInteger sequence is PostgreSQL-specific).
+        db.session.info["_recording_sync_changes"] = True
         try:
             admin = User(
                 username="annie-owner",
@@ -290,5 +293,6 @@ def test_annie_aggregates_sales_and_bounds_customer_detail_results():
             assert context["sales_last_7_days"]["verified_product_payments_ngn"] == 960.0
             assert context["admin_only_financial_summary"]["profit_last_7_days_ngn"] == 250.0
         finally:
+            db.session.info.pop("_recording_sync_changes", None)
             db.session.remove()
             db.drop_all()
