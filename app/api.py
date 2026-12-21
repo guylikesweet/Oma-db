@@ -33,7 +33,7 @@ from app.services.journey import journey_public, flow_for, manual_stages_for, st
 from app.access import require_admin_api
 from app.models import (
     User, ApiSession, Product, Sale, SaleItem, SalePayment, Shipping, Delivery, DeliveryStatusEvent, ShipmentBatch,
-    CourierRate, MonthlyShippingRate, MonthlyAirRate, StockLog, MobileOperation, MobileChange, AuditLog, PushDevice,
+    LogisticsCompany, LogisticsCompanyRate, CourierRate, MonthlyShippingRate, MonthlyAirRate, StockLog, MobileOperation, MobileChange, AuditLog, PushDevice,
     ChatMessage, ChatMention, ChatReaction, ChatReadCursor, NotificationOutbox, AnniePrivateMessage, AnnieReplyTask,
 )
 from app.services.sales import create_sale, SaleValidationError, shipping_cost_for_items, refresh_sale_profit
@@ -612,7 +612,28 @@ def _delivery_json(d):
         "returned_at": d.returned_at.isoformat() if d.returned_at else None,
         "package_weight_kg": float(d.package_weight_kg) if d.package_weight_kg is not None else None,
         "package_dimensions": d.package_dimensions,
+        "package_length_cm": float(d.package_length_cm) if d.package_length_cm is not None else None,
+        "package_width_cm": float(d.package_width_cm) if d.package_width_cm is not None else None,
+        "package_height_cm": float(d.package_height_cm) if d.package_height_cm is not None else None,
         "remarks": d.remarks,
+        "delivery_type": d.delivery_type,
+        "route_type": d.route_type,
+        "logistics_company_id": d.logistics_company_id,
+        "logistics_company_name": d.logistics_company.name if d.logistics_company else None,
+        "courier_tracking_number": d.courier_tracking_number,
+        "customer_contact_phone": d.customer_contact_phone,
+        "customer_phone_confirmed": bool(d.customer_phone_confirmed),
+        "customer_phone_confirmed_at": d.customer_phone_confirmed_at.isoformat() if d.customer_phone_confirmed_at else None,
+        "handler_origin": d.handler_origin,
+        "route_distance_km": float(d.route_distance_km) if d.route_distance_km is not None else None,
+        "route_duration_minutes": d.route_duration_minutes,
+        "expected_delivery_at": d.expected_delivery_at.isoformat() if d.expected_delivery_at else None,
+        "has_opened_photo": bool(d.opened_photo_data),
+        "has_sealed_photo": bool(d.sealed_photo_data),
+        "has_collage_photo": bool(d.collage_photo_data),
+        "opened_photo_url": f"/api/v1/deliveries/{d.id}/photo/opened" if d.opened_photo_data else None,
+        "sealed_photo_url": f"/api/v1/deliveries/{d.id}/photo/sealed" if d.sealed_photo_data else None,
+        "collage_photo_url": f"/api/v1/deliveries/{d.id}/photo/collage" if d.collage_photo_data else None,
         "courier_name": d.courier_name,
         "courier_phone": d.courier_phone,
         "recipient_name": d.recipient_name,
@@ -2119,6 +2140,379 @@ def mobile_label_pdf(delivery_id):
     name = delivery.sales[0].order_id if delivery.sales else str(delivery.id)
     from flask import send_file
     return send_file(pdf, mimetype="application/pdf", as_attachment=True, download_name=f"label-{name}.pdf")
+
+
+
+
+# ---------------------------------------------------------------------------
+# MILESTONE 4 — LOGISTICS DIRECTORY, PARCEL EVIDENCE AND DISPATCH NOTICES
+# ---------------------------------------------------------------------------
+def _logistics_company_json(company):
+    return {
+        "id": company.id,
+        "name": company.name,
+        "contact_phone": company.contact_phone,
+        "website": company.website,
+        "tracking_url_template": company.tracking_url_template,
+        "is_active": bool(company.is_active),
+        "rates": [{
+            "id": rate.id,
+            "route_type": rate.route_type,
+            "min_weight_kg": float(rate.min_weight_kg or 0),
+            "max_weight_kg": float(rate.max_weight_kg) if rate.max_weight_kg is not None else None,
+            "base_fee": float(rate.base_fee or 0),
+            "price_per_kg": float(rate.price_per_kg or 0),
+            "volumetric_divisor": float(rate.volumetric_divisor or 5000),
+        } for rate in company.rates],
+    }
+
+
+def _delivery_image(raw_value, mimetype):
+    from PIL import Image, ImageOps
+    if mimetype not in {"image/jpeg", "image/png", "image/webp"}:
+        raise ValueError("Use a JPEG, PNG or WebP parcel photograph.")
+    try:
+        raw = base64.b64decode(str(raw_value or ""), validate=True)
+    except Exception:
+        raise ValueError("The parcel photograph is not valid base64 data.")
+    if not raw or len(raw) > 5 * 1024 * 1024:
+        raise ValueError("Each parcel photograph must be between 1 byte and 5 MB.")
+    try:
+        with Image.open(io.BytesIO(raw)) as source:
+            source.verify()
+        with Image.open(io.BytesIO(raw)) as source:
+            image = ImageOps.exif_transpose(source).convert("RGB")
+            if image.width > 7000 or image.height > 7000:
+                raise ValueError("Parcel photograph dimensions are too large.")
+            image.thumbnail((2400, 2400), Image.Resampling.LANCZOS)
+            output = io.BytesIO()
+            image.save(output, format="JPEG", quality=88, optimize=True)
+            return output.getvalue(), "image/jpeg", image.copy()
+    except ValueError:
+        raise
+    except Exception:
+        raise ValueError("The uploaded file is not a readable image.")
+
+
+def _build_delivery_collage(opened, sealed):
+    from PIL import Image, ImageDraw, ImageFont
+    tile_w, tile_h, header_h, gap = 900, 700, 76, 24
+    canvas = Image.new("RGB", (tile_w * 2 + gap, tile_h + header_h), "white")
+    draw = ImageDraw.Draw(canvas)
+    draw.text((24, 24), "OPENED PARCEL — CONTENTS VERIFIED", fill="#07543d")
+    draw.text((tile_w + gap + 24, 24), "SEALED PARCEL — READY FOR DISPATCH", fill="#07543d")
+    for index, source in enumerate((opened, sealed)):
+        image = source.copy()
+        image.thumbnail((tile_w, tile_h), Image.Resampling.LANCZOS)
+        x = index * (tile_w + gap) + (tile_w - image.width) // 2
+        y = header_h + (tile_h - image.height) // 2
+        canvas.paste(image, (x, y))
+    output = io.BytesIO()
+    canvas.save(output, format="JPEG", quality=88, optimize=True)
+    return output.getvalue()
+
+
+@api_bp.route("/v1/logistics-companies", methods=("GET",))
+@require_api_token
+def mobile_logistics_companies():
+    rows = LogisticsCompany.query.order_by(LogisticsCompany.is_active.desc(), LogisticsCompany.name).all()
+    return jsonify([_logistics_company_json(row) for row in rows])
+
+
+@api_bp.route("/v1/logistics-companies", methods=("POST",))
+@require_api_token
+@require_admin_api
+def mobile_create_logistics_company():
+    data = request.get_json(silent=True) or {}
+    name = str(data.get("name") or "").strip()
+    if not name:
+        return jsonify({"error": "Logistics company name is required."}), 400
+    if LogisticsCompany.query.filter(db.func.lower(LogisticsCompany.name) == name.lower()).first():
+        return jsonify({"error": "A logistics company with this name already exists."}), 409
+    company = LogisticsCompany(
+        name=name[:160],
+        contact_phone=str(data.get("contact_phone") or "").strip() or None,
+        website=str(data.get("website") or "").strip() or None,
+        tracking_url_template=str(data.get("tracking_url_template") or "").strip() or None,
+        is_active=bool(data.get("is_active", True)),
+    )
+    db.session.add(company)
+    db.session.flush()
+    record_audit("logistics_company.create", target_type="logistics_company",
+                 target_id=company.id, details={"name": company.name}, user=g.api_user)
+    db.session.commit()
+    return jsonify(_logistics_company_json(company)), 201
+
+
+@api_bp.route("/v1/logistics-companies/<int:company_id>", methods=("PUT",))
+@require_api_token
+@require_admin_api
+def mobile_update_logistics_company(company_id):
+    company = LogisticsCompany.query.get_or_404(company_id)
+    data = request.get_json(silent=True) or {}
+    if "name" in data:
+        name = str(data.get("name") or "").strip()
+        if not name:
+            return jsonify({"error": "Company name cannot be empty."}), 400
+        duplicate = LogisticsCompany.query.filter(
+            db.func.lower(LogisticsCompany.name) == name.lower(),
+            LogisticsCompany.id != company.id,
+        ).first()
+        if duplicate:
+            return jsonify({"error": "Another logistics company already uses this name."}), 409
+        company.name = name[:160]
+    for field in ("contact_phone", "website", "tracking_url_template"):
+        if field in data:
+            setattr(company, field, str(data.get(field) or "").strip() or None)
+    if "is_active" in data:
+        company.is_active = bool(data["is_active"])
+    record_audit("logistics_company.update", target_type="logistics_company",
+                 target_id=company.id, details={"name": company.name}, user=g.api_user)
+    db.session.commit()
+    return jsonify(_logistics_company_json(company))
+
+
+@api_bp.route("/v1/logistics-companies/<int:company_id>/rates", methods=("POST",))
+@require_api_token
+@require_admin_api
+def mobile_add_logistics_rate(company_id):
+    company = LogisticsCompany.query.get_or_404(company_id)
+    data = request.get_json(silent=True) or {}
+    try:
+        route = str(data.get("route_type") or "both").strip()
+        if route not in {"interstate", "intra_city", "both"}:
+            raise ValueError("Choose interstate, intra-city or both routes.")
+        minimum = Decimal(str(data.get("min_weight_kg", 0)))
+        maximum = Decimal(str(data["max_weight_kg"])) if data.get("max_weight_kg") not in (None, "") else None
+        base = Decimal(str(data.get("base_fee", 0)))
+        per_kg = Decimal(str(data.get("price_per_kg", 0)))
+        divisor = Decimal(str(data.get("volumetric_divisor", 5000)))
+        if minimum < 0 or (maximum is not None and maximum <= minimum) or base < 0 or per_kg < 0 or divisor <= 0:
+            raise ValueError("Check the weight range and non-negative rate values.")
+        rate = LogisticsCompanyRate(
+            company_id=company.id, route_type=route, min_weight_kg=minimum,
+            max_weight_kg=maximum, base_fee=base, price_per_kg=per_kg,
+            volumetric_divisor=divisor,
+        )
+        db.session.add(rate)
+        record_audit("logistics_rate.create", target_type="logistics_company",
+                     target_id=company.id, details={"route_type": route}, user=g.api_user)
+        db.session.commit()
+        return jsonify(_logistics_company_json(company)), 201
+    except (ValueError, InvalidOperation) as exc:
+        db.session.rollback()
+        return jsonify({"error": str(exc)}), 400
+
+
+@api_bp.route("/v1/logistics-company-rates/<int:rate_id>", methods=("DELETE",))
+@require_api_token
+@require_admin_api
+def mobile_delete_logistics_rate(rate_id):
+    rate = LogisticsCompanyRate.query.get_or_404(rate_id)
+    company_id = rate.company_id
+    db.session.delete(rate)
+    record_audit("logistics_rate.delete", target_type="logistics_company",
+                 target_id=company_id, details={"rate_id": rate_id}, user=g.api_user)
+    db.session.commit()
+    return jsonify({"deleted": True, "rate_id": rate_id})
+
+
+@api_bp.route("/v1/logistics-companies/<int:company_id>/quote", methods=("POST",))
+@require_api_token
+def mobile_logistics_quote(company_id):
+    company = LogisticsCompany.query.filter_by(id=company_id, is_active=True).first_or_404()
+    data = request.get_json(silent=True) or {}
+    try:
+        route = str(data.get("route_type") or "").strip()
+        weight = Decimal(str(data.get("weight_kg") or "0"))
+        length = Decimal(str(data.get("length_cm") or "0"))
+        width = Decimal(str(data.get("width_cm") or "0"))
+        height = Decimal(str(data.get("height_cm") or "0"))
+        if route not in {"interstate", "intra_city"} or weight <= 0 or min(length, width, height) <= 0:
+            raise ValueError("Enter route, actual weight and all three parcel dimensions.")
+        matching = []
+        for rate in company.rates:
+            if rate.route_type not in {route, "both"}:
+                continue
+            if weight < Decimal(rate.min_weight_kg or 0):
+                continue
+            if rate.max_weight_kg is not None and weight > Decimal(rate.max_weight_kg):
+                continue
+            matching.append(rate)
+        if not matching:
+            raise ValueError("No rate card covers this route and actual parcel weight.")
+        rate = sorted(matching, key=lambda item: Decimal(item.min_weight_kg or 0), reverse=True)[0]
+        volumetric = (length * width * height) / Decimal(rate.volumetric_divisor)
+        chargeable = max(weight, volumetric)
+        total = Decimal(rate.base_fee or 0) + chargeable * Decimal(rate.price_per_kg or 0)
+        return jsonify({
+            "company_id": company.id, "company_name": company.name, "route_type": route,
+            "actual_weight_kg": float(weight), "volumetric_weight_kg": float(volumetric),
+            "chargeable_weight_kg": float(chargeable), "base_fee": float(rate.base_fee or 0),
+            "price_per_kg": float(rate.price_per_kg or 0), "estimated_charge": float(total),
+            "currency": "NGN", "rate_id": rate.id,
+        })
+    except (ValueError, InvalidOperation) as exc:
+        return jsonify({"error": str(exc)}), 400
+
+
+@api_bp.route("/v1/deliveries/<int:delivery_id>/preparation", methods=("POST",))
+@require_api_token
+def mobile_delivery_preparation(delivery_id):
+    data = request.get_json(silent=True) or {}
+    delivery = Delivery.query.options(selectinload(Delivery.sales)).get_or_404(delivery_id)
+    try:
+        delivery_type = str(data.get("delivery_type") or "").strip()
+        route_type = str(data.get("route_type") or "").strip()
+        if delivery_type not in {"interstate_transport", "intra_city_public_transport", "courier"}:
+            raise ValueError("Choose interstate transport, intra-city public transport or courier.")
+        if route_type not in {"interstate", "intra_city"}:
+            raise ValueError("Choose whether the destination is interstate or within the handler's city.")
+        if delivery_type == "interstate_transport" and route_type != "interstate":
+            raise ValueError("Interstate transport must be used for an interstate destination.")
+        if delivery_type == "intra_city_public_transport" and route_type != "intra_city":
+            raise ValueError("Public transport is for another location within the handler's city.")
+        if delivery_type == "courier":
+            company_id = int(data.get("logistics_company_id") or 0)
+            company = LogisticsCompany.query.filter_by(id=company_id, is_active=True).first()
+            if not company:
+                raise ValueError("Select an active logistics company for courier delivery.")
+            delivery.logistics_company_id = company.id
+            delivery.courier_name = company.name
+            tracking = str(data.get("courier_tracking_number") or "").strip()
+            if not tracking:
+                raise ValueError("Courier tracking number is required.")
+            delivery.courier_tracking_number = tracking[:160]
+        else:
+            delivery.logistics_company_id = None
+            delivery.courier_tracking_number = None
+        phone = str(data.get("customer_contact_phone") or "").strip()
+        if not phone:
+            phone = str(delivery.sales[0].customer_phone or "").strip() if delivery.sales else ""
+        if not phone:
+            raise ValueError("A customer delivery phone number is required.")
+        confirmed = bool(data.get("customer_phone_confirmed"))
+        if confirmed and not bool(delivery.customer_phone_confirmed and delivery.customer_contact_phone == phone):
+            delivery.customer_phone_confirmed_at = datetime.utcnow()
+        if not confirmed:
+            delivery.customer_phone_confirmed_at = None
+        delivery.customer_contact_phone = phone[:50]
+        delivery.customer_phone_confirmed = confirmed
+        delivery.delivery_type = delivery_type
+        delivery.route_type = route_type
+        delivery.method = {
+            "interstate_transport": "Interstate transport",
+            "intra_city_public_transport": "Intra-city public transport",
+            "courier": "Courier",
+        }[delivery_type]
+        delivery.handler_origin = str(data.get("handler_origin") or "").strip() or None
+        delivery.route_distance_km = Decimal(str(data["route_distance_km"])) if data.get("route_distance_km") not in (None, "") else None
+        delivery.route_duration_minutes = int(data["route_duration_minutes"]) if data.get("route_duration_minutes") not in (None, "") else None
+        delivery.expected_delivery_at = datetime.fromisoformat(str(data["expected_delivery_at"])) if data.get("expected_delivery_at") else None
+        if delivery.route_distance_km is not None and delivery.route_distance_km <= 0:
+            raise ValueError("Route distance must be greater than zero.")
+        if delivery.route_duration_minutes is not None and delivery.route_duration_minutes <= 0:
+            raise ValueError("Route duration must be greater than zero.")
+        if delivery.expected_delivery_at and delivery.expected_delivery_at <= datetime.utcnow():
+            raise ValueError("Expected delivery time must be in the future.")
+        record_audit("delivery.preparation", target_type="delivery", target_id=delivery.id,
+                     details={"delivery_type": delivery_type, "route_type": route_type,
+                              "phone_confirmed": confirmed, "logistics_company_id": delivery.logistics_company_id},
+                     user=g.api_user)
+        db.session.commit()
+        return jsonify(_delivery_json(delivery))
+    except (ValueError, InvalidOperation, TypeError) as exc:
+        db.session.rollback()
+        return jsonify({"error": str(exc)}), 400
+
+
+@api_bp.route("/v1/deliveries/<int:delivery_id>/photos", methods=("POST",))
+@require_api_token
+def mobile_delivery_photos(delivery_id):
+    data = request.get_json(silent=True) or {}
+    delivery = Delivery.query.get_or_404(delivery_id)
+    kind = str(data.get("kind") or "").strip()
+    if kind not in {"opened", "sealed"}:
+        return jsonify({"error": "Photo kind must be opened or sealed."}), 400
+    try:
+        raw, mimetype, decoded = _delivery_image(data.get("image_base64"), str(data.get("mimetype") or ""))
+        if kind == "opened":
+            delivery.opened_photo_data = raw
+            delivery.opened_photo_mimetype = mimetype
+        else:
+            delivery.sealed_photo_data = raw
+            delivery.sealed_photo_mimetype = mimetype
+        if delivery.opened_photo_data and delivery.sealed_photo_data:
+            from PIL import Image
+            with Image.open(io.BytesIO(delivery.opened_photo_data)) as opened_source:
+                opened = opened_source.convert("RGB")
+            with Image.open(io.BytesIO(delivery.sealed_photo_data)) as sealed_source:
+                sealed = sealed_source.convert("RGB")
+            delivery.collage_photo_data = _build_delivery_collage(opened, sealed)
+            delivery.collage_photo_mimetype = "image/jpeg"
+        record_audit("delivery.photo_upload", target_type="delivery", target_id=delivery.id,
+                     details={"kind": kind, "collage_ready": bool(delivery.collage_photo_data)},
+                     user=g.api_user)
+        db.session.commit()
+        return jsonify(_delivery_json(delivery))
+    except ValueError as exc:
+        db.session.rollback()
+        return jsonify({"error": str(exc)}), 400
+
+
+@api_bp.route("/v1/deliveries/<int:delivery_id>/photo/<string:kind>", methods=("GET",))
+@require_api_token
+def mobile_delivery_photo(delivery_id, kind):
+    from flask import send_file
+    delivery = Delivery.query.get_or_404(delivery_id)
+    photo = {
+        "opened": (delivery.opened_photo_data, delivery.opened_photo_mimetype),
+        "sealed": (delivery.sealed_photo_data, delivery.sealed_photo_mimetype),
+        "collage": (delivery.collage_photo_data, delivery.collage_photo_mimetype),
+    }.get(kind)
+    if not photo or not photo[0]:
+        return jsonify({"error": "Parcel photograph not found."}), 404
+    return send_file(io.BytesIO(photo[0]), mimetype=photo[1] or "image/jpeg",
+                     download_name=f"delivery-{delivery.id}-{kind}.jpg", max_age=0)
+
+
+@api_bp.route("/v1/deliveries/<int:delivery_id>/notification", methods=("GET",))
+@require_api_token
+def mobile_delivery_notification(delivery_id):
+    from urllib.parse import quote
+    delivery = Delivery.query.options(selectinload(Delivery.sales)).get_or_404(delivery_id)
+    if not delivery.customer_phone_confirmed or not delivery.customer_contact_phone:
+        return jsonify({"error": "Confirm the customer's delivery phone number before preparing the notification."}), 400
+    if not delivery.opened_photo_data or not delivery.sealed_photo_data or not delivery.collage_photo_data:
+        return jsonify({"error": "Upload both opened and sealed parcel photographs before preparing the notification."}), 400
+    customer = delivery.sales[0].customer_name if delivery.sales else "Customer"
+    lines = [f"Hello {customer}, your parcel is on its way."]
+    if delivery.delivery_type:
+        lines.append(f"Delivery method: {delivery.method}.")
+    if delivery.logistics_company:
+        lines.append(f"Logistics company: {delivery.logistics_company.name}.")
+    if delivery.courier_tracking_number:
+        lines.append(f"Tracking number: {delivery.courier_tracking_number}.")
+        template = delivery.logistics_company.tracking_url_template if delivery.logistics_company else None
+        if template:
+            lines.append("Track your parcel: " + template.replace("{tracking_number}", quote(delivery.courier_tracking_number)))
+    if delivery.route_distance_km is not None:
+        lines.append(f"Estimated route distance: {delivery.route_distance_km} km.")
+    if delivery.expected_delivery_at:
+        lines.append("Expected delivery: " + delivery.expected_delivery_at.strftime("%d %b %Y, %I:%M %p") + ".")
+    elif delivery.route_duration_minutes:
+        lines.append(f"Estimated journey duration: about {delivery.route_duration_minutes} minutes; please allow for traffic and handover delays.")
+    lines.append("A photo showing your parcel contents before sealing and the sealed parcel is attached.")
+    message = "\n".join(lines)
+    digits = "".join(ch for ch in delivery.customer_contact_phone if ch.isdigit())
+    return jsonify({
+        "phone": delivery.customer_contact_phone,
+        "message": message,
+        "whatsapp_url": f"https://wa.me/{digits}?text={quote(message)}",
+        "collage_url": f"/api/v1/deliveries/{delivery.id}/photo/collage",
+        "can_share_attachment": True,
+    })
+
 
 
 
