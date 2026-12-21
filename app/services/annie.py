@@ -13,10 +13,14 @@ from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import desc
+from sqlalchemy import and_, case, cast, desc, or_, String
+from sqlalchemy.orm import joinedload, selectinload
 
 from app import db
-from app.models import AnnieReplyTask, ChatMessage, Delivery, Product, PushDevice, Sale, ShipmentBatch, User
+from app.models import (
+    AnnieReplyTask, ChatMessage, Delivery, Product, PushDevice, Sale,
+    SaleItem, SalePayment, ShipmentBatch, User,
+)
 
 log = logging.getLogger(__name__)
 _ANNIE_MENTION = re.compile(r"(?<![A-Za-z0-9_])@annie\b", re.IGNORECASE)
@@ -246,20 +250,8 @@ def build_business_context(user, question):
     def local_boundary(value):
         return value.astimezone(timezone.utc).replace(tzinfo=None)
 
-    def summarize_sales(rows):
-        product_value = sum((Decimal(str(s.subtotal_amount or 0)) for s in rows), Decimal("0"))
-        paid = sum((
-            sum((Decimal(str(p.amount or 0)) for p in s.payments if getattr(p, "voided_at", None) is None), Decimal("0"))
-            for s in rows
-        ), Decimal("0"))
-        return {
-            "orders": len(rows),
-            "product_value_ngn": float(product_value),
-            "verified_product_payments_ngn": float(paid),
-            "product_balance_ngn": float(max(Decimal("0"), product_value - paid)),
-        }
-
     yesterday_start = day_start - timedelta(days=1)
+    tomorrow_start = local_boundary(local_day_start + timedelta(days=1))
     local_week_start = local_day_start - timedelta(days=local_day_start.weekday())
     this_week_start = local_boundary(local_week_start)
     last_week_start = local_boundary(local_week_start - timedelta(days=7))
@@ -270,35 +262,94 @@ def build_business_context(user, question):
     next_month_start = local_boundary(local_next_month_start)
     last_month_start = local_boundary(local_last_month_start)
     next_week_start = local_boundary(local_week_start + timedelta(days=7))
-    today_sales = Sale.query.filter(
-        Sale.created_at >= day_start, Sale.order_status != "Cancelled"
-    ).all()
-    yesterday_sales = Sale.query.filter(
-        Sale.created_at >= yesterday_start, Sale.created_at < day_start,
-        Sale.order_status != "Cancelled"
-    ).all()
-    week_sales = Sale.query.filter(
-        Sale.created_at >= week_start, Sale.order_status != "Cancelled"
-    ).all()
-    this_week_sales = Sale.query.filter(
-        Sale.created_at >= this_week_start, Sale.created_at < next_week_start,
-        Sale.order_status != "Cancelled"
-    ).all()
-    last_week_sales = Sale.query.filter(
-        Sale.created_at >= last_week_start, Sale.created_at < this_week_start,
-        Sale.order_status != "Cancelled"
-    ).all()
-    last_month_sales = Sale.query.filter(
-        Sale.created_at >= last_month_start, Sale.created_at < month_start,
-        Sale.order_status != "Cancelled"
-    ).all()
-    month_sales = Sale.query.filter(
-        Sale.created_at >= month_start, Sale.created_at < next_month_start,
-        Sale.order_status != "Cancelled"
-    ).all()
-    active_sales = Sale.query.filter(
-        Sale.order_status != "Cancelled"
-    ).order_by(desc(Sale.created_at)).limit(500).all()
+
+    # Annie's period summaries are database aggregates, not full ORM object
+    # collections. One grouped payment subquery and one sales scan replace
+    # seven materialized sales lists and their per-sale payment queries.
+    payment_totals = (
+        db.session.query(
+            SalePayment.sale_id.label("sale_id"),
+            db.func.sum(SalePayment.amount).label("paid"),
+        )
+        .filter(SalePayment.voided_at.is_(None))
+        .group_by(SalePayment.sale_id)
+        .subquery()
+    )
+    periods = {
+        "today": (day_start, tomorrow_start),
+        "yesterday": (yesterday_start, day_start),
+        "last_7_days": (week_start, now + timedelta(microseconds=1)),
+        "this_week": (this_week_start, next_week_start),
+        "last_week": (last_week_start, this_week_start),
+        "last_month": (last_month_start, month_start),
+        "month_to_date": (month_start, next_month_start),
+    }
+    aggregate_columns = []
+    for period_key, (period_start, period_end) in periods.items():
+        in_period = and_(
+            Sale.created_at >= period_start,
+            Sale.created_at < period_end,
+        )
+        aggregate_columns.extend([
+            db.func.coalesce(
+                db.func.sum(case((in_period, 1), else_=0)), 0
+            ).label(f"{period_key}_orders"),
+            db.func.coalesce(
+                db.func.sum(case((in_period, Sale.subtotal_amount), else_=0)), 0
+            ).label(f"{period_key}_value"),
+            db.func.coalesce(
+                db.func.sum(case(
+                    (in_period, db.func.coalesce(payment_totals.c.paid, 0)),
+                    else_=0,
+                )), 0
+            ).label(f"{period_key}_paid"),
+            db.func.coalesce(
+                db.func.sum(case((in_period, Sale.profit), else_=0)), 0
+            ).label(f"{period_key}_profit"),
+        ])
+
+    summary_row = (
+        db.session.query(*aggregate_columns)
+        .select_from(Sale)
+        .outerjoin(payment_totals, payment_totals.c.sale_id == Sale.id)
+        .filter(
+            Sale.order_status != "Cancelled",
+            Sale.created_at >= last_month_start,
+            Sale.created_at < next_month_start,
+        )
+        .one()
+    )
+
+    def period_summary(period_key):
+        product_value = float(getattr(summary_row, f"{period_key}_value") or 0)
+        paid = float(getattr(summary_row, f"{period_key}_paid") or 0)
+        return {
+            "orders": int(getattr(summary_row, f"{period_key}_orders") or 0),
+            "product_value_ngn": product_value,
+            "verified_product_payments_ngn": paid,
+            "product_balance_ngn": max(0.0, product_value - paid),
+            "profit_ngn": float(getattr(summary_row, f"{period_key}_profit") or 0),
+        }
+
+    sales_today = period_summary("today")
+    sales_yesterday = period_summary("yesterday")
+    sales_last_7_days = period_summary("last_7_days")
+    sales_this_week = period_summary("this_week")
+    sales_last_week = period_summary("last_week")
+    sales_last_month = period_summary("last_month")
+    sales_month_to_date = period_summary("month_to_date")
+
+    active_sales = (
+        Sale.query.options(
+            selectinload(Sale.payments),
+            selectinload(Sale.items),
+            joinedload(Sale.batch),
+        )
+        .filter(Sale.order_status != "Cancelled")
+        .order_by(desc(Sale.created_at), desc(Sale.id))
+        .limit(500)
+        .all()
+    )
 
     all_open_balance = sum((
         max(
@@ -322,7 +373,14 @@ def build_business_context(user, question):
             })
     top_outstanding_orders.sort(key=lambda row: row["product_balance_ngn"], reverse=True)
 
-    batches = ShipmentBatch.query.order_by(desc(ShipmentBatch.created_at)).limit(20).all()
+    batches = (
+        ShipmentBatch.query.options(
+            selectinload(ShipmentBatch.sales).selectinload(Sale.items),
+        )
+        .order_by(desc(ShipmentBatch.created_at))
+        .limit(20)
+        .all()
+    )
     batch_rows = []
     for batch in batches:
         sales = [s for s in batch.sales if not s.is_stock_sale and s.order_status != "Cancelled"]
@@ -338,7 +396,12 @@ def build_business_context(user, question):
     low_stock = Product.query.filter(Product.stock <= 5).order_by(
         Product.stock.asc(), Product.name.asc()
     ).limit(15).all()
-    deliveries = Delivery.query.order_by(desc(Delivery.created_at)).limit(15).all()
+    deliveries = (
+        Delivery.query.options(selectinload(Delivery.sales))
+        .order_by(desc(Delivery.created_at))
+        .limit(15)
+        .all()
+    )
 
     question_lower = (question or "").casefold()
     customer_lookup_requested = bool(re.search(
@@ -367,46 +430,120 @@ def build_business_context(user, question):
     ]
     matching_products = []
     if product_lookup_requested and product_terms:
-        for product in Product.query.order_by(Product.name.asc()).limit(500).all():
-            if any(term in (product.name or "").casefold() for term in product_terms):
-                matching_products.append({
-                    "name": product.name,
-                    "stock_pieces": int(product.stock or 0),
-                })
-            if len(matching_products) >= 15:
-                break
+        product_matches = or_(*[
+            Product.name.ilike(f"%{term}%")
+            for term in product_terms
+        ])
+        matching_products = [
+            {
+                "name": product.name,
+                "stock_pieces": int(product.stock or 0),
+            }
+            for product in Product.query.filter(product_matches)
+            .order_by(Product.name.asc())
+            .limit(15)
+            .all()
+        ]
+
     matching_sales = []
+    matching_customer_total = 0.0
+    matching_customer_order_count = 0
     if customer_lookup_requested and lookup_terms:
-        # Customer balances must not be guessed from only the 500 most recent
-        # orders. Search the complete active sales ledger and require every
-        # meaningful name token to match, avoiding accidental matches on a
-        # common first name or an unrelated order number.
-        customer_search_sales = Sale.query.filter(
-            Sale.order_status != "Cancelled"
-        ).order_by(desc(Sale.created_at)).all()
-        for sale in customer_search_sales:
-            searchable = " ".join([
-                sale.customer_name or "", sale.order_id or "", str(sale.id),
-                sale.batch.name if sale.batch else "",
-            ]).casefold()
-            if lookup_terms and not all(term in searchable for term in lookup_terms):
-                continue
-            paid = sum((
-                Decimal(str(payment.amount or 0))
-                for payment in sale.payments
-                if getattr(payment, "voided_at", None) is None
-            ), Decimal("0"))
-            balance = max(Decimal("0"), Decimal(str(sale.subtotal_amount or 0)) - paid)
-            matching_sales.append({
-                "order": sale.order_id or f"#{sale.id}",
-                "customer": sale.customer_name or "Customer",
-                "status": sale.order_status,
-                "payment_status": sale.payment_status,
-                "product_paid_ngn": float(paid),
-                "product_balance_ngn": float(balance),
-                "batch": sale.batch.name if sale.batch else None,
-                "pieces": sum(int(item.qty or 0) for item in sale.items),
-            })
+        # Filter in SQL so the complete ledger can be searched without
+        # materializing every sale and lazily loading its payments/items.
+        def apply_customer_lookup(query):
+            query = query.filter(Sale.order_status != "Cancelled")
+            for term in lookup_terms:
+                pattern = f"%{term}%"
+                query = query.filter(or_(
+                    Sale.customer_name.ilike(pattern),
+                    Sale.order_id.ilike(pattern),
+                    cast(Sale.id, String).ilike(pattern),
+                    ShipmentBatch.name.ilike(pattern),
+                ))
+            return query
+
+        customer_query = apply_customer_lookup(
+            Sale.query.outerjoin(
+                ShipmentBatch, Sale.batch_id == ShipmentBatch.id
+            )
+        )
+        matching_customer_order_count = customer_query.count()
+
+        payment_totals_for_lookup = (
+            db.session.query(
+                SalePayment.sale_id.label("sale_id"),
+                db.func.sum(SalePayment.amount).label("paid"),
+            )
+            .filter(SalePayment.voided_at.is_(None))
+            .group_by(SalePayment.sale_id)
+            .subquery()
+        )
+        item_totals_for_lookup = (
+            db.session.query(
+                SaleItem.sale_id.label("sale_id"),
+                db.func.sum(SaleItem.qty).label("pieces"),
+            )
+            .group_by(SaleItem.sale_id)
+            .subquery()
+        )
+        paid_expr = db.func.coalesce(payment_totals_for_lookup.c.paid, 0)
+        balance_expr = case(
+            (Sale.subtotal_amount > paid_expr, Sale.subtotal_amount - paid_expr),
+            else_=0,
+        )
+        matching_customer_total = float(
+            apply_customer_lookup(
+                db.session.query(Sale)
+                .outerjoin(ShipmentBatch, Sale.batch_id == ShipmentBatch.id)
+                .outerjoin(
+                    payment_totals_for_lookup,
+                    payment_totals_for_lookup.c.sale_id == Sale.id,
+                )
+            )
+            .with_entities(db.func.coalesce(db.func.sum(balance_expr), 0))
+            .scalar()
+            or 0
+        )
+
+        detail_rows = (
+            apply_customer_lookup(
+                db.session.query(
+                    Sale.order_id,
+                    Sale.id,
+                    Sale.customer_name,
+                    Sale.order_status,
+                    Sale.payment_status,
+                    paid_expr.label("paid"),
+                    balance_expr.label("balance"),
+                    ShipmentBatch.name.label("batch_name"),
+                    db.func.coalesce(item_totals_for_lookup.c.pieces, 0).label("pieces"),
+                )
+                .select_from(Sale)
+                .outerjoin(ShipmentBatch, Sale.batch_id == ShipmentBatch.id)
+                .outerjoin(
+                    payment_totals_for_lookup,
+                    payment_totals_for_lookup.c.sale_id == Sale.id,
+                )
+                .outerjoin(
+                    item_totals_for_lookup,
+                    item_totals_for_lookup.c.sale_id == Sale.id,
+                )
+            )
+            .order_by(Sale.created_at.desc(), Sale.id.desc())
+            .limit(20)
+            .all()
+        )
+        matching_sales = [{
+            "order": row.order_id or f"#{row.id}",
+            "customer": row.customer_name or "Customer",
+            "status": row.order_status,
+            "payment_status": row.payment_status,
+            "product_paid_ngn": float(row.paid or 0),
+            "product_balance_ngn": float(row.balance or 0),
+            "batch": row.batch_name,
+            "pieces": int(row.pieces or 0),
+        } for row in detail_rows]
 
     context = {
         "business": "Oma Group", "currency": "NGN",
@@ -424,13 +561,13 @@ def build_business_context(user, question):
         ],
         "as_of_local": lagos_now.isoformat(),
         "staff_role": "admin" if user.is_admin else "staff",
-        "sales_today": summarize_sales(today_sales),
-        "sales_yesterday": summarize_sales(yesterday_sales),
-        "sales_last_7_days": summarize_sales(week_sales),
-        "sales_this_week": summarize_sales(this_week_sales),
-        "sales_last_week": summarize_sales(last_week_sales),
-        "sales_month_to_date": summarize_sales(month_sales),
-        "sales_last_month": summarize_sales(last_month_sales),
+        "sales_today": sales_today,
+        "sales_yesterday": sales_yesterday,
+        "sales_last_7_days": sales_last_7_days,
+        "sales_this_week": sales_this_week,
+        "sales_last_week": sales_last_week,
+        "sales_month_to_date": sales_month_to_date,
+        "sales_last_month": sales_last_month,
         "inventory_preview": [{
             "name": p.name, "stock_pieces": int(p.stock or 0)
         } for p in Product.query.order_by(Product.name.asc()).limit(50).all()],
@@ -456,14 +593,14 @@ def build_business_context(user, question):
             "sales_count": len(d.sales),
         } for d in deliveries],
         "matching_customer_orders": matching_sales,
+        "matching_customer_total_ngn": matching_customer_total,
+        "matching_customer_order_count": matching_customer_order_count,
         "customer_lookup_terms": lookup_terms if customer_lookup_requested else [],
         "data_scope_note": "Outstanding balance covers at most the 500 most recent active orders; do not present it as a complete company-wide total.",
     }
     if user.is_admin:
         context["admin_only_financial_summary"] = {
-            "profit_last_7_days_ngn": float(sum(
-                (Decimal(str(s.profit or 0)) for s in week_sales), Decimal("0")
-            )),
+            "profit_last_7_days_ngn": sales_last_7_days["profit_ngn"],
         }
     return context
 
