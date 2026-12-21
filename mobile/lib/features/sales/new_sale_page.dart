@@ -695,7 +695,7 @@ class _ProductPickerSheetState extends State<_ProductPickerSheet> {
               child: TextField(
                 controller: search,
                 autofocus: true,
-                decoration: const InputDecoration(
+                decoration: InputDecoration(
                   labelText: 'Search products',
                   prefixIcon: Icon(Icons.search),
                   suffixIcon: IconButton(
