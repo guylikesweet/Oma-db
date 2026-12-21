@@ -201,7 +201,7 @@ def reverse_sale_allocation(sale, reason):
             sale_order_id=row.sale_order_id,
             customer_name=row.sale_customer_name,
             reason=reason,
-            eligible_profit=ZERO,
+            eligible_profit=-sum((_money(getattr(row, bucket)) for bucket in unsent), ZERO),
             owner_salary=-_money(row.owner_salary) if "owner_salary" in unsent else ZERO,
             business_growth=-_money(row.business_growth) if "business_growth" in unsent else ZERO,
             tax_emergency=-_money(row.tax_emergency) if "tax_emergency" in unsent else ZERO,
@@ -218,7 +218,7 @@ def reverse_sale_allocation(sale, reason):
         sale_order_id=row.sale_order_id,
         customer_name=row.sale_customer_name,
         reason=reason,
-        eligible_profit=-_money(row.eligible_profit) if len(sent) == len(BUCKETS) else ZERO,
+        eligible_profit=-sum((_money(getattr(row, bucket)) for bucket in sent), ZERO),
         **adjustment_values,
     ))
     return True
