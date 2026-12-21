@@ -4,7 +4,6 @@ import 'package:share_plus/share_plus.dart';
 import '../../brand_loader.dart';
 import '../../core/network_errors.dart';
 import '../../data/api_client.dart';
-import '../../invoice_actions.dart';
 import 'sales_management_formatters.dart';
 
 class SalePaymentsPage extends StatefulWidget {
