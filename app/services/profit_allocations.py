@@ -295,21 +295,28 @@ def prepare_period(period_key):
     previous_month = start.fromordinal(start.toordinal() - 1)
     previous = ProfitAllocationPeriod.query.filter_by(period_key=previous_month.strftime("%Y-%m")).first()
     if previous is not None:
+        negative_buckets = {}
         for bucket in BUCKETS:
             if any(item.bucket == bucket for item in previous.disbursements):
                 continue
             deficit = _bucket_total(previous, bucket)
             if deficit < ZERO:
-                source = f"carry:{previous.id}:{bucket}"
-                exists = ProfitAllocationAdjustment.query.filter_by(source_key=source).first()
-                if not exists:
-                    db.session.add(ProfitAllocationAdjustment(
-                        period_id=period.id, source_key=source, sale_order_id=None,
-                        customer_name="Prior-period reversal balance", reason="carry_forward",
-                        eligible_profit=ZERO, owner_salary=deficit if bucket == "owner_salary" else ZERO,
-                        business_growth=deficit if bucket == "business_growth" else ZERO,
-                        tax_emergency=deficit if bucket == "tax_emergency" else ZERO,
-                    ))
+                negative_buckets[bucket] = deficit
+        profit_deficit = sum(negative_buckets.values(), ZERO)
+        profit_deficit_assigned = False
+        for bucket, deficit in negative_buckets.items():
+            source = f"carry:{previous.id}:{bucket}"
+            exists = ProfitAllocationAdjustment.query.filter_by(source_key=source).first()
+            if not exists:
+                db.session.add(ProfitAllocationAdjustment(
+                    period_id=period.id, source_key=source, sale_order_id=None,
+                    customer_name="Prior-period reversal balance", reason="carry_forward",
+                    eligible_profit=profit_deficit if not profit_deficit_assigned else ZERO,
+                    owner_salary=deficit if bucket == "owner_salary" else ZERO,
+                    business_growth=deficit if bucket == "business_growth" else ZERO,
+                    tax_emergency=deficit if bucket == "tax_emergency" else ZERO,
+                ))
+                profit_deficit_assigned = True
     db.session.flush()
     db.session.expire(period, ["allocations", "adjustments"])
     return period
