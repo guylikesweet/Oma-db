@@ -18,6 +18,7 @@ import 'core/biometric_guard.dart';
 import 'core/push_notifications.dart';
 import 'features/shell/app_shell.dart';
 import 'features/auth/login_page.dart';
+import 'features/shipping/shipping_cost_calculator_page.dart';
 import 'presentation/controllers/session_controller.dart';
 import 'presentation/providers/app_providers.dart';
 
@@ -277,9 +278,10 @@ class _SessionGateState extends ConsumerState<SessionGate> {
     final session = ref.watch(sessionControllerProvider);
 
     return session.when(
-      loading: () => const Scaffold(
-        body: Center(child: BrandLoader()),
-      ),
+      // Session restoration can involve a sleeping or unreachable server.
+      // Keep the native offline calculator available immediately while that
+      // check runs; opening it never waits for or calls the server.
+      loading: () => const _SessionRestorePage(),
       error: (_, __) => LoginPage(api: api),
       data: (state) => state.authenticated
           ? _AuthenticatedShell(api: api)
@@ -299,4 +301,60 @@ class _AuthenticatedShell extends StatefulWidget {
 class _AuthenticatedShellState extends State<_AuthenticatedShell> {
   @override
   Widget build(BuildContext context) => AppShell(api: widget.api);
+}
+
+
+class _SessionRestorePage extends StatelessWidget {
+  const _SessionRestorePage();
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Scaffold(
+      body: SafeArea(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 420),
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const BrandLoader(size: 76, label: null),
+                  const SizedBox(height: 20),
+                  const Text(
+                    'Restoring your OmaSales session',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(fontSize: 17, fontWeight: FontWeight.w900),
+                  ),
+                  const SizedBox(height: 7),
+                  Text(
+                    'You can use the offline calculator while this check completes.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12),
+                  ),
+                  if (!kIsWeb) ...[
+                    const SizedBox(height: 22),
+                    OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(
+                        minimumSize: const Size.fromHeight(50),
+                        side: BorderSide(color: scheme.primary.withValues(alpha: .45)),
+                      ),
+                      onPressed: () => Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) => const ShippingCostCalculatorPage(),
+                        ),
+                      ),
+                      icon: const Icon(Icons.calculate_outlined),
+                      label: const Text('Open offline shipping calculator'),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
