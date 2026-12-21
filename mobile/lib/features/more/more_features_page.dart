@@ -4,6 +4,7 @@ import '../../data/api_client.dart';
 import '../../data/app_session.dart';
 import '../../data/local_database.dart';
 import '../../data/sync_repository.dart';
+import '../shipping/shipping_cost_calculator_page.dart';
 import 'download_resources_page.dart';
 import '../../journey_widgets.dart';
 import '../../chat_page.dart';
@@ -214,6 +215,15 @@ class _WebsiteFeaturesPageState extends State<WebsiteFeaturesPage> {
             'Reports',
             'Sales, shipping and inventory reports',
             () => open(ReportsPage(api: widget.api)),
+          ),
+
+          _sectionLabel(Icons.calculate_outlined, 'Offline business tools',
+              'Calculations that work without signing in or connecting to the server'),
+          _tile(
+            Icons.scale_outlined,
+            'Shipping cost calculator',
+            'Calculate RMB exchange rate, supplier cost, air freight, box weight, repacking and courier costs offline',
+            () => open(const ShippingCostCalculatorPage()),
           ),
 
           _sectionLabel(Icons.download_for_offline_outlined, 'Downloads & resources',
