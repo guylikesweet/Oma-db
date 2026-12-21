@@ -64,6 +64,7 @@ def test_fully_paid_preorder_qualifies_before_separate_shipping_settlement():
 def test_cancelled_refunded_and_nonpositive_profit_are_excluded():
     assert _eligible_profit(sale(order_status="Cancelled")) is None
     assert _eligible_profit(sale(payment_status="Refunded")) is None
+    assert _eligible_profit(sale(delivery=SimpleNamespace(status="Returned"))) is None
     assert _eligible_profit(sale(profit=Decimal("-1"))) is None
     assert _eligible_profit(sale(profit=Decimal("0"))) is None
 
@@ -86,7 +87,7 @@ def test_profit_split_uses_50_30_20_and_preserves_every_kobo():
 def test_period_generation_is_idempotent_and_disbursement_is_one_time():
     from app import create_app, db
     from app.models import User, Sale, SalePayment
-    from app.services.profit_allocations import prepare_period, record_period_disbursement, period_summary
+    from app.services.profit_allocations import prepare_period, record_period_disbursement, period_summary, reverse_sale_allocation
 
     class TestConfig:
         SECRET_KEY = "profit-test-secret"
@@ -175,6 +176,23 @@ def test_period_generation_is_idempotent_and_disbursement_is_one_time():
         db.session.commit()
         assert period_summary(period)["status"] == "dispensed"
         assert all(value == "dispensed" for value in period_summary(period)["allocations"][0]["bucket_status"].values())
+        # A later return preserves the original transfer history and reverses
+        # only money already transferred into the next open period.
+        assert reverse_sale_allocation(sale, "returned") is True
+        db.session.commit()
+        adjusted = period_summary(next_month)
+        assert adjusted["adjustments"][0]["reason"] == "returned"
+        assert adjusted["totals"]["owner_salary"] == -50.0
+        assert adjusted["totals"]["business_growth"] == -30.0
+        assert adjusted["totals"]["tax_emergency"] == -20.0
+        assert period_summary(period)["disbursements"]["owner_salary"]["reference"] == "TRF-1"
+
+        following = prepare_period("2027-02")
+        db.session.commit()
+        assert period_summary(following)["totals"]["owner_salary"] == -50.0
+        assert period_summary(following)["totals"]["business_growth"] == -30.0
+        assert period_summary(following)["totals"]["tax_emergency"] == -20.0
+
 
         with pytest.raises(ProfitAllocationError, match="already been dispensed"):
             record_period_disbursement("2026-12", "business_growth", {
