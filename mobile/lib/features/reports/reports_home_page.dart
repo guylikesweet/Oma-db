@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 
 import '../../data/api_client.dart';
 import '../../widgets/feature_hero.dart';
-import 'reports_pages.dart';
+import 'report_page.dart';
+import 'product_insights_page.dart';
+import 'customer_insights_page.dart';
 
 class ReportsPage extends StatelessWidget {
   const ReportsPage({super.key, required this.api});
