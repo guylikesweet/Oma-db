@@ -303,6 +303,7 @@ class Delivery(db.Model):
     courier_estimated_charge = db.Column(db.Numeric(12, 2))
     courier_chargeable_weight_kg = db.Column(db.Numeric(10, 3))
     customer_contact_phone = db.Column(db.String(50))
+    customer_sale_phone_snapshot = db.Column(db.String(50))
     customer_phone_confirmed = db.Column(db.Boolean, nullable=False, default=False, server_default="false")
     customer_phone_confirmed_at = db.Column(db.DateTime)
     handler_origin = db.Column(db.String(255))
