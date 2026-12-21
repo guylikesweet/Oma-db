@@ -23,6 +23,9 @@ def valid_delivery(**overrides):
         "route_duration_minutes": 60,
         "expected_delivery_at": None,
         "logistics_company_id": None,
+        "logistics_company": None,
+        "courier_estimated_charge": None,
+        "courier_chargeable_weight_kg": None,
         "courier_tracking_number": None,
         "sales": [SimpleNamespace(customer_phone="08012345678")],
     }
@@ -78,11 +81,15 @@ def test_courier_dispatch_requires_company_and_tracking_number():
     with pytest.raises(ValueError, match="tracking number"):
         _validate_delivery_dispatch(valid_delivery(
             delivery_type="courier", route_type="interstate",
-            logistics_company_id=4, courier_tracking_number="",
+            logistics_company_id=4, logistics_company=SimpleNamespace(is_active=True),
+            courier_tracking_number="", courier_estimated_charge=Decimal("1000"),
+            courier_chargeable_weight_kg=Decimal("1.0"),
         ))
     _validate_delivery_dispatch(valid_delivery(
         delivery_type="courier", route_type="interstate",
-        logistics_company_id=4, courier_tracking_number="TRACK-123",
+        logistics_company_id=4, logistics_company=SimpleNamespace(is_active=True),
+        courier_tracking_number="TRACK-123", courier_estimated_charge=Decimal("1000"),
+        courier_chargeable_weight_kg=Decimal("1.0"),
     ))
 
 
