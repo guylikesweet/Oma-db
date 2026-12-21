@@ -109,7 +109,8 @@ ShipmentCostResult calculateShipmentCosts({
   );
   final calculatedBilledWeight = productWeight + outerBoxWeightKg;
   final billedWeight = carrierBilledWeightKg ?? calculatedBilledWeight;
-  if ((shippingBillNaira > 0 && billedWeight <= 0) ||
+  if ((shippingBillNaira > 0 &&
+          (calculatedBilledWeight <= 0 || billedWeight <= 0)) ||
       (carrierBilledWeightKg != null && carrierBilledWeightKg <= 0) ||
       billedWeight + 0.000001 < calculatedBilledWeight) {
     throw ArgumentError(
