@@ -256,7 +256,7 @@ class _ProfitAllocationsPageState extends State<ProfitAllocationsPage> {
                       if (hasFinancialRows) ...[
                         const SizedBox(height: 16),
                         Text('Transfer status', style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w900)),
-                        const Text('Record each account transfer independently. Any allocation not yet sent remains outstanding.', style: TextStyle(fontSize: 11)),
+                        const Text('Record each account transfer independently. Positive balances remain outstanding until sent; reversal balances carry forward.', style: TextStyle(fontSize: 11)),
                         disbursementField('owner_salary', '50% · Owner salary'),
                         disbursementField('business_growth', '30% · Business growth'),
                         disbursementField('tax_emergency', '20% · Tax / emergency'),
