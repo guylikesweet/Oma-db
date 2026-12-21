@@ -366,7 +366,8 @@ def record_period_disbursement(period_key, bucket, details, user):
     period.disbursements.append(transfer)
     field = bucket + "_dispensed_at"
     for allocation in period.allocations:
-        setattr(allocation, field, now)
+        if not allocation.reversed_at:
+            setattr(allocation, field, now)
     count = len(period.disbursements)
     period.status = "dispensed" if count == len(BUCKETS) else "partially_dispensed"
     db.session.flush()
