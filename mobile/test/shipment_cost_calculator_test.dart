@@ -1,0 +1,125 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:oma_mobile/features/shipping/shipment_cost_calculator.dart';
+
+void main() {
+  group('offline shipment landed-cost calculator', () {
+    test('uses actual transaction debit to calculate RMB exchange rate', () {
+      final result = calculateShipmentCosts(
+        nairaDebited: 150000,
+        totalRmbPaid: 10000,
+        shippingBillNaira: 0,
+        outerBoxWeightKg: 0,
+        parcels: const [
+          ShipmentParcelInput(
+            name: 'Product A',
+            unitPriceRmb: 20,
+            productWeightKg: 1,
+            quantity: 1,
+          ),
+        ],
+      );
+
+      expect(result.transactionRate, 15);
+      expect(result.parcels.single.supplierUnitCostNaira, 300);
+      expect(result.grandTotalNaira, 300);
+    });
+
+    test('shares carton weight equally across parcel lines and allocates freight', () {
+      final result = calculateShipmentCosts(
+        nairaDebited: 150000,
+        totalRmbPaid: 10000,
+        shippingBillNaira: 6000,
+        outerBoxWeightKg: 0.5,
+        parcels: const [
+          ShipmentParcelInput(
+            name: 'Parcel 1',
+            unitPriceRmb: 10,
+            productWeightKg: 2,
+            quantity: 20,
+          ),
+          ShipmentParcelInput(
+            name: 'Parcel 2',
+            unitPriceRmb: 5,
+            productWeightKg: 1,
+            quantity: 10,
+          ),
+        ],
+      );
+
+      expect(result.totalBilledWeightKg, 3.5);
+      expect(result.parcels[0].packagingWeightShareKg, 0.25);
+      expect(result.parcels[1].packagingWeightShareKg, 0.25);
+      expect(result.totalShippingNaira, closeTo(6000, 0.001));
+      expect(
+        result.parcels[0].shippingCostNaira +
+            result.parcels[1].shippingCostNaira,
+        closeTo(6000, 0.001),
+      );
+      expect(result.parcels[0].perUnitTotalNaira,
+          closeTo(result.parcels[0].totalNaira / 20, 0.0001));
+    });
+
+    test('accepts carrier billed weight when it includes all entered weights', () {
+      final result = calculateShipmentCosts(
+        nairaDebited: 1000,
+        totalRmbPaid: 100,
+        shippingBillNaira: 3000,
+        outerBoxWeightKg: 0.4,
+        carrierBilledWeightKg: 2,
+        parcels: const [
+          ShipmentParcelInput(
+            name: 'Bulk parcel',
+            unitPriceRmb: 2,
+            productWeightKg: 1,
+            quantity: 5,
+          ),
+        ],
+      );
+
+      expect(result.totalBilledWeightKg, 2);
+      expect(result.shippingRatePerKg, 1500);
+      expect(result.parcels.single.packagingWeightShareKg, 0.4);
+    });
+
+    test('rejects a carrier weight that excludes the entered box or parcel weight', () {
+      expect(
+        () => calculateShipmentCosts(
+          nairaDebited: 1000,
+          totalRmbPaid: 100,
+          shippingBillNaira: 3000,
+          outerBoxWeightKg: 0.5,
+          carrierBilledWeightKg: 1,
+          parcels: const [
+            ShipmentParcelInput(
+              name: 'Parcel',
+              unitPriceRmb: 2,
+              productWeightKg: 1,
+              quantity: 1,
+            ),
+          ],
+        ),
+        throwsArgumentError,
+      );
+    });
+
+    test('rejects invalid quantities and empty parcels', () {
+      expect(
+        () => calculateShipmentCosts(
+          nairaDebited: 1000,
+          totalRmbPaid: 100,
+          shippingBillNaira: 0,
+          outerBoxWeightKg: 0,
+          parcels: const [
+            ShipmentParcelInput(
+              name: 'Parcel',
+              unitPriceRmb: 2,
+              productWeightKg: 1,
+              quantity: 0,
+            ),
+          ],
+        ),
+        throwsArgumentError,
+      );
+    });
+  });
+}
