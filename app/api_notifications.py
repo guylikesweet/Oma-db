@@ -125,7 +125,7 @@ def register_push_device():
         )
     return jsonify({"registered": True})
 
-@api_bp.route("/v1/notifications/test", methods=("POST",))
+@notifications_bp.route("/v1/notifications/test", methods=("POST",))
 @require_api_token
 def test_push_notification():
     """Send a direct FCM test notification to this account's devices."""
@@ -144,7 +144,7 @@ def test_push_notification():
         }), 503
 
 
-@api_bp.route("/v1/notifications", methods=("GET",))
+@notifications_bp.route("/v1/notifications", methods=("GET",))
 @require_api_token
 def mobile_notifications():
     """Return the signed-in user's durable notification inbox."""
@@ -187,7 +187,7 @@ def mobile_notifications():
     })
 
 
-@api_bp.route("/v1/notifications/<int:notification_id>/read", methods=("POST",))
+@notifications_bp.route("/v1/notifications/<int:notification_id>/read", methods=("POST",))
 @require_api_token
 def mark_notification_read(notification_id):
     """Mark one inbox item read, scoped strictly to the current account."""
@@ -207,7 +207,7 @@ def mark_notification_read(notification_id):
     })
 
 
-@api_bp.route("/v1/notifications/read-all", methods=("POST",))
+@notifications_bp.route("/v1/notifications/read-all", methods=("POST",))
 @require_api_token
 def mark_all_notifications_read():
     """Idempotently mark all of the current user's inbox items as read."""
@@ -224,7 +224,7 @@ def mark_all_notifications_read():
     return jsonify({"updated": updated, "is_read": True})
 
 
-@api_bp.route("/v1/diagnostics/overview", methods=("GET",))
+@notifications_bp.route("/v1/diagnostics/overview", methods=("GET",))
 @require_api_token
 @require_admin_api
 def mobile_diagnostics_overview():
@@ -316,7 +316,7 @@ def mobile_diagnostics_overview():
     })
 
 
-@api_bp.route("/v1/diagnostics/annie/tasks/<int:task_id>/retry", methods=("POST",))
+@notifications_bp.route("/v1/diagnostics/annie/tasks/<int:task_id>/retry", methods=("POST",))
 @require_api_token
 @require_admin_api
 def retry_annie_reply_task(task_id):
@@ -344,7 +344,7 @@ def retry_annie_reply_task(task_id):
     return jsonify({"id": task.id, "status": task.status, "queued": True})
 
 
-@api_bp.route("/v1/notifications/diagnostic", methods=("GET",))
+@notifications_bp.route("/v1/notifications/diagnostic", methods=("GET",))
 @require_api_token
 def push_notification_diagnostic():
     """Safe push-health information for the currently authenticated account."""
@@ -397,7 +397,7 @@ def push_notification_diagnostic():
     })
 
 
-@api_bp.route("/v1/notifications/unregister-device", methods=("POST",))
+@notifications_bp.route("/v1/notifications/unregister-device", methods=("POST",))
 @require_api_token
 def unregister_push_device():
     data = request.get_json(silent=True) or {}
