@@ -9,6 +9,7 @@ import '../../brand_loader.dart';
 import '../../core/network_errors.dart';
 import '../../data/api_client.dart';
 import '../../data/sync_repository.dart';
+import 'delivery_preparation_page.dart';
 
 class DeliveryDetailPage extends StatefulWidget {
   const DeliveryDetailPage({
@@ -238,6 +239,30 @@ class _DeliveryDetailPageState
     }
   }
 
+  Future<void> openPreparation() async {
+    final saved = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => DeliveryPreparationPage(api: widget.api, delivery: delivery),
+      ),
+    );
+    if (saved == true) await load();
+  }
+
+  Future<void> shareDispatchNotice() async {
+    try {
+      final notice = await widget.api.deliveryNotification(id);
+      final bytes = await widget.api.deliveryPhoto(id, 'collage');
+      await Share.shareXFiles(
+        [XFile.fromData(bytes, mimeType: 'image/jpeg', name: 'OmaSales-parcel-$id.jpg')],
+        text: notice['message']?.toString() ?? 'Your parcel is on its way.',
+        subject: 'OmaSales delivery update',
+      );
+    } catch (e) {
+      _snack(e);
+    }
+  }
+
   Future<void> printLabel() async {
     if (!_hasPackageDetails && !await enterPackageDetails()) return;
     try {
@@ -462,6 +487,17 @@ class _DeliveryDetailPageState
                     spacing: 8,
                     runSpacing: 8,
                     children: [
+                      FilledButton.icon(
+                        onPressed: openPreparation,
+                        icon: const Icon(Icons.inventory_2_outlined),
+                        label: const Text('Parcel preparation'),
+                      ),
+                      if (status == 'Out for Delivery')
+                        FilledButton.tonalIcon(
+                          onPressed: shareDispatchNotice,
+                          icon: const Icon(Icons.share_rounded),
+                          label: const Text('WhatsApp customer'),
+                        ),
                       FilledButton.tonalIcon(
                         onPressed: enterPackageDetails,
                         icon: const Icon(Icons.scale),
