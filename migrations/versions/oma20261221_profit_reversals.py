@@ -23,7 +23,7 @@ def upgrade():
         "profit_allocation_adjustments",
         sa.Column("id", sa.Integer(), primary_key=True),
         sa.Column("period_id", sa.Integer(), sa.ForeignKey("profit_allocation_periods.id", ondelete="RESTRICT"), nullable=False),
-        sa.Column("source_key", sa.String(120), nullable=False, unique=True),
+        sa.Column("source_key", sa.String(120), nullable=False),
         sa.Column("sale_order_id", sa.String(20), nullable=True),
         sa.Column("customer_name", sa.String(255), nullable=True),
         sa.Column("reason", sa.String(40), nullable=False),
@@ -32,6 +32,7 @@ def upgrade():
         sa.Column("business_growth", sa.Numeric(12, 2), nullable=False, server_default="0"),
         sa.Column("tax_emergency", sa.Numeric(12, 2), nullable=False, server_default="0"),
         sa.Column("created_at", sa.DateTime(), nullable=False, server_default=sa.func.now()),
+        sa.UniqueConstraint("source_key", name="uq_profit_allocation_adjustment_source"),
     )
     op.create_index("ix_profit_allocation_adjustments_period_id", "profit_allocation_adjustments", ["period_id"])
 
