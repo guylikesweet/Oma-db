@@ -7,7 +7,7 @@ from zoneinfo import ZoneInfo
 from sqlalchemy.orm import joinedload, selectinload
 
 from app import db
-from app.models import Sale, ProfitAllocationPeriod, ProfitAllocation, ProfitAllocationDisbursement
+from app.models import Sale, ProfitAllocationPeriod, ProfitAllocation, ProfitAllocationDisbursement, ProfitAllocationAdjustment
 
 CENT = Decimal("0.01")
 ZERO = Decimal("0.00")
@@ -61,7 +61,12 @@ def _completion_date(sale):
 
 
 def _eligible_profit(sale):
-    if sale.order_status == "Cancelled" or sale.payment_status == "Refunded":
+    delivery = getattr(sale, "delivery", None)
+    if (
+        sale.order_status in {"Cancelled", "Returned"}
+        or sale.payment_status == "Refunded"
+        or (delivery is not None and delivery.status == "Returned")
+    ):
         return None
     completed = _completion_date(sale)
     if completed is None or sale.profit is None:
@@ -89,14 +94,16 @@ def _period_dates(period_key):
 def _allocation_json(row):
     return {
         "sale_id": row.sale_id,
-        "order_id": row.sale.order_id if row.sale else None,
-        "customer_name": row.sale.customer_name if row.sale else None,
+        "order_id": row.sale.order_id if row.sale else row.sale_order_id,
+        "customer_name": row.sale.customer_name if row.sale else row.sale_customer_name,
         "completed_at": row.completed_at.isoformat() if row.completed_at else None,
         "carried_forward": bool(row.completed_at and row.completed_at.date() < row.period.start_date),
         "eligible_profit": float(row.eligible_profit),
         "owner_salary": float(row.owner_salary),
         "business_growth": float(row.business_growth),
         "tax_emergency": float(row.tax_emergency),
+        "reversed": bool(row.reversed_at),
+        "reversal_reason": row.reversal_reason,
         "bucket_status": {
             "owner_salary": "dispensed" if row.owner_salary_dispensed_at else "outstanding",
             "business_growth": "dispensed" if row.business_growth_dispensed_at else "outstanding",
@@ -105,13 +112,24 @@ def _allocation_json(row):
     }
 
 
+def _bucket_total(period, bucket):
+    return (
+        sum((Decimal(str(getattr(row, bucket))) for row in period.allocations), ZERO)
+        + sum((Decimal(str(getattr(row, bucket))) for row in period.adjustments), ZERO)
+    )
+
+
 def period_summary(period):
     rows = list(period.allocations)
+    adjustments = list(period.adjustments)
     totals = {
-        "eligible_profit": sum((Decimal(str(r.eligible_profit)) for r in rows), ZERO),
-        "owner_salary": sum((Decimal(str(r.owner_salary)) for r in rows), ZERO),
-        "business_growth": sum((Decimal(str(r.business_growth)) for r in rows), ZERO),
-        "tax_emergency": sum((Decimal(str(r.tax_emergency)) for r in rows), ZERO),
+        "eligible_profit": (
+            sum((Decimal(str(r.eligible_profit)) for r in rows), ZERO)
+            + sum((Decimal(str(a.eligible_profit)) for a in adjustments), ZERO)
+        ),
+        "owner_salary": _bucket_total(period, "owner_salary"),
+        "business_growth": _bucket_total(period, "business_growth"),
+        "tax_emergency": _bucket_total(period, "tax_emergency"),
     }
     transfers = {
         row.bucket: {
@@ -130,11 +148,70 @@ def period_summary(period):
         "end_date": period.end_date.isoformat(), "status": status,
         "is_disbursed": status == "dispensed", "totals": {key: float(value) for key, value in totals.items()},
         "outstanding": {key: (0.0 if key in transfers else float(totals[key])) for key in BUCKETS},
-        "allocations": [_allocation_json(row) for row in rows], "disbursements": transfers,
+        "allocations": [_allocation_json(row) for row in rows],
+        "adjustments": [{
+            "order_id": item.sale_order_id, "customer_name": item.customer_name,
+            "reason": item.reason, "eligible_profit": float(item.eligible_profit),
+            "owner_salary": float(item.owner_salary), "business_growth": float(item.business_growth),
+            "tax_emergency": float(item.tax_emergency),
+        } for item in adjustments],
+        "disbursements": transfers,
     }
 
+
+def _next_open_period(after_period):
+    year, month = after_period.start_date.year, after_period.start_date.month
+    for _ in range(36):
+        month += 1
+        if month > 12:
+            year, month = year + 1, 1
+        key = f"{year:04d}-{month:02d}"
+        start, end = _period_dates(key)
+        target = ProfitAllocationPeriod.query.filter_by(period_key=key).with_for_update().first()
+        if target is None:
+            target = ProfitAllocationPeriod(period_key=key, start_date=start, end_date=end, status="outstanding")
+            db.session.add(target)
+            db.session.flush()
+        if not target.disbursements:
+            return target
+    raise ProfitAllocationError("Could not find an open period for the reversal adjustment.")
+
+
+def reverse_sale_allocation(sale, reason):
+    """Remove an unpaid allocation or offset only buckets that were actually transferred."""
+    row = ProfitAllocation.query.filter_by(sale_id=sale.id).with_for_update().first()
+    if row is None or row.reversed_at:
+        return False
+    row.sale_order_id = row.sale_order_id or sale.order_id
+    row.sale_customer_name = row.sale_customer_name or sale.customer_name
+    row.reversal_reason = reason
+    row.reversed_at = datetime.utcnow()
+    sent = {item.bucket for item in row.period.disbursements}
+    if not sent:
+        db.session.delete(row)
+        return True
+
+    adjustment_values = {
+        "owner_salary": -_money(row.owner_salary) if "owner_salary" in sent else ZERO,
+        "business_growth": -_money(row.business_growth) if "business_growth" in sent else ZERO,
+        "tax_emergency": -_money(row.tax_emergency) if "tax_emergency" in sent else ZERO,
+    }
+    all_buckets_sent = len(sent) == len(BUCKETS)
+    target = _next_open_period(row.period)
+    db.session.add(ProfitAllocationAdjustment(
+        period_id=target.id,
+        source_key=f"sale-reversal:{row.id}",
+        sale_order_id=row.sale_order_id,
+        customer_name=row.sale_customer_name,
+        reason=reason,
+        eligible_profit=-_money(row.eligible_profit) if all_buckets_sent else ZERO,
+        **adjustment_values,
+    ))
+    return True
+
+
 def prepare_period(period_key):
-    """Reconcile an outstanding month; a sale can be snapshotted only once."""
+    """Reconcile outstanding allocations and carry negative reversal balances forward."""
     start, end = _period_dates(period_key)
     period = ProfitAllocationPeriod.query.filter_by(period_key=period_key).with_for_update().first()
     if period is None:
@@ -142,26 +219,35 @@ def prepare_period(period_key):
         db.session.add(period)
         db.session.flush()
     if period.disbursements:
-        # Once any transfer is sent, freeze this month's allocation snapshot;
-        # unsent buckets remain outstanding against the same locked totals.
         return period
+
     sales = (
         Sale.query.options(selectinload(Sale.items), selectinload(Sale.payments))
         .filter(Sale.sale_date <= end)
         .order_by(Sale.id.asc()).all()
     )
-    # Reconcile every outstanding snapshot if a payment is voided or completed in a later month.
-    outstanding_rows = ProfitAllocation.query.options(joinedload(ProfitAllocation.period), joinedload(ProfitAllocation.sale).selectinload(Sale.payments)).all()
+    outstanding_rows = ProfitAllocation.query.options(
+        joinedload(ProfitAllocation.period), joinedload(ProfitAllocation.sale).selectinload(Sale.payments)
+    ).all()
     for existing in outstanding_rows:
-        if existing.period.disbursements:
+        if existing.reversed_at:
             continue
-        current = _eligible_profit(existing.sale)
+        current = _eligible_profit(existing.sale) if existing.sale is not None else None
         current_period = current[0].strftime("%Y-%m") if current else None
         if current_period != existing.period.period_key:
-            db.session.delete(existing)
+            if existing.period.disbursements and existing.sale is not None:
+                reverse_sale_allocation(existing.sale, _ineligibility_reason(existing.sale))
+            elif not existing.period.disbursements:
+                db.session.delete(existing)
     db.session.flush()
+
     period_rows = {row.sale_id: row for row in ProfitAllocation.query.filter_by(period_id=period.id).all()}
-    elsewhere = {row.sale_id for row in ProfitAllocation.query.filter(ProfitAllocation.period_id != period.id).all()}
+    elsewhere = {
+        row.sale_id for row in ProfitAllocation.query.filter(
+            ProfitAllocation.period_id != period.id, ProfitAllocation.reversed_at.is_(None),
+            ProfitAllocation.sale_id.isnot(None),
+        ).all()
+    }
     eligible_ids = set()
     for sale in sales:
         eligible = _eligible_profit(sale)
@@ -171,8 +257,6 @@ def prepare_period(period_key):
         if completed > end or sale.id in elsewhere:
             continue
         if completed < start:
-            # A sale completed in a month already partly paid out is carried
-            # into this open month instead of being silently stranded.
             prior_period = ProfitAllocationPeriod.query.filter_by(period_key=completed.strftime("%Y-%m")).first()
             if prior_period is None or not prior_period.disbursements:
                 continue
@@ -182,6 +266,8 @@ def prepare_period(period_key):
         if row is None:
             row = ProfitAllocation(period_id=period.id, sale_id=sale.id)
             db.session.add(row)
+        row.sale_order_id = sale.order_id
+        row.sale_customer_name = sale.customer_name
         row.completed_at = datetime.combine(completed, datetime.min.time())
         row.eligible_profit = profit
         row.owner_salary = owner
@@ -190,9 +276,42 @@ def prepare_period(period_key):
     for sale_id, row in period_rows.items():
         if sale_id not in eligible_ids:
             db.session.delete(row)
+
+    # Carry negative bucket balances forward until later eligible profit offsets them.
+    previous_month = start.fromordinal(start.toordinal() - 1)
+    previous = ProfitAllocationPeriod.query.filter_by(period_key=previous_month.strftime("%Y-%m")).first()
+    if previous is not None:
+        for bucket in BUCKETS:
+            if any(item.bucket == bucket for item in previous.disbursements):
+                continue
+            deficit = _bucket_total(previous, bucket)
+            if deficit < ZERO:
+                source = f"carry:{previous.id}:{bucket}"
+                exists = ProfitAllocationAdjustment.query.filter_by(source_key=source).first()
+                if not exists:
+                    db.session.add(ProfitAllocationAdjustment(
+                        period_id=period.id, source_key=source, sale_order_id=None,
+                        customer_name="Prior-period reversal balance", reason="carry_forward",
+                        eligible_profit=ZERO, owner_salary=deficit if bucket == "owner_salary" else ZERO,
+                        business_growth=deficit if bucket == "business_growth" else ZERO,
+                        tax_emergency=deficit if bucket == "tax_emergency" else ZERO,
+                    ))
     db.session.flush()
-    db.session.expire(period, ["allocations"])
+    db.session.expire(period, ["allocations", "adjustments"])
     return period
+
+
+def _ineligibility_reason(sale):
+    if sale is None:
+        return "deleted"
+    if sale.order_status == "Cancelled":
+        return "cancelled"
+    if sale.payment_status == "Refunded":
+        return "refunded"
+    delivery = getattr(sale, "delivery", None)
+    if delivery is not None and delivery.status == "Returned":
+        return "returned"
+    return "ineligible"
 
 def record_period_disbursement(period_key, bucket, details, user):
     if bucket not in BUCKETS:
@@ -200,7 +319,7 @@ def record_period_disbursement(period_key, bucket, details, user):
     period = ProfitAllocationPeriod.query.filter_by(period_key=period_key).with_for_update().first()
     if period is None:
         raise ProfitAllocationError("Generate this period's allocations before recording a disbursement.")
-    if not period.allocations:
+    if not period.allocations and not period.adjustments:
         raise ProfitAllocationError("There are no eligible profit allocations to disburse.")
     if any(row.bucket == bucket for row in period.disbursements):
         raise ProfitAllocationError("This allocation has already been dispensed. Duplicate disbursement is blocked.")
@@ -216,7 +335,9 @@ def record_period_disbursement(period_key, bucket, details, user):
         amount = _money(details.get("amount"))
     except Exception:
         raise ProfitAllocationError("Enter the exact amount transferred for this allocation.") from None
-    expected = sum((Decimal(str(getattr(row, bucket))) for row in period.allocations), ZERO)
+    expected = _bucket_total(period, bucket)
+    if expected <= ZERO:
+        raise ProfitAllocationError("There is no positive balance available for this allocation after reversals.")
     if amount != expected:
         raise ProfitAllocationError("The recorded transfer amount must match this allocation's calculated total.")
     note = str(details.get("note") or "").strip()
