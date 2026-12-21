@@ -17,6 +17,7 @@ def valid_delivery(**overrides):
         "sealed_photo_data": b"sealed",
         "collage_photo_data": b"collage",
         "customer_contact_phone": "08012345678",
+        "customer_sale_phone_snapshot": "08012345678",
         "customer_phone_confirmed": True,
         "delivery_type": "interstate_transport",
         "route_type": "interstate",
