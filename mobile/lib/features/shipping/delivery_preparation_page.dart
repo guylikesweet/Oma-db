@@ -35,6 +35,7 @@ class _DeliveryPreparationPageState extends State<DeliveryPreparationPage> {
   String routeType = 'interstate';
   int? companyId;
   bool phoneConfirmed = false;
+  String salePhoneAtLoad = '';
   bool loading = true;
   bool saving = false;
   String? error;
@@ -82,6 +83,7 @@ class _DeliveryPreparationPageState extends State<DeliveryPreparationPage> {
       final sales = results[1].whereType<Map>().map((x) => Map<String, dynamic>.from(x)).where((x) => ids.contains(x['id'])).toList();
       if (sales.isNotEmpty) {
         final latestPhone = '${sales.first['customer_phone'] ?? ''}'.trim();
+        salePhoneAtLoad = latestPhone;
         final savedSalePhone = '${widget.delivery['customer_sale_phone_snapshot'] ?? ''}'.trim();
         if (latestPhone.isNotEmpty && latestPhone != savedSalePhone) {
           phone.text = latestPhone;
@@ -217,6 +219,7 @@ class _DeliveryPreparationPageState extends State<DeliveryPreparationPage> {
         'courier_tracking_number': deliveryType == 'courier' ? tracking.text.trim() : null,
         'customer_contact_phone': phone.text.trim(),
         'customer_phone_confirmed': phoneConfirmed,
+        'sale_phone_at_confirmation': salePhoneAtLoad,
         'handler_origin': origin.text.trim(),
         'delivery_address': address.text.trim(),
         'route_distance_km': km, 'route_duration_minutes': minutes,
