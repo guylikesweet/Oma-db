@@ -624,6 +624,7 @@ def _delivery_json(d):
         "courier_estimated_charge": float(d.courier_estimated_charge) if d.courier_estimated_charge is not None else None,
         "courier_chargeable_weight_kg": float(d.courier_chargeable_weight_kg) if d.courier_chargeable_weight_kg is not None else None,
         "customer_contact_phone": d.customer_contact_phone,
+        "customer_sale_phone_snapshot": d.customer_sale_phone_snapshot,
         "customer_phone_confirmed": bool(d.customer_phone_confirmed),
         "customer_phone_confirmed_at": d.customer_phone_confirmed_at.isoformat() if d.customer_phone_confirmed_at else None,
         "handler_origin": d.handler_origin,
@@ -2057,9 +2058,9 @@ def _validate_delivery_dispatch(delivery):
         raise ValueError("The handler must confirm the customer's delivery phone number before dispatch.")
     if delivery.sales:
         latest_sale_phone = "".join(ch for ch in str(delivery.sales[0].customer_phone or "") if ch.isdigit())[-10:]
-        confirmed_phone = "".join(ch for ch in str(delivery.customer_contact_phone or "") if ch.isdigit())[-10:]
-        if latest_sale_phone and latest_sale_phone != confirmed_phone:
-            raise ValueError("The sale's contact number has changed. Confirm and save the latest number again before dispatch.")
+        saved_sale_phone = "".join(ch for ch in str(delivery.customer_sale_phone_snapshot or "") if ch.isdigit())[-10:]
+        if latest_sale_phone and latest_sale_phone != saved_sale_phone:
+            raise ValueError("The sale's contact number has changed. Confirm the updated sale number again before dispatch.")
     if not delivery.expected_delivery_at and not delivery.route_duration_minutes:
         raise ValueError("Enter an estimated delivery time before dispatch.")
     if delivery.delivery_type not in {"interstate_transport", "intra_city_public_transport", "courier"}:
@@ -2481,11 +2482,17 @@ def mobile_delivery_preparation(delivery_id):
         if not phone:
             raise ValueError("A customer delivery phone number is required.")
         confirmed = bool(data.get("customer_phone_confirmed"))
-        if confirmed and not bool(delivery.customer_phone_confirmed and delivery.customer_contact_phone == phone):
+        current_sale_phone = str(delivery.sales[0].customer_phone or "").strip() if delivery.sales else ""
+        if confirmed and not bool(
+            delivery.customer_phone_confirmed
+            and delivery.customer_contact_phone == phone
+            and delivery.customer_sale_phone_snapshot == current_sale_phone
+        ):
             delivery.customer_phone_confirmed_at = datetime.utcnow()
         if not confirmed:
             delivery.customer_phone_confirmed_at = None
         delivery.customer_contact_phone = phone[:50]
+        delivery.customer_sale_phone_snapshot = current_sale_phone[:50] or None
         delivery.customer_phone_confirmed = confirmed
         delivery.delivery_type = delivery_type
         delivery.route_type = route_type
@@ -2578,9 +2585,9 @@ def mobile_delivery_notification(delivery_id):
         return jsonify({"error": "The customer dispatch notification is available after the parcel has been marked out for delivery."}), 409
     if delivery.sales:
         latest_sale_phone = "".join(ch for ch in str(delivery.sales[0].customer_phone or "") if ch.isdigit())[-10:]
-        confirmed_phone = "".join(ch for ch in str(delivery.customer_contact_phone or "") if ch.isdigit())[-10:]
-        if latest_sale_phone and latest_sale_phone != confirmed_phone:
-            return jsonify({"error": "The sale's contact number changed. Reconfirm the latest number before notifying the customer."}), 409
+        saved_sale_phone = "".join(ch for ch in str(delivery.customer_sale_phone_snapshot or "") if ch.isdigit())[-10:]
+        if latest_sale_phone and latest_sale_phone != saved_sale_phone:
+            return jsonify({"error": "The sale's contact number changed. Reconfirm the updated number before notifying the customer."}), 409
     if not delivery.customer_phone_confirmed or not delivery.customer_contact_phone:
         return jsonify({"error": "Confirm the customer's delivery phone number before preparing the notification."}), 400
     if not delivery.opened_photo_data or not delivery.sealed_photo_data or not delivery.collage_photo_data:
