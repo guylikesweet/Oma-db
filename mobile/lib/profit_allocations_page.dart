@@ -224,7 +224,7 @@ class _ProfitAllocationsPageState extends State<ProfitAllocationsPage> {
                       bucket('tax_emergency', 'Tax / emergency', '20%', Icons.savings_rounded, Theme.of(context).colorScheme.tertiary),
                       const SizedBox(height: 12),
                       Text('Eligible sales', style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w900)),
-                      if (allocations.isEmpty)
+                      if (allocations.isEmpty && adjustments.isEmpty)
                         const Card(child: Padding(padding: EdgeInsets.all(16), child: Text('No fully paid, profit-positive sales were eligible for this period.')))
                       else
                         ...allocations.map((raw) {
