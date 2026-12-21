@@ -300,6 +300,8 @@ class Delivery(db.Model):
     route_type = db.Column(db.String(20))
     logistics_company_id = db.Column(db.Integer, db.ForeignKey("logistics_companies.id", ondelete="SET NULL"), nullable=True, index=True)
     courier_tracking_number = db.Column(db.String(160))
+    courier_estimated_charge = db.Column(db.Numeric(12, 2))
+    courier_chargeable_weight_kg = db.Column(db.Numeric(10, 3))
     customer_contact_phone = db.Column(db.String(50))
     customer_phone_confirmed = db.Column(db.Boolean, nullable=False, default=False, server_default="false")
     customer_phone_confirmed_at = db.Column(db.DateTime)
