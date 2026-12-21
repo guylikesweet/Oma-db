@@ -82,7 +82,8 @@ class _DeliveryPreparationPageState extends State<DeliveryPreparationPage> {
       final sales = results[1].whereType<Map>().map((x) => Map<String, dynamic>.from(x)).where((x) => ids.contains(x['id'])).toList();
       if (sales.isNotEmpty) {
         final latestPhone = '${sales.first['customer_phone'] ?? ''}'.trim();
-        if (latestPhone.isNotEmpty && latestPhone != phone.text.trim()) {
+        final savedSalePhone = '${widget.delivery['customer_sale_phone_snapshot'] ?? ''}'.trim();
+        if (latestPhone.isNotEmpty && latestPhone != savedSalePhone) {
           phone.text = latestPhone;
           phoneConfirmed = false;
         } else if (phone.text.trim().isEmpty) {
