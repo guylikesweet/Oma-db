@@ -284,6 +284,7 @@ class _ShippingCostCalculatorPageState
                 const SizedBox(height: 4),
                 Text('Supplier / unit: ${_money(parcel.supplierUnitCostNaira)}'),
                 Text('Shared box weight: ${parcel.packagingWeightShareKg.toStringAsFixed(3)} kg'),
+                Text('Carrier-billed weight allocated: ${parcel.chargeableWeightKg.toStringAsFixed(3)} kg'),
                 Text('Shipping / parcel: ${_money(parcel.shippingCostNaira)}'),
                 Text('Total / parcel: ${_money(parcel.totalNaira)}'),
                 Text('Landed cost / unit: ${_money(parcel.perUnitTotalNaira)}',
