@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../../brand_loader.dart';
 import '../../core/network_errors.dart';
+import '../../core/brand_theme.dart';
 import '../../data/api_client.dart';
 import '../../data/local_database.dart';
 import '../../data/sync_repository.dart';
@@ -532,7 +533,7 @@ class _SalesPageState extends State<SalesPage> {
     if (saleKind != 'All') {
       final wantStocked = saleKind == 'Stocked';
       rows = rows
-          .where((x) => isStockSale(x) == wantStocked)
+          .where((x) => ((x['sale_type'] ?? 'preorder') == 'stock') == wantStocked)
           .toList();
     }
 
