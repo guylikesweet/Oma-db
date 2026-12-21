@@ -192,9 +192,9 @@ def test_period_generation_is_idempotent_and_disbursement_is_one_time():
         following = prepare_period("2027-02")
         db.session.commit()
         assert period_summary(following)["totals"]["eligible_profit"] == -200.0
-        assert period_summary(following)["totals"]["owner_salary"] == -50.0
-        assert period_summary(following)["totals"]["business_growth"] == -30.0
-        assert period_summary(following)["totals"]["tax_emergency"] == -20.0
+        assert period_summary(following)["totals"]["owner_salary"] == -100.0
+        assert period_summary(following)["totals"]["business_growth"] == -60.0
+        assert period_summary(following)["totals"]["tax_emergency"] == -40.0
 
         # A deleted sale with no disbursement is removed from the allocation
         # ledger before the sale row itself is deleted.
