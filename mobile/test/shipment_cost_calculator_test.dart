@@ -79,6 +79,8 @@ void main() {
       expect(result.totalBilledWeightKg, 2);
       expect(result.shippingRatePerKg, 1500);
       expect(result.parcels.single.packagingWeightShareKg, 0.4);
+      expect(result.parcels.single.chargeableWeightKg, 2);
+      expect(result.totalShippingNaira, 3000);
     });
 
     test('rejects a carrier weight that excludes the entered box or parcel weight', () {
