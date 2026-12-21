@@ -199,7 +199,6 @@ class _DeliveryPreparationPageState extends State<DeliveryPreparationPage> {
       snack('Select the courier company and enter its tracking number.');
       return;
     }
-    if (minutes != null && minutes <= 0) { snack('Estimated journey duration must be greater than zero.'); return; }
     if (km != null && km <= 0) { snack('Route distance must be greater than zero.'); return; }
 
     setState(() => saving = true);
