@@ -118,14 +118,14 @@ ShipmentCostResult calculateShipmentCosts({
     );
   }
 
-  final transactionRate = totalRmbPaid == 0 ? 0 : nairaDebited / totalRmbPaid;
+  final transactionRate = totalRmbPaid == 0 ? 0.0 : nairaDebited / totalRmbPaid;
   if (transactionRate == 0 && parcels.any((parcel) => parcel.unitPriceRmb > 0)) {
     throw ArgumentError('Enter the transaction exchange amounts to calculate supplier costs.');
   }
-  final shippingRate = billedWeight == 0 ? 0 : shippingBillNaira / billedWeight;
+  final shippingRate = billedWeight == 0 ? 0.0 : shippingBillNaira / billedWeight;
   final boxShare = outerBoxWeightKg / parcels.length;
   final chargeableWeightScale = calculatedBilledWeight == 0
-      ? 0
+      ? 0.0
       : billedWeight / calculatedBilledWeight;
 
   var supplierTotal = 0.0;
