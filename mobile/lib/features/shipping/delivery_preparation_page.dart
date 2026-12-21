@@ -351,7 +351,12 @@ class _DeliveryPreparationPageState extends State<DeliveryPreparationPage> {
           const SizedBox(height: 18),
           const Text('4. Customer contact confirmation', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w900)),
           const SizedBox(height: 8),
-          TextField(controller: phone, keyboardType: TextInputType.phone, decoration: const InputDecoration(labelText: 'Number to contact for delivery', border: OutlineInputBorder())),
+          TextField(
+            controller: phone,
+            keyboardType: TextInputType.phone,
+            onChanged: (_) => setState(() => phoneConfirmed = false),
+            decoration: const InputDecoration(labelText: 'Number to contact for delivery', border: OutlineInputBorder()),
+          ),
           CheckboxListTile(
             contentPadding: EdgeInsets.zero,
             value: phoneConfirmed,
