@@ -2053,6 +2053,11 @@ def _validate_delivery_dispatch(delivery):
         raise ValueError("Upload both the opened and sealed parcel photographs before dispatch.")
     if not delivery.customer_contact_phone or not delivery.customer_phone_confirmed:
         raise ValueError("The handler must confirm the customer's delivery phone number before dispatch.")
+    if delivery.sales:
+        latest_sale_phone = "".join(ch for ch in str(delivery.sales[0].customer_phone or "") if ch.isdigit())[-10:]
+        confirmed_phone = "".join(ch for ch in str(delivery.customer_contact_phone or "") if ch.isdigit())[-10:]
+        if latest_sale_phone and latest_sale_phone != confirmed_phone:
+            raise ValueError("The sale's contact number has changed. Confirm and save the latest number again before dispatch.")
     if delivery.delivery_type not in {"interstate_transport", "intra_city_public_transport", "courier"}:
         raise ValueError("Choose a delivery method before dispatch.")
     if delivery.delivery_type == "interstate_transport" and delivery.route_type != "interstate":
@@ -2086,6 +2091,12 @@ def mobile_delivery_status(delivery_id):
             raise ValueError("Invalid delivery status.")
 
         old_status = d.status
+        if status == Delivery.STATUS_OUT_FOR_DELIVERY and old_status != Delivery.STATUS_PENDING:
+            raise ValueError("Only a pending parcel can be dispatched.")
+        if status == Delivery.STATUS_DELIVERED and old_status != Delivery.STATUS_OUT_FOR_DELIVERY:
+            raise ValueError("A parcel must be out for delivery before it can be marked delivered.")
+        if status == Delivery.STATUS_RETURNED and old_status != Delivery.STATUS_OUT_FOR_DELIVERY:
+            raise ValueError("Only a dispatched parcel can be marked returned.")
         for field in ("courier_name", "courier_phone", "recipient_name", "proof_reference", "failure_reason"):
             if field in data:
                 value = str(data.get(field) or "").strip()
@@ -2362,19 +2373,21 @@ def mobile_logistics_quote(company_id):
         if route not in {"interstate", "intra_city"} or weight <= 0 or min(length, width, height) <= 0:
             raise ValueError("Enter route, actual weight and all three parcel dimensions.")
         matching = []
-        for rate in company.rates:
-            if rate.route_type not in {route, "both"}:
+        for candidate in company.rates:
+            if candidate.route_type not in {route, "both"}:
                 continue
-            if weight < Decimal(rate.min_weight_kg or 0):
+            candidate_volumetric = (length * width * height) / Decimal(candidate.volumetric_divisor)
+            candidate_chargeable = max(weight, candidate_volumetric)
+            if candidate_chargeable < Decimal(candidate.min_weight_kg or 0):
                 continue
-            if rate.max_weight_kg is not None and weight > Decimal(rate.max_weight_kg):
+            if candidate.max_weight_kg is not None and candidate_chargeable > Decimal(candidate.max_weight_kg):
                 continue
-            matching.append(rate)
+            matching.append((candidate, candidate_volumetric, candidate_chargeable))
         if not matching:
-            raise ValueError("No rate card covers this route and actual parcel weight.")
-        rate = sorted(matching, key=lambda item: Decimal(item.min_weight_kg or 0), reverse=True)[0]
-        volumetric = (length * width * height) / Decimal(rate.volumetric_divisor)
-        chargeable = max(weight, volumetric)
+            raise ValueError("No rate card covers this route and chargeable (actual or volumetric) weight.")
+        rate, volumetric, chargeable = sorted(
+            matching, key=lambda item: Decimal(item[0].min_weight_kg or 0), reverse=True
+        )[0]
         total = Decimal(rate.base_fee or 0) + chargeable * Decimal(rate.price_per_kg or 0)
         return jsonify({
             "company_id": company.id, "company_name": company.name, "route_type": route,
@@ -2392,6 +2405,8 @@ def mobile_logistics_quote(company_id):
 def mobile_delivery_preparation(delivery_id):
     data = request.get_json(silent=True) or {}
     delivery = Delivery.query.options(selectinload(Delivery.sales)).get_or_404(delivery_id)
+    if delivery.status != Delivery.STATUS_PENDING:
+        return jsonify({"error": "Dispatch preparation is locked after the parcel leaves Pending status."}), 409
     try:
         delivery_type = str(data.get("delivery_type") or "").strip()
         route_type = str(data.get("route_type") or "").strip()
@@ -2462,6 +2477,8 @@ def mobile_delivery_preparation(delivery_id):
 def mobile_delivery_photos(delivery_id):
     data = request.get_json(silent=True) or {}
     delivery = Delivery.query.get_or_404(delivery_id)
+    if delivery.status != Delivery.STATUS_PENDING:
+        return jsonify({"error": "Parcel photographs are locked after dispatch."}), 409
     kind = str(data.get("kind") or "").strip()
     if kind not in {"opened", "sealed"}:
         return jsonify({"error": "Photo kind must be opened or sealed."}), 400
@@ -2514,6 +2531,11 @@ def mobile_delivery_notification(delivery_id):
     delivery = Delivery.query.options(selectinload(Delivery.sales)).get_or_404(delivery_id)
     if delivery.status != Delivery.STATUS_OUT_FOR_DELIVERY:
         return jsonify({"error": "The customer dispatch notification is available after the parcel has been marked out for delivery."}), 409
+    if delivery.sales:
+        latest_sale_phone = "".join(ch for ch in str(delivery.sales[0].customer_phone or "") if ch.isdigit())[-10:]
+        confirmed_phone = "".join(ch for ch in str(delivery.customer_contact_phone or "") if ch.isdigit())[-10:]
+        if latest_sale_phone and latest_sale_phone != confirmed_phone:
+            return jsonify({"error": "The sale's contact number changed. Reconfirm the latest number before notifying the customer."}), 409
     if not delivery.customer_phone_confirmed or not delivery.customer_contact_phone:
         return jsonify({"error": "Confirm the customer's delivery phone number before preparing the notification."}), 400
     if not delivery.opened_photo_data or not delivery.sealed_photo_data or not delivery.collage_photo_data:
@@ -2532,12 +2554,17 @@ def mobile_delivery_notification(delivery_id):
     if delivery.route_distance_km is not None:
         lines.append(f"Estimated route distance: {delivery.route_distance_km} km.")
     if delivery.expected_delivery_at:
-        lines.append("Expected delivery: " + delivery.expected_delivery_at.strftime("%d %b %Y, %I:%M %p") + ".")
+        expected_local = delivery.expected_delivery_at.replace(tzinfo=ZoneInfo("UTC")).astimezone(ZoneInfo("Africa/Lagos"))
+        lines.append("Estimated delivery: " + expected_local.strftime("%d %b %Y, %I:%M %p") + " WAT.")
     elif delivery.route_duration_minutes:
         lines.append(f"Estimated journey duration: about {delivery.route_duration_minutes} minutes; please allow for traffic and handover delays.")
     lines.append("A photo showing your parcel contents before sealing and the sealed parcel is attached.")
     message = "\n".join(lines)
     digits = "".join(ch for ch in delivery.customer_contact_phone if ch.isdigit())
+    if len(digits) == 11 and digits.startswith("0"):
+        digits = "234" + digits[1:]
+    elif len(digits) == 10:
+        digits = "234" + digits
     return jsonify({
         "phone": delivery.customer_contact_phone,
         "message": message,
