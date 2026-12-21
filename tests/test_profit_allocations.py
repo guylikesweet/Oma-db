@@ -179,6 +179,7 @@ def test_period_generation_is_idempotent_and_disbursement_is_one_time():
         # A later return preserves the original transfer history and reverses
         # only money already transferred into the next open period.
         assert reverse_sale_allocation(sale, "returned") is True
+        sale.order_status = "Returned"
         db.session.commit()
         adjusted = period_summary(next_month)
         assert adjusted["adjustments"][0]["reason"] == "returned"
