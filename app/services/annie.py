@@ -710,10 +710,20 @@ def answer_question(user, question):
             )
         rows = customer_rows or context.get("largest_outstanding_orders_recent_500") or []
         if customer_rows:
-            customer_names = list(dict.fromkeys(row.get("customer") or "Customer" for row in rows))
-            customer_total = sum((Decimal(str(row.get("product_balance_ngn") or 0)) for row in rows), Decimal("0"))
+            customer_total = Decimal(str(
+                context.get(
+                    "matching_customer_total_ngn",
+                    sum(
+                        (Decimal(str(row.get("product_balance_ngn") or 0)) for row in customer_rows),
+                        Decimal("0"),
+                    ),
+                )
+            ))
+            matching_order_count = int(
+                context.get("matching_customer_order_count", len(customer_rows)) or 0
+            )
             details = list_lines(
-                rows[:20],
+                customer_rows[:20],
                 lambda row: (
                     f"{row.get('customer') or 'Customer'} · {row.get('order') or 'order'}: "
                     f"outstanding {money(row.get('product_balance_ngn'))}; paid {money(row.get('product_paid_ngn'))}"
@@ -721,9 +731,15 @@ def answer_question(user, question):
                 ),
                 "No unpaid orders were found for that customer.",
             )
+            more_note = (
+                f"Showing the 20 most recent of {matching_order_count} matching active orders. "
+                if matching_order_count > len(customer_rows)
+                else ""
+            )
             return (
-                f"Outstanding product balance for {', '.join(customer_names)}: {money(customer_total)}.\n"
-                f"{details}\n\nThis total includes all matching active orders in Oma's records. "
+                f"Outstanding product balance across {matching_order_count} matching active order(s): "
+                f"{money(customer_total)}.\n{details}\n\n{more_note}"
+                "The total includes every matching active order in Oma's records. "
                 "Shipping charges are tracked separately."
             )
         rows = context.get("largest_outstanding_orders_recent_500") or []
