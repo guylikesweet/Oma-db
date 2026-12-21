@@ -221,6 +221,8 @@ def reverse_sale_allocation(sale, reason):
         business_growth=-_money(row.business_growth) if "business_growth" in sent else ZERO,
         tax_emergency=-_money(row.tax_emergency) if "tax_emergency" in sent else ZERO,
     ))
+    if reason == "deleted":
+        row.sale = None
     return True
 
 
