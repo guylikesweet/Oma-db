@@ -4,11 +4,15 @@ import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/push_notifications.dart';
+import '../../core/biometric_guard.dart';
+import '../../core/network_errors.dart';
+import '../../core/brand_theme.dart';
 import '../../data/api_client.dart';
 import '../../data/app_session.dart';
 import '../../data/local_database.dart';
 import '../../data/sync_repository.dart';
 import '../chat/global_chat_launcher.dart';
+import '../auth/login_page.dart';
 import '../home/dashboard_page.dart';
 import '../inventory/products_tab.dart';
 import '../inventory/stock_tab.dart';
@@ -260,7 +264,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                   ),
                 ),
               ),
-              GlobalChatLauncher(api: widget.api, repo: widget.repo),
+              GlobalChatLauncher(api: widget.api, repo: repo),
             ],
           );
         }
