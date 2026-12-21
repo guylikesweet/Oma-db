@@ -79,7 +79,8 @@ class _LogisticsCompaniesPageState extends State<LogisticsCompaniesPage> {
         title: Text('Add rate • ${company['name']}'),
         content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
           DropdownButtonFormField<String>(
-            value: route,
+            key: ValueKey(route),
+            initialValue: route,
             decoration: const InputDecoration(labelText: 'Route'),
             items: const [
               DropdownMenuItem(value: 'both', child: Text('Both')),
