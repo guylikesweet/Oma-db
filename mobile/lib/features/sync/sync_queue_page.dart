@@ -178,9 +178,11 @@ class _SyncQueuePageState
                     leading: Icon(
                       status == 'failed'
                           ? Icons.error_outline
-                          : status == 'synced'
-                              ? Icons.cloud_done
-                              : Icons.cloud_upload,
+                          : status == 'auth_required'
+                              ? Icons.lock_clock_rounded
+                              : status == 'synced'
+                                  ? Icons.cloud_done
+                                  : Icons.cloud_upload,
                     ),
                     title: Text(
                       x['operation_type']
@@ -189,7 +191,9 @@ class _SyncQueuePageState
                     ),
                     subtitle: Text(
                       [
-                        status,
+                        status == 'auth_required'
+                            ? 'Sign in again to resume this safely saved operation'
+                            : status,
                         'attempts: ${x['attempts']}',
                         if ('${x['last_error'] ?? ''}'
                             .isNotEmpty)
