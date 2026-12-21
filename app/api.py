@@ -2470,6 +2470,8 @@ def mobile_delivery_preparation(delivery_id):
             ).quantize(Decimal("0.01"))
         else:
             delivery.logistics_company_id = None
+            delivery.courier_name = None
+            delivery.courier_phone = None
             delivery.courier_tracking_number = None
             delivery.courier_estimated_charge = None
             delivery.courier_chargeable_weight_kg = None
