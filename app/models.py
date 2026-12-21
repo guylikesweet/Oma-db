@@ -555,6 +555,25 @@ class ProfitAllocation(db.Model):
     sale = db.relationship("Sale", lazy="joined")
 
 
+class ProfitAllocationAdjustment(db.Model):
+    """Auditable negative adjustment reversing a previously disbursed sale allocation."""
+    __tablename__ = "profit_allocation_adjustments"
+    __table_args__ = (db.UniqueConstraint("source_key", name="uq_profit_allocation_adjustment_source"),)
+
+    id = db.Column(db.Integer, primary_key=True)
+    period_id = db.Column(db.Integer, db.ForeignKey("profit_allocation_periods.id", ondelete="RESTRICT"), nullable=False, index=True)
+    source_key = db.Column(db.String(120), nullable=False)
+    sale_order_id = db.Column(db.String(20), nullable=True)
+    customer_name = db.Column(db.String(255), nullable=True)
+    reason = db.Column(db.String(40), nullable=False)
+    eligible_profit = db.Column(db.Numeric(12, 2), nullable=False, default=0)
+    owner_salary = db.Column(db.Numeric(12, 2), nullable=False, default=0)
+    business_growth = db.Column(db.Numeric(12, 2), nullable=False, default=0)
+    tax_emergency = db.Column(db.Numeric(12, 2), nullable=False, default=0)
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow, server_default=db.func.now())
+    period = db.relationship("ProfitAllocationPeriod", backref=db.backref("adjustments", lazy="selectin"))
+
+
 class ProfitAllocationDisbursement(db.Model):
     """One transfer per accounting bucket; unique per period and bucket."""
     __tablename__ = "profit_allocation_disbursements"
