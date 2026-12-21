@@ -1,0 +1,132 @@
+"""Regression coverage for per-device API session security."""
+
+import hashlib
+from datetime import datetime, timedelta
+
+from werkzeug.security import generate_password_hash
+
+from app import create_app, db
+from app.models import ApiSession, User
+
+
+class TestConfig:
+    SECRET_KEY = "api-session-test-secret"
+    SQLALCHEMY_DATABASE_URI = "sqlite:///:memory:"
+    SQLALCHEMY_TRACK_MODIFICATIONS = False
+    TESTING = True
+
+
+def _client():
+    app = create_app(TestConfig)
+    with app.app_context():
+        db.create_all()
+        user = User(
+            username="session-owner",
+            password_hash=generate_password_hash("correct-horse-battery"),
+            role="admin",
+            is_primary_admin=True,
+            is_active=True,
+        )
+        db.session.add(user)
+        db.session.commit()
+    return app, app.test_client()
+
+
+def _login(client, device_id, device_name):
+    response = client.post(
+        "/api/v1/auth/login",
+        json={
+            "username": "session-owner",
+            "password": "correct-horse-battery",
+            "device_id": device_id,
+            "device_name": device_name,
+        },
+    )
+    assert response.status_code == 200, response.get_json()
+    return response.get_json()
+
+
+def test_login_persists_only_a_digest_and_creates_independent_device_sessions():
+    app, client = _client()
+    first = _login(client, "android-primary", "Owner Android")
+    second = _login(client, "android-backup", "Backup Android")
+
+    assert first["token"] != second["token"]
+    with app.app_context():
+        rows = ApiSession.query.order_by(ApiSession.id.asc()).all()
+        assert len(rows) == 2
+        assert [row.device_id for row in rows] == [
+            "android-primary",
+            "android-backup",
+        ]
+        assert rows[0].token_hash == hashlib.sha256(
+            first["token"].encode("utf-8")
+        ).hexdigest()
+        assert rows[1].token_hash == hashlib.sha256(
+            second["token"].encode("utf-8")
+        ).hexdigest()
+        assert rows[0].token_hash != first["token"]
+        assert rows[1].token_hash != second["token"]
+        assert all(row.expires_at > datetime.utcnow() for row in rows)
+
+    listed = client.get(
+        "/api/v1/auth/sessions",
+        headers={"Authorization": f"Bearer {first['token']}"},
+    )
+    assert listed.status_code == 200
+    assert len(listed.get_json()) == 2
+
+
+def test_revoking_one_device_session_does_not_revoke_another():
+    app, client = _client()
+    first = _login(client, "android-primary", "Owner Android")
+    second = _login(client, "android-backup", "Backup Android")
+
+    with app.app_context():
+        second_session = ApiSession.query.filter_by(
+            device_id="android-backup"
+        ).one()
+        second_session_id = second_session.id
+
+    revoked = client.delete(
+        f"/api/v1/auth/sessions/{second_session_id}",
+        headers={"Authorization": f"Bearer {first['token']}"},
+    )
+    assert revoked.status_code == 200
+
+    first_identity = client.get(
+        "/api/v1/auth/me",
+        headers={"Authorization": f"Bearer {first['token']}"},
+    )
+    second_identity = client.get(
+        "/api/v1/auth/me",
+        headers={"Authorization": f"Bearer {second['token']}"},
+    )
+    assert first_identity.status_code == 200
+    assert second_identity.status_code == 401
+
+    with app.app_context():
+        row = db.session.get(ApiSession, second_session_id)
+        assert row is not None
+        assert row.revoked_at is not None
+
+
+def test_inactive_session_is_revoked_at_six_hour_idle_boundary():
+    app, client = _client()
+    login = _login(client, "android-primary", "Owner Android")
+
+    with app.app_context():
+        row = ApiSession.query.one()
+        row.last_activity_at = datetime.utcnow() - timedelta(hours=6, seconds=1)
+        db.session.commit()
+        session_id = row.id
+
+    response = client.get(
+        "/api/v1/auth/me",
+        headers={"Authorization": f"Bearer {login['token']}"},
+    )
+    assert response.status_code == 401
+
+    with app.app_context():
+        row = db.session.get(ApiSession, session_id)
+        assert row.revoked_at is not None
