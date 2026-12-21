@@ -218,3 +218,77 @@ def test_process_annie_question_posts_a_database_answer_without_reply_queue(monk
     assert posted["kwargs"]["event_key"] == "annie-reply-321"
     assert posted["kwargs"]["recipient_user_ids"] == []
     assert commits
+
+
+def test_annie_aggregates_sales_and_bounds_customer_detail_results():
+    from datetime import datetime, timedelta
+    from decimal import Decimal
+
+    from app import create_app, db
+    from app.models import Product, Sale, SaleItem, SalePayment, User
+    from app.services.annie import build_business_context
+
+    class AnnieContextTestConfig:
+        SECRET_KEY = "annie-context-test"
+        SQLALCHEMY_DATABASE_URI = "sqlite:///:memory:"
+        SQLALCHEMY_TRACK_MODIFICATIONS = False
+        TESTING = True
+        PROPAGATE_EXCEPTIONS = False
+
+    app = create_app(AnnieContextTestConfig)
+    with app.app_context():
+        db.create_all()
+        try:
+            admin = User(
+                username="annie-owner",
+                password_hash="test-hash",
+                role=User.ROLE_ADMIN,
+                is_primary_admin=True,
+            )
+            product = Product(name="Blue Dress", sku="ANNIE-BLUE-001", stock=50)
+            db.session.add_all([admin, product])
+            db.session.flush()
+
+            now = datetime.utcnow()
+            for index in range(25):
+                sale = Sale(
+                    order_id=f"ANNIE-ORDER-{index:03d}",
+                    customer_name="Ada Example",
+                    order_status="New",
+                    sale_type="preorder",
+                    subtotal_amount=Decimal("100.00"),
+                    profit=Decimal("10.00"),
+                    created_at=now - timedelta(minutes=index),
+                )
+                db.session.add(sale)
+                db.session.flush()
+                db.session.add(SaleItem(
+                    sale_id=sale.id,
+                    product_id=product.id,
+                    qty=2,
+                ))
+                db.session.add(SalePayment(
+                    sale_id=sale.id,
+                    amount=Decimal("40.00"),
+                    transaction_reference=f"ANNIE-TX-{index:03d}",
+                    verified_at=now,
+                    voided_at=now if index == 0 else None,
+                ))
+            db.session.commit()
+
+            context = build_business_context(
+                admin,
+                "Does Ada Example owe money?",
+            )
+
+            assert context["matching_customer_order_count"] == 25
+            assert len(context["matching_customer_orders"]) == 20
+            # Twenty-four active payments count; one voided payment does not.
+            assert context["matching_customer_total_ngn"] == 1540.0
+            assert context["sales_last_7_days"]["orders"] == 25
+            assert context["sales_last_7_days"]["product_value_ngn"] == 2500.0
+            assert context["sales_last_7_days"]["verified_product_payments_ngn"] == 960.0
+            assert context["admin_only_financial_summary"]["profit_last_7_days_ngn"] == 250.0
+        finally:
+            db.session.remove()
+            db.drop_all()
