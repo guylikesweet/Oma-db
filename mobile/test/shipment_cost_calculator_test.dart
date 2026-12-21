@@ -104,6 +104,30 @@ void main() {
       );
     });
 
+    test('calculates repacking and courier-only costs without exchange-rate inputs', () {
+      final result = calculateShipmentCosts(
+        nairaDebited: 0,
+        totalRmbPaid: 0,
+        shippingBillNaira: 0,
+        outerBoxWeightKg: 0,
+        parcels: const [
+          ShipmentParcelInput(
+            name: 'Handling-only parcel',
+            unitPriceRmb: 0,
+            productWeightKg: 0,
+            quantity: 3,
+            repackingCostNaira: 1200,
+            courierCostNaira: 800,
+          ),
+        ],
+      );
+
+      expect(result.transactionRate, 0);
+      expect(result.totalRepackingNaira, 1200);
+      expect(result.totalCourierNaira, 800);
+      expect(result.grandTotalNaira, 2000);
+    });
+
     test('rejects invalid quantities and empty parcels', () {
       expect(
         () => calculateShipmentCosts(
