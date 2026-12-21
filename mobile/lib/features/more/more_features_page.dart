@@ -1,6 +1,4 @@
-import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../data/api_client.dart';
 import '../../data/app_session.dart';
@@ -10,7 +8,6 @@ import 'download_resources_page.dart';
 import '../../journey_widgets.dart';
 import '../../chat_page.dart';
 import '../../profile_page.dart';
-import '../../services/annie_local_ai.dart';
 import '../../profit_allocations_page.dart';
 import '../sales/sales_management_page.dart';
 import '../inventory/products_page.dart';
