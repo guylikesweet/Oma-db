@@ -70,6 +70,11 @@ class _ShippingCostCalculatorPageState
     return value;
   }
 
+  double _numberOrZero(TextEditingController controller, String label) {
+    if (controller.text.trim().isEmpty) return 0;
+    return _number(controller, label);
+  }
+
   void _calculate() {
     FocusScope.of(context).unfocus();
     try {
@@ -80,20 +85,20 @@ class _ShippingCostCalculatorPageState
         }
         return ShipmentParcelInput(
           name: fields.name.text.trim(),
-          unitPriceRmb: _number(fields.rmb, 'unit price in yuan'),
-          productWeightKg: _number(fields.weight, 'parcel product weight'),
+          unitPriceRmb: _numberOrZero(fields.rmb, 'unit price in yuan'),
+          productWeightKg: _numberOrZero(fields.weight, 'parcel product weight'),
           quantity: quantityValue.toInt(),
-          repackingCostNaira: _number(fields.repacking, 'repacking cost'),
-          courierCostNaira: _number(fields.courier, 'courier cost'),
+          repackingCostNaira: _numberOrZero(fields.repacking, 'repacking cost'),
+          courierCostNaira: _numberOrZero(fields.courier, 'courier cost'),
         );
       }).toList(growable: false);
 
       final carrierWeightText = _carrierWeight.text.trim();
       final result = calculateShipmentCosts(
-        nairaDebited: _number(_nairaDebited, 'Naira debited'),
-        totalRmbPaid: _number(_rmbPaid, 'total yuan paid'),
-        shippingBillNaira: _number(_shippingBill, 'shipping bill'),
-        outerBoxWeightKg: _number(_boxWeight, 'outer box weight'),
+        nairaDebited: _numberOrZero(_nairaDebited, 'Naira debited'),
+        totalRmbPaid: _numberOrZero(_rmbPaid, 'total yuan paid'),
+        shippingBillNaira: _numberOrZero(_shippingBill, 'shipping bill'),
+        outerBoxWeightKg: _numberOrZero(_boxWeight, 'outer box weight'),
         parcels: inputs,
         carrierBilledWeightKg: carrierWeightText.isEmpty
             ? null
@@ -206,14 +211,14 @@ class _ShippingCostCalculatorPageState
             keyboard: TextInputType.text),
           const SizedBox(height: 10),
           Row(children: [
-            Expanded(child: _field(fields.rmb, 'Unit price', prefix: '¥')),
+            Expanded(child: _field(fields.rmb, 'Unit price (optional)', prefix: '¥')),
             const SizedBox(width: 9),
             Expanded(child: _field(fields.quantity, 'Units / pcs',
               keyboard: TextInputType.number)),
           ]),
           const SizedBox(height: 10),
           Row(children: [
-            Expanded(child: _field(fields.weight, 'Product weight', suffix: 'kg')),
+            Expanded(child: _field(fields.weight, 'Product weight (optional)', suffix: 'kg')),
             const SizedBox(width: 9),
             Expanded(child: _field(fields.repacking, 'Repacking', prefix: '₦')),
           ]),
@@ -353,7 +358,7 @@ class _ShippingCostCalculatorPageState
             ]),
           ),
           _sectionTitle('Transaction exchange rate',
-            'Use the actual amount debited for the supplier payment.', Icons.currency_exchange),
+            'Use the actual amount debited for the supplier payment. Leave both fields blank for non-supplier calculations.', Icons.currency_exchange),
           Row(children: [
             Expanded(child: _field(_nairaDebited, 'Naira debited', prefix: '₦')),
             const SizedBox(width: 10),
