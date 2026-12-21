@@ -10,7 +10,6 @@ import '../../data/local_database.dart';
 import '../../data/sync_repository.dart';
 import '../../invoice_actions.dart';
 import '../../journey_widgets.dart';
-import 'sales_components.dart';
 
 String _money(dynamic x) {
   final n = double.tryParse('$x') ?? 0;
