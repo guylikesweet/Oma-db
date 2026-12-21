@@ -251,9 +251,9 @@ def update_delivery_status(delivery_id, new_status, user_id=None, note=None):
             raise DeliveryValidationError("Confirm the customer's delivery phone number before dispatch.")
         if delivery.sales:
             latest_phone = "".join(ch for ch in str(delivery.sales[0].customer_phone or "") if ch.isdigit())[-10:]
-            confirmed_phone = "".join(ch for ch in str(delivery.customer_contact_phone or "") if ch.isdigit())[-10:]
-            if latest_phone and latest_phone != confirmed_phone:
-                raise DeliveryValidationError("The sale's contact number changed. Confirm the latest number again.")
+            saved_phone = "".join(ch for ch in str(delivery.customer_sale_phone_snapshot or "") if ch.isdigit())[-10:]
+            if latest_phone and latest_phone != saved_phone:
+                raise DeliveryValidationError("The sale's contact number changed. Confirm the updated sale number again.")
         if not delivery.expected_delivery_at and not delivery.route_duration_minutes:
             raise DeliveryValidationError("Enter an estimated delivery time before dispatch.")
         if delivery.delivery_type not in {"interstate_transport", "intra_city_public_transport", "courier"}:
