@@ -405,21 +405,36 @@ class _ProfilePageState extends State<ProfilePage> {
               else
                 ..._sessions.map((session) {
                   final current = session['current'] == true;
+                  final revoked = session['revoked_at'] != null;
+                  final expiresAt = DateTime.tryParse('${session['expires_at'] ?? ''}');
+                  final expired = !revoked && expiresAt != null && !expiresAt.isAfter(DateTime.now());
                   final deviceName = '${session['device_name'] ?? 'OmaSales device'}';
                   final lastActive = '${session['last_activity_at'] ?? 'Unknown'}';
+                  final status = current ? 'CURRENT' : revoked ? 'REVOKED' : expired ? 'EXPIRED' : 'ACTIVE';
                   return Card(
                     margin: const EdgeInsets.only(bottom: 8),
                     child: ListTile(
-                      leading: Icon(current ? Icons.phone_android_rounded : Icons.devices_other_rounded),
+                      leading: Icon(
+                        current ? Icons.phone_android_rounded : Icons.devices_other_rounded,
+                        color: revoked || expired ? scheme.onSurfaceVariant : scheme.primary,
+                      ),
                       title: Text(deviceName, style: const TextStyle(fontWeight: FontWeight.w800)),
                       subtitle: Text('${current ? 'This device' : 'Other device'} • Last active: $lastActive'),
                       trailing: current
                           ? const Chip(label: Text('CURRENT'))
-                          : IconButton(
-                              tooltip: 'Revoke this device session',
-                              onPressed: () => revokeSession(session),
-                              icon: const Icon(Icons.logout_rounded),
-                            ),
+                          : revoked || expired
+                              ? Chip(label: Text(status))
+                              : Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    const Chip(label: Text('ACTIVE')),
+                                    IconButton(
+                                      tooltip: 'Revoke this device session',
+                                      onPressed: () => revokeSession(session),
+                                      icon: const Icon(Icons.logout_rounded),
+                                    ),
+                                  ],
+                                ),
                     ),
                   );
                 }),
