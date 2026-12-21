@@ -430,6 +430,14 @@ class ApiClient {
     );
   }
 
+  Future<List<dynamic>> apiSessions() {
+    return _list('GET', '/v1/auth/sessions');
+  }
+
+  Future<Map<String, dynamic>> revokeApiSession(int sessionId) {
+    return _map('DELETE', '/v1/auth/sessions/$sessionId');
+  }
+
   Future<Map<String, dynamic>> changeUsername(
     String newUsername,
   ) {
