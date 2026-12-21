@@ -2069,10 +2069,12 @@ def _validate_delivery_dispatch(delivery):
     if delivery.delivery_type == "intra_city_public_transport" and delivery.route_type != "intra_city":
         raise ValueError("Public transport is only for another location within the handler's city.")
     if delivery.delivery_type == "courier":
-        if not delivery.logistics_company_id:
-            raise ValueError("Select a logistics company before courier dispatch.")
+        if not delivery.logistics_company_id or not delivery.logistics_company or not delivery.logistics_company.is_active:
+            raise ValueError("Select an active logistics company before courier dispatch.")
         if not str(delivery.courier_tracking_number or "").strip():
             raise ValueError("Enter the courier tracking number before dispatch.")
+        if delivery.courier_estimated_charge is None or delivery.courier_chargeable_weight_kg is None:
+            raise ValueError("Calculate and save the courier's weight/dimension charge before dispatch.")
 
 
 @api_bp.route("/v1/deliveries/<int:delivery_id>/status", methods=("POST",))
@@ -2110,8 +2112,10 @@ def mobile_delivery_status(delivery_id):
         if status == Delivery.STATUS_OUT_FOR_DELIVERY:
             _validate_delivery_dispatch(d)
         _validate_delivery_completion(status, d.recipient_name, d.proof_reference)
-        d.status = status
         now = datetime.utcnow()
+        if status == Delivery.STATUS_OUT_FOR_DELIVERY and d.route_duration_minutes:
+            d.expected_delivery_at = now + timedelta(minutes=d.route_duration_minutes)
+        d.status = status
         if status == Delivery.STATUS_OUT_FOR_DELIVERY and not d.shipped_at:
             d.shipped_at = now
         if status == Delivery.STATUS_DELIVERED:
