@@ -2043,6 +2043,29 @@ def _validate_delivery_completion(status, recipient_name, proof_reference):
             raise ValueError("Proof of delivery reference is required to confirm delivery.")
 
 
+def _validate_delivery_dispatch(delivery):
+    """Do not allow dispatch until the parcel and customer hand-off are documented."""
+    if not delivery.package_weight_kg or delivery.package_weight_kg <= 0:
+        raise ValueError("Enter the parcel's actual packed weight before dispatch.")
+    if not str(delivery.package_dimensions or "").strip():
+        raise ValueError("Enter the parcel dimensions before dispatch.")
+    if not delivery.opened_photo_data or not delivery.sealed_photo_data or not delivery.collage_photo_data:
+        raise ValueError("Upload both the opened and sealed parcel photographs before dispatch.")
+    if not delivery.customer_contact_phone or not delivery.customer_phone_confirmed:
+        raise ValueError("The handler must confirm the customer's delivery phone number before dispatch.")
+    if delivery.delivery_type not in {"interstate_transport", "intra_city_public_transport", "courier"}:
+        raise ValueError("Choose a delivery method before dispatch.")
+    if delivery.delivery_type == "interstate_transport" and delivery.route_type != "interstate":
+        raise ValueError("Interstate transport requires an interstate destination.")
+    if delivery.delivery_type == "intra_city_public_transport" and delivery.route_type != "intra_city":
+        raise ValueError("Public transport is only for another location within the handler's city.")
+    if delivery.delivery_type == "courier":
+        if not delivery.logistics_company_id:
+            raise ValueError("Select a logistics company before courier dispatch.")
+        if not str(delivery.courier_tracking_number or "").strip():
+            raise ValueError("Enter the courier tracking number before dispatch.")
+
+
 @api_bp.route("/v1/deliveries/<int:delivery_id>/status", methods=("POST",))
 @require_api_token
 def mobile_delivery_status(delivery_id):
@@ -2069,6 +2092,8 @@ def mobile_delivery_status(delivery_id):
                 setattr(d, field, value or None)
 
         note = str(data.get("history_note") or "").strip() or None
+        if status == Delivery.STATUS_OUT_FOR_DELIVERY:
+            _validate_delivery_dispatch(d)
         _validate_delivery_completion(status, d.recipient_name, d.proof_reference)
         d.status = status
         now = datetime.utcnow()
@@ -2122,6 +2147,12 @@ def mobile_prepare_label(delivery_id):
         d=Delivery.query.options(selectinload(Delivery.sales), selectinload(Delivery.status_events).joinedload(DeliveryStatusEvent.changed_by)).get_or_404(delivery_id);weight=Decimal(str(data.get("package_weight_kg") or "0"));dims=str(data.get("package_dimensions") or "").strip()
         if weight<=0 or not dims:raise ValueError("Package weight and dimensions are required.")
         d.package_weight_kg=weight;d.package_dimensions=dims;d.remarks=str(data.get("remarks") or "").strip() or None
+        for field in ("package_length_cm", "package_width_cm", "package_height_cm"):
+            if data.get(field) not in (None, ""):
+                parsed = Decimal(str(data[field]))
+                if parsed <= 0:
+                    raise ValueError("Each parcel dimension must be greater than zero.")
+                setattr(d, field, parsed)
         record_audit("delivery.label_update", target_type="delivery", target_id=d.id,
                      details={"source": "api"}, user=g.api_user)
         return _mobile_finish(op,"prepare_label",200,_delivery_json(d))
