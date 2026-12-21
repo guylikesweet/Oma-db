@@ -621,6 +621,8 @@ def _delivery_json(d):
         "logistics_company_id": d.logistics_company_id,
         "logistics_company_name": d.logistics_company.name if d.logistics_company else None,
         "courier_tracking_number": d.courier_tracking_number,
+        "courier_estimated_charge": float(d.courier_estimated_charge) if d.courier_estimated_charge is not None else None,
+        "courier_chargeable_weight_kg": float(d.courier_chargeable_weight_kg) if d.courier_chargeable_weight_kg is not None else None,
         "customer_contact_phone": d.customer_contact_phone,
         "customer_phone_confirmed": bool(d.customer_phone_confirmed),
         "customer_phone_confirmed_at": d.customer_phone_confirmed_at.isoformat() if d.customer_phone_confirmed_at else None,
@@ -2429,9 +2431,35 @@ def mobile_delivery_preparation(delivery_id):
             if not tracking:
                 raise ValueError("Courier tracking number is required.")
             delivery.courier_tracking_number = tracking[:160]
+            actual_weight = Decimal(str(delivery.package_weight_kg or "0"))
+            length_cm = Decimal(str(delivery.package_length_cm or "0"))
+            width_cm = Decimal(str(delivery.package_width_cm or "0"))
+            height_cm = Decimal(str(delivery.package_height_cm or "0"))
+            if actual_weight <= 0 or min(length_cm, width_cm, height_cm) <= 0:
+                raise ValueError("Save the actual parcel weight and all three dimensions before choosing a courier.")
+            quotes = []
+            for tariff in company.rates:
+                if tariff.route_type not in {route_type, "both"}:
+                    continue
+                volumetric = (length_cm * width_cm * height_cm) / Decimal(tariff.volumetric_divisor)
+                chargeable = max(actual_weight, volumetric)
+                if chargeable < Decimal(tariff.min_weight_kg or 0):
+                    continue
+                if tariff.max_weight_kg is not None and chargeable > Decimal(tariff.max_weight_kg):
+                    continue
+                quotes.append((tariff, chargeable))
+            if not quotes:
+                raise ValueError("This logistics company has no configured rate for this route and parcel's chargeable weight.")
+            tariff, chargeable = sorted(quotes, key=lambda item: Decimal(item[0].min_weight_kg or 0), reverse=True)[0]
+            delivery.courier_chargeable_weight_kg = chargeable.quantize(Decimal("0.001"))
+            delivery.courier_estimated_charge = (
+                Decimal(tariff.base_fee or 0) + chargeable * Decimal(tariff.price_per_kg or 0)
+            ).quantize(Decimal("0.01"))
         else:
             delivery.logistics_company_id = None
             delivery.courier_tracking_number = None
+            delivery.courier_estimated_charge = None
+            delivery.courier_chargeable_weight_kg = None
         phone = str(data.get("customer_contact_phone") or "").strip()
         if not phone:
             phone = str(delivery.sales[0].customer_phone or "").strip() if delivery.sales else ""
