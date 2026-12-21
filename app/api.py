@@ -2512,6 +2512,8 @@ def mobile_delivery_photo(delivery_id, kind):
 def mobile_delivery_notification(delivery_id):
     from urllib.parse import quote
     delivery = Delivery.query.options(selectinload(Delivery.sales)).get_or_404(delivery_id)
+    if delivery.status != Delivery.STATUS_OUT_FOR_DELIVERY:
+        return jsonify({"error": "The customer dispatch notification is available after the parcel has been marked out for delivery."}), 409
     if not delivery.customer_phone_confirmed or not delivery.customer_contact_phone:
         return jsonify({"error": "Confirm the customer's delivery phone number before preparing the notification."}), 400
     if not delivery.opened_photo_data or not delivery.sealed_photo_data or not delivery.collage_photo_data:
