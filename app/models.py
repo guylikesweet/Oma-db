@@ -204,6 +204,50 @@ class ShipmentBatch(db.Model):
         return f"<ShipmentBatch {self.name}: {self.status}>"
 
 
+
+# ---------------------------------------------------------------------------
+# LOGISTICS COMPANIES — configurable last-mile courier providers and tariffs.
+# Rates use chargeable weight = max(actual kg, volumetric kg).
+# ---------------------------------------------------------------------------
+class LogisticsCompany(db.Model):
+    __tablename__ = "logistics_companies"
+
+    id = db.Column(db.Integer, primary_key=True)
+    name = db.Column(db.String(160), nullable=False, unique=True)
+    contact_phone = db.Column(db.String(50))
+    website = db.Column(db.String(255))
+    tracking_url_template = db.Column(db.String(500))
+    is_active = db.Column(db.Boolean, nullable=False, default=True, server_default="true")
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+    rates = db.relationship(
+        "LogisticsCompanyRate", backref="company", lazy="selectin",
+        cascade="all, delete-orphan", order_by="LogisticsCompanyRate.route_type",
+    )
+    deliveries = db.relationship("Delivery", backref="logistics_company", lazy=True)
+
+
+class LogisticsCompanyRate(db.Model):
+    __tablename__ = "logistics_company_rates"
+    __table_args__ = (
+        db.CheckConstraint("route_type IN ('interstate', 'intra_city', 'both')", name="ck_logistics_rate_route"),
+        db.CheckConstraint("min_weight_kg >= 0", name="ck_logistics_rate_min_weight"),
+        db.CheckConstraint("max_weight_kg IS NULL OR max_weight_kg > min_weight_kg", name="ck_logistics_rate_weight_range"),
+        db.CheckConstraint("price_per_kg >= 0 AND base_fee >= 0 AND volumetric_divisor > 0", name="ck_logistics_rate_prices"),
+    )
+
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey("logistics_companies.id", ondelete="CASCADE"), nullable=False, index=True)
+    route_type = db.Column(db.String(20), nullable=False, default="both", server_default="both")
+    min_weight_kg = db.Column(db.Numeric(10, 3), nullable=False, default=0, server_default="0")
+    max_weight_kg = db.Column(db.Numeric(10, 3))
+    base_fee = db.Column(db.Numeric(12, 2), nullable=False, default=0, server_default="0")
+    price_per_kg = db.Column(db.Numeric(12, 2), nullable=False, default=0, server_default="0")
+    volumetric_divisor = db.Column(db.Numeric(10, 2), nullable=False, default=5000, server_default="5000")
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+
+
 # ---------------------------------------------------------------------------
 # DELIVERIES — Stage 7. Created once a sale's batch is "Payment Settled -
 # Ready for Delivery". One Delivery can cover multiple sales when consolidated
@@ -243,10 +287,34 @@ class Delivery(db.Model):
     proof_reference = db.Column(db.String(255))
     failure_reason = db.Column(db.String(500))
 
-    # Captured fresh per label (not pulled from product records).
+    # Captured fresh for the actual packed parcel, not copied from catalogue estimates.
     package_weight_kg = db.Column(db.Numeric(10, 3))
     package_dimensions = db.Column(db.String(100))
+    package_length_cm = db.Column(db.Numeric(10, 2))
+    package_width_cm = db.Column(db.Numeric(10, 2))
+    package_height_cm = db.Column(db.Numeric(10, 2))
     remarks = db.Column(db.Text)
+
+    # Milestone 4: delivery route, provider, customer contact confirmation and ETA.
+    delivery_type = db.Column(db.String(40))
+    route_type = db.Column(db.String(20))
+    logistics_company_id = db.Column(db.Integer, db.ForeignKey("logistics_companies.id", ondelete="SET NULL"), nullable=True, index=True)
+    courier_tracking_number = db.Column(db.String(160))
+    customer_contact_phone = db.Column(db.String(50))
+    customer_phone_confirmed = db.Column(db.Boolean, nullable=False, default=False, server_default="false")
+    customer_phone_confirmed_at = db.Column(db.DateTime)
+    handler_origin = db.Column(db.String(255))
+    route_distance_km = db.Column(db.Numeric(10, 2))
+    route_duration_minutes = db.Column(db.Integer)
+    expected_delivery_at = db.Column(db.DateTime)
+
+    # Original opened/sealed photos are retained; collage is generated server-side.
+    opened_photo_data = db.Column(db.LargeBinary)
+    opened_photo_mimetype = db.Column(db.String(50))
+    sealed_photo_data = db.Column(db.LargeBinary)
+    sealed_photo_mimetype = db.Column(db.String(50))
+    collage_photo_data = db.Column(db.LargeBinary)
+    collage_photo_mimetype = db.Column(db.String(50))
 
     sales = db.relationship("Sale", backref="delivery", lazy=True)
     status_events = db.relationship(
