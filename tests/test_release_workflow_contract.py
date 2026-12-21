@@ -12,4 +12,5 @@ def test_signed_android_release_workflow_is_manual_main_only_and_verified():
     assert "if: github.ref == 'refs/heads/main'" in workflow
     assert "ref: main" in workflow
     assert "flutter build apk --release" in workflow
-    assert "apksigner verify --verbose" in workflow
+    assert "-name apksigner" in workflow
+    assert '"$APKSIGNER" verify --verbose "$APK"' in workflow
