@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 
 import '../../data/api_client.dart';
@@ -217,14 +218,16 @@ class _WebsiteFeaturesPageState extends State<WebsiteFeaturesPage> {
             () => open(ReportsPage(api: widget.api)),
           ),
 
-          _sectionLabel(Icons.calculate_outlined, 'Offline business tools',
-              'Calculations that work without signing in or connecting to the server'),
-          _tile(
-            Icons.scale_outlined,
-            'Shipping cost calculator',
-            'Calculate RMB exchange rate, supplier cost, air freight, box weight, repacking and courier costs offline',
-            () => open(const ShippingCostCalculatorPage()),
-          ),
+          if (!kIsWeb) ...[
+            _sectionLabel(Icons.calculate_outlined, 'Offline business tools',
+                'Calculations that work without signing in or connecting to the server'),
+            _tile(
+              Icons.scale_outlined,
+              'Shipping cost calculator',
+              'Calculate RMB exchange rate, supplier cost, air freight, box weight, repacking and courier costs offline',
+              () => open(const ShippingCostCalculatorPage()),
+            ),
+          ],
 
           _sectionLabel(Icons.download_for_offline_outlined, 'Downloads & resources',
               'Manage offline AI and other optional resources'),
