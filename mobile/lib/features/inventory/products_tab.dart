@@ -3,12 +3,21 @@ import 'package:flutter/material.dart';
 
 import '../../brand_loader.dart';
 import '../../core/network_errors.dart';
+import '../../core/brand_theme.dart';
 import '../../data/api_client.dart';
 import '../../data/local_database.dart';
 import '../../data/sync_repository.dart';
 import '../../product_photo.dart';
 import 'barcode_scanner_page.dart';
 import 'product_dialog.dart';
+
+String _money(dynamic value) {
+  final number = value is num ? value : num.tryParse('$value') ?? 0;
+  return number.toStringAsFixed(2).replaceAllMapped(
+    RegExp(r'(?<=\\d)(?=(\\d{3})+(?!\\d))'),
+    (_) => ',',
+  );
+}
 
 class ProductsPage extends StatefulWidget {
   const ProductsPage({
