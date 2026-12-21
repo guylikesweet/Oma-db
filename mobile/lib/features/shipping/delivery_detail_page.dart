@@ -475,15 +475,15 @@ class _DeliveryDetailPageState
                             const Text('Mark out for delivery'),
                       ),
                       FilledButton(
-                        onPressed: status == 'Delivered'
-                            ? null
-                            : () => setStatus('Delivered'),
+                        onPressed: status == 'Out for Delivery'
+                            ? () => setStatus('Delivered')
+                            : null,
                         child: const Text('Mark delivered'),
                       ),
                       OutlinedButton(
-                        onPressed: status == 'Returned'
-                            ? null
-                            : () => setStatus('Returned'),
+                        onPressed: status == 'Out for Delivery'
+                            ? () => setStatus('Returned')
+                            : null,
                         child: const Text('Mark returned'),
                       ),
                     ],
@@ -494,9 +494,9 @@ class _DeliveryDetailPageState
                     runSpacing: 8,
                     children: [
                       FilledButton.icon(
-                        onPressed: openPreparation,
+                        onPressed: status == 'Pending' ? openPreparation : null,
                         icon: const Icon(Icons.inventory_2_outlined),
-                        label: const Text('Parcel preparation'),
+                        label: Text(status == 'Pending' ? 'Parcel preparation' : 'Preparation locked'),
                       ),
                       if (status == 'Out for Delivery')
                         FilledButton.tonalIcon(
@@ -505,7 +505,7 @@ class _DeliveryDetailPageState
                           label: const Text('WhatsApp customer'),
                         ),
                       FilledButton.tonalIcon(
-                        onPressed: enterPackageDetails,
+                        onPressed: status == 'Pending' ? enterPackageDetails : null,
                         icon: const Icon(Icons.scale),
                         label: Text(
                           _hasPackageDetails
