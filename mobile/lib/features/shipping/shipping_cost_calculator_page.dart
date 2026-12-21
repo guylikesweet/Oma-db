@@ -96,6 +96,7 @@ class _ShippingCostCalculatorPageState extends State<ShippingCostCalculatorPage>
   Widget _field(TextEditingController c,String label,{String? prefix,String? suffix,TextInputType? keyboard}) => TextField(
     controller:c,keyboardType:keyboard??const TextInputType.numberWithOptions(decimal:true),
     onChanged:(_){setState((){
+      if(c==_naira||c==_yuanPaid){_rate=null;_clearOrderResult();}
       if(c==_orderYuan||c==_units)_clearOrderResult();
       if(c==_bill||c==_shipmentKg||c==_cartonKg||c==_parcelCount||c==_parcelKg||c==_parcelUnits){
         _freightRate=null;_cartonShare=null;_chargeableKg=null;_parcelCost=null;_unitFreight=null;
