@@ -3926,6 +3926,8 @@ def mobile_delete_sale(sale_id):
                             reason=f"Deleted sale #{sale.id}",
                         )
                     )
+        from app.services.profit_allocations import reverse_sale_allocation
+        reverse_sale_allocation(sale, "deleted")
         record_audit(
             "sale.delete",
             target_type="sale",
