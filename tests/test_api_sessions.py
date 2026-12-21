@@ -130,3 +130,65 @@ def test_inactive_session_is_revoked_at_six_hour_idle_boundary():
     with app.app_context():
         row = db.session.get(ApiSession, session_id)
         assert row.revoked_at is not None
+
+
+
+def test_session_listing_is_scoped_to_the_authenticated_user():
+    app, client = _client()
+    first = _login(client, "owner-device", "Owner device")
+
+    with app.app_context():
+        other = User(
+            username="another-user",
+            password_hash=generate_password_hash("another-correct-password"),
+            role="staff",
+            is_active=True,
+        )
+        db.session.add(other)
+        db.session.commit()
+        other_id = other.id
+
+    _login_other = client.post(
+        "/api/v1/auth/login",
+        json={
+            "username": "another-user",
+            "password": "another-correct-password",
+            "device_id": "staff-device",
+            "device_name": "Staff device",
+        },
+    )
+    assert _login_other.status_code == 200
+
+    listed = client.get(
+        "/api/v1/auth/sessions",
+        headers={"Authorization": f"Bearer {first['token']}"},
+    )
+    assert listed.status_code == 200
+    assert len(listed.get_json()) == 1
+    assert listed.get_json()[0]["device_id"] == "owner-device"
+
+    with app.app_context():
+        assert ApiSession.query.filter_by(user_id=other_id).count() == 1
+
+
+def test_logout_revokes_only_the_current_device_session():
+    app, client = _client()
+    first = _login(client, "android-primary", "Owner Android")
+    second = _login(client, "android-backup", "Backup Android")
+
+    response = client.post(
+        "/api/v1/auth/logout",
+        headers={"Authorization": f"Bearer {first['token']}"},
+    )
+    assert response.status_code == 200
+
+    first_identity = client.get(
+        "/api/v1/auth/me",
+        headers={"Authorization": f"Bearer {first['token']}"},
+    )
+    second_identity = client.get(
+        "/api/v1/auth/me",
+        headers={"Authorization": f"Bearer {second['token']}"},
+    )
+    assert first_identity.status_code == 401
+    assert second_identity.status_code == 200
