@@ -64,7 +64,7 @@ class SyncRepository {
     final pending = await db.query(
       'sync_queue',
       columns: ['local_id'],
-      where: "status IN ('pending', 'retry', 'failed')",
+      where: "status IN ('pending', 'retry', 'failed', 'auth_required')",
       limit: 1,
     );
     if (pending.isNotEmpty) {
