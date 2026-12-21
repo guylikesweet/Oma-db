@@ -83,8 +83,9 @@ ShipmentCostResult calculateShipmentCosts({
   required List<ShipmentParcelInput> parcels,
   double? carrierBilledWeightKg,
 }) {
-  if (nairaDebited <= 0 || totalRmbPaid <= 0) {
-    throw ArgumentError('Enter a positive Naira debit and total RMB payment.');
+  if (nairaDebited < 0 || totalRmbPaid < 0 ||
+      ((nairaDebited == 0) != (totalRmbPaid == 0))) {
+    throw ArgumentError('Enter both transaction amounts, or leave both blank when calculating non-supplier costs.');
   }
   if (shippingBillNaira < 0 || outerBoxWeightKg < 0) {
     throw ArgumentError('Shipping bill and box weight cannot be negative.');
@@ -95,7 +96,7 @@ ShipmentCostResult calculateShipmentCosts({
   for (final parcel in parcels) {
     if (parcel.name.trim().isEmpty ||
         parcel.unitPriceRmb < 0 ||
-        parcel.productWeightKg <= 0 ||
+        parcel.productWeightKg < 0 ||
         parcel.quantity <= 0 ||
         parcel.repackingCostNaira < 0 ||
         parcel.courierCostNaira < 0) {
@@ -108,16 +109,23 @@ ShipmentCostResult calculateShipmentCosts({
   );
   final calculatedBilledWeight = productWeight + outerBoxWeightKg;
   final billedWeight = carrierBilledWeightKg ?? calculatedBilledWeight;
-  if (billedWeight <= 0 || billedWeight + 0.000001 < calculatedBilledWeight) {
+  if ((shippingBillNaira > 0 && billedWeight <= 0) ||
+      (carrierBilledWeightKg != null && carrierBilledWeightKg <= 0) ||
+      billedWeight + 0.000001 < calculatedBilledWeight) {
     throw ArgumentError(
       'Carrier billed weight cannot be less than the entered product and outer-box weight.',
     );
   }
 
-  final transactionRate = nairaDebited / totalRmbPaid;
-  final shippingRate = shippingBillNaira / billedWeight;
+  final transactionRate = totalRmbPaid == 0 ? 0 : nairaDebited / totalRmbPaid;
+  if (transactionRate == 0 && parcels.any((parcel) => parcel.unitPriceRmb > 0)) {
+    throw ArgumentError('Enter the transaction exchange amounts to calculate supplier costs.');
+  }
+  final shippingRate = billedWeight == 0 ? 0 : shippingBillNaira / billedWeight;
   final boxShare = outerBoxWeightKg / parcels.length;
-  final chargeableWeightScale = billedWeight / calculatedBilledWeight;
+  final chargeableWeightScale = calculatedBilledWeight == 0
+      ? 0
+      : billedWeight / calculatedBilledWeight;
 
   var supplierTotal = 0.0;
   var shippingTotal = 0.0;
