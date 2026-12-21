@@ -191,20 +191,34 @@ def reverse_sale_allocation(sale, reason):
         db.session.delete(row)
         return True
 
+    unsent = set(BUCKETS) - sent
+    if unsent:
+        # Remove only the buckets that have not actually been transferred from
+        # this still-open part of the historical period.
+        db.session.add(ProfitAllocationAdjustment(
+            period_id=row.period_id,
+            source_key=f"sale-reversal-unsent:{row.id}",
+            sale_order_id=row.sale_order_id,
+            customer_name=row.sale_customer_name,
+            reason=reason,
+            eligible_profit=ZERO,
+            owner_salary=-_money(row.owner_salary) if "owner_salary" in unsent else ZERO,
+            business_growth=-_money(row.business_growth) if "business_growth" in unsent else ZERO,
+            tax_emergency=-_money(row.tax_emergency) if "tax_emergency" in unsent else ZERO,
+        ))
     adjustment_values = {
         "owner_salary": -_money(row.owner_salary) if "owner_salary" in sent else ZERO,
         "business_growth": -_money(row.business_growth) if "business_growth" in sent else ZERO,
         "tax_emergency": -_money(row.tax_emergency) if "tax_emergency" in sent else ZERO,
     }
-    all_buckets_sent = len(sent) == len(BUCKETS)
     target = _next_open_period(row.period)
     db.session.add(ProfitAllocationAdjustment(
         period_id=target.id,
-        source_key=f"sale-reversal:{row.id}",
+        source_key=f"sale-reversal-sent:{row.id}",
         sale_order_id=row.sale_order_id,
         customer_name=row.sale_customer_name,
         reason=reason,
-        eligible_profit=-_money(row.eligible_profit) if all_buckets_sent else ZERO,
+        eligible_profit=-_money(row.eligible_profit) if len(sent) == len(BUCKETS) else ZERO,
         **adjustment_values,
     ))
     return True
