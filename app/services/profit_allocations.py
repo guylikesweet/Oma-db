@@ -113,10 +113,15 @@ def _allocation_json(row):
 
 
 def _bucket_total(period, bucket):
-    return (
-        sum((Decimal(str(getattr(row, bucket))) for row in period.allocations), ZERO)
-        + sum((Decimal(str(getattr(row, bucket))) for row in period.adjustments), ZERO)
-    )
+    # Query persisted rows directly: relationship collections can remain cached
+    # after a sale allocation is deleted during this same reconciliation pass.
+    allocation_total = db.session.query(
+        db.func.coalesce(db.func.sum(getattr(ProfitAllocation, bucket)), 0)
+    ).filter(ProfitAllocation.period_id == period.id).scalar()
+    adjustment_total = db.session.query(
+        db.func.coalesce(db.func.sum(getattr(ProfitAllocationAdjustment, bucket)), 0)
+    ).filter(ProfitAllocationAdjustment.period_id == period.id).scalar()
+    return _money(allocation_total) + _money(adjustment_total)
 
 
 def period_summary(period):
