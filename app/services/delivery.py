@@ -267,10 +267,16 @@ def update_delivery_status(delivery_id, new_status, user_id=None, note=None):
                 raise DeliveryValidationError("Select an active logistics company before courier dispatch.")
             if not delivery.courier_tracking_number or delivery.courier_estimated_charge is None:
                 raise DeliveryValidationError("Save the courier tracking number and weight/dimension quote before dispatch.")
-    elif new_status == Delivery.STATUS_DELIVERED and old_status != Delivery.STATUS_OUT_FOR_DELIVERY:
-        raise DeliveryValidationError("A parcel must be out for delivery before it can be marked delivered.")
-    elif new_status == Delivery.STATUS_RETURNED and old_status != Delivery.STATUS_OUT_FOR_DELIVERY:
-        raise DeliveryValidationError("Only a dispatched parcel can be marked returned.")
+    elif new_status == Delivery.STATUS_DELIVERED:
+        if old_status != Delivery.STATUS_OUT_FOR_DELIVERY:
+            raise DeliveryValidationError("A parcel must be out for delivery before it can be marked delivered.")
+        if not str(delivery.recipient_name or "").strip() or not str(delivery.proof_reference or "").strip():
+            raise DeliveryValidationError("Recipient name and proof-of-delivery reference are required.")
+    elif new_status == Delivery.STATUS_RETURNED:
+        if old_status != Delivery.STATUS_OUT_FOR_DELIVERY:
+            raise DeliveryValidationError("Only a dispatched parcel can be marked returned.")
+        if not str(note or "").strip():
+            raise DeliveryValidationError("Enter a reason for the failed delivery or return.")
 
     delivery.status = new_status
     now = datetime.utcnow()
