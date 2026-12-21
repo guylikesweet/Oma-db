@@ -178,7 +178,7 @@ def _next_open_period(after_period):
 
 
 def reverse_sale_allocation(sale, reason):
-    """Remove an unpaid allocation or offset only buckets that were actually transferred."""
+    """Remove unpaid shares and reverse only the exact amounts previously transferred."""
     row = ProfitAllocation.query.filter_by(sale_id=sale.id).with_for_update().first()
     if row is None or row.reversed_at:
         return False
@@ -186,31 +186,34 @@ def reverse_sale_allocation(sale, reason):
     row.sale_customer_name = row.sale_customer_name or sale.customer_name
     row.reversal_reason = reason
     row.reversed_at = datetime.utcnow()
-    sent = {item.bucket for item in row.period.disbursements}
-    if not sent:
+
+    paid = {}
+    unpaid = {}
+    for bucket in BUCKETS:
+        original = _money(getattr(row, bucket))
+        transferred = _money(getattr(row, bucket + "_disbursed_amount") or 0)
+        transferred = min(max(transferred, ZERO), original)
+        paid[bucket] = transferred
+        unpaid[bucket] = original - transferred
+
+    if not any(paid.values()):
+        # Nothing from this sale ever left the business accounts.
         db.session.delete(row)
         return True
 
-    unsent = set(BUCKETS) - sent
-    if unsent:
-        # Remove only the buckets that have not actually been transferred from
-        # this still-open part of the historical period.
+    if any(unpaid.values()):
         db.session.add(ProfitAllocationAdjustment(
             period_id=row.period_id,
             source_key=f"sale-reversal-unsent:{row.id}",
             sale_order_id=row.sale_order_id,
             customer_name=row.sale_customer_name,
             reason=reason,
-            eligible_profit=-sum((_money(getattr(row, bucket)) for bucket in unsent), ZERO),
-            owner_salary=-_money(row.owner_salary) if "owner_salary" in unsent else ZERO,
-            business_growth=-_money(row.business_growth) if "business_growth" in unsent else ZERO,
-            tax_emergency=-_money(row.tax_emergency) if "tax_emergency" in unsent else ZERO,
+            eligible_profit=-sum(unpaid.values(), ZERO),
+            owner_salary=-unpaid["owner_salary"],
+            business_growth=-unpaid["business_growth"],
+            tax_emergency=-unpaid["tax_emergency"],
         ))
-    adjustment_values = {
-        "owner_salary": -_money(row.owner_salary) if "owner_salary" in sent else ZERO,
-        "business_growth": -_money(row.business_growth) if "business_growth" in sent else ZERO,
-        "tax_emergency": -_money(row.tax_emergency) if "tax_emergency" in sent else ZERO,
-    }
+
     target = _next_open_period(row.period)
     db.session.add(ProfitAllocationAdjustment(
         period_id=target.id,
@@ -218,8 +221,10 @@ def reverse_sale_allocation(sale, reason):
         sale_order_id=row.sale_order_id,
         customer_name=row.sale_customer_name,
         reason=reason,
-        eligible_profit=-sum((_money(getattr(row, bucket)) for bucket in sent), ZERO),
-        **adjustment_values,
+        eligible_profit=-sum(paid.values(), ZERO),
+        owner_salary=-paid["owner_salary"],
+        business_growth=-paid["business_growth"],
+        tax_emergency=-paid["tax_emergency"],
     ))
     return True
 
@@ -371,9 +376,28 @@ def record_period_disbursement(period_key, bucket, details, user):
         disbursed_by_user_id=user.id,
     )
     period.disbursements.append(transfer)
+
+    # Attribute the net transfer to individual sales. Reversal debt is applied
+    # oldest-first so a later return reverses only the amount that was truly paid.
+    offset = -sum((
+        _money(getattr(item, bucket))
+        for item in period.adjustments
+        if not item.source_key.startswith("sale-reversal-unsent:")
+    ), ZERO)
+    offset = max(ZERO, offset)
     field = bucket + "_dispensed_at"
-    for allocation in period.allocations:
-        if not allocation.reversed_at:
+    amount_field = bucket + "_disbursed_amount"
+    allocations = sorted(
+        (row for row in period.allocations if not row.reversed_at),
+        key=lambda row: (row.completed_at, row.id),
+    )
+    for allocation in allocations:
+        original = _money(getattr(allocation, bucket))
+        applied_offset = min(original, offset)
+        transferred_share = original - applied_offset
+        offset -= applied_offset
+        setattr(allocation, amount_field, transferred_share)
+        if transferred_share > ZERO:
             setattr(allocation, field, now)
     count = len(period.disbursements)
     period.status = "dispensed" if count == len(BUCKETS) else "partially_dispensed"
