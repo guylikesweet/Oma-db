@@ -191,6 +191,7 @@ def test_period_generation_is_idempotent_and_disbursement_is_one_time():
         late_sale.order_status = "Cancelled"
         following = prepare_period("2027-02")
         db.session.commit()
+        assert period_summary(following)["totals"]["eligible_profit"] == -200.0
         assert period_summary(following)["totals"]["owner_salary"] == -50.0
         assert period_summary(following)["totals"]["business_growth"] == -30.0
         assert period_summary(following)["totals"]["tax_emergency"] == -20.0
