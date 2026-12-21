@@ -128,6 +128,60 @@ void main() {
       expect(result.grandTotalNaira, 2000);
     });
 
+    test('allocates the complete carton and freight bill across 54 units', () {
+      final result = calculateShipmentCosts(
+        nairaDebited: 540000,
+        totalRmbPaid: 30000,
+        shippingBillNaira: 10000,
+        outerBoxWeightKg: 1,
+        parcels: const [
+          ShipmentParcelInput(name: 'A', unitPriceRmb: 10, productWeightKg: 1, quantity: 20),
+          ShipmentParcelInput(name: 'B', unitPriceRmb: 20, productWeightKg: 0.5, quantity: 10),
+          ShipmentParcelInput(name: 'C', unitPriceRmb: 30, productWeightKg: 0.3, quantity: 3),
+          ShipmentParcelInput(name: 'D', unitPriceRmb: 40, productWeightKg: 0.2, quantity: 1),
+          ShipmentParcelInput(name: 'E', unitPriceRmb: 5, productWeightKg: 2, quantity: 20),
+        ],
+      );
+
+      expect(result.parcels.fold<int>(0, (sum, parcel) => sum + parcel.quantity), 54);
+      expect(result.totalBilledWeightKg, 5);
+      expect(result.totalPackagingWeightKg, 1);
+      expect(result.parcels.every((parcel) => parcel.packagingWeightShareKg == 0.2), isTrue);
+      expect(result.totalShippingNaira, closeTo(10000, 0.001));
+      expect(
+        result.parcels.fold<double>(0, (sum, parcel) => sum + parcel.totalNaira),
+        closeTo(result.grandTotalNaira, 0.001),
+      );
+    });
+
+    test('rejects non-finite costs and carrier weights', () {
+      expect(
+        () => calculateShipmentCosts(
+          nairaDebited: double.nan,
+          totalRmbPaid: 100,
+          shippingBillNaira: 0,
+          outerBoxWeightKg: 0,
+          parcels: const [
+            ShipmentParcelInput(name: 'Parcel', unitPriceRmb: 1, productWeightKg: 1, quantity: 1),
+          ],
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => calculateShipmentCosts(
+          nairaDebited: 100,
+          totalRmbPaid: 10,
+          shippingBillNaira: 100,
+          outerBoxWeightKg: 0,
+          carrierBilledWeightKg: double.infinity,
+          parcels: const [
+            ShipmentParcelInput(name: 'Parcel', unitPriceRmb: 1, productWeightKg: 1, quantity: 1),
+          ],
+        ),
+        throwsArgumentError,
+      );
+    });
+
     test('rejects invalid quantities and empty parcels', () {
       expect(
         () => calculateShipmentCosts(

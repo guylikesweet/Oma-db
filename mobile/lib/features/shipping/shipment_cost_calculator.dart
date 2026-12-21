@@ -83,6 +83,23 @@ ShipmentCostResult calculateShipmentCosts({
   required List<ShipmentParcelInput> parcels,
   double? carrierBilledWeightKg,
 }) {
+  final numericInputs = <double>[
+    nairaDebited,
+    totalRmbPaid,
+    shippingBillNaira,
+    outerBoxWeightKg,
+    if (carrierBilledWeightKg != null) carrierBilledWeightKg,
+    for (final parcel in parcels) ...[
+      parcel.unitPriceRmb,
+      parcel.productWeightKg,
+      parcel.repackingCostNaira,
+      parcel.courierCostNaira,
+    ],
+  ];
+  if (numericInputs.any((value) => !value.isFinite)) {
+    throw ArgumentError('All prices, costs and weights must be finite numbers.');
+  }
+
   if (nairaDebited < 0 || totalRmbPaid < 0 ||
       ((nairaDebited == 0) != (totalRmbPaid == 0))) {
     throw ArgumentError('Enter both transaction amounts, or leave both blank when calculating non-supplier costs.');
