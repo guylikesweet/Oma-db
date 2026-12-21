@@ -538,7 +538,11 @@ class ProfitAllocation(db.Model):
 
     id = db.Column(db.Integer, primary_key=True)
     period_id = db.Column(db.Integer, db.ForeignKey("profit_allocation_periods.id", ondelete="RESTRICT"), nullable=False, index=True)
-    sale_id = db.Column(db.Integer, db.ForeignKey("sales.id", ondelete="RESTRICT"), nullable=False)
+    sale_id = db.Column(db.Integer, db.ForeignKey("sales.id", ondelete="SET NULL"), nullable=True)
+    sale_order_id = db.Column(db.String(20), nullable=True)
+    sale_customer_name = db.Column(db.String(255), nullable=True)
+    reversed_at = db.Column(db.DateTime, nullable=True)
+    reversal_reason = db.Column(db.String(40), nullable=True)
     completed_at = db.Column(db.DateTime, nullable=False)
     eligible_profit = db.Column(db.Numeric(12, 2), nullable=False)
     owner_salary = db.Column(db.Numeric(12, 2), nullable=False)
