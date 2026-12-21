@@ -2477,12 +2477,17 @@ def mobile_delivery_preparation(delivery_id):
             delivery.courier_estimated_charge = None
             delivery.courier_chargeable_weight_kg = None
         phone = str(data.get("customer_contact_phone") or "").strip()
+        current_sale_phone = str(delivery.sales[0].customer_phone or "").strip() if delivery.sales else ""
+        observed_sale_phone = str(data.get("sale_phone_at_confirmation") or "").strip()
+        current_digits = "".join(ch for ch in current_sale_phone if ch.isdigit())[-10:]
+        observed_digits = "".join(ch for ch in observed_sale_phone if ch.isdigit())[-10:]
+        if current_digits and current_digits != observed_digits:
+            raise ValueError("The sale's phone number changed while this parcel was being prepared. Refresh and confirm the latest number.")
         if not phone:
-            phone = str(delivery.sales[0].customer_phone or "").strip() if delivery.sales else ""
+            phone = current_sale_phone
         if not phone:
             raise ValueError("A customer delivery phone number is required.")
         confirmed = bool(data.get("customer_phone_confirmed"))
-        current_sale_phone = str(delivery.sales[0].customer_phone or "").strip() if delivery.sales else ""
         if confirmed and not bool(
             delivery.customer_phone_confirmed
             and delivery.customer_contact_phone == phone
