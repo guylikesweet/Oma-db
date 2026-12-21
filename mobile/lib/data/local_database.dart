@@ -84,10 +84,35 @@ class LocalDatabase {
           'has been preserved; do not clear app storage or reinstall the app.',
         );
       }
+      Map<String, int>? legacyCounts;
+      if (legacyExists) {
+        // A previous launch may have promoted the encrypted copy but stopped
+        // before deleting plaintext. Recount that source and compare it with
+        // the encrypted copy before removing the only recovery copy.
+        final legacy = await sqlcipher.openDatabase(
+          legacyPath,
+          version: 12,
+          onCreate: _create,
+          onUpgrade: _upgrade,
+        );
+        try {
+          legacyCounts = await _tableCounts(legacy);
+        } finally {
+          await legacy.close();
+        }
+      }
+
+      // Verify cipher availability, SQLite integrity, schema version and
+      // row counts before treating this file as the authoritative database.
+      await _verifyEncryptedDatabase(
+        encryptedPath,
+        key,
+        expectedCounts: legacyCounts,
+      );
       final database = await _openEncrypted(encryptedPath, key);
       if (legacyExists) {
-        // A prior migration may have completed the encrypted rename but been
-        // interrupted before deleting the old plaintext database.
+        // Only remove plaintext after the encrypted database has passed every
+        // integrity and data-preservation check above.
         await database_files.deleteDatabaseFiles(legacyPath);
       }
       if (temporaryExists) {
