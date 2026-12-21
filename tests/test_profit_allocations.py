@@ -176,6 +176,9 @@ def test_period_generation_is_idempotent_and_disbursement_is_one_time():
         db.session.commit()
         assert period_summary(period)["status"] == "dispensed"
         assert all(value == "dispensed" for value in period_summary(period)["allocations"][0]["bucket_status"].values())
+        assert Decimal(str(period.allocations[0].owner_salary_disbursed_amount)) == Decimal("100.00")
+        assert Decimal(str(period.allocations[0].business_growth_disbursed_amount)) == Decimal("60.00")
+        assert Decimal(str(period.allocations[0].tax_emergency_disbursed_amount)) == Decimal("40.00")
         # A later return preserves the original transfer history and reverses
         # only money already transferred into the next open period.
         assert reverse_sale_allocation(sale, "returned") is True
@@ -196,24 +199,52 @@ def test_period_generation_is_idempotent_and_disbursement_is_one_time():
         assert period_summary(following)["totals"]["business_growth"] == -60.0
         assert period_summary(following)["totals"]["tax_emergency"] == -40.0
 
-        # A deleted sale with no disbursement is removed from the allocation
-        # ledger before the sale row itself is deleted.
+        # A later month can offset a prior reversal deficit. Per-sale payout
+        # attribution ensures a later cancellation reverses the full share,
+        # including any prior debt that this sale had temporarily offset.
+        offset_sale = Sale(
+            sale_date=date(2027, 3, 5), customer_name="Offset customer",
+            order_status="Delivered", sale_type="stock",
+            subtotal_amount=Decimal("2000"), total_amount=Decimal("2000"),
+            profit=Decimal("1000"), payment_status="Paid",
+        )
         deletable_sale = Sale(
-            sale_date=date(2027, 3, 5), customer_name="Deleted customer",
+            sale_date=date(2027, 3, 6), customer_name="Deleted customer",
             order_status="Delivered", sale_type="stock",
             subtotal_amount=Decimal("200"), total_amount=Decimal("200"),
             profit=Decimal("80"), payment_status="Paid",
         )
-        db.session.add(deletable_sale)
+        db.session.add_all([offset_sale, deletable_sale])
         db.session.commit()
         march = prepare_period("2027-03")
         db.session.commit()
-        assert ProfitAllocation.query.filter_by(sale_id=deletable_sale.id).first() is not None
+        record_period_disbursement("2027-03", "owner_salary", {
+            "account": "Owner account", "reference": "TRF-MARCH-OWNER", "amount": 440,
+        }, admin)
+        db.session.commit()
+        offset_row = ProfitAllocation.query.filter_by(sale_id=offset_sale.id).first()
+        deleted_row = ProfitAllocation.query.filter_by(sale_id=deletable_sale.id).first()
+        assert Decimal(str(offset_row.owner_salary_disbursed_amount)) == Decimal("400.00")
+        assert Decimal(str(deleted_row.owner_salary_disbursed_amount)) == Decimal("40.00")
+
+        assert reverse_sale_allocation(offset_sale, "cancelled") is True
+        offset_sale.order_status = "Cancelled"
         assert reverse_sale_allocation(deletable_sale, "deleted") is True
         db.session.delete(deletable_sale)
         db.session.commit()
-        assert ProfitAllocation.query.filter_by(sale_id=deletable_sale.id).first() is None
+        historical_deleted = ProfitAllocation.query.filter(
+            ProfitAllocation.sale_id.is_(None),
+            ProfitAllocation.reversal_reason == "deleted",
+        ).first()
+        assert historical_deleted is not None
+        assert historical_deleted.reversed_at is not None
 
+        april = prepare_period("2027-04")
+        db.session.commit()
+        april_summary = period_summary(april)
+        assert april_summary["totals"]["owner_salary"] == -540.0
+        assert april_summary["totals"]["business_growth"] == -60.0
+        assert april_summary["totals"]["tax_emergency"] == -40.0
 
 
         with pytest.raises(ProfitAllocationError, match="already been dispensed"):
