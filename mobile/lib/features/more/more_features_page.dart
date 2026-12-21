@@ -15,6 +15,7 @@ import '../reports/reports_pages.dart';
 import '../admin/admin_pages.dart';
 import '../shipping/shipping_pages.dart';
 import '../shipping/shipping_rates_page.dart';
+import '../shipping/logistics_companies_page.dart';
 
 class WebsiteFeaturesPage extends StatefulWidget {
   const WebsiteFeaturesPage({
@@ -192,6 +193,12 @@ class _WebsiteFeaturesPageState extends State<WebsiteFeaturesPage> {
             'Deliveries',
             'Manage ready orders, delivery status and parcel labels',
             () => open(DeliveriesPage(api: widget.api, repo: widget.repo)),
+          ),
+          _tile(
+            Icons.local_shipping_rounded,
+            'Logistics companies',
+            'Manage courier providers, tracking links and weight/dimension rate cards',
+            () => open(LogisticsCompaniesPage(api: widget.api, isAdmin: isAdmin)),
           ),
           _tile(
             Icons.price_change,
