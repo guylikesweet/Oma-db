@@ -6,6 +6,7 @@ import '../../data/api_client.dart';
 import '../../data/app_session.dart';
 import '../../login_background.dart';
 import '../shell/app_shell.dart';
+import '../shipping/shipping_cost_calculator_page.dart';
 
 class LoginPage extends StatefulWidget {
   const LoginPage({super.key, required this.api});
@@ -309,6 +310,27 @@ class _LoginPageState extends State<LoginPage> {
                             style: TextStyle(fontSize: 9, letterSpacing: 1.3,
                               fontWeight: FontWeight.w900,
                               color: scheme.onSurfaceVariant))),
+                          const SizedBox(height: 13),
+                          OutlinedButton.icon(
+                            style: OutlinedButton.styleFrom(
+                              minimumSize: const Size.fromHeight(48),
+                              side: BorderSide(color: scheme.primary.withValues(alpha: .45)),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(14)),
+                            ),
+                            onPressed: () => Navigator.of(context).push(
+                              MaterialPageRoute(
+                                builder: (_) => const ShippingCostCalculatorPage(),
+                              ),
+                            ),
+                            icon: const Icon(Icons.calculate_outlined),
+                            label: const Text('Offline shipping cost calculator'),
+                          ),
+                          const SizedBox(height: 8),
+                          Text('Available anytime — no account, internet or server required.',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(fontSize: 10,
+                              color: scheme.onSurfaceVariant)),
                         ]),
                       ),
                     ]),
