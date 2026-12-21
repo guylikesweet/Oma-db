@@ -20,6 +20,8 @@ def valid_delivery(**overrides):
         "customer_phone_confirmed": True,
         "delivery_type": "interstate_transport",
         "route_type": "interstate",
+        "route_duration_minutes": 60,
+        "expected_delivery_at": None,
         "logistics_company_id": None,
         "courier_tracking_number": None,
         "sales": [SimpleNamespace(customer_phone="08012345678")],
