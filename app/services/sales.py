@@ -386,6 +386,10 @@ def update_sale_status(sale_id, new_status):
                     product_id=product.id, change_qty=item.qty, reason=f"Sale #{sale.id} Cancelled"
                 ))
 
+    if new_status == "Cancelled" and sale.order_status != "Cancelled":
+        from app.services.profit_allocations import reverse_sale_allocation
+        reverse_sale_allocation(sale, "cancelled")
+
     old_status = sale.order_status
     sale.order_status = new_status
     record_audit(
@@ -409,6 +413,10 @@ def update_sale_payment_status(sale_id, new_payment_status):
         raise SaleValidationError("Sale not found.")
     if new_payment_status not in VALID_PAYMENT_STATUSES:
         raise SaleValidationError(f"Invalid payment status '{new_payment_status}'.")
+    if new_payment_status == "Refunded" and sale.payment_status != "Refunded":
+        from app.services.profit_allocations import reverse_sale_allocation
+        reverse_sale_allocation(sale, "refunded")
+
     old_status = sale.payment_status
     sale.payment_status = new_payment_status
     record_audit(
