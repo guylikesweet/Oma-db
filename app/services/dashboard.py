@@ -59,6 +59,9 @@ def get_kpis():
     for key in STAGES:
         journey_counts[key] = 0
 
+    # The dashboard needs aggregate stage counts, not a retained copy of the
+    # entire sales ledger. Stream rows in batches while keeping relationship
+    # loading batched and the existing stage calculation unchanged.
     journey_sales = (
         Sale.query
         .options(
@@ -67,7 +70,7 @@ def get_kpis():
             selectinload(Sale.delivery),
         )
         .filter(Sale.order_status != "Cancelled")
-        .all()
+        .yield_per(250)
     )
     for sale in journey_sales:
         try:

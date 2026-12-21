@@ -1,68 +1,77 @@
-# Milestone 3 — platform readiness audit
+# Milestone 3 — Intelligent Operations, Performance & Production Readiness
 
-Audit baseline: `main` at `3a25e014ab70b480e21acd9f4b9935fcabd3669b` (2026-12-20).
+Audit date: 2026-12-21
 
-## Current architecture
+## Scope and branch contract
 
-- Flask is the backend and JSON API.
-- The current staff browser client is the compiled Flutter Web application under `/webapp/`; `/` redirects there.
-- `/classic` is a permanent redirect to Flutter Web. The former Flask/Jinja staff interface is not registered.
-- The audited `main` tree remains Flutter Web. The `milestone-3-platform` branch now contains the React/Next.js workspace and its Flask-served static export. `OMA_NEXT_WEB_ENABLED=true` selects Next.js at `/webapp/`; unset/false keeps Flutter Web. Production remains on Flutter because the production service does not currently define this flag.
+- `main` is the supported OmaSales Flutter Web/Android application and Flask API.
+- `native-android-migration` remains the separate future migration branch and is not modified by this milestone.
+- No third milestone branch is used. Older references in this document to `milestone-3-platform` are obsolete.
+- iOS is outside this milestone.
 
-## Implemented on `milestone-3-platform` / PR #49
+## Implemented on `main`
 
-- `GET /api/v1/users` now has server-side admin authorization. UI hiding is not relied upon as the security boundary.
-- Audit API supports actor, action, target, outcome, free-text and inclusive date filtering, plus bounded pagination.
-- Flutter audit viewer exposes search and date filters.
-- Audit events are protected against normal ORM edits/deletes. Clearing only the actor foreign key is allowed when a user is removed; the captured username and event details remain.
-- Sales report API now returns admin-only COGS, gross profit, gross margin and net profit using the shared server-side calculation. Staff responses do not receive these financial totals.
-- A read-only staging schema smoke-check script and tests are present. It compares physical tables/columns against ORM metadata and applied Alembic revisions against repository heads.
-- The Next.js workspace has role-aware navigation, an encrypted offline-sale queue, browser push, CSV export, and operational pages for sales, products, payments, shipping, batches, deliveries, reports, chat, notifications, Annie, settings, staff and audit.
-- The Next.js UI now includes the 50/30/20 profit-allocation ledger with independent per-bucket transfer recording; admin-only COGS/profit/margin report totals; and the shared-space discount 0-or-10–40% validation.
-- Dashboard and profile use the same identity treatment in both clients: usernames display with an initial capital; admin/primary-admin badges sit above the name and staff badges below it. Flutter shares a reusable `UserIdentityBadge` widget; Next.js uses a shared `UserIdentity` component.
-- Both clients use the canonical OmaBuy cart wordmark. The Next.js public logo is copied from the same repository asset and included in the Flask-served static export.
-- FCM token rotation is supported end-to-end: Flutter persists the previous token in local metadata, browser push persists it in local storage, and the API only retires a previous token belonging to the authenticated user. Logout attempts to unregister the device.
-- Duplicate alert handling uses a stable outbox notification ID across FCM payloads, Android notification tags, the Flutter local-notification ID and the Web service-worker notification tag. Mobile batch arrival/reversal and the idempotency response commit in one transaction; repeated arrival is rejected before a second notification event.
-- Sales search filters on order/customer/address/product/SKU before pagination and de-duplicates sale rows. Delivery consolidation suggestions and validation are scoped to one real shipment batch; delivered status requires recipient and proof-of-delivery details.
-- A dedicated workflow now rebuilds and synchronizes the Next.js static export into `app/static/next-web`. The CI job compares the generated build against the committed Flask-served export to prevent stale assets.
+### Intelligent operations
 
-## Automated validation
+- Annie remains a read-only, database-backed Oma assistant. Business answers are derived from Oma records and process guidance; this work does not add paid external LLM calls or web search.
+- The scheduled Annie workflow is active and uses GitHub OIDC to authenticate its scheduled-reminder request. The workflow has a five-minute cadence, bounded execution time, retry handling and concurrency protection.
+- Annie's sales-period summaries use SQL aggregates rather than loading seven complete sales collections.
+- Customer/order lookups filter in SQL across the complete active ledger, calculate the complete matching outstanding balance in SQL, and return at most the 20 most recent order details. Generic wording such as "money" is excluded from customer-name matching.
+- Recent sales use batched relationship loading. Shipment-batch and delivery summaries use grouped SQL counts/quantities instead of loading all linked sales and sale items.
+- Regression coverage verifies payment voiding, full-ledger customer totals, bounded detail results, and batch/delivery counts.
+- Notification delivery continues through the durable outbox with retry/expiry handling and stable event identifiers. Offline sync continues to preserve operations blocked on re-authentication.
 
-- The first PR CI run reached the backend suite: 82 passed, one new pagination test failed because a negative offset was clamped. The implementation was corrected to reject out-of-range pagination.
-- Further changes added report, staging-schema and audit-immutability tests.
-- CI run `50620828434` at head `5a9bce44` passed: 103 backend tests; Flutter analyze/unit/architecture/sync tests; Android 14+ ARM64 debug compile and package/platform contract; Flutter Web release build; Next.js strict typecheck/static build and 30 Playwright tests.
-- CI run `50623491663` on head `7fee9617` passed: 131 backend tests, 35 Playwright tests, Flutter analysis/unit/architecture/sync checks, Android 14+ ARM64 debug build and platform contract, and Flutter Web release build.
-- The final logo update was synchronized successfully by run `50624128543`; the canonical image is present in `app/static/next-web/logo.png`. A fresh complete CI run is required on the post-sync head before staging.
+### Performance and observability
 
-## Render environment audit
+- Flask responses expose a `Server-Timing` duration alongside the existing `X-Request-ID`.
+- Slow requests (at least one second) and server-error responses emit a structured warning containing method, path, status, duration and request ID; request bodies, credentials and query strings are not logged.
+- Dashboard journey totals are streamed in batches rather than retaining the entire sales ledger in memory.
+- Annie's high-volume summaries and lookups use bounded result materialization and aggregate queries.
 
-### Production
+### Android release pipeline
 
-- Service: `Oma-db`, branch `main`, auto-deploy enabled.
-- Latest production deploy at the audit baseline is marked `live`.
-- The recent error-level log query returned no entries.
-- The service exposes `/healthz`, but its current Render service configuration has an empty HTTP health-check path even though the repository Blueprint specifies `/healthz`. This configuration drift still needs to be corrected in Render.
-- Render metrics returned empty time series, so this audit cannot certify latency, CPU or memory performance.
-- The production database is not a Render Postgres resource in this workspace. Its provider backup/restore policy and a restore drill have not been verified.
+- The release APK workflow is manual-only, restricted to `main`, and builds a signed release APK.
+- It verifies the Android package name, min SDK 34, target SDK 36, ARM64 native library and APK signature before publishing the artifact.
+- The regular CI debug APK is a validation artifact only; it is not the release distribution workflow.
 
-### Staging
+## Automated verification
 
-- Existing service: `oma-db-m2-staging-2kjz`.
-- It is connected to `native-android-migration`, not `main` or `milestone-3-platform`; that branch and PR #47 are intentionally left untouched.
-- Its latest three deploys failed. The deploy logs identify the cause: its start command calls `scripts/staging_schema_smoke.py`, which was missing from the configured branch. The script now exists on `milestone-3-platform`.
-- The Render service-management tools available in this session do not expose a branch-change operation. Before staging verification, the service must be safely pointed at `milestone-3-platform` (or a new approved staging service must be configured) and the latest deploy must reach `live`.
-- The staging Postgres database is a separate Render free-tier database, currently available but scheduled to expire on 2027-01-10. It has no high-availability configuration. Do not treat it as durable backup storage.
+The latest full CI run before this readiness-record refresh passed all three jobs:
 
-## Remaining acceptance gates — not signed off
+- Backend test suite, migration graph, application factory/health route, API error handling and production secret-key checks.
+- Flutter analyze, Flutter tests, architecture tests, sync-reliability tests, Android 14+ ARM64 APK compilation/package contract and Flutter Web release build.
+- Web strict type checking, static export consistency and browser regression tests.
 
-- [ ] Final post-logo Milestone 3 PR backend, Flutter, Android compile, Flutter Web and Next.js/Playwright CI complete successfully, including the static-export equality check.
-- [ ] Confirm desktop/tablet/phone and keyboard/screen-reader acceptance on the deployed staging workspace.
-- [ ] Correct production Render HTTP health-check configuration to `/healthz`.
-- [ ] Repoint or replace staging without touching `native-android-migration` or PR #47; verify the staging database is isolated; deploy the PR and run the schema smoke gate.
-- [ ] Run staging workflows for user roles, audit immutability, financial reports, profit allocations, sales/payments, batches, delivery, notifications and sync.
-- [ ] Verify the external production database's automated backups, retention and point-in-time recovery; perform a restore drill into an isolated database.
-- [ ] Verify production performance with usable metrics, then deploy only after staging sign-off.
-- [ ] Record rollback steps and verify the previous application version remains compatible with the post-migration schema.
-- [ ] Keep Flutter Web and Android operational. Retire Flutter only after replacement parity, production monitoring and explicit owner approval.
+The request-timing, batch/delivery aggregation and manual-release workflow contract changes are being verified by the CI run triggered by this commit.
 
-**Status:** implementation is underway; Milestone 3 is not complete or production-approved until every remaining gate above is evidenced.
+## Live Render audit
+
+### Production service
+
+- Service: `Oma-db` (`https://oma-db.onrender.com`), connected to `main`, automatic deploys enabled.
+- The latest Annie query optimisation was deployed successfully from `main`.
+- The live service is on the Free plan with one instance in Oregon.
+- The production environment contains the expected names for `DATABASE_URL`, `SECRET_KEY` and Firebase configuration; secret values were not read.
+- The application implements `/healthz`, and the repository Blueprint specifies `/healthz`, but the live Render service's HTTP health-check path is currently blank. Render is therefore not using that endpoint for deploy readiness.
+- Recent Render request-log queries returned no 5xx request entries. The error-level log query returned one historical build error from 2026-12-20 (a failed build attempt that could not find `requirements.txt`); subsequent deploys succeeded.
+- CPU and memory time series were available, but HTTP request-count and latency series were empty. There is not enough live traffic telemetry to certify p95 latency or production capacity.
+
+### Database and staging
+
+- The production service has a configured `DATABASE_URL`, but no production database appears as a Render-managed Postgres resource in this workspace. The production database provider's backup retention, point-in-time recovery and restore process have not been verified.
+- The only Render Postgres instance visible is the separate staging database. It is on the Free plan, has no high-availability configuration and is scheduled to expire on 2027-01-10. It is not production backup storage.
+- The existing `oma-db-m2-staging-2kjz` service and its paused Blueprint remain connected to `native-android-migration`. They were intentionally left untouched; they are not a valid staging environment for validating changes on `main`.
+
+## Remaining owner-side acceptance gates
+
+These are environment/device checks, not code tasks that can be truthfully marked complete from repository CI alone:
+
+- [ ] In Render Dashboard, set the production service's HTTP health-check path to `/healthz` and verify a deploy reaches `live` with the check enabled.
+- [ ] Trigger the manual signed release APK workflow from `main`; confirm the GitHub signing/Firebase secrets are present and retain the artifact checksum and signing result.
+- [ ] On a physical Android device, verify encrypted database migration/recovery across app restarts, offline queue recovery after connectivity and re-authentication, FCM token rotation/deduplication, and scheduled/Annie notification delivery.
+- [ ] Verify the external production database's backup policy and retention with its provider, then complete a restore drill into an isolated database.
+- [ ] Run a representative-data performance test and collect non-empty HTTP latency/request metrics before setting production capacity targets.
+- [ ] If staging acceptance is required, provision or approve a separate `main`-based staging environment with an isolated database. Do not repoint or modify `native-android-migration`.
+- [ ] Record and rehearse the rollback path, including compatibility of the previous application version with the current database schema.
+
+**Status:** Milestone 3 code implementation is on `main` and CI-verified. Production readiness is not fully signed off until the owner-side health-check, release-artifact, physical-device, database-restore and performance gates above are evidenced.

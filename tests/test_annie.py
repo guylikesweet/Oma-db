@@ -225,7 +225,7 @@ def test_annie_aggregates_sales_and_bounds_customer_detail_results():
     from decimal import Decimal
 
     from app import create_app, db
-    from app.models import Product, Sale, SaleItem, SalePayment, User
+    from app.models import Delivery, Product, Sale, SaleItem, SalePayment, ShipmentBatch, User
     from app.services.annie import build_business_context
 
     class AnnieContextTestConfig:
@@ -249,7 +249,13 @@ def test_annie_aggregates_sales_and_bounds_customer_detail_results():
                 is_primary_admin=True,
             )
             product = Product(name="Blue Dress", sku="ANNIE-BLUE-001", stock=50)
-            db.session.add_all([admin, product])
+            batch = ShipmentBatch(
+                name="Annie Test Batch",
+                transport_mode=ShipmentBatch.MODE_SEA,
+                status=ShipmentBatch.STATUS_IN_TRANSIT,
+            )
+            delivery = Delivery(method="Courier", status=Delivery.STATUS_PENDING)
+            db.session.add_all([admin, product, batch, delivery])
             db.session.flush()
 
             now = datetime.utcnow()
@@ -261,6 +267,8 @@ def test_annie_aggregates_sales_and_bounds_customer_detail_results():
                     sale_type="preorder",
                     subtotal_amount=Decimal("100.00"),
                     profit=Decimal("10.00"),
+                    batch_id=batch.id if index == 0 else None,
+                    delivery_id=delivery.id if index == 0 else None,
                     created_at=now - timedelta(minutes=index),
                 )
                 db.session.add(sale)
@@ -292,6 +300,9 @@ def test_annie_aggregates_sales_and_bounds_customer_detail_results():
             assert context["sales_last_7_days"]["product_value_ngn"] == 2500.0
             assert context["sales_last_7_days"]["verified_product_payments_ngn"] == 960.0
             assert context["admin_only_financial_summary"]["profit_last_7_days_ngn"] == 250.0
+            assert context["shipment_batches"][0]["orders"] == 1
+            assert context["shipment_batches"][0]["pieces"] == 2
+            assert context["recent_deliveries"][0]["sales_count"] == 1
         finally:
             db.session.info.pop("_recording_sync_changes", None)
             db.session.remove()

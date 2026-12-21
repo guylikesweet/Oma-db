@@ -374,34 +374,67 @@ def build_business_context(user, question):
     top_outstanding_orders.sort(key=lambda row: row["product_balance_ngn"], reverse=True)
 
     batches = (
-        ShipmentBatch.query.options(
-            selectinload(ShipmentBatch.sales).selectinload(Sale.items),
-        )
+        ShipmentBatch.query
         .order_by(desc(ShipmentBatch.created_at))
         .limit(20)
         .all()
     )
+    batch_ids = [batch.id for batch in batches]
+    batch_stats = {}
+    if batch_ids:
+        batch_stat_rows = (
+            db.session.query(
+                Sale.batch_id,
+                db.func.count(db.func.distinct(Sale.id)).label("orders"),
+                db.func.coalesce(db.func.sum(SaleItem.qty), 0).label("pieces"),
+            )
+            .outerjoin(SaleItem, SaleItem.sale_id == Sale.id)
+            .filter(
+                Sale.batch_id.in_(batch_ids),
+                Sale.sale_type != "stock",
+                Sale.order_status != "Cancelled",
+            )
+            .group_by(Sale.batch_id)
+            .all()
+        )
+        batch_stats = {
+            row.batch_id: (int(row.orders or 0), int(row.pieces or 0))
+            for row in batch_stat_rows
+        }
+
     batch_rows = []
     for batch in batches:
-        sales = [s for s in batch.sales if not s.is_stock_sale and s.order_status != "Cancelled"]
-        pieces = sum(int(item.qty or 0) for sale in sales for item in sale.items)
+        orders, pieces = batch_stats.get(batch.id, (0, 0))
         batch_rows.append({
             "name": batch.name, "status": batch.status,
             "transport_mode": batch.transport_mode,
             "created_at": batch.created_at.isoformat() if batch.created_at else None,
             "age_days": max(0, (now - batch.created_at).days) if batch.created_at else None,
-            "orders": len(sales), "pieces": pieces,
+            "orders": orders, "pieces": pieces,
         })
 
     low_stock = Product.query.filter(Product.stock <= 5).order_by(
         Product.stock.asc(), Product.name.asc()
     ).limit(15).all()
     deliveries = (
-        Delivery.query.options(selectinload(Delivery.sales))
+        Delivery.query
         .order_by(desc(Delivery.created_at))
         .limit(15)
         .all()
     )
+    delivery_ids = [delivery.id for delivery in deliveries]
+    delivery_counts = {}
+    if delivery_ids:
+        delivery_count_rows = (
+            db.session.query(Sale.delivery_id, db.func.count(Sale.id))
+            .filter(Sale.delivery_id.in_(delivery_ids))
+            .group_by(Sale.delivery_id)
+            .all()
+        )
+        delivery_counts = {
+            delivery_id: int(count or 0)
+            for delivery_id, count in delivery_count_rows
+        }
 
     question_lower = (question or "").casefold()
     customer_lookup_requested = bool(re.search(
@@ -590,7 +623,7 @@ def build_business_context(user, question):
         "low_stock_products": [{"name": p.name, "stock_pieces": int(p.stock or 0)} for p in low_stock],
         "recent_deliveries": [{
             "id": d.id, "status": d.status, "method": d.method,
-            "sales_count": len(d.sales),
+            "sales_count": delivery_counts.get(d.id, 0),
         } for d in deliveries],
         "matching_customer_orders": matching_sales,
         "matching_customer_total_ngn": matching_customer_total,

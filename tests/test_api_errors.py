@@ -33,6 +33,9 @@ def test_unknown_api_route_returns_json_request_id():
     payload = response.get_json()
     assert payload["error"] == "Not found."
     assert payload["request_id"]
+    timing = response.headers.get("Server-Timing", "")
+    assert timing.startswith("app;dur=")
+    assert float(timing.partition("=")[2]) >= 0
 
 
 def test_api_wrong_method_returns_json_request_id():

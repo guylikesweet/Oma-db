@@ -89,7 +89,7 @@ Firebase Cloud Messaging is used for push delivery. Notification intent is writt
 
 ## Cloud Android build (phone/Chromebook friendly)
 
-The legacy Flask/Jinja staff website is no longer registered or served. Staff use Flutter Web/Android through the shared `/api/v1/*` backend.\n\nThe repository includes `.github/workflows/build-oma-apk.yml`. It builds the Flutter Android APK/AAB in GitHub Actions, so Android Studio/Flutter do not need to be installed locally. The workflow is manual (`workflow_dispatch`) and performs backend/migration/API compatibility checks before analyzing and building.
+The legacy Flask/Jinja staff website is no longer registered or served. Staff use Flutter Web/Android through the shared `/api/v1/*` backend.\n\nThe repository includes `.github/workflows/build-oma-apk.yml`. It builds a signed Flutter Android release APK in GitHub Actions, so Android Studio/Flutter do not need to be installed locally. The release workflow is manual-only (`workflow_dispatch`), restricted to `main`, and verifies the APK signature and Android package contract. Normal CI separately compiles a non-distributed debug APK for validation.
 
 ## Update 1.2 scope
 

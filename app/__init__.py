@@ -35,10 +35,25 @@ def create_app(config_object="config.Config"):
         """Give every request a short correlation ID for logs and support diagnostics."""
         incoming = (request.headers.get("X-Request-ID") or "").strip()
         g.request_id = incoming[:128] if incoming else uuid.uuid4().hex
+        g.request_started_at = time.perf_counter()
 
     @app.after_request
     def expose_request_id(response):
         response.headers["X-Request-ID"] = getattr(g, "request_id", "")
+        request_started_at = getattr(g, "request_started_at", None)
+        if request_started_at is not None:
+            duration_ms = max(0.0, (time.perf_counter() - request_started_at) * 1000)
+            response.headers.setdefault("Server-Timing", f"app;dur={duration_ms:.1f}")
+            if response.status_code >= 500 or duration_ms >= 1000:
+                current_app.logger.warning(
+                    "slow_or_failed_request method=%s path=%s status=%s "
+                    "duration_ms=%.1f request_id=%s",
+                    request.method,
+                    request.path,
+                    response.status_code,
+                    duration_ms,
+                    getattr(g, "request_id", "unknown"),
+                )
         response.headers.setdefault("X-Content-Type-Options", "nosniff")
         if request.is_secure or request.headers.get("X-Forwarded-Proto", "").split(",")[0].strip().lower() == "https":
             response.headers.setdefault(
