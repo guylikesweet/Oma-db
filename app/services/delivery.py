@@ -291,7 +291,9 @@ def update_delivery_status(delivery_id, new_status, user_id=None, note=None):
             sale.order_status = "Delivered"
     if new_status == Delivery.STATUS_RETURNED:
         delivery.returned_at = now
+        from app.services.profit_allocations import reverse_sale_allocation
         for sale in delivery.sales:
+            reverse_sale_allocation(sale, "returned")
             if sale.order_status == "Delivered":
                 sale.order_status = "Shipped"
     if old_status != new_status:
