@@ -240,6 +240,38 @@ def update_delivery_status(delivery_id, new_status, user_id=None, note=None):
         raise DeliveryValidationError(f"Invalid delivery status '{new_status}'.")
 
     old_status = delivery.status
+    if new_status == Delivery.STATUS_OUT_FOR_DELIVERY:
+        if old_status != Delivery.STATUS_PENDING:
+            raise DeliveryValidationError("Only a pending parcel can be dispatched.")
+        if not delivery.package_weight_kg or delivery.package_weight_kg <= 0 or not str(delivery.package_dimensions or "").strip():
+            raise DeliveryValidationError("Enter the actual packed weight and dimensions before dispatch.")
+        if not delivery.opened_photo_data or not delivery.sealed_photo_data or not delivery.collage_photo_data:
+            raise DeliveryValidationError("Upload both opened and sealed parcel photographs before dispatch.")
+        if not delivery.customer_contact_phone or not delivery.customer_phone_confirmed:
+            raise DeliveryValidationError("Confirm the customer's delivery phone number before dispatch.")
+        if delivery.sales:
+            latest_phone = "".join(ch for ch in str(delivery.sales[0].customer_phone or "") if ch.isdigit())[-10:]
+            confirmed_phone = "".join(ch for ch in str(delivery.customer_contact_phone or "") if ch.isdigit())[-10:]
+            if latest_phone and latest_phone != confirmed_phone:
+                raise DeliveryValidationError("The sale's contact number changed. Confirm the latest number again.")
+        if not delivery.expected_delivery_at and not delivery.route_duration_minutes:
+            raise DeliveryValidationError("Enter an estimated delivery time before dispatch.")
+        if delivery.delivery_type not in {"interstate_transport", "intra_city_public_transport", "courier"}:
+            raise DeliveryValidationError("Choose a delivery method before dispatch.")
+        if delivery.delivery_type == "interstate_transport" and delivery.route_type != "interstate":
+            raise DeliveryValidationError("Interstate transport requires an interstate destination.")
+        if delivery.delivery_type == "intra_city_public_transport" and delivery.route_type != "intra_city":
+            raise DeliveryValidationError("Public transport is only for another location within the handler's city.")
+        if delivery.delivery_type == "courier":
+            if not delivery.logistics_company_id or not delivery.logistics_company or not delivery.logistics_company.is_active:
+                raise DeliveryValidationError("Select an active logistics company before courier dispatch.")
+            if not delivery.courier_tracking_number or delivery.courier_estimated_charge is None:
+                raise DeliveryValidationError("Save the courier tracking number and weight/dimension quote before dispatch.")
+    elif new_status == Delivery.STATUS_DELIVERED and old_status != Delivery.STATUS_OUT_FOR_DELIVERY:
+        raise DeliveryValidationError("A parcel must be out for delivery before it can be marked delivered.")
+    elif new_status == Delivery.STATUS_RETURNED and old_status != Delivery.STATUS_OUT_FOR_DELIVERY:
+        raise DeliveryValidationError("Only a dispatched parcel can be marked returned.")
+
     delivery.status = new_status
     now = datetime.utcnow()
     if new_status == Delivery.STATUS_OUT_FOR_DELIVERY:
