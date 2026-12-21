@@ -380,7 +380,7 @@ class LocalDatabase {
     }
   }
 
-  Future<void> _create(Database database) async {
+  Future<void> _create(Database database, int version) async {
     await database.execute('''CREATE TABLE products (
       id INTEGER PRIMARY KEY, name TEXT NOT NULL, sku TEXT, cost TEXT,
       supplier_cost TEXT, inbound_shipping_cost TEXT, markup_percent TEXT, selling_price TEXT,
