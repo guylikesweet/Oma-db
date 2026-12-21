@@ -133,6 +133,8 @@ class _ProfitAllocationsPageState extends State<ProfitAllocationsPage> {
     final transferRaw = transfers[key];
     final transfer = transferRaw is Map ? Map<String, dynamic>.from(transferRaw) : null;
     final totals = Map<String, dynamic>.from(data?['totals'] as Map? ?? const {});
+    final rawAmount = totals[key];
+    final amount = rawAmount is num ? rawAmount.toDouble() : double.tryParse('$rawAmount') ?? 0;
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(14),
@@ -148,6 +150,9 @@ class _ProfitAllocationsPageState extends State<ProfitAllocationsPage> {
             Text('Reference: ${transfer['reference'] ?? ''}'),
             Text('Recorded: ${transfer['disbursed_at'] ?? ''}', style: const TextStyle(fontSize: 11)),
             if (transfer['disbursed_by'] != null) Text('By: ${transfer['disbursed_by']}'),
+          ] else if (amount <= 0) ...[
+            const SizedBox(height: 8),
+            const Text('No positive balance is available to transfer after reversals.'),
           ] else ...[
             const SizedBox(height: 9),
             TextField(controller: account[key], decoration: const InputDecoration(labelText: 'Destination account / recipient', border: OutlineInputBorder())),
@@ -170,6 +175,8 @@ class _ProfitAllocationsPageState extends State<ProfitAllocationsPage> {
     final totals = Map<String, dynamic>.from(data?['totals'] as Map? ?? const {});
     final isDispensed = data?['is_disbursed'] == true;
     final allocations = List<dynamic>.from(data?['allocations'] as List? ?? const []);
+    final adjustments = List<dynamic>.from(data?['adjustments'] as List? ?? const []);
+    final hasFinancialRows = allocations.isNotEmpty || adjustments.isNotEmpty;
     final status = data?['status'] == 'not_generated' ? 'Not generated' : (isDispensed ? 'Dispensed' : (data?['status'] == 'partially_dispensed' ? 'Partially dispensed' : 'Outstanding'));
     return Scaffold(
       appBar: AppBar(
@@ -218,18 +225,35 @@ class _ProfitAllocationsPageState extends State<ProfitAllocationsPage> {
                       const SizedBox(height: 12),
                       Text('Eligible sales', style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w900)),
                       if (allocations.isEmpty)
-                        const Card(child: Padding(padding: EdgeInsets.all(16), child: Text('No fully paid, profit-positive sales with finalized shipping were eligible for this period.')))
+                        const Card(child: Padding(padding: EdgeInsets.all(16), child: Text('No fully paid, profit-positive sales were eligible for this period.')))
                       else
                         ...allocations.map((raw) {
                           final row = Map<String, dynamic>.from(raw as Map);
                           return Card(child: ListTile(
                             leading: const CircleAvatar(child: Icon(Icons.receipt_long_rounded)),
                             title: Text('${row['order_id'] ?? 'Sale #${row['sale_id']}'}', style: const TextStyle(fontWeight: FontWeight.w800)),
-                            subtitle: Text('${row['customer_name'] ?? 'Customer'} • ${row['completed_at'] ?? ''}${row['carried_forward'] == true ? ' • Carried forward' : ''}'),
+                            subtitle: Text('${row['customer_name'] ?? 'Customer'} • ${row['completed_at'] ?? ''}${row['carried_forward'] == true ? ' • Carried forward' : ''}${row['reversed'] == true ? ' • Reversed: ${row['reversal_reason'] ?? 'ineligible'}' : ''}'),
                             trailing: Text(money(row['eligible_profit']), style: const TextStyle(fontWeight: FontWeight.w800)),
                           ));
                         }),
-                      if (allocations.isNotEmpty) ...[
+                      if (adjustments.isNotEmpty) ...[
+                        const SizedBox(height: 14),
+                        Text('Reversals and carry-forward adjustments', style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w900)),
+                        ...adjustments.map((raw) {
+                          final item = Map<String, dynamic>.from(raw as Map);
+                          return Card(child: ListTile(
+                            leading: const CircleAvatar(child: Icon(Icons.undo_rounded)),
+                            title: Text(item['order_id'] ?? item['customer_name'] ?? 'Reversal adjustment'),
+                            subtitle: Text('${item['reason'] ?? 'Adjustment'}'),
+                            trailing: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.end, children: [
+                              Text('Owner ${money(item['owner_salary'])}', style: const TextStyle(fontSize: 10)),
+                              Text('Growth ${money(item['business_growth'])}', style: const TextStyle(fontSize: 10)),
+                              Text('Tax ${money(item['tax_emergency'])}', style: const TextStyle(fontSize: 10)),
+                            ]),
+                          ));
+                        }),
+                      ],
+                      if (hasFinancialRows) ...[
                         const SizedBox(height: 16),
                         Text('Transfer status', style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w900)),
                         const Text('Record each account transfer independently. Any allocation not yet sent remains outstanding.', style: TextStyle(fontSize: 11)),
