@@ -14,7 +14,7 @@ import '../../new_sale_page.dart';
 import '../../widgets/user_identity_badge.dart';
 import '../../presentation/providers/app_providers.dart';
 import '../../presentation/controllers/dashboard_controller.dart';
-import '../reports/reports_pages.dart';
+import '../reports/reports_home_page.dart';
 import '../shipping/batches_page.dart';
 import '../shipping/deliveries_page.dart';
 import '../shipping/fulfilment_centre_page.dart';
