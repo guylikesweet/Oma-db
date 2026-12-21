@@ -2060,6 +2060,8 @@ def _validate_delivery_dispatch(delivery):
         confirmed_phone = "".join(ch for ch in str(delivery.customer_contact_phone or "") if ch.isdigit())[-10:]
         if latest_sale_phone and latest_sale_phone != confirmed_phone:
             raise ValueError("The sale's contact number has changed. Confirm and save the latest number again before dispatch.")
+    if not delivery.expected_delivery_at and not delivery.route_duration_minutes:
+        raise ValueError("Enter an estimated delivery time before dispatch.")
     if delivery.delivery_type not in {"interstate_transport", "intra_city_public_transport", "courier"}:
         raise ValueError("Choose a delivery method before dispatch.")
     if delivery.delivery_type == "interstate_transport" and delivery.route_type != "interstate":
@@ -2157,7 +2159,10 @@ def mobile_prepare_label(delivery_id):
     try:
         op,existing=_mobile_operation(data)
         if existing:return _mobile_replay(existing)
-        d=Delivery.query.options(selectinload(Delivery.sales), selectinload(Delivery.status_events).joinedload(DeliveryStatusEvent.changed_by)).get_or_404(delivery_id);weight=Decimal(str(data.get("package_weight_kg") or "0"));dims=str(data.get("package_dimensions") or "").strip()
+        d=Delivery.query.options(selectinload(Delivery.sales), selectinload(Delivery.status_events).joinedload(DeliveryStatusEvent.changed_by)).get_or_404(delivery_id)
+        if d.status != Delivery.STATUS_PENDING:
+            return jsonify({"error": "Parcel dimensions are locked after dispatch."}), 409
+        weight=Decimal(str(data.get("package_weight_kg") or "0"));dims=str(data.get("package_dimensions") or "").strip()
         if weight<=0 or not dims:raise ValueError("Package weight and dimensions are required.")
         d.package_weight_kg=weight;d.package_dimensions=dims;d.remarks=str(data.get("remarks") or "").strip() or None
         for field in ("package_length_cm", "package_width_cm", "package_height_cm"):
@@ -2481,6 +2486,8 @@ def mobile_delivery_preparation(delivery_id):
             "courier": "Courier",
         }[delivery_type]
         delivery.handler_origin = str(data.get("handler_origin") or "").strip() or None
+        if "delivery_address" in data:
+            delivery.delivery_address = str(data.get("delivery_address") or "").strip() or None
         delivery.route_distance_km = Decimal(str(data["route_distance_km"])) if data.get("route_distance_km") not in (None, "") else None
         delivery.route_duration_minutes = int(data["route_duration_minutes"]) if data.get("route_duration_minutes") not in (None, "") else None
         delivery.expected_delivery_at = datetime.fromisoformat(str(data["expected_delivery_at"])) if data.get("expected_delivery_at") else None
