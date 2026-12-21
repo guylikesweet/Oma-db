@@ -2427,6 +2427,7 @@ def mobile_delivery_preparation(delivery_id):
                 raise ValueError("Select an active logistics company for courier delivery.")
             delivery.logistics_company_id = company.id
             delivery.courier_name = company.name
+            delivery.courier_phone = company.contact_phone
             tracking = str(data.get("courier_tracking_number") or "").strip()
             if not tracking:
                 raise ValueError("Courier tracking number is required.")
