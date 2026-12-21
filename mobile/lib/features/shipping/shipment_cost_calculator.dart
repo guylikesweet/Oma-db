@@ -27,6 +27,7 @@ class ShipmentParcelCost {
     required this.repackingCostNaira,
     required this.courierCostNaira,
     required this.packagingWeightShareKg,
+    required this.chargeableWeightKg,
     required this.totalNaira,
   });
 
@@ -37,6 +38,7 @@ class ShipmentParcelCost {
   final double repackingCostNaira;
   final double courierCostNaira;
   final double packagingWeightShareKg;
+  final double chargeableWeightKg;
   final double totalNaira;
 
   double get perUnitTotalNaira => quantity > 0 ? totalNaira / quantity : 0;
@@ -70,7 +72,8 @@ class ShipmentCostResult {
 
 /// Calculates the transaction FX rate as Naira debited / total RMB paid.
 /// Outer-carton weight is shared equally across parcel lines, then each
-/// parcel's total allocated weight is charged at the carrier's NGN/kg rate.
+/// parcel's carton-inclusive weight is proportionally adjusted to the carrier's
+/// billed weight, ensuring all of the carrier bill is allocated across parcels.
 /// Per-parcel costs are divided by the number of units in that parcel.
 ShipmentCostResult calculateShipmentCosts({
   required double nairaDebited,
@@ -114,6 +117,7 @@ ShipmentCostResult calculateShipmentCosts({
   final transactionRate = nairaDebited / totalRmbPaid;
   final shippingRate = shippingBillNaira / billedWeight;
   final boxShare = outerBoxWeightKg / parcels.length;
+  final chargeableWeightScale = billedWeight / calculatedBilledWeight;
 
   var supplierTotal = 0.0;
   var shippingTotal = 0.0;
@@ -123,7 +127,8 @@ ShipmentCostResult calculateShipmentCosts({
   final results = parcels.map((parcel) {
     final supplier = parcel.unitPriceRmb * transactionRate * parcel.quantity;
     final allocatedWeight = parcel.productWeightKg + boxShare;
-    final shipping = allocatedWeight * shippingRate;
+    final chargeableWeight = allocatedWeight * chargeableWeightScale;
+    final shipping = chargeableWeight * shippingRate;
     final extras = parcel.repackingCostNaira + parcel.courierCostNaira;
     supplierTotal += supplier;
     shippingTotal += shipping;
@@ -137,6 +142,7 @@ ShipmentCostResult calculateShipmentCosts({
       repackingCostNaira: parcel.repackingCostNaira,
       courierCostNaira: parcel.courierCostNaira,
       packagingWeightShareKg: boxShare,
+      chargeableWeightKg: chargeableWeight,
       totalNaira: supplier + shipping + extras,
     );
   }).toList(growable: false);
