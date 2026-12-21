@@ -19,6 +19,14 @@ def upgrade():
     op.add_column("profit_allocations", sa.Column("sale_customer_name", sa.String(255), nullable=True))
     op.add_column("profit_allocations", sa.Column("reversed_at", sa.DateTime(), nullable=True))
     op.add_column("profit_allocations", sa.Column("reversal_reason", sa.String(40), nullable=True))
+    op.add_column("profit_allocations", sa.Column("owner_salary_disbursed_amount", sa.Numeric(12, 2), nullable=False, server_default="0"))
+    op.add_column("profit_allocations", sa.Column("business_growth_disbursed_amount", sa.Numeric(12, 2), nullable=False, server_default="0"))
+    op.add_column("profit_allocations", sa.Column("tax_emergency_disbursed_amount", sa.Numeric(12, 2), nullable=False, server_default="0"))
+    # Historical rows marked dispensed predate per-sale attribution. Their full
+    # recorded bucket shares were included in the old aggregate transfer.
+    op.execute("UPDATE profit_allocations SET owner_salary_disbursed_amount = owner_salary WHERE owner_salary_dispensed_at IS NOT NULL")
+    op.execute("UPDATE profit_allocations SET business_growth_disbursed_amount = business_growth WHERE business_growth_dispensed_at IS NOT NULL")
+    op.execute("UPDATE profit_allocations SET tax_emergency_disbursed_amount = tax_emergency WHERE tax_emergency_dispensed_at IS NOT NULL")
     op.create_table(
         "profit_allocation_adjustments",
         sa.Column("id", sa.Integer(), primary_key=True),
@@ -39,6 +47,9 @@ def upgrade():
 
 def downgrade():
     op.drop_table("profit_allocation_adjustments")
+    op.drop_column("profit_allocations", "tax_emergency_disbursed_amount")
+    op.drop_column("profit_allocations", "business_growth_disbursed_amount")
+    op.drop_column("profit_allocations", "owner_salary_disbursed_amount")
     op.drop_column("profit_allocations", "reversal_reason")
     op.drop_column("profit_allocations", "reversed_at")
     op.drop_column("profit_allocations", "sale_customer_name")
