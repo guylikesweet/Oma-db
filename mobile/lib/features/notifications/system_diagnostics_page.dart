@@ -137,21 +137,21 @@ class _SystemDiagnosticsPageState extends State<SystemDiagnosticsPage> {
                       Card(
                         child: ListTile(
                           leading: Icon(
-                            localDatabase.isEncryptedAtRest
+                            widget.localDatabase.isEncryptedAtRest
                                 ? Icons.lock_rounded
                                 : Icons.lock_open_rounded,
-                            color: localDatabase.isEncryptedAtRest
+                            color: widget.localDatabase.isEncryptedAtRest
                                 ? scheme.primary
                                 : scheme.error,
                           ),
                           title: const Text('Local business database'),
-                          subtitle: Text(localDatabase.encryptionDescription),
+                          subtitle: Text(widget.localDatabase.encryptionDescription),
                           trailing: Text(
-                            localDatabase.isEncryptedAtRest ? 'ENCRYPTED' : 'UNENCRYPTED',
+                            widget.localDatabase.isEncryptedAtRest ? 'ENCRYPTED' : 'UNENCRYPTED',
                             style: TextStyle(
                               fontSize: 10,
                               fontWeight: FontWeight.w900,
-                              color: localDatabase.isEncryptedAtRest
+                              color: widget.localDatabase.isEncryptedAtRest
                                   ? scheme.primary
                                   : scheme.error,
                             ),
