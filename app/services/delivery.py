@@ -242,8 +242,11 @@ def update_delivery_status(delivery_id, new_status, user_id=None, note=None):
     old_status = delivery.status
     delivery.status = new_status
     now = datetime.utcnow()
-    if new_status == Delivery.STATUS_OUT_FOR_DELIVERY and not delivery.shipped_at:
-        delivery.shipped_at = now
+    if new_status == Delivery.STATUS_OUT_FOR_DELIVERY:
+        if not delivery.shipped_at:
+            delivery.shipped_at = now
+        for sale in delivery.sales:
+            sale.order_status = "Shipped"
     if new_status == Delivery.STATUS_DELIVERED:
         delivery.delivered_at = now
         for sale in delivery.sales:
