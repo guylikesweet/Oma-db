@@ -84,7 +84,7 @@ class LocalDatabase {
           'has been preserved; do not clear app storage or reinstall the app.',
         );
       }
-      final database = await _openEncrypted(encryptedPath, key!);
+      final database = await _openEncrypted(encryptedPath, key);
       if (legacyExists) {
         // A prior migration may have completed the encrypted rename but been
         // interrupted before deleting the old plaintext database.
