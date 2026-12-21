@@ -390,7 +390,9 @@ class Sale(db.Model):
     estimated_shipping_air_volume = db.Column(db.Numeric(12, 2))
     estimated_shipping_air_weight = db.Column(db.Numeric(12, 2))
     total_amount = db.Column(db.Numeric(12, 2), default=0.00)
-    profit = db.Column(db.Numeric(12, 2))  # Stage 8: NULL until shipping is settled (see services/sales.py)
+    # Estimated net profit is available from the order-time shipping estimate;
+    # it is refreshed with actual carrier cost when the batch arrives.
+    profit = db.Column(db.Numeric(12, 2))
 
     payment_status = db.Column(db.String(50), default="Paid")  # Paid, Pending, Partially Paid, Refunded
     notes = db.Column(db.Text)
