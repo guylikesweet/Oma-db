@@ -212,7 +212,7 @@ class _DeliveryPreparationPageState extends State<DeliveryPreparationPage> {
         'package_length_cm': l, 'package_width_cm': wi, 'package_height_cm': h,
         'remarks': remarks.text.trim(),
       });
-      final eta = minutes == null ? null : DateTime.now().toUtc().add(Duration(minutes: minutes)).toIso8601String().split('.').first;
+      final eta = DateTime.now().toUtc().add(Duration(minutes: minutes)).toIso8601String().split('.').first;
       await widget.api.saveDeliveryPreparation(id, {
         'delivery_type': deliveryType, 'route_type': routeType,
         'logistics_company_id': deliveryType == 'courier' ? companyId : null,
@@ -291,7 +291,8 @@ class _DeliveryPreparationPageState extends State<DeliveryPreparationPage> {
           const Text('2. Delivery method & route', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w900)),
           const SizedBox(height: 8),
           DropdownButtonFormField<String>(
-            value: deliveryType,
+            key: ValueKey(deliveryType),
+            initialValue: deliveryType,
             decoration: const InputDecoration(labelText: 'Delivery method', border: OutlineInputBorder()),
             items: const [
               DropdownMenuItem(value: 'interstate_transport', child: Text('Interstate transport')),
@@ -301,22 +302,25 @@ class _DeliveryPreparationPageState extends State<DeliveryPreparationPage> {
             onChanged: (v) => setState(() {
               deliveryType = v ?? deliveryType;
               routeType = deliveryType == 'interstate_transport' ? 'interstate' : deliveryType == 'intra_city_public_transport' ? 'intra_city' : routeType;
+              quote = null;
             }),
           ),
           const SizedBox(height: 10),
           DropdownButtonFormField<String>(
-            value: routeType,
+            key: ValueKey(routeType),
+            initialValue: routeType,
             decoration: const InputDecoration(labelText: 'Destination route', border: OutlineInputBorder()),
             items: const [
               DropdownMenuItem(value: 'interstate', child: Text('Outside handler state (interstate)')),
               DropdownMenuItem(value: 'intra_city', child: Text('Within handler city')),
             ],
-            onChanged: (v) => setState(() => routeType = v ?? routeType),
+            onChanged: (v) => setState(() { routeType = v ?? routeType; quote = null; }),
           ),
           if (deliveryType == 'courier') ...[
             const SizedBox(height: 10),
             DropdownButtonFormField<int>(
-              value: selectedCompany.isEmpty ? null : companyId,
+              key: ValueKey(companyId),
+              initialValue: selectedCompany.isEmpty ? null : companyId,
               decoration: const InputDecoration(labelText: 'Logistics company', border: OutlineInputBorder()),
               items: companies.map((c) => DropdownMenuItem<int>(value: c['id'] as int, child: Text('${c['name']}'))).toList(),
               onChanged: (v) => setState(() { companyId = v; quote = null; }),
@@ -332,14 +336,14 @@ class _DeliveryPreparationPageState extends State<DeliveryPreparationPage> {
           const SizedBox(height: 10),
           const Text('3. Parcel weight & dimensions', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w900)),
           const SizedBox(height: 8),
-          TextField(controller: weight, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Actual packed weight (kg)', border: OutlineInputBorder())),
+          TextField(controller: weight, keyboardType: const TextInputType.numberWithOptions(decimal: true), onChanged: (_) => setState(() => quote = null), decoration: const InputDecoration(labelText: 'Actual packed weight (kg)', border: OutlineInputBorder())),
           const SizedBox(height: 10),
           Row(children: [
-            Expanded(child: TextField(controller: length, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Length (cm)', border: OutlineInputBorder()))),
+            Expanded(child: TextField(controller: length, keyboardType: const TextInputType.numberWithOptions(decimal: true), onChanged: (_) => setState(() => quote = null), decoration: const InputDecoration(labelText: 'Length (cm)', border: OutlineInputBorder()))),
             const SizedBox(width: 8),
-            Expanded(child: TextField(controller: width, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Width (cm)', border: OutlineInputBorder()))),
+            Expanded(child: TextField(controller: width, keyboardType: const TextInputType.numberWithOptions(decimal: true), onChanged: (_) => setState(() => quote = null), decoration: const InputDecoration(labelText: 'Width (cm)', border: OutlineInputBorder()))),
             const SizedBox(width: 8),
-            Expanded(child: TextField(controller: height, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Height (cm)', border: OutlineInputBorder()))),
+            Expanded(child: TextField(controller: height, keyboardType: const TextInputType.numberWithOptions(decimal: true), onChanged: (_) => setState(() => quote = null), decoration: const InputDecoration(labelText: 'Height (cm)', border: OutlineInputBorder()))),
           ]),
           const SizedBox(height: 10),
           TextField(controller: remarks, maxLines: 2, decoration: const InputDecoration(labelText: 'Parcel remarks (optional)', border: OutlineInputBorder())),
