@@ -43,3 +43,19 @@ def test_runtime_schema_guard_creates_profit_allocation_adjustment_ledger():
     source = Path("scripts/repair_runtime_schema.py").read_text()
     assert "CREATE TABLE IF NOT EXISTS public.profit_allocation_adjustments" in source
     assert "source_key VARCHAR(120) NOT NULL UNIQUE" in source
+
+
+
+def test_runtime_schema_guard_repairs_delivery_preparation_and_photo_columns():
+    required = REQUIRED_COLUMNS["deliveries"]
+    for column in (
+        "package_weight_kg", "package_dimensions", "package_length_cm",
+        "package_width_cm", "package_height_cm", "delivery_type",
+        "route_type", "logistics_company_id", "courier_tracking_number",
+        "customer_contact_phone", "customer_sale_phone_snapshot",
+        "customer_phone_confirmed", "expected_delivery_at",
+        "opened_photo_data", "opened_photo_mimetype",
+        "sealed_photo_data", "sealed_photo_mimetype",
+        "collage_photo_data", "collage_photo_mimetype",
+    ):
+        assert column in required
