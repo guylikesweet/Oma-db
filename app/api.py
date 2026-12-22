@@ -2258,12 +2258,34 @@ def _build_delivery_collage(opened, sealed):
     draw = ImageDraw.Draw(canvas)
     draw.text((24, 24), "OPENED PARCEL — CONTENTS VERIFIED", fill="#07543d")
     draw.text((tile_w + gap + 24, 24), "SEALED PARCEL — READY FOR DISPATCH", fill="#07543d")
+    try:
+        watermark_font = ImageFont.truetype("DejaVuSans-Bold.ttf", 64)
+    except OSError:
+        watermark_font = ImageFont.load_default()
     for index, source in enumerate((opened, sealed)):
         image = source.copy()
         image.thumbnail((tile_w, tile_h), Image.Resampling.LANCZOS)
         x = index * (tile_w + gap) + (tile_w - image.width) // 2
         y = header_h + (tile_h - image.height) // 2
         canvas.paste(image, (x, y))
+
+        # Apply a subtle, semi-transparent OmaBuy wordmark to each photo tile.
+        # Keep the mark visible enough for brand attribution without obscuring parcel details.
+        watermark = Image.new("RGBA", (tile_w, tile_h), (0, 0, 0, 0))
+        watermark_draw = ImageDraw.Draw(watermark)
+        label = "OmaBuy"
+        bounds = watermark_draw.textbbox((0, 0), label, font=watermark_font)
+        text_w, text_h = bounds[2] - bounds[0], bounds[3] - bounds[1]
+        watermark_draw.text(
+            ((tile_w - text_w) // 2, (tile_h - text_h) // 2),
+            label,
+            font=watermark_font,
+            fill=(7, 84, 61, 46),
+        )
+        watermark = watermark.rotate(0, resample=Image.Resampling.BICUBIC)
+        canvas_rgba = canvas.convert("RGBA")
+        canvas_rgba.alpha_composite(watermark, (index * (tile_w + gap), header_h))
+        canvas = canvas_rgba.convert("RGB")
     output = io.BytesIO()
     canvas.save(output, format="JPEG", quality=88, optimize=True)
     return output.getvalue()
