@@ -347,7 +347,7 @@ class _CatalogPageState extends State<CatalogPage> {
 
 
   Future<void> editMarketingProfile() async {
-    final tagline = TextEditingController(text: '${catalog?['tagline'] ?? 'Trade with confidence. Grow with Oma.'}');
+    final tagline = TextEditingController(text: '${catalog?['tagline'] ?? 'Making trading and financing easier.'}');
     final about = TextEditingController(text: '${catalog?['about_text'] ?? ''}');
     final email = TextEditingController(text: '${catalog?['contact_email'] ?? ''}');
     final website = TextEditingController(text: '${catalog?['website'] ?? ''}');
