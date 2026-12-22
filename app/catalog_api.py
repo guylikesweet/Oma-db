@@ -1,0 +1,347 @@
+"""Authenticated API for Oma's independently managed product catalog."""
+import base64
+import binascii
+import io
+from datetime import datetime
+from decimal import Decimal, InvalidOperation
+
+from flask import Blueprint, g, jsonify, request, send_file
+from PIL import Image, UnidentifiedImageError
+from sqlalchemy.exc import IntegrityError
+
+from app import db
+from app.api import require_api_token
+from app.access import require_admin_api
+from app.models import Product
+from app.catalog_models import ProductCatalog, ProductCatalogItem, ProductCatalogImage
+
+catalog_bp = Blueprint("catalog_api", __name__, url_prefix="/api/v1/catalog")
+MAX_IMAGE_BYTES = 8 * 1024 * 1024
+MAX_IMAGES_PER_ITEM = 12
+
+
+def _catalog():
+    catalog = ProductCatalog.query.filter_by(slug="oma-main").first()
+    if catalog is None:
+        catalog = ProductCatalog(slug="oma-main", name="Oma Product Catalog")
+        db.session.add(catalog)
+        db.session.flush()
+    return catalog
+
+
+def _number(payload, key, *, minimum=None):
+    try:
+        value = Decimal(str(payload.get(key, "")).strip())
+    except (InvalidOperation, AttributeError, ValueError):
+        raise ValueError(f"{key.replace('_', ' ').capitalize()} must be a valid number.")
+    if not value.is_finite() or (minimum is not None and value < minimum):
+        raise ValueError(f"{key.replace('_', ' ').capitalize()} must be at least {minimum}.")
+    return value
+
+
+def _touch(catalog):
+    catalog.updated_at = datetime.utcnow()
+    catalog.updated_by_user_id = g.api_user.id
+
+
+def _image_bytes(raw):
+    encoded = raw.get("image_base64") or raw.get("data")
+    if not isinstance(encoded, str) or not encoded:
+        raise ValueError("Each catalog image must include image_base64.")
+    if encoded.startswith("data:") and "," in encoded:
+        encoded = encoded.split(",", 1)[1]
+    try:
+        data = base64.b64decode(encoded, validate=True)
+    except (binascii.Error, ValueError):
+        raise ValueError("A catalog image is not valid base64.")
+    if not data or len(data) > MAX_IMAGE_BYTES:
+        raise ValueError("Each catalog image must be smaller than 8 MB.")
+    try:
+        with Image.open(io.BytesIO(data)) as image:
+            image.verify()
+            fmt = (image.format or "").upper()
+    except (UnidentifiedImageError, OSError, ValueError):
+        raise ValueError("Catalog images must be valid JPEG, PNG or WEBP files.")
+    mime = {"JPEG": "image/jpeg", "PNG": "image/png", "WEBP": "image/webp"}.get(fmt)
+    if mime is None:
+        raise ValueError("Catalog images must be JPEG, PNG or WEBP files.")
+    return data, mime
+
+
+def _item_json(item):
+    images = sorted(item.images, key=lambda image: (not image.is_thumbnail, image.sort_order, image.id))
+    return {
+        "id": item.id,
+        "source_product_id": item.source_product_id,
+        "name": item.name,
+        "sku": item.sku,
+        "moq": item.moq,
+        "description": item.description or "",
+        "unit_price": str(item.unit_price),
+        "length_cm": str(item.length_cm),
+        "width_cm": str(item.width_cm),
+        "height_cm": str(item.height_cm),
+        "sort_order": item.sort_order,
+        "image_count": len(images),
+        "thumbnail_image_id": next((image.id for image in images if image.is_thumbnail), images[0].id if images else None),
+        "images": [
+            {"id": image.id, "filename": image.filename or "", "mimetype": image.mimetype,
+             "is_thumbnail": image.is_thumbnail, "url": f"/api/v1/catalog/images/{image.id}"}
+            for image in images
+        ],
+        "created_at": item.created_at.isoformat() if item.created_at else None,
+        "updated_at": item.updated_at.isoformat() if item.updated_at else None,
+    }
+
+
+def _catalog_json(catalog):
+    items = sorted(catalog.items, key=lambda item: (item.sort_order, item.id))
+    return {
+        "id": catalog.id,
+        "name": catalog.name,
+        "updated_at": catalog.updated_at.isoformat() if catalog.updated_at else None,
+        "item_count": len(items),
+        "items": [_item_json(item) for item in items],
+    }
+
+
+@catalog_bp.get("")
+@require_api_token
+def get_catalog():
+    catalog = _catalog()
+    db.session.commit()
+    return jsonify(_catalog_json(catalog))
+
+
+@catalog_bp.post("/items")
+@require_api_token
+@require_admin_api
+def create_catalog_item():
+    payload = request.get_json(silent=True) or {}
+    try:
+        name = str(payload.get("name") or "").strip()
+        sku = str(payload.get("sku") or "").strip()
+        if not name or not sku:
+            raise ValueError("Product name and SKU are required.")
+        moq = int(payload.get("moq", 1))
+        if moq < 1:
+            raise ValueError("MOQ must be at least 1.")
+        price = _number(payload, "unit_price", minimum=Decimal("0"))
+        length = _number(payload, "length_cm", minimum=Decimal("0.01"))
+        width = _number(payload, "width_cm", minimum=Decimal("0.01"))
+        height = _number(payload, "height_cm", minimum=Decimal("0.01"))
+        raw_images = payload.get("images") or []
+        if not isinstance(raw_images, list) or not raw_images:
+            raise ValueError("Add at least one product image before saving the catalog item.")
+        if len(raw_images) > MAX_IMAGES_PER_ITEM:
+            raise ValueError(f"A catalog item can have at most {MAX_IMAGES_PER_ITEM} images.")
+        prepared = [_image_bytes(raw) for raw in raw_images]
+        catalog = _catalog()
+        item = ProductCatalogItem(
+            catalog=catalog, name=name, sku=sku, moq=moq,
+            description=str(payload.get("description") or "").strip() or None,
+            unit_price=price, length_cm=length, width_cm=width, height_cm=height,
+            sort_order=max([row.sort_order for row in catalog.items], default=-1) + 1,
+        )
+        db.session.add(item)
+        db.session.flush()
+        for index, ((data, mime), raw) in enumerate(zip(prepared, raw_images)):
+            db.session.add(ProductCatalogImage(
+                item=item, image_data=data, mimetype=mime,
+                filename=str(raw.get("filename") or f"catalog-{item.id}-{index + 1}"),
+                sort_order=index, is_thumbnail=bool(raw.get("is_thumbnail")) or index == 0,
+            ))
+        _touch(catalog)
+        db.session.commit()
+        return jsonify(_item_json(item)), 201
+    except (ValueError, TypeError) as exc:
+        db.session.rollback()
+        return jsonify({"error": str(exc)}), 400
+    except IntegrityError:
+        db.session.rollback()
+        return jsonify({"error": "That SKU already exists in this catalog."}), 409
+
+
+@catalog_bp.post("/items/import")
+@require_api_token
+@require_admin_api
+def import_product():
+    payload = request.get_json(silent=True) or {}
+    try:
+        product_id = int(payload.get("product_id"))
+    except (TypeError, ValueError):
+        return jsonify({"error": "Choose a valid product to import."}), 400
+    product = db.session.get(Product, product_id)
+    if product is None:
+        return jsonify({"error": "The selected inventory product no longer exists."}), 404
+    if not product.image_data:
+        return jsonify({"error": "This product has no photo. Add a product photo first, then import it."}), 422
+    catalog = _catalog()
+    sku = (product.sku or f"OMA-{product.id}").strip()
+    if ProductCatalogItem.query.filter_by(catalog_id=catalog.id, sku=sku).first():
+        return jsonify({"error": "This product SKU is already in the catalog."}), 409
+    dimensions = (product.length_cm, product.width_cm, product.height_cm)
+    if any(value is None or Decimal(str(value)) <= 0 for value in dimensions):
+        return jsonify({"error": "Add valid length, width and height to the inventory product before importing it."}), 422
+    item = ProductCatalogItem(
+        catalog=catalog, source_product_id=product.id,
+        name=product.name, sku=sku, moq=1,
+        unit_price=product.selling_price or Decimal("0"),
+        length_cm=product.length_cm, width_cm=product.width_cm, height_cm=product.height_cm,
+        sort_order=max([row.sort_order for row in catalog.items], default=-1) + 1,
+    )
+    db.session.add(item)
+    db.session.flush()
+    db.session.add(ProductCatalogImage(
+        item=item, image_data=product.image_data,
+        mimetype=product.image_mimetype or "image/jpeg",
+        filename=product.image_filename or f"product-{product.id}",
+        sort_order=0, is_thumbnail=True,
+    ))
+    _touch(catalog)
+    try:
+        db.session.commit()
+    except IntegrityError:
+        db.session.rollback()
+        return jsonify({"error": "This product SKU is already in the catalog."}), 409
+    return jsonify(_item_json(item)), 201
+
+
+@catalog_bp.patch("/items/<int:item_id>")
+@require_api_token
+@require_admin_api
+def update_catalog_item(item_id):
+    item = db.session.get(ProductCatalogItem, item_id)
+    if item is None:
+        return jsonify({"error": "Catalog item not found."}), 404
+    payload = request.get_json(silent=True) or {}
+    try:
+        name = str(payload.get("name", item.name) or "").strip()
+        sku = str(payload.get("sku", item.sku) or "").strip()
+        if not name or not sku:
+            raise ValueError("Product name and SKU are required.")
+        moq = int(payload.get("moq", item.moq))
+        if moq < 1:
+            raise ValueError("MOQ must be at least 1.")
+        item.name, item.sku, item.moq = name, sku, moq
+        item.description = str(payload.get("description", item.description or "") or "").strip() or None
+        item.unit_price = _number(payload, "unit_price", minimum=Decimal("0")) if "unit_price" in payload else item.unit_price
+        for key in ("length_cm", "width_cm", "height_cm"):
+            if key in payload:
+                setattr(item, key, _number(payload, key, minimum=Decimal("0.01")))
+        _touch(item.catalog)
+        db.session.commit()
+        return jsonify(_item_json(item))
+    except (ValueError, TypeError) as exc:
+        db.session.rollback()
+        return jsonify({"error": str(exc)}), 400
+    except IntegrityError:
+        db.session.rollback()
+        return jsonify({"error": "That SKU already exists in this catalog."}), 409
+
+
+@catalog_bp.delete("/items/<int:item_id>")
+@require_api_token
+@require_admin_api
+def delete_catalog_item(item_id):
+    item = db.session.get(ProductCatalogItem, item_id)
+    if item is None:
+        return jsonify({"error": "Catalog item not found."}), 404
+    catalog = item.catalog
+    db.session.delete(item)
+    _touch(catalog)
+    db.session.commit()
+    return jsonify({"success": True})
+
+
+@catalog_bp.post("/items/<int:item_id>/images")
+@require_api_token
+@require_admin_api
+def add_catalog_image(item_id):
+    item = db.session.get(ProductCatalogItem, item_id)
+    if item is None:
+        return jsonify({"error": "Catalog item not found."}), 404
+    if len(item.images) >= MAX_IMAGES_PER_ITEM:
+        return jsonify({"error": f"A catalog item can have at most {MAX_IMAGES_PER_ITEM} images."}), 400
+    try:
+        data, mime = _image_bytes(request.get_json(silent=True) or {})
+        make_thumbnail = bool((request.get_json(silent=True) or {}).get("is_thumbnail")) or not item.images
+        if make_thumbnail:
+            for image in item.images:
+                image.is_thumbnail = False
+        image = ProductCatalogImage(
+            item=item, image_data=data, mimetype=mime,
+            filename=str((request.get_json(silent=True) or {}).get("filename") or "catalog-image"),
+            sort_order=max([row.sort_order for row in item.images], default=-1) + 1,
+            is_thumbnail=make_thumbnail,
+        )
+        db.session.add(image)
+        _touch(item.catalog)
+        db.session.commit()
+        return jsonify({"id": image.id, "is_thumbnail": image.is_thumbnail}), 201
+    except ValueError as exc:
+        db.session.rollback()
+        return jsonify({"error": str(exc)}), 400
+
+
+@catalog_bp.delete("/images/<int:image_id>")
+@require_api_token
+@require_admin_api
+def delete_catalog_image(image_id):
+    image = db.session.get(ProductCatalogImage, image_id)
+    if image is None:
+        return jsonify({"error": "Catalog image not found."}), 404
+    item, catalog = image.item, image.item.catalog
+    if len(item.images) <= 1:
+        return jsonify({"error": "Every catalog item must retain at least one image."}), 409
+    was_thumbnail = image.is_thumbnail
+    db.session.delete(image)
+    db.session.flush()
+    remaining = sorted(item.images, key=lambda row: (row.sort_order, row.id))
+    if was_thumbnail and remaining:
+        remaining[0].is_thumbnail = True
+    _touch(catalog)
+    db.session.commit()
+    return jsonify({"success": True})
+
+
+@catalog_bp.post("/images/<int:image_id>/thumbnail")
+@require_api_token
+@require_admin_api
+def set_catalog_thumbnail(image_id):
+    image = db.session.get(ProductCatalogImage, image_id)
+    if image is None:
+        return jsonify({"error": "Catalog image not found."}), 404
+    for row in image.item.images:
+        row.is_thumbnail = row.id == image.id
+    _touch(image.item.catalog)
+    db.session.commit()
+    return jsonify({"success": True})
+
+
+@catalog_bp.get("/images/<int:image_id>")
+@require_api_token
+def get_catalog_image(image_id):
+    image = db.session.get(ProductCatalogImage, image_id)
+    if image is None:
+        return jsonify({"error": "Catalog image not found."}), 404
+    return send_file(io.BytesIO(image.image_data), mimetype=image.mimetype, max_age=300)
+
+
+@catalog_bp.post("/reorder")
+@require_api_token
+@require_admin_api
+def reorder_catalog_items():
+    payload = request.get_json(silent=True) or {}
+    ids = payload.get("item_ids")
+    if not isinstance(ids, list) or any(not isinstance(value, int) for value in ids):
+        return jsonify({"error": "item_ids must be a list of catalog item IDs."}), 400
+    catalog = _catalog()
+    items = {item.id: item for item in catalog.items}
+    if len(ids) != len(items) or set(ids) != set(items):
+        return jsonify({"error": "The order must include every catalog item exactly once."}), 400
+    for position, item_id in enumerate(ids):
+        items[item_id].sort_order = position
+    _touch(catalog)
+    db.session.commit()
+    return jsonify(_catalog_json(catalog))
