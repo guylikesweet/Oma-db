@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:printing/printing.dart';
 import 'package:share_plus/share_plus.dart';
 
@@ -35,6 +36,7 @@ class _DeliveryDetailPageState
   bool loading = true;
   String? error;
   bool sharingDispatchNotice = false;
+  static const MethodChannel _whatsAppChannel = MethodChannel('com.omagroup.salesapp/whatsapp');
 
   int get id => delivery['id'] as int;
 
@@ -259,11 +261,28 @@ class _DeliveryDetailPageState
       if (bytes.isEmpty) {
         throw StateError('The parcel collage is empty. Reopen parcel preparation and verify both photos.');
       }
-      await Share.shareXFiles(
-        [XFile.fromData(bytes, mimeType: 'image/jpeg', name: 'OmaSales-parcel-$id-collage.jpg')],
-        text: notice['message']?.toString() ?? 'Your parcel is on its way.',
-        subject: 'OmaSales delivery update',
-      );
+      final phone = (notice['phone'] ?? delivery['customer_contact_phone'] ?? '').toString();
+      final message = (notice['message'] ?? 'Your parcel is on its way.').toString();
+      if (!kIsWeb) {
+        final sentToWhatsApp = await _whatsAppChannel.invokeMethod<bool>(
+          'sendImageToWhatsApp',
+          <String, dynamic>{
+            'phone': phone,
+            'message': message,
+            'image': bytes,
+            'fileName': 'OmaSales-parcel-$id-collage.jpg',
+          },
+        );
+        if (sentToWhatsApp != true) {
+          throw StateError('WhatsApp could not open the confirmed customer chat. Check that WhatsApp is installed and the number is valid.');
+        }
+      } else {
+        await Share.shareXFiles(
+          [XFile.fromData(bytes, mimeType: 'image/jpeg', name: 'OmaSales-parcel-$id-collage.jpg')],
+          text: message,
+          subject: 'OmaSales delivery update',
+        );
+      }
     } catch (e) {
       _snack(e);
     } finally {
