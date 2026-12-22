@@ -118,3 +118,40 @@ def test_staff_cannot_modify_catalog():
         db.session.commit()
     response = client.post("/api/v1/catalog/items", json=_payload(), headers={"Authorization": f"Bearer {token}"})
     assert response.status_code == 403
+
+
+def test_import_accepts_catalog_only_dimensions_without_mutating_inventory():
+    app, client, headers = _client()
+    with app.app_context():
+        product = Product(
+            name="No inventory dimensions", sku="NO-DIMS", selling_price=700, stock=3,
+            image_data=base64.b64decode(_image()), image_mimetype="image/jpeg",
+        )
+        db.session.add(product)
+        db.session.commit()
+        product_id = product.id
+
+    response = client.post(
+        "/api/v1/catalog/items/import",
+        json={
+            "product_id": product_id,
+            "moq": 5,
+            "unit_price": "1250.50",
+            "length_cm": "12",
+            "width_cm": "8",
+            "height_cm": "4",
+        },
+        headers=headers,
+    )
+    assert response.status_code == 201, response.get_json()
+    imported = response.get_json()
+    assert imported["moq"] == 5
+    assert imported["unit_price"] == "1250.50"
+    assert imported["length_cm"] == "12.00"
+
+    with app.app_context():
+        inventory = db.session.get(Product, product_id)
+        assert inventory.length_cm is None
+        assert inventory.width_cm is None
+        assert inventory.height_cm is None
+        assert str(inventory.selling_price) == "700.00"
