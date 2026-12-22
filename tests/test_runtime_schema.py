@@ -21,3 +21,22 @@ def test_runtime_schema_guard_repairs_profit_allocation_disbursements():
     assert "CREATE TABLE IF NOT EXISTS public.profit_allocation_disbursements" in source
     assert "uq_profit_disbursement_period_bucket" in source
     assert "uq_profit_disbursement_reference" not in source or "transaction_reference VARCHAR(160) NOT NULL UNIQUE" in source
+
+
+def test_runtime_schema_guard_repairs_profit_allocation_reversal_columns():
+    required = REQUIRED_COLUMNS["profit_allocations"]
+    assert "reversed_at" in required
+    assert "reversal_reason" in required
+    assert "sale_order_id" in required
+    assert "sale_customer_name" in required
+    assert "owner_salary_disbursed_amount" in required
+    assert "business_growth_disbursed_amount" in required
+    assert "tax_emergency_disbursed_amount" in required
+
+
+def test_runtime_schema_guard_creates_profit_allocation_adjustment_ledger():
+    from pathlib import Path
+
+    source = Path("scripts/repair_runtime_schema.py").read_text()
+    assert "CREATE TABLE IF NOT EXISTS public.profit_allocation_adjustments" in source
+    assert "source_key VARCHAR(120) NOT NULL UNIQUE" in source
