@@ -166,7 +166,13 @@ def _add_catalog_item(client, headers, sku="PDF-001"):
 
 def test_catalog_pdf_preview_saved_download_and_validity_date():
     app, client, headers = _client()
-    _add_catalog_item(client, headers)
+    item = _add_catalog_item(client, headers)
+    extra_photo = client.post(
+        f"/api/v1/catalog/items/{item['id']}/images",
+        json={"image_base64": _image(), "filename": "alternate.jpg"},
+        headers=headers,
+    )
+    assert extra_photo.status_code == 201
     preview = client.post("/api/v1/catalog/pdfs/preview", headers=headers)
     assert preview.status_code == 200
     assert preview.mimetype == "application/pdf"
