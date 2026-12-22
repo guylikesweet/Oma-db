@@ -97,7 +97,14 @@ class LocalDatabase {
         onUpgrade: _upgrade,
       );
       try {
-        await legacy.rawQuery('PRAGMA integrity_check');
+        final integrity = await legacy.rawQuery('PRAGMA integrity_check');
+        if (integrity.isEmpty ||
+            integrity.first.values.first.toString().toLowerCase() != 'ok') {
+          throw StateError(
+            'The original plaintext recovery database failed its integrity check; '
+            'both database files have been preserved.',
+          );
+        }
         await _tableCounts(legacy);
       } finally {
         await legacy.close();
