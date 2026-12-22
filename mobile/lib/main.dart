@@ -176,9 +176,7 @@ class _OmaMobileAppState extends State<OmaMobileApp> with WidgetsBindingObserver
           final dark = mode == ThemeMode.dark;
           return AnnotatedRegion<SystemUiOverlayStyle>(
             value: SystemUiOverlayStyle(
-              statusBarColor: dark
-                  ? const Color(0xFF101714)
-                  : const Color(0xFFF7F9F7),
+              statusBarColor: Colors.transparent,
               statusBarIconBrightness: dark ? Brightness.light : Brightness.dark,
               statusBarBrightness: dark ? Brightness.dark : Brightness.light,
               systemNavigationBarColor: dark
@@ -191,10 +189,13 @@ class _OmaMobileAppState extends State<OmaMobileApp> with WidgetsBindingObserver
             // Android 15/16 draws Flutter behind the system status bar.
             // Keep app content below the clock/battery area while leaving the
             // system bar visible and styled by Oma's theme.
-            child: SafeArea(
-              top: true,
-              bottom: false,
-              child: child ?? const SizedBox.shrink(),
+            child: ColoredBox(
+              color: Theme.of(context).scaffoldBackgroundColor,
+              child: SafeArea(
+                top: true,
+                bottom: false,
+                child: child ?? const SizedBox.shrink(),
+              ),
             ),
           );
         },
