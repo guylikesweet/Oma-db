@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 
@@ -46,16 +47,17 @@ class _WebSalesPageState extends State<WebSalesPage> {
       if (kIsWeb) {
         rows = await widget.api.sales();
       } else {
-        // Sync first for normal operation, but do not let an empty/stale
-        // SQLite snapshot hide server sales when bootstrap or delta sync fails.
+        // Sync first, then refresh the sales list from the authoritative API.
+        // Payment rows are related records and are not part of the ordinary
+        // sale delta payload, so a delta-only SQLite snapshot can retain stale
+        // amount_paid/product_balance values after an installment is recorded.
         try {
           await widget.repo.syncOnce();
         } catch (_) {
           // The authenticated full-history endpoint below is the recovery path.
         }
-        final db = await LocalDatabase.instance.db;
-        rows = await db.query('sales', orderBy: 'id DESC');
-        if (rows.isEmpty) {
+
+        try {
           final remote = await widget.api.sales();
           for (final raw in remote) {
             if (raw is Map) {
@@ -64,8 +66,27 @@ class _WebSalesPageState extends State<WebSalesPage> {
               );
             }
           }
-          rows = await db.query('sales', orderBy: 'id DESC');
-          if (rows.isEmpty) rows = remote;
+          // Use the response directly so the ledger always shows current
+          // payment totals, including verified partial payments.
+          rows = remote;
+        } catch (_) {
+          // Keep the last local snapshot available when offline. Its raw_json
+          // holds the most recent full API response and is merged below.
+          final db = await LocalDatabase.instance.db;
+          final cached = await db.query('sales', orderBy: 'id DESC');
+          rows = cached.map((row) {
+            final local = Map<String, dynamic>.from(row);
+            final rawJson = local['raw_json']?.toString();
+            if (rawJson == null || rawJson.isEmpty) return local;
+            try {
+              final decoded = Map<String, dynamic>.from(
+                jsonDecode(rawJson) as Map,
+              );
+              return <String, dynamic>{...decoded, ...local};
+            } catch (_) {
+              return local;
+            }
+          }).toList();
         }
       }
     } catch (error) {
