@@ -34,6 +34,7 @@ class _DeliveryDetailPageState
   List<Map<String, dynamic>> sales = [];
   bool loading = true;
   String? error;
+  bool sharingDispatchNotice = false;
 
   int get id => delivery['id'] as int;
 
@@ -250,16 +251,23 @@ class _DeliveryDetailPageState
   }
 
   Future<void> shareDispatchNotice() async {
+    if (sharingDispatchNotice) return;
+    setState(() => sharingDispatchNotice = true);
     try {
       final notice = await widget.api.deliveryNotification(id);
       final bytes = await widget.api.deliveryPhoto(id, 'collage');
+      if (bytes.isEmpty) {
+        throw StateError('The parcel collage is empty. Reopen parcel preparation and verify both photos.');
+      }
       await Share.shareXFiles(
-        [XFile.fromData(bytes, mimeType: 'image/jpeg', name: 'OmaSales-parcel-$id.jpg')],
+        [XFile.fromData(bytes, mimeType: 'image/jpeg', name: 'OmaSales-parcel-$id-collage.jpg')],
         text: notice['message']?.toString() ?? 'Your parcel is on its way.',
         subject: 'OmaSales delivery update',
       );
     } catch (e) {
       _snack(e);
+    } finally {
+      if (mounted) setState(() => sharingDispatchNotice = false);
     }
   }
 
@@ -499,10 +507,12 @@ class _DeliveryDetailPageState
                         label: Text(status == 'Pending' ? 'Parcel preparation' : 'Preparation locked'),
                       ),
                       if (status == 'Out for Delivery')
-                        FilledButton.tonalIcon(
-                          onPressed: shareDispatchNotice,
-                          icon: const Icon(Icons.share_rounded),
-                          label: const Text('WhatsApp customer'),
+                        FilledButton.icon(
+                          onPressed: sharingDispatchNotice ? null : shareDispatchNotice,
+                          icon: sharingDispatchNotice
+                              ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                              : const Icon(Icons.send_rounded),
+                          label: Text(sharingDispatchNotice ? 'Preparing collage…' : 'Send collage & delivery details'),
                         ),
                       FilledButton.tonalIcon(
                         onPressed: status == 'Pending' ? enterPackageDetails : null,
