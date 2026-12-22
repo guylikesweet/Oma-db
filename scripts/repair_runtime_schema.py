@@ -142,6 +142,31 @@ def repair() -> None:
                 """))
                 repaired.append("notification_outbox_indexes")
 
+
+            # Profit allocation tables are essential for monthly reconciliation.
+            # A prior production migration marker advanced without creating the
+            # disbursement table; repair it additively without touching ledger rows.
+            if table_exists(connection, "profit_allocation_periods") and table_exists(connection, "users"):
+                connection.execute(text("""
+                    CREATE TABLE IF NOT EXISTS public.profit_allocation_disbursements (
+                        id SERIAL PRIMARY KEY,
+                        period_id INTEGER NOT NULL REFERENCES public.profit_allocation_periods(id) ON DELETE RESTRICT,
+                        bucket VARCHAR(32) NOT NULL,
+                        amount NUMERIC(12, 2) NOT NULL,
+                        destination_account VARCHAR(160) NOT NULL,
+                        transaction_reference VARCHAR(160) NOT NULL UNIQUE,
+                        note VARCHAR(500),
+                        disbursed_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                        disbursed_by_user_id INTEGER REFERENCES public.users(id) ON DELETE SET NULL,
+                        CONSTRAINT uq_profit_disbursement_period_bucket UNIQUE (period_id, bucket)
+                    )
+                """))
+                connection.execute(text("""
+                    CREATE INDEX IF NOT EXISTS ix_profit_allocation_disbursements_period_id
+                    ON public.profit_allocation_disbursements (period_id)
+                """))
+                repaired.append("profit_allocation_disbursements")
+
             # Keep the delivery status timeline available even if an old
             # database has an Alembic marker that is ahead of its physical schema.
             if table_exists(connection, "deliveries") and table_exists(connection, "users"):
