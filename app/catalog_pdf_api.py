@@ -61,6 +61,8 @@ def update_catalog_profile():
         if field not in payload:
             continue
         value = str(payload[field] or "").strip()
+        if field == "about_text" and not value:
+            return jsonify({"error": "Add a short About Oma introduction for the catalog cover."}), 400
         if len(value) > limit:
             return jsonify({"error": f"{field.replace('_', ' ').capitalize()} must be {limit} characters or fewer."}), 400
         if field == "tagline" and not value:
@@ -133,10 +135,8 @@ def generate_catalog_pdf():
         db.session.rollback()
         return jsonify({"error": "The generated catalog PDF is larger than the 40 MB storage limit. Reduce or optimize product photos."}), 413
 
-    latest = ProductCatalogPdf.query.filter_by(catalog_id=catalog.id).order_by(
-        desc(ProductCatalogPdf.version)
-    ).first()
-    version = (latest.version if latest else 0) + 1
+    version = max(int(catalog.next_pdf_version or 1), 1)
+    catalog.next_pdf_version = version + 1
     now = datetime.utcnow()
     filename = f"OmaBuy-Product-Catalog-v{version:03d}-{valid_as_of.isoformat()}.pdf"
     row = ProductCatalogPdf(
