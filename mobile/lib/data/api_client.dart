@@ -366,11 +366,15 @@ class ApiClient {
     int limit = 40,
     int? beforeId,
   }) {
-    final query = <String>[
-      'limit=${limit.clamp(1, 100)}',
-      if (beforeId != null) 'before_id=$beforeId',
-    ].join('&');
-    return _map('GET', '/v1/notifications?$query');
+    final query = <String, String>{
+      'limit': '${limit.clamp(1, 100)}',
+      if (beforeId != null) 'before_id': '$beforeId',
+    };
+    return _map(
+      'GET',
+      '/v1/notifications',
+      query: query,
+    );
   }
 
   Future<Map<String, dynamic>> markNotificationRead(int id) {
