@@ -112,12 +112,22 @@ class CatalogCover(Flowable):
         c.drawString(28, y, "Meet Oma.")
         y -= 35
         c.setFillColor(colors.HexColor("#FFD0B9"))
-        c.setFont("Helvetica-Bold", 15)
-        tagline = (self.catalog.tagline or "Trade with confidence. Grow with Oma.")[:76]
-        c.drawString(30, y, tagline)
-        y -= 42
+        tagline = (self.catalog.tagline or "Making trading and financing easier.").strip()
+        tagline_style = ParagraphStyle(
+            "coverTagline", fontName="Helvetica-Bold", fontSize=14.5, leading=18,
+            textColor=colors.HexColor("#FFD0B9"),
+        )
+        tagline_paragraph = Paragraph(
+            tagline.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;"),
+            tagline_style,
+        )
+        _, tagline_h = tagline_paragraph.wrap(w - 62, 46)
+        tagline_paragraph.drawOn(c, 30, y - tagline_h)
+        y -= tagline_h + 25
 
         about = (self.catalog.about_text or "").strip()
+        if len(about) > 560:
+            about = about[:557].rsplit(" ", 1)[0].rstrip() + "..."
         pstyle = ParagraphStyle(
             "coverAbout", fontName="Helvetica", fontSize=10.5, leading=17,
             textColor=colors.HexColor("#F0F7F2"), alignment=TA_LEFT,
@@ -271,6 +281,8 @@ class ProductCard(Flowable):
 
         y = h - 67 - name_h
         description = (self.item.description or "A carefully selected product from the Oma collection.").strip()
+        if len(description) > 300:
+            description = description[:297].rsplit(" ", 1)[0].rstrip() + "..."
         desc_style = ParagraphStyle(
             "productDescription", fontName="Helvetica", fontSize=8.4, leading=12,
             textColor=MUTED,
