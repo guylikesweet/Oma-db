@@ -8,7 +8,7 @@ from werkzeug.security import generate_password_hash
 
 from app import create_app, db
 from app.models import ApiSession, Product, User
-from app.catalog_models import ProductCatalog, ProductCatalogItem, ProductCatalogImage
+from app.catalog_models import ProductCatalog, ProductCatalogItem, ProductCatalogImage, ProductCatalogPdf
 
 
 class CatalogTestConfig:
@@ -155,3 +155,98 @@ def test_import_accepts_catalog_only_dimensions_without_mutating_inventory():
         assert inventory.width_cm is None
         assert inventory.height_cm is None
         assert str(inventory.selling_price) == "700.00"
+
+
+
+def _add_catalog_item(client, headers, sku="PDF-001"):
+    response = client.post("/api/v1/catalog/items", json=_payload(sku=sku), headers=headers)
+    assert response.status_code == 201, response.get_json()
+    return response.get_json()
+
+
+def test_catalog_pdf_preview_saved_download_and_validity_date():
+    app, client, headers = _client()
+    _add_catalog_item(client, headers)
+    preview = client.post("/api/v1/catalog/pdfs/preview", headers=headers)
+    assert preview.status_code == 200
+    assert preview.mimetype == "application/pdf"
+    assert preview.data.startswith(b"%PDF")
+
+    generated = client.post("/api/v1/catalog/pdfs", headers=headers)
+    assert generated.status_code == 201, generated.get_json()
+    pdf = generated.get_json()["pdf"]
+    assert pdf["version"] == 1
+    assert pdf["is_current"] is True
+    assert pdf["valid_as_of"]
+    downloaded = client.get(f"/api/v1/catalog/pdfs/{pdf['id']}/download", headers=headers)
+    assert downloaded.status_code == 200
+    assert downloaded.mimetype == "application/pdf"
+    assert downloaded.data.startswith(b"%PDF")
+    listing = client.get("/api/v1/catalog/pdfs", headers=headers)
+    assert listing.get_json()["count"] == 1
+    with app.app_context():
+        saved = db.session.get(ProductCatalogPdf, pdf["id"])
+        assert saved is not None
+        assert saved.pdf_data.startswith(b"%PDF")
+
+
+def test_catalog_pdf_archive_retains_latest_ten_and_deletes_older_versions():
+    app, client, headers = _client()
+    _add_catalog_item(client, headers)
+    generated = []
+    for _ in range(11):
+        response = client.post("/api/v1/catalog/pdfs", headers=headers)
+        assert response.status_code == 201, response.get_json()
+        generated.append(response.get_json()["pdf"])
+    listing = client.get("/api/v1/catalog/pdfs", headers=headers).get_json()
+    assert listing["count"] == 10
+    assert [row["version"] for row in listing["pdfs"]] == list(range(11, 1, -1))
+    assert client.get(
+        f"/api/v1/catalog/pdfs/{generated[0]['id']}/download", headers=headers
+    ).status_code == 404
+    assert client.delete(
+        f"/api/v1/catalog/pdfs/{generated[-1]['id']}", headers=headers
+    ).status_code == 200
+    assert client.get("/api/v1/catalog/pdfs", headers=headers).get_json()["count"] == 9
+    with app.app_context():
+        assert ProductCatalogPdf.query.count() == 9
+
+
+def test_catalog_marketing_profile_updates_validity_date_and_staff_cannot_change_it():
+    app, client, headers = _client()
+    _add_catalog_item(client, headers)
+    before = client.get("/api/v1/catalog", headers=headers).get_json()["updated_at"]
+    updated = client.patch(
+        "/api/v1/catalog/profile",
+        json={
+            "tagline": "Better trade. Brighter growth.",
+            "about_text": "Oma helps Nigerian businesses trade with confidence.",
+            "contact_email": "hello@example.test",
+            "website": "https://omabuy.example",
+        },
+        headers=headers,
+    )
+    assert updated.status_code == 200
+    catalog = client.get("/api/v1/catalog", headers=headers).get_json()
+    assert catalog["tagline"] == "Better trade. Brighter growth."
+    assert catalog["about_text"].startswith("Oma helps")
+    assert catalog["updated_at"] != before
+
+    with app.app_context():
+        staff = User(username="catalog-profile-staff", password_hash=generate_password_hash("password"),
+                     role="staff", is_active=True)
+        db.session.add(staff)
+        db.session.flush()
+        token = "catalog-profile-staff-token"
+        db.session.add(ApiSession(
+            user_id=staff.id, token_hash=hashlib.sha256(token.encode()).hexdigest(),
+            device_id="profile-staff", device_name="Staff",
+            expires_at=__import__("datetime").datetime.utcnow() + __import__("datetime").timedelta(days=1),
+            last_activity_at=__import__("datetime").datetime.utcnow(),
+        ))
+        db.session.commit()
+    denied = client.patch(
+        "/api/v1/catalog/profile", json={"tagline": "Staff edit"},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert denied.status_code == 403
