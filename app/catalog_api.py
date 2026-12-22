@@ -145,11 +145,15 @@ def create_catalog_item():
         )
         db.session.add(item)
         db.session.flush()
+        thumbnail_index = next(
+            (index for index, raw in enumerate(raw_images) if bool(raw.get("is_thumbnail"))),
+            0,
+        )
         for index, ((data, mime), raw) in enumerate(zip(prepared, raw_images)):
             db.session.add(ProductCatalogImage(
                 item=item, image_data=data, mimetype=mime,
                 filename=str(raw.get("filename") or f"catalog-{item.id}-{index + 1}"),
-                sort_order=index, is_thumbnail=bool(raw.get("is_thumbnail")) or index == 0,
+                sort_order=index, is_thumbnail=index == thumbnail_index,
             ))
         _touch(catalog)
         db.session.commit()
@@ -177,6 +181,8 @@ def import_product():
     if not product.image_data:
         return jsonify({"error": "This product has no photo. Add a product photo first, then import it."}), 422
     catalog = _catalog()
+    if ProductCatalogItem.query.filter_by(catalog_id=catalog.id, source_product_id=product.id).first():
+        return jsonify({"error": "This inventory product has already been imported into the catalog."}), 409
     sku = (product.sku or f"OMA-{product.id}").strip()
     if ProductCatalogItem.query.filter_by(catalog_id=catalog.id, sku=sku).first():
         return jsonify({"error": "This product SKU is already in the catalog."}), 409
