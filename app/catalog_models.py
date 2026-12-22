@@ -10,7 +10,7 @@ class ProductCatalog(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     slug = db.Column(db.String(80), nullable=False, unique=True, default="oma-main")
     name = db.Column(db.String(180), nullable=False, default="Oma Product Catalog")
-    tagline = db.Column(db.String(240), nullable=False, default="Trade with confidence. Grow with Oma.")
+    tagline = db.Column(db.String(240), nullable=False, default="Making trading and financing easier.")
     about_text = db.Column(db.Text, nullable=False, default=(
         "OmaBuy is a Nigerian trading platform built to make trading and financing easier. "
         "We connect businesses with products and practical support, helping entrepreneurs "
