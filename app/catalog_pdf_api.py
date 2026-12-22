@@ -58,7 +58,7 @@ def update_catalog_profile():
         return jsonify({"error": "A valid catalog profile is required."}), 400
     catalog = _catalog()
     fields = {
-        "tagline": (240, "Trade with confidence. Grow with Oma."),
+        "tagline": (240, "Making trading and financing easier."),
         "about_text": (5000, None),
         "contact_email": (180, None),
         "website": (240, None),
