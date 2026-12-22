@@ -199,14 +199,29 @@ def import_product():
     sku = (product.sku or f"OMA-{product.id}").strip()
     if ProductCatalogItem.query.filter_by(catalog_id=catalog.id, sku=sku).first():
         return jsonify({"error": "This product SKU is already in the catalog."}), 409
-    dimensions = (product.length_cm, product.width_cm, product.height_cm)
-    if any(value is None or Decimal(str(value)) <= 0 for value in dimensions):
-        return jsonify({"error": "Add valid length, width and height to the inventory product before importing it."}), 422
+    try:
+        moq = int(payload.get("moq", 1))
+        if moq < 1:
+            raise ValueError("MOQ must be at least 1.")
+        unit_price = _number(payload, "unit_price", minimum=Decimal("0")) if "unit_price" in payload else (product.selling_price or Decimal("0"))
+        dimensions = {}
+        for key in ("length_cm", "width_cm", "height_cm"):
+            source_value = getattr(product, key)
+            dimensions[key] = (
+                _number(payload, key, minimum=Decimal("0.01"))
+                if key in payload else source_value
+            )
+            if dimensions[key] is None or Decimal(str(dimensions[key])) <= 0:
+                return jsonify({
+                    "error": "Enter the unit length, width and height for this catalog item. These values are saved only in the catalog and will not change inventory."
+                }), 422
+    except (ValueError, TypeError) as exc:
+        return jsonify({"error": str(exc)}), 400
     item = ProductCatalogItem(
         catalog=catalog, source_product_id=product.id,
-        name=product.name, sku=sku, moq=1,
-        unit_price=product.selling_price or Decimal("0"),
-        length_cm=product.length_cm, width_cm=product.width_cm, height_cm=product.height_cm,
+        name=product.name, sku=sku, moq=moq,
+        unit_price=unit_price,
+        length_cm=dimensions["length_cm"], width_cm=dimensions["width_cm"], height_cm=dimensions["height_cm"],
         sort_order=max([row.sort_order for row in catalog.items], default=-1) + 1,
     )
     db.session.add(item)
