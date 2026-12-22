@@ -137,6 +137,9 @@ class LocalDatabase {
     }
 
     if (encryptedExists) {
+      // The missing-key case above either recovered from plaintext or threw.
+      // Therefore an existing encrypted file reaching this branch has a key.
+      final encryptionKey = key!;
       Map<String, int>? legacyCounts;
       var legacyReadable = false;
       if (legacyExists) {
@@ -178,10 +181,10 @@ class LocalDatabase {
       try {
         await _verifyEncryptedDatabase(
           encryptedPath,
-          key,
+          encryptionKey,
           expectedCounts: legacyReadable ? legacyCounts : null,
         );
-        recoveredDatabase = await _openEncrypted(encryptedPath, key);
+        recoveredDatabase = await _openEncrypted(encryptedPath, encryptionKey);
       } catch (_) {
         if (!legacyReadable) rethrow;
         await database_files.deleteDatabaseFiles(encryptedPath);
