@@ -112,7 +112,7 @@ class CatalogCover(Flowable):
         c.drawString(28, y, "Meet Oma.")
         y -= 35
         c.setFillColor(colors.HexColor("#FFD0B9"))
-        tagline = (self.catalog.tagline or "Making trading and financing easier.").strip()
+        tagline = (self.catalog.tagline or "Making trading and financing easier.").strip()[:100]
         tagline_style = ParagraphStyle(
             "coverTagline", fontName="Helvetica-Bold", fontSize=14.5, leading=18,
             textColor=colors.HexColor("#FFD0B9"),
@@ -126,8 +126,8 @@ class CatalogCover(Flowable):
         y -= tagline_h + 25
 
         about = (self.catalog.about_text or "").strip()
-        if len(about) > 560:
-            about = about[:557].rsplit(" ", 1)[0].rstrip() + "..."
+        if len(about) > 360:
+            about = about[:357].rsplit(" ", 1)[0].rstrip() + "..."
         pstyle = ParagraphStyle(
             "coverAbout", fontName="Helvetica", fontSize=10.5, leading=17,
             textColor=colors.HexColor("#F0F7F2"), alignment=TA_LEFT,
@@ -272,8 +272,11 @@ class ProductCard(Flowable):
             "productName", fontName="Helvetica-Bold", fontSize=17, leading=20,
             textColor=INK, spaceAfter=0,
         )
+        product_name = self.item.name.strip()
+        if len(product_name) > 140:
+            product_name = product_name[:137].rsplit(" ", 1)[0].rstrip() + "..."
         name = Paragraph(
-            self.item.name.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;"),
+            product_name.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;"),
             name_style,
         )
         _, name_h = name.wrap(content_w, 65)
@@ -281,8 +284,8 @@ class ProductCard(Flowable):
 
         y = h - 67 - name_h
         description = (self.item.description or "A carefully selected product from the Oma collection.").strip()
-        if len(description) > 300:
-            description = description[:297].rsplit(" ", 1)[0].rstrip() + "..."
+        if len(description) > 240:
+            description = description[:237].rsplit(" ", 1)[0].rstrip() + "..."
         desc_style = ParagraphStyle(
             "productDescription", fontName="Helvetica", fontSize=8.4, leading=12,
             textColor=MUTED,
