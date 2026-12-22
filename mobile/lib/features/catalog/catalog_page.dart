@@ -361,7 +361,7 @@ class _CatalogPageState extends State<CatalogPage> {
               TextField(controller: tagline, maxLength: 240,
                 decoration: const InputDecoration(labelText: 'Cover tagline')),
               TextField(controller: about, minLines: 5, maxLines: 9, maxLength: 5000,
-                decoration: const InputDecoration(labelText: 'About Oma', helperText: 'This story appears on the first page of the PDF.')),
+                decoration: const InputDecoration(labelText: 'About Oma', helperText: 'This story appears on the first page; the PDF uses a concise 560-character extract.')),
               TextField(controller: email, keyboardType: TextInputType.emailAddress,
                 decoration: const InputDecoration(labelText: 'Catalog contact email')),
               TextField(controller: website, keyboardType: TextInputType.url,
@@ -530,7 +530,7 @@ class _CatalogPageState extends State<CatalogPage> {
               title: Text('Edition v${pdf['version']}',
                 style: const TextStyle(fontWeight: FontWeight.w800)),
               subtitle: Text(
-                'Current as of ${pdf['valid_as_of']} · ${pdf['item_count']} items · ${((pdf['file_size_bytes'] as num? ?? 0) / (1024 * 1024)).toStringAsFixed(2)} MB${pdf['is_current'] == true ? ' · CURRENT' : ' · OUTDATED'}',
+                'Valid as of ${pdf['valid_as_of']} · Generated ${pdf['generated_at'] ?? 'unknown'}\n${pdf['item_count']} items · ${((pdf['file_size_bytes'] as num? ?? 0) / (1024 * 1024)).toStringAsFixed(2)} MB · ${pdf['is_current'] == true ? 'CURRENT' : 'OUTDATED'}',
                 style: const TextStyle(fontSize: 11),
               ),
               trailing: Row(mainAxisSize: MainAxisSize.min, children: [
