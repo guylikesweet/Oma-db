@@ -207,28 +207,41 @@ class LocalDatabase {
       await database_files.deleteDatabaseFiles(temporaryPath);
     }
 
-    Database? source;
+    Database? legacy;
+    Database? encrypted;
     try {
-      // Opening the old database without a password preserves the existing
-      // SQLite file. Its schema upgrades run transactionally before export.
-      source = await sqlcipher.openDatabase(
+      // SQLCipher can read an unkeyed/plaintext SQLite database. Open it
+      // without a password so the existing versioned schema migrations run
+      // before export, then capture counts from the fully upgraded source.
+      legacy = await sqlcipher.openDatabase(
         legacyPath,
         version: 12,
         onCreate: _create,
         onUpgrade: _upgrade,
       );
-      final sourceCounts = await _tableCounts(source);
+      final sourceCounts = await _tableCounts(legacy);
 
-      final escapedPath = temporaryPath.replaceAll("'", "''");
-      final escapedKey = key.replaceAll("'", "''");
-      await source.execute(
-        "ATTACH DATABASE '$escapedPath' AS encrypted KEY '$escapedKey'",
+      // Export in the documented direction: create a new encrypted main
+      // database, attach the existing plaintext file with an empty key, and
+      // copy the attached source into the encrypted main database. This avoids
+      // trying to open the plaintext file as though it were password-encrypted.
+      encrypted = await sqlcipher.openDatabase(
+        temporaryPath,
+        password: key,
       );
-      await source.rawQuery("SELECT sqlcipher_export('encrypted')");
-      await source.execute('PRAGMA encrypted.user_version = 12');
-      await source.execute('DETACH DATABASE encrypted');
-      await source.close();
-      source = null;
+      final escapedPath = legacyPath.replaceAll("'", "''");
+      await encrypted.execute(
+        "ATTACH DATABASE '$escapedPath' AS legacy KEY ''",
+      );
+      await encrypted.rawQuery(
+        "SELECT sqlcipher_export('main', 'legacy')",
+      );
+      await encrypted.execute('PRAGMA user_version = 12');
+      await encrypted.execute('DETACH DATABASE legacy');
+      await encrypted.close();
+      encrypted = null;
+      await legacy.close();
+      legacy = null;
 
       await _verifyEncryptedDatabase(
         temporaryPath,
@@ -248,8 +261,13 @@ class LocalDatabase {
       await database_files.deleteDatabaseFiles(legacyPath);
     } catch (_) {
       try {
-        await source?.close();
+        await encrypted?.close();
       } catch (_) {}
+      try {
+        await legacy?.close();
+      } catch (_) {}
+      // Preserve the original plaintext database on every failed attempt.
+      // The temporary export can be safely rebuilt on the next launch.
       try {
         await database_files.deleteDatabaseFiles(temporaryPath);
       } catch (_) {}
