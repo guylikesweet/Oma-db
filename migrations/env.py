@@ -107,30 +107,38 @@ def run_migrations_online():
             version_rows = connection.execute(
                 text("SELECT version_num FROM alembic_version")
             ).scalars().all()
-            if (
-                "oma20261006_final" in version_rows
-                and "oma20261005_chat_fix" in version_rows
-            ):
+
+            # A database can retain both a revision and its already-applied
+            # descendant after an interrupted/overlapping deployment. Alembic
+            # cannot traverse that version set because the ancestor overlaps
+            # the descendant. Removing only the proven ancestor marker is safe:
+            # the descendant's down_revision guarantees that the ancestor's
+            # schema changes were applied before the descendant was stamped.
+            redundant_ancestor_pairs = (
+                ("oma20261005_chat_fix", "oma20261006_final"),
+                ("oma20261227_del_phone", "oma20261221_profit_reversals"),
+            )
+            for stale, descendant in redundant_ancestor_pairs:
+                if stale not in version_rows or descendant not in version_rows:
+                    continue
                 logger.warning(
-                    "Repairing stale Alembic version marker: "
-                    "oma20261005_chat_fix (oma20261006_final is already present)."
+                    "Repairing redundant Alembic ancestor marker %s; "
+                    "descendant %s is already present.",
+                    stale,
+                    descendant,
                 )
                 connection.execute(
                     text(
                         "DELETE FROM alembic_version "
                         "WHERE version_num = :stale "
-                        "AND :final IN "
+                        "AND :descendant IN "
                         "(SELECT version_num FROM alembic_version)"
                     ),
-                    {
-                        "stale": "oma20261005_chat_fix",
-                        "final": "oma20261006_final",
-                    },
+                    {"stale": stale, "descendant": descendant},
                 )
-                # This repair happens before Alembic configures its migration
-                # transaction. Commit it explicitly so Alembic does not see the
-                # redundant ancestor again when it reads alembic_version.
+                # Commit before Alembic configures its migration transaction.
                 connection.commit()
+                version_rows = [revision for revision in version_rows if revision != stale]
 
         # The inspection SELECT above autobegins a SQLAlchemy transaction.
         # When no stale-marker repair was needed, commit that read transaction
