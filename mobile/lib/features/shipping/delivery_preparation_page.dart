@@ -32,8 +32,8 @@ class _DeliveryPreparationPageState extends State<DeliveryPreparationPage> {
   final ImagePicker picker = ImagePicker();
 
   List<Map<String, dynamic>> companies = [];
-  String deliveryType = 'interstate_transport';
-  String routeType = 'interstate';
+  String? deliveryType;
+  String? routeType;
   int? companyId;
   bool phoneConfirmed = false;
   String salePhoneAtLoad = '';
@@ -165,6 +165,10 @@ class _DeliveryPreparationPageState extends State<DeliveryPreparationPage> {
   }
 
   Future<void> openRouteEstimate() async {
+    if (deliveryType == null || routeType == null) {
+      snack('Choose the delivery method and destination route first.');
+      return;
+    }
     if (origin.text.trim().isEmpty || address.text.trim().isEmpty) {
       snack('Enter the handler origin and customer destination first.');
       return;
@@ -179,6 +183,7 @@ class _DeliveryPreparationPageState extends State<DeliveryPreparationPage> {
   }
 
   Future<void> getQuote() async {
+    if (routeType == null) { snack('Choose the destination route first.'); return; }
     if (companyId == null) { snack('Select a logistics company first.'); return; }
     final w = double.tryParse(weight.text.trim());
     final l = double.tryParse(length.text.trim());
@@ -190,7 +195,7 @@ class _DeliveryPreparationPageState extends State<DeliveryPreparationPage> {
     }
     try {
       final result = await widget.api.quoteLogisticsDelivery(companyId!, {
-        'route_type': routeType, 'weight_kg': w, 'length_cm': l, 'width_cm': wi, 'height_cm': h,
+        'route_type': routeType!, 'weight_kg': w, 'length_cm': l, 'width_cm': wi, 'height_cm': h,
       });
       setState(() => quote = result);
     } catch (e) {
@@ -205,6 +210,8 @@ class _DeliveryPreparationPageState extends State<DeliveryPreparationPage> {
     final h = double.tryParse(height.text.trim());
     final minutes = int.tryParse(duration.text.trim());
     final km = double.tryParse(distance.text.trim());
+    if (deliveryType == null) { snack('Choose the delivery method.'); return; }
+    if (routeType == null) { snack('Choose the destination route.'); return; }
     if (parsedWeight == null || parsedWeight <= 0 || l == null || wi == null || h == null || [l, wi, h].any((v) => v <= 0)) {
       snack('Enter a positive parcel weight and all three dimensions.');
       return;
@@ -228,7 +235,7 @@ class _DeliveryPreparationPageState extends State<DeliveryPreparationPage> {
       });
       final eta = DateTime.now().toUtc().add(Duration(minutes: minutes)).toIso8601String().split('.').first;
       await widget.api.saveDeliveryPreparation(id, {
-        'delivery_type': deliveryType, 'route_type': routeType,
+        'delivery_type': deliveryType!, 'route_type': routeType!,
         'logistics_company_id': deliveryType == 'courier' ? companyId : null,
         'courier_tracking_number': deliveryType == 'courier' ? tracking.text.trim() : null,
         'customer_contact_phone': phone.text.trim(),
@@ -307,7 +314,7 @@ class _DeliveryPreparationPageState extends State<DeliveryPreparationPage> {
           DropdownButtonFormField<String>(
             key: ValueKey(deliveryType),
             initialValue: deliveryType,
-            decoration: const InputDecoration(labelText: 'Delivery method', border: OutlineInputBorder()),
+            decoration: const InputDecoration(labelText: 'Choose delivery method', border: OutlineInputBorder()),
             items: const [
               DropdownMenuItem(value: 'interstate_transport', child: Text('Interstate transport')),
               DropdownMenuItem(value: 'intra_city_public_transport', child: Text('Intra-city public transport')),
@@ -315,7 +322,7 @@ class _DeliveryPreparationPageState extends State<DeliveryPreparationPage> {
             ],
             onChanged: (v) => setState(() {
               deliveryType = v ?? deliveryType;
-              routeType = deliveryType == 'interstate_transport' ? 'interstate' : deliveryType == 'intra_city_public_transport' ? 'intra_city' : routeType;
+              routeType = v == 'interstate_transport' ? 'interstate' : v == 'intra_city_public_transport' ? 'intra_city' : routeType;
               quote = null;
             }),
           ),
@@ -323,7 +330,7 @@ class _DeliveryPreparationPageState extends State<DeliveryPreparationPage> {
           DropdownButtonFormField<String>(
             key: ValueKey(routeType),
             initialValue: routeType,
-            decoration: const InputDecoration(labelText: 'Destination route', border: OutlineInputBorder()),
+            decoration: const InputDecoration(labelText: 'Choose destination route', border: OutlineInputBorder()),
             items: const [
               DropdownMenuItem(value: 'interstate', child: Text('Outside handler state (interstate)')),
               DropdownMenuItem(value: 'intra_city', child: Text('Within handler city')),
