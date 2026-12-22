@@ -38,6 +38,12 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      - name: Cache Gradle dependencies and distributions
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: false
+          gradle-home-cache-cleanup: true
+
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
         with:
@@ -163,15 +169,31 @@ jobs:
             fi
           done
 
-          flutter build apk --release --build-number="$GITHUB_RUN_NUMBER" \
-            --dart-define=API_BASE_URL="$API_URL" \
-            --dart-define=FCM_API_KEY="$FCM_API_KEY" \
-            --dart-define=FCM_APP_ID="$FCM_APP_ID" \
-            --dart-define=FCM_MESSAGING_SENDER_ID="$FCM_MESSAGING_SENDER_ID" \
-            --dart-define=FCM_PROJECT_ID="$FCM_PROJECT_ID" \
-            --dart-define=FCM_AUTH_DOMAIN="$FCM_AUTH_DOMAIN" \
-            --dart-define=FCM_STORAGE_BUCKET="$FCM_STORAGE_BUCKET" \
-            --dart-define=FCM_WEB_VAPID_KEY="$FCM_WEB_VAPID_KEY"
+          build_succeeded=false
+          for attempt in 1 2 3 4; do
+            echo "Release APK build attempt $attempt of 4"
+            if flutter build apk --release --build-number="$GITHUB_RUN_NUMBER" \
+              --dart-define=API_BASE_URL="$API_URL" \
+              --dart-define=FCM_API_KEY="$FCM_API_KEY" \
+              --dart-define=FCM_APP_ID="$FCM_APP_ID" \
+              --dart-define=FCM_MESSAGING_SENDER_ID="$FCM_MESSAGING_SENDER_ID" \
+              --dart-define=FCM_PROJECT_ID="$FCM_PROJECT_ID" \
+              --dart-define=FCM_AUTH_DOMAIN="$FCM_AUTH_DOMAIN" \
+              --dart-define=FCM_STORAGE_BUCKET="$FCM_STORAGE_BUCKET" \
+              --dart-define=FCM_WEB_VAPID_KEY="$FCM_WEB_VAPID_KEY"; then
+              build_succeeded=true
+              break
+            fi
+            if [ "$attempt" -lt 4 ]; then
+              delay=$((attempt * 30))
+              echo "Gradle build failed; waiting ${delay}s before retrying in case of a transient repository rate limit."
+              sleep "$delay"
+            fi
+          done
+          if [ "$build_succeeded" != true ]; then
+            echo "Release APK build failed after four attempts."
+            exit 1
+          fi
 
           APK="build/app/outputs/flutter-apk/app-release.apk"
           test -s "$APK"
