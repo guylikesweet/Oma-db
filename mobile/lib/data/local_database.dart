@@ -108,21 +108,32 @@ class LocalDatabase {
 
       // Verify cipher availability, SQLite integrity, schema version and
       // row counts before treating this file as the authoritative database.
-      await _verifyEncryptedDatabase(
-        encryptedPath,
-        key,
-        expectedCounts: legacyCounts,
-      );
-      final database = await _openEncrypted(encryptedPath, key);
-      if (legacyExists) {
-        // Only remove plaintext after the encrypted database has passed every
-        // integrity and data-preservation check above.
-        await database_files.deleteDatabaseFiles(legacyPath);
+      // A previous release may have left an invalid encrypted file after
+      // promotion. If the original plaintext database still exists, retain it
+      // and rebuild the encrypted copy rather than permanently blocking startup.
+      Database? recoveredDatabase;
+      try {
+        await _verifyEncryptedDatabase(
+          encryptedPath,
+          key,
+          expectedCounts: legacyCounts,
+        );
+        recoveredDatabase = await _openEncrypted(encryptedPath, key);
+      } catch (_) {
+        if (!legacyExists) rethrow;
+        await database_files.deleteDatabaseFiles(encryptedPath);
       }
-      if (temporaryExists) {
-        await database_files.deleteDatabaseFiles(temporaryPath);
+      if (recoveredDatabase != null) {
+        if (legacyExists) {
+          // Only remove plaintext after the encrypted database has passed
+          // every integrity and data-preservation check above.
+          await database_files.deleteDatabaseFiles(legacyPath);
+        }
+        if (temporaryExists) {
+          await database_files.deleteDatabaseFiles(temporaryPath);
+        }
+        return recoveredDatabase;
       }
-      return database;
     }
 
     if (!hasKey && !legacyExists) {
