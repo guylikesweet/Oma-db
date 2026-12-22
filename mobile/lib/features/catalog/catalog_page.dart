@@ -361,7 +361,7 @@ class _CatalogPageState extends State<CatalogPage> {
               TextField(controller: tagline, maxLength: 240,
                 decoration: const InputDecoration(labelText: 'Cover tagline')),
               TextField(controller: about, minLines: 5, maxLines: 9, maxLength: 5000,
-                decoration: const InputDecoration(labelText: 'About Oma', helperText: 'This story appears on the first page; the PDF uses a concise 560-character extract.')),
+                decoration: const InputDecoration(labelText: 'About Oma', helperText: 'This story appears on the first page; the PDF uses a concise 360-character extract.')),
               TextField(controller: email, keyboardType: TextInputType.emailAddress,
                 decoration: const InputDecoration(labelText: 'Catalog contact email')),
               TextField(controller: website, keyboardType: TextInputType.url,
