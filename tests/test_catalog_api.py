@@ -7,7 +7,7 @@ from PIL import Image
 from werkzeug.security import generate_password_hash
 
 from app import create_app, db
-from app.models import ApiSession, Product, User
+from app.models import ApiSession, AppSettings, Product, User
 from app.catalog_models import ProductCatalog, ProductCatalogItem, ProductCatalogImage, ProductCatalogPdf
 
 
@@ -188,6 +188,17 @@ def test_catalog_pdf_preview_saved_download_and_validity_date():
         saved = db.session.get(ProductCatalogPdf, pdf["id"])
         assert saved is not None
         assert saved.pdf_data.startswith(b"%PDF")
+        assert saved.settings_updated_at is not None
+        settings = db.session.get(AppSettings, 1)
+        settings.business_phone = "08030000000"
+        db.session.commit()
+
+    stale = client.get("/api/v1/catalog/pdfs", headers=headers).get_json()["pdfs"][0]
+    assert stale["is_current"] is False
+    regenerated = client.post("/api/v1/catalog/pdfs", headers=headers)
+    assert regenerated.status_code == 201
+    assert regenerated.get_json()["pdf"]["version"] == 2
+    assert regenerated.get_json()["pdf"]["is_current"] is True
 
 
 def test_catalog_pdf_archive_retains_latest_ten_and_deletes_older_versions():
