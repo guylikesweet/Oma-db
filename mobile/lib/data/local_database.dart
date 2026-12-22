@@ -14,7 +14,6 @@ import 'database_file_ops_stub.dart'
 class LocalDatabase {
   LocalDatabase._();
   static final LocalDatabase instance = LocalDatabase._();
-  static const String _databaseKeyName = 'oma_local_database_key_v1';
   static const FlutterSecureStorage _secureStorage = FlutterSecureStorage();
 
   Database? _db;
@@ -64,197 +63,31 @@ class LocalDatabase {
 
   Future<Database> _openProtectedDatabase() async {
     final directory = await getDatabasesPath();
-    final legacyPath = p.join(directory, 'oma_mobile.db');
-    final encryptedPath = p.join(directory, 'oma_mobile_encrypted.db');
-    final temporaryPath = '$encryptedPath.migrating';
 
-    var key = await _secureStorage.read(key: _databaseKeyName);
-    final hasKey = key != null && key.isNotEmpty;
-    final encryptedExists =
-        await database_files.databaseFileExists(encryptedPath);
-    final legacyExists =
-        await database_files.databaseFileExists(legacyPath);
-    final temporaryExists =
-        await database_files.databaseFileExists(temporaryPath);
+    // Start with a clean local store. Do not inspect, import, decrypt, rename,
+    // or migrate databases created by older app versions. All business records
+    // are authoritative on the server; this database is only a fresh local
+    // cache/sync workspace. The new filename and key namespace deliberately
+    // isolate startup from any broken legacy SQLite/SQLCipher files.
+    final path = p.join(directory, 'oma_mobile_v2.db');
+    const keyName = 'oma_local_database_key_v2';
 
-    if (encryptedExists && !hasKey) {
-      if (!legacyExists) {
+    var key = await _secureStorage.read(key: keyName);
+    final databaseExists = await database_files.databaseFileExists(path);
+
+    if (key == null || key.isEmpty) {
+      if (databaseExists) {
         throw StateError(
-          'OmaSales local database key is missing. The encrypted business data '
-          'has been preserved; do not clear app storage or reinstall the app.',
-        );
-      }
-
-      // Recover only when the original plaintext database is still present.
-      // Validate it first, then retain the inaccessible ciphertext as a
-      // separate backup before rebuilding with a fresh Keystore key. This
-      // handles interrupted upgrades/key loss without deleting either copy.
-      final legacy = await sqlcipher.openDatabase(
-        legacyPath,
-        password: '',
-        version: 12,
-        onCreate: _create,
-        onUpgrade: upgradeSchema,
-      );
-      try {
-        final integrity = await legacy.rawQuery('PRAGMA integrity_check');
-        if (integrity.isEmpty ||
-            integrity.first.values.first.toString().toLowerCase() != 'ok') {
-          throw StateError(
-            'The original plaintext recovery database failed its integrity check; '
-            'both database files have been preserved.',
-          );
-        }
-        await _tableCounts(legacy);
-      } finally {
-        await legacy.close();
-      }
-
-      final encryptedBackupPath = '$encryptedPath.key-unavailable-backup';
-      if (await database_files.databaseFileExists(encryptedBackupPath)) {
-        throw StateError(
-          'OmaSales found both a plaintext recovery database and an earlier '
-          'encrypted backup, but cannot safely overwrite either. Both copies '
-          'have been preserved for recovery.',
-        );
-      }
-      await database_files.renameDatabaseFile(
-        encryptedPath,
-        encryptedBackupPath,
-      );
-      if (temporaryExists) {
-        await database_files.deleteDatabaseFiles(temporaryPath);
-      }
-      key = _newDatabaseKey();
-      await _secureStorage.write(key: _databaseKeyName, value: key);
-      await _migratePlaintextDatabase(
-        legacyPath: legacyPath,
-        encryptedPath: encryptedPath,
-        temporaryPath: temporaryPath,
-        key: key,
-      );
-      return _openEncrypted(encryptedPath, key);
-    }
-
-    if (encryptedExists) {
-      // The missing-key case above either recovered from plaintext or threw.
-      // Therefore an existing encrypted file reaching this branch has a key.
-      final encryptionKey = key!;
-      Map<String, int>? legacyCounts;
-      var legacyReadable = false;
-      if (legacyExists) {
-        // A previous launch may have promoted the encrypted copy but stopped
-        // before deleting plaintext. Compare row counts when that recovery
-        // source is readable; a damaged stale plaintext copy must not prevent
-        // a valid encrypted database from opening.
-        Database? legacy;
-        try {
-          legacy = await sqlcipher.openDatabase(
-            legacyPath,
-            // SQLCipher must be explicitly given an empty passphrase to open
-            // a legacy plaintext SQLite file. Omitting password can take a
-            // different native open path and fail with open_failed.
-            password: '',
-            version: 12,
-            onCreate: _create,
-            onUpgrade: upgradeSchema,
-          );
-          final integrity = await legacy.rawQuery('PRAGMA integrity_check');
-          if (integrity.isNotEmpty &&
-              integrity.first.values.first.toString().toLowerCase() == 'ok') {
-            legacyCounts = await _tableCounts(legacy);
-            legacyReadable = true;
-          }
-        } catch (_) {
-          // Keep an unreadable legacy file as a recovery artifact. It must
-          // never be used as a reason to delete a possibly valid encrypted DB.
-        } finally {
-          await legacy?.close();
-        }
-      }
-
-      // Verify cipher availability, SQLite integrity, schema version and,
-      // when possible, row counts before treating this file as authoritative.
-      // Rebuild only when a readable plaintext source is available. If both
-      // copies are suspect, preserve them and surface the error for recovery.
-      Database? recoveredDatabase;
-      try {
-        await _verifyEncryptedDatabase(
-          encryptedPath,
-          encryptionKey,
-          expectedCounts: legacyReadable ? legacyCounts : null,
-        );
-        recoveredDatabase = await _openEncrypted(encryptedPath, encryptionKey);
-      } catch (_) {
-        if (!legacyReadable) rethrow;
-        await database_files.deleteDatabaseFiles(encryptedPath);
-      }
-      if (recoveredDatabase != null) {
-        if (legacyExists && legacyReadable) {
-          // Remove plaintext only after the encrypted copy passes integrity
-          // and row-count verification. An unreadable copy is retained.
-          await database_files.deleteDatabaseFiles(legacyPath);
-        }
-        if (temporaryExists) {
-          await database_files.deleteDatabaseFiles(temporaryPath);
-        }
-        return recoveredDatabase;
-      }
-    }
-
-    if (!hasKey && !legacyExists) {
-      if (temporaryExists) {
-        throw StateError(
-          'An interrupted encrypted database migration was found, but its '
-          'Keystore key is unavailable. The files were preserved for recovery.',
+          'OmaSales found its new local database but its encryption key is '
+          'unavailable. The file has been preserved; no legacy database was '
+          'opened or modified.',
         );
       }
       key = _newDatabaseKey();
-      await _secureStorage.write(key: _databaseKeyName, value: key);
-      try {
-        return await _openEncrypted(encryptedPath, key);
-      } catch (_) {
-        // No legacy data exists on a fresh install, so a failed partial
-        // create can be safely removed and retried on the next launch.
-        try {
-          await database_files.deleteDatabaseFiles(encryptedPath);
-          await _secureStorage.delete(key: _databaseKeyName);
-        } catch (_) {}
-        rethrow;
-      }
+      await _secureStorage.write(key: keyName, value: key);
     }
 
-    if (!hasKey && legacyExists) {
-      key = _newDatabaseKey();
-      await _secureStorage.write(key: _databaseKeyName, value: key);
-    }
-
-    if (legacyExists) {
-      await _migratePlaintextDatabase(
-        legacyPath: legacyPath,
-        encryptedPath: encryptedPath,
-        temporaryPath: temporaryPath,
-        key: key!,
-      );
-      return _openEncrypted(encryptedPath, key);
-    }
-
-    if (temporaryExists && hasKey) {
-      // Recovery for a process interruption after export but before the
-      // atomic rename. Validate the complete temporary database first.
-      await _verifyEncryptedDatabase(temporaryPath, key!);
-      await database_files.renameDatabaseFile(
-        temporaryPath,
-        encryptedPath,
-      );
-      return _openEncrypted(encryptedPath, key);
-    }
-
-    throw StateError(
-      'OmaSales has a saved local database key but no database file. '
-      'The app will not create an empty database over potentially recoverable '
-      'business data.',
-    );
+    return _openEncrypted(path, key);
   }
 
   Future<Database> _openEncrypted(String path, String key) async {
