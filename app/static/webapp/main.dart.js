@@ -121565,7 +121565,7 @@ $0(){return this.a.w=!1},
 $S:0}
 A.aN3.prototype={
 $1(a){var s=null,r=A.hE(A.p(this.a,s,s,s,s,s,s,s,s),s,B.o,s,s,B.a1)
-return A.dS(A.b([A.cI(B.azI,s,s,new A.aN1(a),s,s),A.e_(B.aD9,new A.aN2(a),s)],t.p),r,B.aAy)},
+return A.dS(A.b([A.cI(B.azJ,s,s,new A.aN1(a),s,s),A.e_(B.aD9,new A.aN2(a),s)],t.p),r,B.aAz)},
 $S:18}
 A.aN1.prototype={
 $0(){A.aE(this.a,!1).aY(!1)
@@ -123177,7 +123177,7 @@ a6.push(new A.a4(new A.a2(c5,0,c8,0),A.ca(A.bL(c1,B.MF,c1,A.b2(B.YF,(a7==null?d.
 G(a){var s,r,q,p,o,n=this,m=null,l=t.p,k=A.b([],l)
 if($.i9)k.push(A.bL(m,m,m,B.a_d,m,m,new A.aRu(n,a),m,m,m,"Private chat with Annie",m))
 k.push(A.bL(m,m,m,B.er,m,m,new A.aRv(n),m,m,m,m,m))
-k=A.dx(k,m,m,m,m,m,m,m,B.azO)
+k=A.dx(k,m,m,m,m,m,m,m,B.azP)
 if(n.id)l=B.be
 else{s=A.b([],l)
 r=n.ok
@@ -123400,7 +123400,7 @@ return s},
 $S:46}
 A.aQC.prototype={
 $1(a){var s=null
-return A.dS(A.b([A.cI(B.aA3,s,s,new A.aQA(a),s,s),A.e_(B.aCc,new A.aQB(a),s)],t.p),B.aBr,B.aBy)},
+return A.dS(A.b([A.cI(B.aA4,s,s,new A.aQA(a),s,s),A.e_(B.aCc,new A.aQB(a),s)],t.p),B.aBr,B.aBy)},
 $S:18}
 A.aQA.prototype={
 $0(){A.aE(this.a,!1).aY(!1)
@@ -123412,7 +123412,7 @@ return null},
 $S:0}
 A.aQD.prototype={
 $1(a){var s=null
-return A.dS(A.b([A.cI(B.aBE,s,s,new A.aQy(this.a,this.c,a),s,s)],t.p),new A.jr(this.b,new A.aQz(),s,s,t.j3),B.aAk)},
+return A.dS(A.b([A.cI(B.aBE,s,s,new A.aQy(this.a,this.c,a),s,s)],t.p),new A.jr(this.b,new A.aQz(),s,s,t.j3),B.aAl)},
 $S:18}
 A.aQz.prototype={
 $3(a,b,c){var s=null
@@ -123835,7 +123835,7 @@ return"\u2022 "+s+" \xd7 "+A.d(r)},
 $S:114}
 A.aRn.prototype={
 $1(a){var s=this,r=null,q=A.hE(A.bs_(s.b),r,B.o,r,r,B.a1)
-return A.dS(A.b([A.cI(B.K_,r,r,new A.aRk(a),r,r),A.fV(B.pm,B.aA6,new A.aRl(s.a,a,s.c,s.d),r)],t.p),q,B.azF)},
+return A.dS(A.b([A.cI(B.K_,r,r,new A.aRk(a),r,r),A.fV(B.pm,B.aA7,new A.aRl(s.a,a,s.c,s.d),r)],t.p),q,B.azG)},
 $S:18}
 A.aRk.prototype={
 $0(){A.aE(this.a,!1).aY(null)
@@ -124041,7 +124041,7 @@ $0(){return this.ail()},
 $S:104}
 A.akw.prototype={
 $1(a){var s=null,r=this.b
-return A.dS(A.b([A.cI(B.aM,s,s,new A.akt(a),s,s),A.e_(B.aAp,new A.aku(a,r),s)],t.p),new A.iL(new A.akv(this.a,r,a),s),B.aAq)},
+return A.dS(A.b([A.cI(B.aM,s,s,new A.akt(a),s,s),A.e_(B.aAq,new A.aku(a,r),s)],t.p),new A.iL(new A.akv(this.a,r,a),s),B.aAr)},
 $S:18}
 A.akv.prototype={
 $2(a,b){var s=null,r=this.a,q=r.a
@@ -126311,7 +126311,7 @@ s=2
 return A.c(q.O(0),$async$L0)
 case 2:return A.k(null,r)}})
 return A.l($async$L0,r)},
-G(a){var s,r=this,q=null,p=r.gcf(r),o=t.p,n=A.dx(A.b([A.bL(q,q,q,B.a_W,q,q,r.gaYp(),q,q,q,"Filter by date",q),A.bL(q,q,q,B.er,q,q,p,q,q,q,q,q)],o),q,q,q,q,q,q,q,B.aA0),m=r.d,l=A.bL(q,q,q,B.a_P,q,q,p,q,q,q,"Search audit history",q)
+G(a){var s,r=this,q=null,p=r.gcf(r),o=t.p,n=A.dx(A.b([A.bL(q,q,q,B.a_W,q,q,r.gaYp(),q,q,q,"Filter by date",q),A.bL(q,q,q,B.er,q,q,p,q,q,q,q,q)],o),q,q,q,q,q,q,q,B.aA1),m=r.d,l=A.bL(q,q,q,B.a_P,q,q,p,q,q,q,"Search audit history",q)
 l=A.b([A.aY(q,B.x,!1,q,!0,B.h,q,A.aZ(),m,q,q,q,q,q,2,A.hT(q,new A.f1(4,A.am(15),B.k1),q,q,q,q,q,q,!0,q,q,q,q,q,q,q,q,q,q,q,q,q,q,q,q,q,q,q,q,q,q,"Search actor, action, record or details",q,q,q,q,q,!0,q,q,q,!0,!0,!1,q,B.la,q,q,q,q,q,q,l,q,q,q,q,q),B.o,!0,q,!0,q,!1,q,B.w,q,q,q,q,q,q,q,q,1,q,q,!1,"\u2022",q,q,q,new A.aNP(r),q,!1,q,q,!1,q,!0,q,B.v,q,q,q,q,q,q,q,q,q,q,q,q,!0,B.q,q,B.z,q,B.Jz,q,q)],o)
 s=r.f
 if(s!=null)l.push(new A.a4(B.kM,A.aA(A.b([A.aS(A.p(r.IP(s.a)+" \u2014 "+r.IP(r.f.b),q,q,q,q,A.v(a).ok.Q,q,q,q),1),A.uo(B.ZI,B.aBH,r.gac3(),q)],o),B.k,B.e,B.j,0,q),q))
@@ -126354,7 +126354,7 @@ r=this.a
 q=J.b1(r.e)
 r=J.b1(r.e)===1?"event":"events"
 p=t.p
-return A.aN(l,A.aA(A.b([A.aS(A.ae(A.b([B.aAf,B.bB,B.azQ,B.at,A.p(""+q+" matching recorded "+r+".",l,l,l,l,B.hB,l,l,l)],p),B.y,B.e,B.j),1),B.cf,B.a_s],p),B.k,B.e,B.j,0,l),B.m,l,l,new A.av(l,l,l,s,l,B.xy,B.r),l,l,l,B.d5,l,l,l)}o=A.aU(t.f.a(J.q(this.a.e,b-1)),t.N,t.z)
+return A.aN(l,A.aA(A.b([A.aS(A.ae(A.b([B.aAg,B.bB,B.azR,B.at,A.p(""+q+" matching recorded "+r+".",l,l,l,l,B.hB,l,l,l)],p),B.y,B.e,B.j),1),B.cf,B.a_s],p),B.k,B.e,B.j,0,l),B.m,l,l,new A.av(l,l,l,s,l,B.xy,B.r),l,l,l,B.d5,l,l,l)}o=A.aU(t.f.a(J.q(this.a.e,b-1)),t.N,t.z)
 n=o.h(0,"details")
 s=o.h(0,"username")
 s=A.l7(J.Y(s==null?"System":s))
@@ -128081,7 +128081,7 @@ case 3:return A.k(null,r)}})
 return A.l($async$$0,r)},
 $S:2}
 A.aTI.prototype={
-$3(a,b,c){return B.azR},
+$3(a,b,c){return B.azS},
 $S:755}
 A.aTJ.prototype={
 $0(){return this.a.a.Y7(!1)},
@@ -128180,7 +128180,7 @@ s.toString
 A.aE(s,!1).aY(o)
 return}},
 G(a){var s=null,r=A.v(a)
-return A.cZ(A.dx(s,s,s,s,s,s,s,s,B.aA1),s,A.h2(B.bG,A.b([new A.Kz(this.gaEZ(),s),A.kp(A.cA(A.aN(s,s,B.m,s,s,new A.av(s,s,A.ek(B.l,3),A.am(22),s,s,B.r),s,190,s,s,s,s,270),s,s),!0,s),A.lD(28,A.rT(B.ana,new A.av(r.ax.k2.al(0.94),s,s,A.am(18),s,s,B.r),B.dt),s,s,20,20,s,s)],t.p),B.h,B.J9,s),s,s)}}
+return A.cZ(A.dx(s,s,s,s,s,s,s,s,B.aA2),s,A.h2(B.bG,A.b([new A.Kz(this.gaEZ(),s),A.kp(A.cA(A.aN(s,s,B.m,s,s,new A.av(s,s,A.ek(B.l,3),A.am(22),s,s,B.r),s,190,s,s,s,s,270),s,s),!0,s),A.lD(28,A.rT(B.ana,new A.av(r.ax.k2.al(0.94),s,s,A.am(18),s,s,B.r),B.dt),s,s,20,20,s,s)],t.p),B.h,B.J9,s),s,s)}}
 A.xS.prototype={
 R(){return new A.RY(new A.wQ())}}
 A.RY.prototype={
@@ -129070,7 +129070,7 @@ return null},
 $S:0}
 A.bd8.prototype={
 $1(a){var s=null,r=A.p('Delete "'+A.d(this.a.h(0,"name"))+'"?',s,s,s,s,s,s,s,s)
-return A.dS(A.b([A.cI(B.aM,s,s,new A.bd6(a),s,s),A.e_(B.hE,new A.bd7(a),s)],t.p),r,B.aAl)},
+return A.dS(A.b([A.cI(B.aM,s,s,new A.bd6(a),s,s),A.e_(B.hE,new A.bd7(a),s)],t.p),r,B.aAm)},
 $S:18}
 A.bd6.prototype={
 $0(){A.aE(this.a,!1).aY(!1)
@@ -129210,7 +129210,7 @@ aG(a){var s=this
 s.aU(a)
 if(a.f!==s.a.f){s.f=s.lx()
 s.r=s.mJ()}},
-G(a){var s,r,q,p=this,o=null,n=A.v(a).ax,m=t.p,l=A.dx(A.b([A.bL(o,o,o,B.iN,o,o,new A.b4D(p,a),o,o,o,"Add product",o)],m),o,o,o,o,o,o,o,B.ri),k=A.am(22),j=A.b([new A.bN(0,B.a0,B.fZ.al(0.13),B.jf,20)],t.V),i=A.aS(A.ae(A.b([B.azK,B.a6,B.azN,B.at,A.p("Every product. Every detail. In one place.",o,o,o,o,A.ah(o,o,B.l.al(0.78),o,o,o,o,o,o,o,o,11,o,o,B.aV,o,o,!0,o,o,o,o,o,o,o,o),o,o,o)],m),B.y,B.e,B.j),1),h=B.cn.al(0.17),g=A.am(18)
+G(a){var s,r,q,p=this,o=null,n=A.v(a).ax,m=t.p,l=A.dx(A.b([A.bL(o,o,o,B.iN,o,o,new A.b4D(p,a),o,o,o,"Add product",o)],m),o,o,o,o,o,o,o,B.ri),k=A.am(22),j=A.b([new A.bN(0,B.a0,B.fZ.al(0.13),B.jf,20)],t.V),i=A.aS(A.ae(A.b([B.azL,B.a6,B.azO,B.at,A.p("Every product. Every detail. In one place.",o,o,o,o,A.ah(o,o,B.l.al(0.78),o,o,o,o,o,o,o,o,11,o,o,B.aV,o,o,!0,o,o,o,o,o,o,o,o),o,o,o)],m),B.y,B.e,B.j),1),h=B.cn.al(0.17),g=A.am(18)
 j=A.aN(o,A.aA(A.b([i,A.aN(o,B.a_I,B.m,o,o,new A.av(h,o,A.ek(B.cn.al(0.32),1),g,o,o,B.r),o,54,o,o,o,o,54)],m),B.k,B.e,B.j,0,o),B.m,o,o,new A.av(o,o,o,k,j,B.xB,B.r),o,o,o,B.h5,o,o,1/0)
 k=n.p2
 if(k==null)k=n.k2
@@ -129933,7 +129933,7 @@ return A.l($async$$0,r)},
 $S:2}
 A.az5.prototype={
 $1(a){var s=null
-return A.dS(A.b([A.cI(B.aM,s,s,new A.az3(a),s,s),A.e_(B.K7,new A.az4(a),s)],t.p),B.aBV,B.azU)},
+return A.dS(A.b([A.cI(B.aM,s,s,new A.az3(a),s,s),A.e_(B.K7,new A.az4(a),s)],t.p),B.aBV,B.azV)},
 $S:18}
 A.az3.prototype={
 $0(){A.aE(this.a,!1).aY(!1)
@@ -130103,12 +130103,12 @@ return B.wm},
 G(a){var s,r,q,p=this,o=null,n=A.v(a).ax,m=t.p,l=A.b([],m)
 if(p.e>0){s=p.x
 r=s?o:p.gaE1()
-l.push(A.uo(s?B.J1:B.a_3,B.azh,r,o))}l=A.dx(l,o,o,o,o,o,o,o,B.aBL)
+l.push(A.uo(s?B.J1:B.a_3,B.azi,r,o))}l=A.dx(l,o,o,o,o,o,o,o,B.aBL)
 if(p.r)m=B.be
 else{s=p.y
 r=s!=null&&p.d.length===0
 q=p.gaDK()
-if(r)m=A.cA(new A.a4(B.d6,A.ae(A.b([A.b2(B.bn,n.fy,o,o,40),B.W,B.azm,B.aQ,A.p(s,o,o,o,o,o,B.as,o,o),B.W,A.e8(B.aX,B.bF,q,o)],m),B.k,B.e,B.L),o),o,o)
+if(r)m=A.cA(new A.a4(B.d6,A.ae(A.b([A.b2(B.bn,n.fy,o,o,40),B.W,B.azn,B.aQ,A.p(s,o,o,o,o,o,B.as,o,o),B.W,A.e8(B.aX,B.bF,q,o)],m),B.k,B.e,B.L),o),o,o)
 else{m=p.d.length
 if(m===0)m=A.di(B.a3V,B.d6,B.ck,o,!1)
 else{s=p.f!=null?1:0
@@ -130296,7 +130296,7 @@ q=A.cO(f,new A.b5l(),f.$ti.i("x.E"),q)
 o=A.a_(q,A.u(q).i("x.E"))
 f=j.gcf(j)
 s=t.p
-r=A.dx(A.b([A.bL(i,i,i,B.aX,i,i,f,i,i,i,"Refresh",i)],s),i,i,i,i,i,i,i,B.aAj)
+r=A.dx(A.b([A.bL(i,i,i,B.aX,i,i,f,i,i,i,"Refresh",i)],s),i,i,i,i,i,i,i,B.aAk)
 if(j.f)f=B.be
 else{q=j.e
 if(q!=null&&j.d==null)f=A.cA(new A.a4(B.d6,A.ae(A.b([A.b2(B.bn,g.fy,i,i,40),B.a_,A.p(q,i,i,i,i,i,B.as,i,i),B.W,A.e8(B.er,B.bF,f,i)],s),B.k,B.e,B.L),i),i,i)
@@ -130309,7 +130309,7 @@ m=A.p(J.e(n==null?i:J.q(n,h),!0)?"Server configuration is available":"Server con
 n=j.d
 n=J.e(n==null?i:J.q(n,h),!0)?"READY":"OFFLINE"
 l=j.d
-q=A.bO(A.cH(!1,i,i,i,!0,i,i,i,!0,i,i,q,i,i,i,i,i,!1,i,i,i,i,i,m,i,B.aAx,i,A.p(n,i,i,i,i,A.ah(i,i,J.e(l==null?i:J.q(l,h),!0)?g.b:g.fy,i,i,i,i,i,i,i,i,10,i,i,B.C,i,i,!0,i,i,i,i,i,i,i,i),i,i,i),i),i,i,i,i)
+q=A.bO(A.cH(!1,i,i,i,!0,i,i,i,!0,i,i,q,i,i,i,i,i,!1,i,i,i,i,i,m,i,B.aAy,i,A.p(n,i,i,i,i,A.ah(i,i,J.e(l==null?i:J.q(l,h),!0)?g.b:g.fy,i,i,i,i,i,i,i,i,10,i,i,B.C,i,i,!0,i,i,i,i,i,i,i,i),i,i,i),i),i,i,i,i)
 n=A.a3(p)
 m=j.SG(a,"Enabled devices",""+new A.az(p,new A.b5m(),n.i("az<1>")).gC(0),B.wt)
 k=j.d
@@ -130487,12 +130487,12 @@ else{a0.a.toString
 q=a3.fy
 k=A.b2(B.Yz,q,a1,a1,a1)
 j=A.p("Browser database; SQLCipher is not active",a1,a1,a1,a1,a1,a1,a1,a1)
-k=A.bO(A.cH(!1,a1,a1,a1,!0,a1,a1,a1,!0,a1,a1,k,a1,a1,a1,a1,a1,!1,a1,a1,a1,a1,a1,j,a1,B.azl,a1,A.p("UNENCRYPTED",a1,a1,a1,a1,A.ah(a1,a1,q,a1,a1,a1,a1,a1,a1,a1,a1,10,a1,a1,B.C,a1,a1,!0,a1,a1,a1,a1,a1,a1,a1,a1),a1,a1,a1),a1),a1,a1,a1,a1)
+k=A.bO(A.cH(!1,a1,a1,a1,!0,a1,a1,a1,!0,a1,a1,k,a1,a1,a1,a1,a1,!1,a1,a1,a1,a1,a1,j,a1,B.azm,a1,A.p("UNENCRYPTED",a1,a1,a1,a1,A.ah(a1,a1,q,a1,a1,a1,a1,a1,a1,a1,a1,10,a1,a1,B.C,a1,a1,!0,a1,a1,a1,a1,a1,a1,a1,a1),a1,a1,a1),a1),a1,a1,a1,a1)
 j=l?B.Z5:B.XZ
 j=A.b2(j,l?a3.b:q,a1,a1,a1)
 i=A.p(l?"Authenticated API responded and database probe passed":"Database probe did not pass",a1,a1,a1,a1,a1,a1,a1,a1)
 h=l?"HEALTHY":"DEGRADED"
-q=A.bO(A.cH(!1,a1,a1,a1,!0,a1,a1,a1,!0,a1,a1,j,a1,a1,a1,a1,a1,!1,a1,a1,a1,a1,a1,i,a1,B.aAo,a1,A.p(h,a1,a1,a1,a1,A.ah(a1,a1,l?a3.b:q,a1,a1,a1,a1,a1,a1,a1,a1,10,a1,a1,B.C,a1,a1,!0,a1,a1,a1,a1,a1,a1,a1,a1),a1,a1,a1),a1),a1,a1,a1,a1)
+q=A.bO(A.cH(!1,a1,a1,a1,!0,a1,a1,a1,!0,a1,a1,j,a1,a1,a1,a1,a1,!1,a1,a1,a1,a1,a1,i,a1,B.aAp,a1,A.p(h,a1,a1,a1,a1,A.ah(a1,a1,l?a3.b:q,a1,a1,a1,a1,a1,a1,a1,a1,10,a1,a1,B.C,a1,a1,!0,a1,a1,a1,a1,a1,a1,a1,a1),a1,a1,a1),a1),a1,a1,a1,a1)
 j=a0.d
 j=j==null?a1:J.q(j,"active_users")
 j=a0.nB(a5,"Active staff",A.d(j==null?0:j),B.XP)
@@ -131138,7 +131138,7 @@ o=A.ng(e/o*30)
 r=A.p("30-day run-rate estimate: "+o+" \xb7 assumes the same average daily ordered value; not seasonally adjusted.",a,a,a,a,A.ah(a,a,n?b.k3:r,a,a,a,a,a,a,a,a,10,a,a,a,a,a,!0,a,a,a,a,a,a,a,a),a,a,a)
 o=A.a3(g).i("T<1,a4>")
 o=A.a_(new A.T(g,new A.b9a(a1,f,b),o),o.i("at.E"))
-return A.bO(new A.a4(B.h4,A.ae(A.b([B.azw,B.e7,s,B.aQ,r,B.ac,A.ca(A.hE(A.aA(o,B.co,B.e,B.j,0,a),a,B.o,a,a,B.aO),142,a)],t.p),B.y,B.e,B.j),a),a,a,a,B.f5)}}
+return A.bO(new A.a4(B.h4,A.ae(A.b([B.azx,B.e7,s,B.aQ,r,B.ac,A.ca(A.hE(A.aA(o,B.co,B.e,B.j,0,a),a,B.o,a,a,B.aO),142,a)],t.p),B.y,B.e,B.j),a),a,a,a,B.f5)}}
 A.b94.prototype={
 $0(){return A.a1(["sales",0,"profit",0],t.N,t.i)},
 $S:784}
@@ -131416,7 +131416,7 @@ l=t.p
 h=A.b([A.aA(A.b([new A.xT(s,q,p,54,14,j),B.cf,A.aN(B.K,A.p(""+(a+1),j,j,j,j,A.ah(j,j,m==null?r.c:m,j,j,j,j,j,j,j,j,j,j,j,B.C,j,j,!0,j,j,j,j,j,j,j,j),j,j,j),B.m,j,j,new A.av(o,j,j,n,j,j,B.r),j,30,j,j,j,j,30),B.cf,A.aS(A.p(A.d(g.h(h,"name")),1,B.a2,j,j,B.JL,j,j,j),1),A.bL(j,j,j,A.b2(B.pc,r.fy,j,j,j),j,j,new A.b1K(k,b),j,j,j,"Remove product",j)],l),B.k,B.e,B.j,0,j)],l)
 if(k.a.d){g=r.rx
 h.push(new A.a4(B.VN,A.p("Available stock: "+f,j,j,j,j,A.ah(j,j,g==null?r.k3:g,j,j,j,j,j,j,j,j,11,j,j,j,j,j,!0,j,j,j,j,j,j,j,j),j,j,j),j))}h.push(A.aY(j,B.x,!1,j,!0,B.h,j,A.aZ(),b.f,j,j,j,j,j,2,B.a1u,B.o,!0,j,!0,j,!1,j,B.w,j,j,j,j,j,j,j,j,1,j,j,!1,"\u2022",j,j,j,j,j,!1,j,j,!1,j,!0,j,B.v,j,j,j,j,j,j,j,j,j,j,j,j,!0,B.q,j,B.Jt,j,j,j,j))
-if(!k.a.d)h.push(new A.a40(b.r,new A.b1L(k,b),B.aCL,B.azp,B.V,j))
+if(!k.a.d)h.push(new A.a40(b.r,new A.b1L(k,b),B.aCL,B.azq,B.V,j))
 h.push(B.a_)
 h.push(A.aA(A.b([A.bpY(B.a_x,new A.b1M(k,b)),A.ca(A.aY(j,B.x,!1,j,!0,B.h,j,A.aZ(),b.d,j,j,j,j,j,2,B.a0J,B.o,!0,j,!0,j,!1,j,B.w,j,j,j,j,B.bp,j,j,j,1,j,j,!1,"\u2022",j,new A.b1N(k),j,j,j,!1,j,j,!1,j,!0,j,B.v,j,j,j,j,j,j,j,j,j,j,j,j,!0,B.as,j,B.z,j,j,j,j),j,62),A.bpY(B.iN,new A.b1O(k,b)),B.cf,A.aS(A.aY(j,B.x,!1,j,!0,B.h,j,A.aZ(),b.e,j,j,j,j,j,2,B.a0u,B.o,!0,j,!0,j,!1,j,B.w,j,j,j,j,B.bv,j,j,j,1,j,j,!1,"\u2022",j,new A.b1P(k),j,j,j,!1,j,j,!1,j,!0,j,B.v,j,j,j,j,j,j,j,j,j,j,j,j,!0,B.q,j,B.z,j,j,j,j),1)],l),B.k,B.e,B.j,0,j))
 if(b.gNK()*b.gZb()>0)h.push(new A.cG(B.cw,j,j,new A.a4(B.kM,A.p("Line total  \u20a6"+B.d.ab(b.gNK()*b.gZb(),2),j,j,j,j,A.ah(j,j,r.b,j,j,j,j,j,j,j,j,12,j,j,B.ax,j,j,!0,j,j,j,j,j,j,j,j),j,j,j),j),j))
@@ -131786,13 +131786,13 @@ case 1:return A.j(p.at(-1),r)}})
 return A.l($async$FF,r)},
 aOu(){var s=null,r=this.e.h(0,this.d)
 if(r==null)return B.ay
-if(this.d===B.dO)return B.aAB
+if(this.d===B.dO)return B.aAC
 return new A.dq(B.MS,A.hE(A.jN(r,s,s,s,B.N_,s,s),s,B.o,s,s,B.a1),s)},
 G(a){var s,r,q,p,o,n,m,l=this,k=null,j=l.e,i=j.h(0,l.d)!=null&&!l.f,h=l.r
 if(h!=null)s=A.p(h,k,k,k,k,k,k,k,k)
 else if(l.f||j.h(0,l.d)==null)s=A.aA(A.b([B.arH,B.IW,A.aS(A.p(l.w?"Still working \u2014 the server may be waking up. This can take up to a minute.":"Preparing receipt\u2026",k,k,k,k,k,k,k,k),1)],t.p),B.k,B.e,B.j,0,k)
 else{j=t.p
-h=A.b([l.aOu(),B.W,B.azD],j)
+h=A.b([l.aOu(),B.W,B.azE],j)
 r=l.y
 if(r!=null)B.b.L(h,A.b([B.W,A.p("Sharing didn't open: "+r,k,k,k,k,A.ah(k,k,A.v(a).ax.fy,k,k,k,k,k,k,k,k,k,k,k,k,k,k,!0,k,k,k,k,k,k,k,k),k,k,k)],j))
 s=A.ae(h,B.y,B.e,B.L)}j=A.p("Receipt "+l.a.e,k,k,k,k,k,k,k,k)
@@ -132297,7 +132297,7 @@ $0(){return this.a.w=!1},
 $S:0}
 A.b88.prototype={
 $1(a){var s=null,r=this.a,q=t.p,p=A.ae(A.b([B.aDk,B.W,A.aY(s,B.x,!1,s,!0,B.h,s,A.aZ(),r,s,s,s,s,s,2,B.a0S,B.o,!0,s,!0,s,!1,s,B.w,s,s,s,s,s,s,s,s,4,2,s,!1,"\u2022",s,s,s,s,s,!1,s,s,!1,s,!0,s,B.v,s,s,s,s,s,s,s,s,s,s,s,s,!0,B.q,s,B.z,s,s,s,s)],q),B.y,B.e,B.L)
-return A.dS(A.b([A.cI(B.aM,s,s,new A.b86(a),s,s),A.e_(B.azG,new A.b87(a,r),s)],q),p,B.aAz)},
+return A.dS(A.b([A.cI(B.aM,s,s,new A.b86(a),s,s),A.e_(B.azH,new A.b87(a,r),s)],q),p,B.aAA)},
 $S:18}
 A.b86.prototype={
 $0(){A.aE(this.a,!1).aY(!1)
@@ -132642,7 +132642,7 @@ $1(a){var s,r=null,q=this.a,p=A.d(q.h(0,"amount"))
 q=q.h(0,"transaction_reference")
 s=t.p
 q=A.hE(A.ae(A.b([A.p("NGN "+p+" \u2022 Ref: "+A.d(q==null?"\u2014":q),r,r,r,r,r,r,r,r),B.a6,B.aCS,B.W,A.aY(r,B.x,!1,r,!0,B.h,r,A.aZ(),this.b,r,r,r,r,r,2,B.a0y,B.o,!0,r,!0,r,!1,r,B.w,r,r,r,r,r,r,r,r,4,2,r,!1,"\u2022",r,r,r,r,r,!1,r,r,!1,r,!0,r,B.v,r,r,r,r,r,r,r,r,r,r,r,r,!0,B.q,r,B.z,r,r,r,r)],s),B.y,B.e,B.L),r,B.o,r,r,B.a1)
-return A.dS(A.b([A.cI(B.aM,r,r,new A.b8t(a),r,r),A.e_(B.azo,new A.b8u(a),A.wr(A.v(a).ax.fy,r,r,r,r,r,r))],s),q,B.aAV)},
+return A.dS(A.b([A.cI(B.aM,r,r,new A.b8t(a),r,r),A.e_(B.azp,new A.b8u(a),A.wr(A.v(a).ax.fy,r,r,r,r,r,r))],s),q,B.aAV)},
 $S:18}
 A.b8t.prototype={
 $0(){A.aE(this.a,!1).aY(!1)
@@ -132944,7 +132944,7 @@ if(s.gaa(o)){o=q.b
 s=A.b2(B.iM,A.v(o).ax.b,p,p,38)
 o=A.v(o).ax
 r=o.rx
-return A.cA(new A.a4(B.h6,A.ae(A.b([s,B.a_,B.aAv,B.bb,A.p("Create a preorder or stock sale to start building your sales history.",p,p,p,p,A.ah(p,p,r==null?o.k3:r,p,p,p,p,p,p,p,p,12,p,p,p,p,p,!0,p,p,p,p,p,p,p,p),B.as,p,p)],t.p),B.k,B.e,B.L),p),p,p)}r=q.a
+return A.cA(new A.a4(B.h6,A.ae(A.b([s,B.a_,B.aAw,B.bb,A.p("Create a preorder or stock sale to start building your sales history.",p,p,p,p,A.ah(p,p,r==null?o.k3:r,p,p,p,p,p,p,p,p,12,p,p,p,p,p,!0,p,p,p,p,p,p,p,p),B.as,p,p)],t.p),B.k,B.e,B.L),p),p,p)}r=q.a
 return A.fA(A.a_K(new A.b8K(r,o,q.b),s.gC(o),p,new A.b8L(),!1),new A.b8M(r))},
 $S:175}
 A.b8M.prototype={
@@ -133135,7 +133135,7 @@ q=n.f
 q.toString
 p=A.v(a).ax
 o=p.rx
-s.push(A.bO(new A.a4(B.v,A.ae(A.b([r,B.a_,B.azC,B.bb,A.p(q,m,m,m,m,A.ah(m,m,o==null?p.k3:o,m,m,m,m,m,m,m,m,12,m,m,m,m,m,!0,m,m,m,m,m,m,m,m),B.as,m,m),B.W,A.e8(B.aX,B.bF,j,m)],l),B.k,B.e,B.j),m),m,m,m,m))}else{r=A.b2(B.iM,A.v(a).ax.b,m,m,38)
+s.push(A.bO(new A.a4(B.v,A.ae(A.b([r,B.a_,B.azD,B.bb,A.p(q,m,m,m,m,A.ah(m,m,o==null?p.k3:o,m,m,m,m,m,m,m,m,12,m,m,m,m,m,!0,m,m,m,m,m,m,m,m),B.as,m,m),B.W,A.e8(B.aX,B.bF,j,m)],l),B.k,B.e,B.j),m),m,m,m,m))}else{r=A.b2(B.iM,A.v(a).ax.b,m,m,38)
 q=A.v(a).ax
 p=q.rx
 s.push(A.bO(new A.a4(B.vB,A.ae(A.b([r,B.a_,B.aDm,B.at,A.p("Create a preorder or stock sale to start tracking orders.",m,m,m,m,A.ah(m,m,p==null?q.k3:p,m,m,m,m,m,m,m,m,12,m,m,m,m,m,!0,m,m,m,m,m,m,m,m),B.as,m,m)],l),B.k,B.e,B.j),m),m,m,m,m))}l=A.di(s,B.dZ,m,m,!1)}else{l=J.b1(n.d)
@@ -133918,7 +133918,7 @@ A.aOy.prototype={
 $2(a,b){var s,r,q=this,p=null,o=q.c,n=q.a,m=t.N,l=q.e,k=t.p
 m=A.b([B.aC5,B.ac,A.aY(p,B.x,!1,p,!0,B.h,p,A.aZ(),o,p,p,p,p,p,2,B.a1G,B.o,!0,p,!0,p,!1,p,B.w,p,p,p,p,p,p,p,p,1,p,p,!1,"\u2022",p,new A.aOs(b),p,p,p,!1,p,p,!1,p,!0,p,B.v,p,p,p,p,p,p,p,p,p,p,p,p,!0,B.q,p,B.z,p,p,p,p),B.ac,B.ayd,B.aQ,A.bk9(new A.aOt(n,b),B.aeq,A.d8([n.a],m),!0,m),B.W,A.aY(p,B.x,!1,p,!0,B.h,p,A.aZ(),q.d,p,p,p,p,p,2,B.a1H,B.o,!0,p,!0,p,!1,p,B.w,p,p,p,p,p,p,p,p,1,p,p,!1,"\u2022",p,p,p,p,p,!1,p,p,!1,p,!0,p,B.v,p,p,p,p,p,p,p,p,p,p,p,p,!0,B.q,p,B.z,p,p,p,p),B.c7,A.p("Select sales ("+l.a+" selected)",p,p,p,p,B.bE,p,p,p),B.aQ],k)
 n=q.f
-if(n.length===0)m.push(B.aAt)
+if(n.length===0)m.push(B.aAu)
 else{s=q.b.c
 s.toString
 s=A.ek(A.v(s).ch,1)
@@ -134040,7 +134040,7 @@ r=n}else{r=k.h(0,"customer_phone")
 r=A.d(r==null?"No phone":r)
 q=k.h(0,"customer_state")
 r=r+" \u2022 "+A.d(q==null?"No state":q)}r=A.p(r,m,m,m,m,m,m,m,m)
-if(s&&!j)s=A.cI(B.azs,m,m,new A.aOI(this.a,this.c,k),m,m)
+if(s&&!j)s=A.cI(B.azt,m,m,new A.aOI(this.a,this.c,k),m,m)
 else s=j?B.a_T:m
 return A.bO(A.cH(!1,m,m,m,!0,m,m,m,!0,m,m,m,m,m,m,m,m,!1,m,m,m,m,m,r,m,h,m,s,m),m,m,m,m)},
 $S:66}
@@ -134918,7 +134918,7 @@ m=j.r
 m.toString
 l=A.v(a).ax
 k=l.k1
-q.push(new A.a4(B.f5,A.ef(!1,B.N,!0,o,new A.a4(B.c1,A.aA(A.b([n,B.dH,A.aS(A.p(m,i,i,i,i,A.ah(i,i,k==null?l.go:k,i,i,i,i,i,i,i,i,i,i,i,i,i,i,!0,i,i,i,i,i,i,i,i),i,i,i),1)],r),B.k,B.e,B.j,0,i),i),B.m,p,0,i,i,i,i,i,B.by),i))}q.push(A.aN(i,A.aA(A.b([A.aS(A.ae(A.b([B.azY,B.a6,A.p("Delivery #"+A.aJ(J.q(j.d,"id")),i,i,i,i,B.re,i,i,i),B.bb,A.p("A clear view of this parcel\u2019s dispatch and handover.",i,i,i,i,A.ah(i,i,B.l.al(0.78),i,i,i,i,i,i,i,i,11,i,i,i,i,1.4,!0,i,i,i,i,i,i,i,i),i,i,i)],r),B.y,B.e,B.j),1),B.cf,A.aN(i,B.ZZ,B.m,i,i,new A.av(B.Q8.al(0.18),i,i,A.am(16),i,i,B.r),i,50,i,i,i,i,50)],r),B.k,B.e,B.j,0,i),B.m,i,i,B.MU,i,i,B.vj,B.Vs,i,i,i))
+q.push(new A.a4(B.f5,A.ef(!1,B.N,!0,o,new A.a4(B.c1,A.aA(A.b([n,B.dH,A.aS(A.p(m,i,i,i,i,A.ah(i,i,k==null?l.go:k,i,i,i,i,i,i,i,i,i,i,i,i,i,i,!0,i,i,i,i,i,i,i,i),i,i,i),1)],r),B.k,B.e,B.j,0,i),i),B.m,p,0,i,i,i,i,i,B.by),i))}q.push(A.aN(i,A.aA(A.b([A.aS(A.ae(A.b([B.azZ,B.a6,A.p("Delivery #"+A.aJ(J.q(j.d,"id")),i,i,i,i,B.re,i,i,i),B.bb,A.p("A clear view of this parcel\u2019s dispatch and handover.",i,i,i,i,A.ah(i,i,B.l.al(0.78),i,i,i,i,i,i,i,i,11,i,i,i,i,1.4,!0,i,i,i,i,i,i,i,i),i,i,i)],r),B.y,B.e,B.j),1),B.cf,A.aN(i,B.ZZ,B.m,i,i,new A.av(B.Q8.al(0.18),i,i,A.am(16),i,i,B.r),i,50,i,i,i,i,50)],r),B.k,B.e,B.j,0,i),B.m,i,i,B.MU,i,i,B.vj,B.Vs,i,i,i))
 p=A.b([A.Xq(i,i,A.p(s,i,i,i,i,i,i,i,i),i)],r)
 if(J.e(J.q(j.d,"is_consolidated"),!0)){o=J.q(j.d,"consolidation_type")
 p.push(A.Xq(i,i,A.p("Consolidated ("+A.d(o==null?"":o)+")",i,i,i,i,i,i,i,i),i))}q.push(A.ff(B.aN,p,B.b4,0,8))
@@ -134965,8 +134965,8 @@ q.push(B.W)
 p=s==="Pending"
 o=A.a0I(B.ayI,p?new A.aVq(j):i)
 n=s==="Out for Delivery"
-m=A.e_(B.aA8,n?new A.aVr(j):i,i)
-q.push(A.ff(B.aN,A.b([o,m,A.a0I(B.aA_,n?new A.aVs(j):i)],r),B.b4,8,8))
+m=A.e_(B.aA9,n?new A.aVr(j):i,i)
+q.push(A.ff(B.aN,A.b([o,m,A.a0I(B.aA0,n?new A.aVs(j):i)],r),B.b4,8,8))
 q.push(B.a6)
 o=p?j.gaXX():i
 r=A.b([A.fV(B.fc,A.p(p?"Parcel preparation":"Preparation locked",i,i,i,i,i,i,i,i),o,i)],r)
@@ -134974,7 +134974,7 @@ if(n)r.push(A.bja(B.x3,B.aB0,j.gakX(),i))
 p=p?j.gaSe():i
 r.push(A.bja(B.a0_,A.p(j.gS8()?"Edit weight & dimensions":"Enter weight & dimensions",i,i,i,i,i,i,i,i),p,i))
 r.push(A.e8(B.wS,B.K5,j.gaYI(),i))
-r.push(A.e8(B.a_R,B.azr,j.gal0(),i))
+r.push(A.e8(B.a_R,B.azs,j.gal0(),i))
 q.push(A.ff(B.aN,r,B.b4,8,8))
 q.push(B.bN)
 q.push(A.p("Sales in this parcel ("+j.e.length+")",i,i,i,i,B.jH,i,i,i))
@@ -135023,7 +135023,7 @@ if(m)B.b.L(q,A.b([A.aY(o,B.x,!1,o,!0,B.h,o,A.aZ(),p.b,o,o,o,o,o,2,B.a0H,B.o,!0,o
 if(n==="Delivered")B.b.L(q,A.b([A.aY(o,B.x,!1,o,!0,B.h,o,A.aZ(),p.d,o,o,o,o,o,2,B.a1k,B.o,!0,o,!0,o,!1,o,B.w,o,o,o,o,o,o,o,o,1,o,o,!1,"\u2022",o,o,o,o,o,!1,o,o,!1,o,!0,o,B.v,o,o,o,o,o,o,o,o,o,o,o,o,!0,B.q,o,B.z,o,o,o,o),B.a_,A.aY(o,B.x,!1,o,!0,B.h,o,A.aZ(),p.e,o,o,o,o,o,2,B.a1c,B.o,!0,o,!0,o,!1,o,B.w,o,o,o,o,o,o,o,o,1,o,o,!1,"\u2022",o,o,o,o,o,!1,o,o,!1,o,!0,o,B.v,o,o,o,o,o,o,o,o,o,o,o,o,!0,B.q,o,B.z,o,o,o,o)],r))
 if(n==="Returned")q.push(A.aY(o,B.x,!1,o,!0,B.h,o,A.aZ(),p.f,o,o,o,o,o,2,B.a1g,B.o,!0,o,!0,o,!1,o,B.w,o,o,o,o,o,o,o,o,3,o,o,!1,"\u2022",o,o,o,o,o,!1,o,o,!1,o,!0,o,B.v,o,o,o,o,o,o,o,o,o,o,o,o,!0,B.q,o,B.z,o,o,o,o))
 n=A.hE(A.ae(q,B.k,B.e,B.L),o,B.o,o,o,B.a1)
-return A.dS(A.b([A.cI(B.aM,o,o,new A.aVH(a),o,o),A.e_(B.aAr,new A.aVI(a),o)],r),n,s)},
+return A.dS(A.b([A.cI(B.aM,o,o,new A.aVH(a),o,o),A.e_(B.aAs,new A.aVI(a),o)],r),n,s)},
 $S:18}
 A.aVH.prototype={
 $0(){A.aE(this.a,!1).aY(!1)
@@ -135609,7 +135609,7 @@ s.push(B.a6)
 r=m.e
 r===$&&A.a()
 s.push(A.aY(l,B.x,!1,l,!0,B.h,l,A.aZ(),r,l,l,l,l,l,2,B.a1i,B.o,!0,l,!0,l,!1,l,B.w,l,l,l,l,B.ct,l,l,l,1,l,l,!1,k,l,new A.aW8(m),l,l,l,!1,l,l,!1,l,!0,l,B.v,l,l,l,l,l,l,l,l,l,l,l,l,!0,B.q,l,B.z,l,l,l,l))
-s.push(A.alt(B.V,B.lj,l,new A.aW9(m),B.aBT,B.aAA,m.db))
+s.push(A.alt(B.V,B.lj,l,new A.aW9(m),B.aBT,B.aAB,m.db))
 s.push(B.a_)
 s.push(B.aDa)
 s.push(B.a6)
@@ -135864,7 +135864,7 @@ l=A.eT(r,0,A.iz(8,c,t.S),A.a3(r).c)
 B.b.L(m,new A.T(l,new A.aY2(h),l.$ti.i("T<at.E,f>")))
 B.b.L(n,m)}if(a4.length===0&&s.length===0&&r.length===0)n.push(B.an_)
 n.push(B.ac)
-n.push(A.aA(A.b([A.aS(A.e8(B.fc,B.azv,new A.aY3(h),g),1),B.b0,A.aS(A.e8(B.x2,B.aBg,new A.aY4(h),g),1),B.b0,A.aS(A.e8(B.x_,B.K4,new A.aY5(h),g),1)],q),B.k,B.e,B.j,0,g))
+n.push(A.aA(A.b([A.aS(A.e8(B.fc,B.azw,new A.aY3(h),g),1),B.b0,A.aS(A.e8(B.x2,B.aBg,new A.aY4(h),g),1),B.b0,A.aS(A.e8(B.x_,B.K4,new A.aY5(h),g),1)],q),B.k,B.e,B.j,0,g))
 n.push(B.at)
 q=B.f.j(a2)
 m=B.f.j(h.r.length)
@@ -136209,8 +136209,8 @@ return new A.iL(new A.b0F(s.a,s.b,s.c,s.d,s.e,s.f,s.r),null)},
 $S:53}
 A.b0F.prototype={
 $2(a,b){var s=this,r=null,q=A.p("Add rate \u2022 "+A.d(J.q(s.b,"name")),r,r,r,r,r,r,r,r),p=s.a,o=p.a,n=t.p
-p=A.hE(A.ae(A.b([A.nG(B.a0P,o,B.a4X,new A.dl(o,t.kK),new A.b0C(p,b),t.N),A.aY(r,B.x,!1,r,!0,B.h,r,A.aZ(),s.c,r,r,r,r,r,2,B.a1E,B.o,!0,r,!0,r,!1,r,B.w,r,r,r,r,B.bv,r,r,r,1,r,r,!1,"\u2022",r,r,r,r,r,!1,r,r,!1,r,!0,r,B.v,r,r,r,r,r,r,r,r,r,r,r,r,!0,B.q,r,B.z,r,r,r,r),A.aY(r,B.x,!1,r,!0,B.h,r,A.aZ(),s.d,r,r,r,r,r,2,B.a1C,B.o,!0,r,!0,r,!1,r,B.w,r,r,r,r,B.bv,r,r,r,1,r,r,!1,"\u2022",r,r,r,r,r,!1,r,r,!1,r,!0,r,B.v,r,r,r,r,r,r,r,r,r,r,r,r,!0,B.q,r,B.z,r,r,r,r),A.aY(r,B.x,!1,r,!0,B.h,r,A.aZ(),s.e,r,r,r,r,r,2,B.a18,B.o,!0,r,!0,r,!1,r,B.w,r,r,r,r,B.bp,r,r,r,1,r,r,!1,"\u2022",r,r,r,r,r,!1,r,r,!1,r,!0,r,B.v,r,r,r,r,r,r,r,r,r,r,r,r,!0,B.q,r,B.z,r,r,r,r),A.aY(r,B.x,!1,r,!0,B.h,r,A.aZ(),s.f,r,r,r,r,r,2,B.a1w,B.o,!0,r,!0,r,!1,r,B.w,r,r,r,r,B.bv,r,r,r,1,r,r,!1,"\u2022",r,r,r,r,r,!1,r,r,!1,r,!0,r,B.v,r,r,r,r,r,r,r,r,r,r,r,r,!0,B.q,r,B.z,r,r,r,r),A.aY(r,B.x,!1,r,!0,B.h,r,A.aZ(),s.r,r,r,r,r,r,2,B.a0K,B.o,!0,r,!0,r,!1,r,B.w,r,r,r,r,B.bp,r,r,r,1,r,r,!1,"\u2022",r,r,r,r,r,!1,r,r,!1,r,!0,r,B.v,r,r,r,r,r,r,r,r,r,r,r,r,!0,B.q,r,B.z,r,r,r,r),B.a6,B.aAu],n),B.k,B.e,B.L),r,B.o,r,r,B.a1)
-return A.dS(A.b([A.cI(B.aM,r,r,new A.b0D(a),r,r),A.e_(B.aAg,new A.b0E(a),r)],n),p,q)},
+p=A.hE(A.ae(A.b([A.nG(B.a0P,o,B.a4X,new A.dl(o,t.kK),new A.b0C(p,b),t.N),A.aY(r,B.x,!1,r,!0,B.h,r,A.aZ(),s.c,r,r,r,r,r,2,B.a1E,B.o,!0,r,!0,r,!1,r,B.w,r,r,r,r,B.bv,r,r,r,1,r,r,!1,"\u2022",r,r,r,r,r,!1,r,r,!1,r,!0,r,B.v,r,r,r,r,r,r,r,r,r,r,r,r,!0,B.q,r,B.z,r,r,r,r),A.aY(r,B.x,!1,r,!0,B.h,r,A.aZ(),s.d,r,r,r,r,r,2,B.a1C,B.o,!0,r,!0,r,!1,r,B.w,r,r,r,r,B.bv,r,r,r,1,r,r,!1,"\u2022",r,r,r,r,r,!1,r,r,!1,r,!0,r,B.v,r,r,r,r,r,r,r,r,r,r,r,r,!0,B.q,r,B.z,r,r,r,r),A.aY(r,B.x,!1,r,!0,B.h,r,A.aZ(),s.e,r,r,r,r,r,2,B.a18,B.o,!0,r,!0,r,!1,r,B.w,r,r,r,r,B.bp,r,r,r,1,r,r,!1,"\u2022",r,r,r,r,r,!1,r,r,!1,r,!0,r,B.v,r,r,r,r,r,r,r,r,r,r,r,r,!0,B.q,r,B.z,r,r,r,r),A.aY(r,B.x,!1,r,!0,B.h,r,A.aZ(),s.f,r,r,r,r,r,2,B.a1w,B.o,!0,r,!0,r,!1,r,B.w,r,r,r,r,B.bv,r,r,r,1,r,r,!1,"\u2022",r,r,r,r,r,!1,r,r,!1,r,!0,r,B.v,r,r,r,r,r,r,r,r,r,r,r,r,!0,B.q,r,B.z,r,r,r,r),A.aY(r,B.x,!1,r,!0,B.h,r,A.aZ(),s.r,r,r,r,r,r,2,B.a0K,B.o,!0,r,!0,r,!1,r,B.w,r,r,r,r,B.bp,r,r,r,1,r,r,!1,"\u2022",r,r,r,r,r,!1,r,r,!1,r,!0,r,B.v,r,r,r,r,r,r,r,r,r,r,r,r,!0,B.q,r,B.z,r,r,r,r),B.a6,B.aAv],n),B.k,B.e,B.L),r,B.o,r,r,B.a1)
+return A.dS(A.b([A.cI(B.aM,r,r,new A.b0D(a),r,r),A.e_(B.aAh,new A.b0E(a),r)],n),p,q)},
 $S:52}
 A.b0C.prototype={
 $1(a){return this.b.$1(new A.b0B(this.a,a))},
@@ -136509,7 +136509,7 @@ if(m.d)s="Courier rates"
 else s=m.e?"Monthly Air rates":"Monthly Sea rates"
 s=A.p(s,o,o,o,o,o,o,o,o)
 m=m.r
-r=m?o:B.azP
+r=m?o:B.azQ
 q=t.p
 s=A.b([A.cH(!1,o,o,o,!0,o,o,o,!0,o,o,o,o,o,o,o,o,!1,o,o,o,o,o,r,o,s,o,m?A.bL(o,o,o,B.fd,o,o,p.gk0(p),o,o,o,o,o):B.wN,o)],q)
 if(p.e)s.push(B.an4)
@@ -136564,7 +136564,7 @@ if(s==null)s=""
 o.push(new A.cG(B.cb,q,q,A.p("Effective month: "+s+" \xb7 system-managed",q,q,q,q,A.v(a).ok.Q,q,q,q),q))}o.push(B.ac)
 o.push(A.aY(q,B.x,!1,q,!0,B.h,q,A.aZ(),r.d,q,q,q,q,q,2,A.hT(q,q,q,q,q,q,q,q,!0,q,q,q,q,q,q,q,q,q,q,q,q,q,q,q,q,q,q,q,q,q,q,q,q,q,q,q,q,q,q,q,n.a.e?"Rate per volumetric kg":"Rate per CBM",!0,!0,!1,q,q,q,q,q,q,q,q,q,q,q,q,q,q),B.o,!0,q,!0,q,!1,q,B.w,q,q,q,q,B.bv,q,q,q,1,q,q,!1,"\u2022",q,q,q,q,q,!1,q,q,!1,q,!0,q,B.v,q,q,q,q,q,q,q,q,q,q,q,q,!0,B.q,q,B.z,q,q,q,q))
 o=A.ae(o,B.k,B.e,B.L)
-return A.dS(A.b([A.cI(B.aM,q,q,new A.b5X(a),q,q),A.e_(B.eI,new A.b5Y(a),q)],p),o,B.aAc)},
+return A.dS(A.b([A.cI(B.aM,q,q,new A.b5X(a),q,q),A.e_(B.eI,new A.b5Y(a),q)],p),o,B.aAd)},
 $S:18}
 A.b5X.prototype={
 $0(){A.aE(this.a,!1).aY(!1)
@@ -137143,7 +137143,7 @@ l=t.p
 r=A.h2(B.aD,A.b([o,A.at5(B.a__,n,A.t9(g,B.l,g,g,g,g,g,r,g,g,g,g,B.ark,g,g,g,g),"Change profile photo")],l),B.h,B.bu,g)
 o=$.oT
 o=o.length!==0?o:h.d.a.a
-q=A.aN(g,A.aA(A.b([r,B.IW,A.aS(A.ae(A.b([A.bt3($.ft==="admin",$.i9,B.atD,o),B.bb,A.p("OmaSales team account",g,g,g,g,A.ah(g,g,B.l.al(0.86),g,g,g,g,g,g,g,g,12,g,g,g,g,g,!0,g,g,g,g,g,g,g,g),g,g,g),B.a_,A.aN(g,B.azj,B.m,g,g,new A.av(B.l.al(0.16),g,g,A.am(20),g,g,B.r),g,g,g,B.vt,g,g,g)],l),B.y,B.e,B.j),1)],l),B.k,B.e,B.j,0,g),B.m,g,g,new A.av(g,g,g,p,g,new A.dB(B.au,B.aD,B.an,q,g,g),B.r),g,g,g,B.on,g,g,g)
+q=A.aN(g,A.aA(A.b([r,B.IW,A.aS(A.ae(A.b([A.bt3($.ft==="admin",$.i9,B.atD,o),B.bb,A.p("OmaSales team account",g,g,g,g,A.ah(g,g,B.l.al(0.86),g,g,g,g,g,g,g,g,12,g,g,g,g,g,!0,g,g,g,g,g,g,g,g),g,g,g),B.a_,A.aN(g,B.azk,B.m,g,g,new A.av(B.l.al(0.16),g,g,A.am(20),g,g,B.r),g,g,g,B.vt,g,g,g)],l),B.y,B.e,B.j),1)],l),B.k,B.e,B.j,0,g),B.m,g,g,new A.av(g,g,g,p,g,new A.dB(B.au,B.aD,B.an,q,g,g),B.r),g,g,g,B.on,g,g,g)
 p=f.rx
 r=p==null
 o=A.p("Your photo is automatically compressed for team use.",g,g,g,g,A.ah(g,g,r?f.k3:p,g,g,g,g,g,g,g,g,11,g,g,g,g,g,!0,g,g,g,g,g,g,g,g),B.as,g,g)
@@ -137431,14 +137431,15 @@ m=n.h(0,a)
 if(typeof m=="number")l=m
 else{e=A.cp(A.d(m))
 l=e==null?0:e}e=A.aS(A.p(b,g,g,g,g,B.aL,g,g,g),1)
-s=o==null
-r=s?"OUTSTANDING":"DISPENSED"
-if(s){q=h.c
+s=o!=null
+if(s)r="DISPENSED"
+else r=l<=0?"OFFSET PENDING":"OUTSTANDING"
+if(s)q=B.j9
+else{q=h.c
 q.toString
-q=A.v(q).ax.fy}else q=B.j9
-k=t.p
+q=A.v(q).ax.fy}k=t.p
 q=A.b([A.aA(A.b([e,A.p(r,g,g,g,g,A.ah(g,g,q,g,g,g,g,g,g,g,g,9,g,g,B.C,g,g,!0,g,g,g,g,g,g,g,g),g,g,g)],k),B.k,B.e,B.j,0,g),B.bB,A.p("Amount: "+h.w_(n.h(0,a)),g,g,g,g,B.aL,g,g,g)],k)
-if(!s){e=o.h(0,"account")
+if(s){e=o.h(0,"account")
 e=A.p("Account: "+A.d(e==null?"":e),g,g,g,g,g,g,g,g)
 s=o.h(0,"reference")
 s=A.p("Reference: "+A.d(s==null?"":s),g,g,g,g,g,g,g,g)
@@ -137494,7 +137495,7 @@ if(n.length!==0){a=A.v(a0).ok.w
 a=A.b([B.ac,A.p("Reversals and carry-forward adjustments",e,e,e,e,a==null?e:a.nR(B.C),e,e,e)],s)
 B.b.L(a,new A.T(n,new A.b5a(f),A.a3(n).i("T<1,f>")))
 B.b.L(k,a)}if(m){a=A.v(a0).ok.w
-B.b.L(k,A.b([B.bN,A.p("Transfer status",e,e,e,e,a==null?e:a.nR(B.C),e,e,e),B.aAC,f.Wc(d,"50% \xb7 Owner salary"),f.Wc(c,"30% \xb7 Business growth"),f.Wc(b,"20% \xb7 Tax / emergency"),A.aY(e,B.x,!1,e,!0,B.h,e,A.aZ(),f.x,e,e,e,e,e,2,B.a0O,B.o,!0,e,!0,e,!1,e,B.w,e,e,e,e,e,e,e,e,2,e,e,!1,"\u2022",e,e,e,e,e,!1,e,e,!1,e,!0,e,B.v,e,e,e,e,e,e,e,e,e,e,e,e,!0,B.q,e,B.z,e,e,e,e)],s))}a=A.fA(A.di(k,B.V_,e,e,!1),new A.b5b(f))}}return A.cZ(p,e,a,e,e)}}
+B.b.L(k,A.b([B.bN,A.p("Transfer status",e,e,e,e,a==null?e:a.nR(B.C),e,e,e),B.azh,f.Wc(d,"50% \xb7 Owner salary"),f.Wc(c,"30% \xb7 Business growth"),f.Wc(b,"20% \xb7 Tax / emergency"),A.aY(e,B.x,!1,e,!0,B.h,e,A.aZ(),f.x,e,e,e,e,e,2,B.a0O,B.o,!0,e,!0,e,!1,e,B.w,e,e,e,e,e,e,e,e,2,e,e,!1,"\u2022",e,e,e,e,e,!1,e,e,!1,e,!0,e,B.v,e,e,e,e,e,e,e,e,e,e,e,e,!0,B.q,e,B.z,e,e,e,e)],s))}a=A.fA(A.di(k,B.V_,e,e,!1),new A.b5b(f))}}return A.cZ(p,e,a,e,e)}}
 A.b5h.prototype={
 $0(){var s=this.a
 s.f=!0
@@ -137973,7 +137974,7 @@ case 1:return"Switch with local daylight when device location is available."
 case 2:return"Keep OmaSales bright throughout the day."
 case 3:return"Use a darker interface for low-light environments."}}}
 A.aKT.prototype={
-$3(a,b,c){var s,r,q=null,p=A.dx(q,q,q,q,q,q,q,q,B.aAd),o=this.b,n=o.b,m=A.b([n,n.al(0.82)],t.O),l=A.am(24),k=t.p
+$3(a,b,c){var s,r,q=null,p=A.dx(q,q,q,q,q,q,q,q,B.aAe),o=this.b,n=o.b,m=A.b([n,n.al(0.82)],t.O),l=A.am(24),k=t.p
 m=A.aN(q,A.aA(A.b([A.aN(q,B.a03,B.m,q,q,new A.av(B.l.al(0.16),q,q,A.am(16),q,q,B.r),q,52,q,q,q,q,52),B.IV,B.Wc],k),B.k,B.e,B.j,0,q),B.m,q,q,new A.av(q,q,q,l,q,new A.dB(B.au,B.aD,B.an,m,q,q),B.r),q,q,q,B.v,q,q,q)
 l=A.v(a).ok.ax
 n=A.p("THEME PREFERENCE",q,q,q,q,l==null?q:l.aQy(n,B.C,1.2),q,q,q)
@@ -146709,8 +146710,8 @@ B.rR=new A.GE(0,"unknown")
 B.Lf=new A.GE(1,"work")
 B.Lg=new A.GE(2,"home")
 B.cb=new A.fF(-1,0)
-B.aA7=new A.A("No rate cards configured.",null,null,null,null,null,null,null,null,null,null)
-B.Lh=new A.cG(B.cb,null,null,B.aA7,null)
+B.aA8=new A.A("No rate cards configured.",null,null,null,null,null,null,null,null,null,null)
+B.Lh=new A.cG(B.cb,null,null,B.aA8,null)
 B.Li=new A.hM(0,1)
 B.Lj=new A.hM(0,-1)
 B.hT=new A.hM(1,0)
@@ -147293,8 +147294,8 @@ B.aCK=new A.A("No product sales were recorded in this period.",null,null,null,nu
 B.an3=new A.a4(B.d5,B.aCK,null)
 B.aIk=new A.aPZ(0,"elevated")
 B.Pd=new A.hO(null,null,null,null,B.an3,null)
-B.azM=new A.A("Every in-stock product has recorded sales in this period.",null,null,null,null,null,null,null,null,null,null)
-B.an8=new A.a4(B.d5,B.azM,null)
+B.azN=new A.A("Every in-stock product has recorded sales in this period.",null,null,null,null,null,null,null,null,null,null)
+B.an8=new A.a4(B.d5,B.azN,null)
 B.Pe=new A.hO(null,null,null,null,B.an8,null)
 B.bl=new A.a2(16,16,16,16)
 B.aBS=new A.A("No failed Annie reply tasks are recorded.",null,null,null,null,null,null,null,null,null,null)
@@ -147309,8 +147310,8 @@ B.Ph=new A.hO(null,null,null,null,B.anh,null)
 B.aBw=new A.A("No fully paid, profit-positive sales were eligible for this period.",null,null,null,null,null,null,null,null,null,null)
 B.anb=new A.a4(B.bl,B.aBw,null)
 B.Pi=new A.hO(null,null,null,null,B.anb,null)
-B.aAs=new A.A("No customer purchase history is available yet.",null,null,null,null,null,null,null,null,null,null)
-B.amY=new A.a4(B.d5,B.aAs,null)
+B.aAt=new A.A("No customer purchase history is available yet.",null,null,null,null,null,null,null,null,null,null)
+B.amY=new A.a4(B.d5,B.aAt,null)
 B.Pj=new A.hO(null,null,null,null,B.amY,null)
 B.wB=new A.Z(983160,"MaterialIcons",!1)
 B.Zv=new A.ar(B.wB,null,null,null,null)
@@ -147323,8 +147324,8 @@ B.aCn=new A.A("No matching products.",null,null,null,null,null,null,null,null,nu
 B.Pq=new A.dz(B.K,null,null,B.aCn,null)
 B.ND=new A.p1(84,"Please wait",null)
 B.be=new A.dz(B.K,null,null,B.ND,null)
-B.aAw=new A.A("No sales found.",null,null,null,null,null,null,null,null,null,null)
-B.Pu=new A.dz(B.K,null,null,B.aAw,null)
+B.aAx=new A.A("No sales found.",null,null,null,null,null,null,null,null,null,null)
+B.Pu=new A.dz(B.K,null,null,B.aAx,null)
 B.c1=new A.a2(12,12,12,12)
 B.aIj=new A.aMq(0,"material")
 B.tV=new A.kc(null,null,null,null,null,null,null,null,null,null)
@@ -147338,12 +147339,12 @@ B.aDl=new A.A("No sales are available.",null,null,null,null,null,null,null,null,
 B.PF=new A.dz(B.K,null,null,B.aDl,null)
 B.aDj=new A.A("No messages yet. Start the conversation.",null,null,null,null,null,null,null,null,null,null)
 B.PH=new A.dz(B.K,null,null,B.aDj,null)
-B.azy=new A.A("Your private conversation with Annie starts here.",null,null,null,null,null,null,null,null,null,null)
-B.PI=new A.dz(B.K,null,null,B.azy,null)
+B.azz=new A.A("Your private conversation with Annie starts here.",null,null,null,null,null,null,null,null,null,null)
+B.PI=new A.dz(B.K,null,null,B.azz,null)
 B.ax=new A.jL(800)
 B.aL=new A.C(!0,null,null,null,null,null,null,B.ax,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null)
-B.azJ=new A.A("Shipment batches could not be loaded",null,B.aL,null,null,null,null,null,null,null,null)
-B.PK=new A.dz(B.K,null,null,B.azJ,null)
+B.azK=new A.A("Shipment batches could not be loaded",null,B.aL,null,null,null,null,null,null,null,null)
+B.PK=new A.dz(B.K,null,null,B.azK,null)
 B.PL=new A.Ax(null,null,null,null,null,null,null,null,null)
 B.fV=new A.Ay(0,0,"none")
 B.f_=new A.Ay(1,1,"isTrue")
@@ -147356,8 +147357,8 @@ B.PN=new A.rH(null,B.aCR,null,null,null,null)
 B.ayW=new A.A("VERIFIED",null,null,null,null,null,null,null,null,null,null)
 B.dg=new A.qL(-2,-2)
 B.PO=new A.rH(null,B.ayW,null,null,B.dg,null)
-B.aAh=new A.A("VOIDED",null,null,null,null,null,null,null,null,null,null)
-B.PP=new A.rH(null,B.aAh,null,null,B.dg,null)
+B.aAi=new A.A("VOIDED",null,null,null,null,null,null,null,null,null,null)
+B.PP=new A.rH(null,B.aAi,null,null,B.dg,null)
 B.aBc=new A.A("CURRENT",null,null,null,null,null,null,null,null,null,null)
 B.PQ=new A.rH(null,B.aBc,null,null,null,null)
 B.cS=new A.Z(61748,"MaterialIcons",!1)
@@ -147544,8 +147545,8 @@ B.aus=new A.C(!0,B.l,null,null,null,null,21,B.C,null,null,null,null,null,null,nu
 B.aDc=new A.A("Your offline resources",null,B.aus,null,null,null,null,null,null,null,null)
 B.bb=new A.bW(null,5,null,null)
 B.auV=new A.C(!0,B.ah,null,null,null,null,null,null,null,null,null,null,1.45,null,null,null,null,null,null,null,null,null,null,null,null,null)
-B.azV=new A.A("Download large resources once. Interrupted downloads keep their progress so you can resume later.",null,B.auV,null,null,null,null,null,null,null,null)
-B.a5_=s([B.a04,B.W,B.aDc,B.bb,B.azV],t.p)
+B.azW=new A.A("Download large resources once. Interrupted downloads keep their progress so you can resume later.",null,B.auV,null,null,null,null,null,null,null,null)
+B.a5_=s([B.a04,B.W,B.aDc,B.bb,B.azW],t.p)
 B.Sh=new A.f7(B.a1,B.e,B.j,B.y,null,B.b3,null,0,B.a5_,null)
 B.uK=new A.XS(3,"ignore")
 B.f1=new A.XS(4,"replace")
@@ -148036,8 +148037,8 @@ B.vL=new A.wm(!1,!1,!1,!1)
 B.vM=new A.wm(!1,!1,!1,!0)
 B.bx=new A.Ze(0,"tight")
 B.cE=new A.C(!0,null,null,null,null,null,null,B.C,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null)
-B.aAa=new A.A("Rate cards",null,B.cE,null,null,null,null,null,null,null,null)
-B.Wa=new A.fH(1,B.bx,B.aAa,null)
+B.aAb=new A.A("Rate cards",null,B.cE,null,null,null,null,null,null,null,null)
+B.Wa=new A.fH(1,B.bx,B.aAb,null)
 B.awm=new A.C(!0,B.l,null,null,null,null,10,B.C,null,1.1,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null)
 B.aCG=new A.A("PAY SMALL SMALL",null,B.awm,null,null,null,null,null,null,null,null)
 B.Wb=new A.fH(1,B.bx,B.aCG,null)
@@ -148048,16 +148049,16 @@ B.aDw=new A.A("Choose the appearance that feels right on this device.",null,B.ax
 B.a8j=s([B.aCv,B.bb,B.aDw],t.p)
 B.Si=new A.f7(B.a1,B.e,B.j,B.y,null,B.b3,null,0,B.a8j,null)
 B.Wc=new A.fH(1,B.bx,B.Si,null)
-B.aA9=new A.A("Voice message ready to send",null,null,null,null,null,null,null,null,null,null)
-B.Wd=new A.fH(1,B.bx,B.aA9,null)
+B.aAa=new A.A("Voice message ready to send",null,null,null,null,null,null,null,null,null,null)
+B.Wd=new A.fH(1,B.bx,B.aAa,null)
 B.Qv=new A.D(1,1,0.7764705882352941,0.7019607843137254,B.i)
 B.av_=new A.C(!0,B.Qv,null,null,null,null,9,B.C,null,1.1,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null)
 B.ayx=new A.A("ADMINISTRATIVE CONTROL",null,B.av_,null,null,null,null,null,null,null,null)
 B.awZ=new A.C(!0,B.l,null,null,null,null,21,B.C,null,-0.5,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null)
 B.aCq=new A.A("Test data cleanup",null,B.awZ,null,null,null,null,null,null,null,null)
 B.hB=new A.C(!0,B.ah,null,null,null,null,11,null,null,null,null,null,1.4,null,null,null,null,null,null,null,null,null,null,null,null,null)
-B.aA5=new A.A("A protected maintenance action for non-production records.",null,B.hB,null,null,null,null,null,null,null,null)
-B.a8a=s([B.ayx,B.aQ,B.aCq,B.at,B.aA5],t.p)
+B.aA6=new A.A("A protected maintenance action for non-production records.",null,B.hB,null,null,null,null,null,null,null,null)
+B.a8a=s([B.ayx,B.aQ,B.aCq,B.at,B.aA6],t.p)
 B.S9=new A.f7(B.a1,B.e,B.j,B.y,null,B.b3,null,0,B.a8a,null)
 B.We=new A.fH(1,B.bx,B.S9,null)
 B.ax2=new A.C(!0,B.l,null,null,null,null,18,B.C,null,-0.3,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null)
@@ -148068,22 +148069,22 @@ B.aC7=new A.A("Order journey",null,B.auA,null,null,null,null,null,null,null,null
 B.Wh=new A.fH(1,B.bx,B.aC7,null)
 B.it=new A.D(1,0.7372549019607844,0.9098039215686274,0.8352941176470589,B.i)
 B.fC=new A.C(!0,B.it,null,null,null,null,9,B.C,null,1.2,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null)
-B.azH=new A.A("PEOPLE & PERMISSIONS",null,B.fC,null,null,null,null,null,null,null,null)
+B.azI=new A.A("PEOPLE & PERMISSIONS",null,B.fC,null,null,null,null,null,null,null,null)
 B.bB=new A.bW(null,7,null,null)
 B.rg=new A.C(!0,B.l,null,null,null,null,22,B.C,null,-0.6,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null)
 B.aBN=new A.A("Team access",null,B.rg,null,null,null,null,null,null,null,null)
 B.rd=new A.C(!0,B.ah,null,null,null,null,11,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null)
 B.ayt=new A.A("Manage the people behind your operations.",null,B.rd,null,null,null,null,null,null,null,null)
-B.aim=s([B.azH,B.bB,B.aBN,B.at,B.ayt],t.p)
+B.aim=s([B.azI,B.bB,B.aBN,B.at,B.ayt],t.p)
 B.Se=new A.f7(B.a1,B.e,B.j,B.y,null,B.b3,null,0,B.aim,null)
 B.Wi=new A.fH(1,B.bx,B.Se,null)
-B.aAm=new A.A("Order journey is unavailable right now.",null,null,null,null,null,null,null,null,null,null)
-B.Wk=new A.fH(1,B.bx,B.aAm,null)
+B.aAn=new A.A("Order journey is unavailable right now.",null,null,null,null,null,null,null,null,null,null)
+B.Wk=new A.fH(1,B.bx,B.aAn,null)
 B.aBa=new A.A("Order journey",null,B.aL,null,null,null,null,null,null,null,null)
 B.Wl=new A.fH(1,B.bx,B.aBa,null)
 B.eb=new A.C(!0,null,null,null,null,null,15,B.C,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null)
-B.azn=new A.A("Before you continue",null,B.eb,null,null,null,null,null,null,null,null)
-B.Wm=new A.fH(1,B.bx,B.azn,null)
+B.azo=new A.A("Before you continue",null,B.eb,null,null,null,null,null,null,null,null)
+B.Wm=new A.fH(1,B.bx,B.azo,null)
 B.awL=new A.C(!0,B.l,null,null,null,null,11,B.C,null,1.2,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null)
 B.aBk=new A.A("OMA SALES",null,B.awL,null,null,null,null,null,null,null,null)
 B.axt=new A.C(!0,B.l,null,null,null,null,17,B.ax,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null)
@@ -148091,10 +148092,10 @@ B.ayS=new A.A("Workspace & preferences",null,B.axt,null,null,null,null,null,null
 B.a81=s([B.aBk,B.at,B.ayS],t.p)
 B.Sf=new A.f7(B.a1,B.e,B.j,B.y,null,B.b3,null,0,B.a81,null)
 B.Wo=new A.fH(1,B.bx,B.Sf,null)
-B.azB=new A.A("GLOBAL FULFILMENT",null,B.fC,null,null,null,null,null,null,null,null)
+B.azC=new A.A("GLOBAL FULFILMENT",null,B.fC,null,null,null,null,null,null,null,null)
 B.aCk=new A.A("Shipment control",null,B.rg,null,null,null,null,null,null,null,null)
-B.azE=new A.A("Track departures, manifests and arrivals.",null,B.rd,null,null,null,null,null,null,null,null)
-B.a4a=s([B.azB,B.bB,B.aCk,B.at,B.azE],t.p)
+B.azF=new A.A("Track departures, manifests and arrivals.",null,B.rd,null,null,null,null,null,null,null,null)
+B.a4a=s([B.azC,B.bB,B.aCk,B.at,B.azF],t.p)
 B.Sd=new A.f7(B.a1,B.e,B.j,B.y,null,B.b3,null,0,B.a4a,null)
 B.Wp=new A.fH(1,B.bx,B.Sd,null)
 B.aDH=new A.A("OMA TEAM SPACE",null,B.fC,null,null,null,null,null,null,null,null)
@@ -148762,15 +148763,15 @@ B.a2r=new A.x5(1,"titleHeight")
 B.xE=new A.x5(2,"top")
 B.xF=new A.x5(3,"center")
 B.a2s=new A.x5(4,"bottom")
-B.azt=new A.A("Biometric verification required",null,null,null,null,null,null,null,null,null,null)
+B.azu=new A.A("Biometric verification required",null,null,null,null,null,null,null,null,null,null)
 B.aD1=new A.A("Saving these settings changes business details, label settings, packing rates or bank details.",null,null,null,null,null,null,null,null,null,null)
-B.a2v=new A.jR(B.wW,B.azt,B.aD1,null,null,null,null,null,null,null,!0,null,null,!1,null,null,null,!1,null,null,null,null,null,null,null,null,!0,null,null)
+B.a2v=new A.jR(B.wW,B.azu,B.aD1,null,null,null,null,null,null,null,!0,null,null,!1,null,null,null,!1,null,null,null,null,null,null,null,null,!0,null,null)
 B.ayJ=new A.A("Enter label data",null,null,null,null,null,null,null,null,null,null)
 B.aoi=new A.fz("label",B.ayJ,null,t.wI)
 B.K5=new A.A("Print label",null,null,null,null,null,null,null,null,null,null)
 B.aos=new A.fz("print",B.K5,null,t.wI)
-B.aAe=new A.A("Download / share label PDF",null,null,null,null,null,null,null,null,null,null)
-B.aop=new A.fz("pdf",B.aAe,null,t.wI)
+B.aAf=new A.A("Download / share label PDF",null,null,null,null,null,null,null,null,null,null)
+B.aop=new A.fz("pdf",B.aAf,null,t.wI)
 B.a2B=s([B.aoi,B.aos,B.aop],t.Do)
 B.a5b=s([1373.2198709594231,-1100.4251190754821,-7.278681089101213],t.n)
 B.a4C=s([-271.815969077903,559.6580465940733,-32.46047482791194],t.n)
@@ -148845,8 +148846,8 @@ B.aGr=new A.k1(0.925,0.5)
 B.aGl=new A.k1(0.9625,0.75)
 B.aGm=new A.k1(1,1)
 B.a3D=s([B.aGk,B.aGp,B.aGs,B.aGu,B.aGq,B.aGo,B.aGn,B.aGt,B.aGr,B.aGl,B.aGm],A.aO("O<k1>"))
-B.azS=new A.A("Staff",null,null,null,null,null,null,null,null,null,null)
-B.NK=new A.jG("staff",null,B.azS,t.Zx)
+B.azT=new A.A("Staff",null,null,null,null,null,null,null,null,null,null)
+B.NK=new A.jG("staff",null,B.azT,t.Zx)
 B.aAQ=new A.A("Admin",null,null,null,null,null,null,null,null,null,null)
 B.NH=new A.jG("admin",null,B.aAQ,t.Zx)
 B.a3E=s([B.NK,B.NH],t.LM)
@@ -148859,8 +148860,8 @@ B.mg=new A.qC(5,"end")
 B.a3F=s([B.e9,B.fz,B.as,B.jF,B.q,B.mg],A.aO("O<qC>"))
 B.aDG=new A.A("Paid",null,null,null,null,null,null,null,null,null,null)
 B.Tv=new A.ds("Paid",B.aDG,B.b8,null,t.b7)
-B.azk=new A.A("Pending",null,null,null,null,null,null,null,null,null,null)
-B.To=new A.ds("Pending",B.azk,B.b8,null,t.b7)
+B.azl=new A.A("Pending",null,null,null,null,null,null,null,null,null,null)
+B.To=new A.ds("Pending",B.azl,B.b8,null,t.b7)
 B.aAT=new A.A("Refunded",null,null,null,null,null,null,null,null,null,null)
 B.Tu=new A.ds("Refunded",B.aAT,B.b8,null,t.b7)
 B.a3G=s([B.Tv,B.To,B.Tu],t.FG)
@@ -148875,10 +148876,10 @@ B.aoo=new A.fz("copy_order",B.a2w,null,t.wI)
 B.a3H=s([B.aom,B.aoo],t.Do)
 B.aBJ=new A.A("Interstate transport",null,null,null,null,null,null,null,null,null,null)
 B.Tr=new A.ds("interstate_transport",B.aBJ,B.b8,null,t.b7)
-B.azW=new A.A("Intra-city public transport",null,null,null,null,null,null,null,null,null,null)
-B.Tp=new A.ds("intra_city_public_transport",B.azW,B.b8,null,t.b7)
-B.aAb=new A.A("Courier / logistics company",null,null,null,null,null,null,null,null,null,null)
-B.Ts=new A.ds("courier",B.aAb,B.b8,null,t.b7)
+B.azX=new A.A("Intra-city public transport",null,null,null,null,null,null,null,null,null,null)
+B.Tp=new A.ds("intra_city_public_transport",B.azX,B.b8,null,t.b7)
+B.aAc=new A.A("Courier / logistics company",null,null,null,null,null,null,null,null,null,null)
+B.Ts=new A.ds("courier",B.aAc,B.b8,null,t.b7)
 B.a3K=s([B.Tr,B.Tp,B.Ts],t.FG)
 B.a4g=s([2,1.13276676],t.n)
 B.a2L=s([2.18349805,1.20311921],t.n)
@@ -148902,8 +148903,8 @@ B.YI=new A.Z(983079,"MaterialIcons",!1)
 B.ZP=new A.ar(B.YI,48,null,null,null)
 B.aCM=new A.A("You\u2019re all caught up.",null,B.cE,null,null,null,null,null,null,null,null)
 B.Ps=new A.dz(B.K,null,null,B.aCM,null)
-B.azL=new A.A("New business and team alerts will appear here.",null,null,B.as,null,null,null,null,null,null,null)
-B.Pz=new A.dz(B.K,null,null,B.azL,null)
+B.azM=new A.A("New business and team alerts will appear here.",null,null,B.as,null,null,null,null,null,null,null)
+B.Pz=new A.dz(B.K,null,null,B.azM,null)
 B.a3V=s([B.arL,B.ZP,B.W,B.Ps,B.bb,B.Pz],t.p)
 B.xM=s(["BlinkMacSystemFont"],t.s)
 B.a3X=s([18,15,10,12,15,18,15,12,12],t.n)
@@ -149158,8 +149159,8 @@ B.a3W=s([0.00010146692491640572,0.0005364214359186694,0.0032979401770712076],t.n
 B.adQ=s([B.a3w,B.a6Q,B.a3W],t.zg)
 B.adS=s([45,95,45,20,45,90,45,45,45],t.n)
 B.adT=s([120,120,20,45,20,15,20,120,120],t.n)
-B.azx=new A.A("Outside handler state (interstate)",null,null,null,null,null,null,null,null,null,null)
-B.Tt=new A.ds("interstate",B.azx,B.b8,null,t.b7)
+B.azy=new A.A("Outside handler state (interstate)",null,null,null,null,null,null,null,null,null,null)
+B.Tt=new A.ds("interstate",B.azy,B.b8,null,t.b7)
 B.aBm=new A.A("Within handler city",null,null,null,null,null,null,null,null,null,null)
 B.Tk=new A.ds("intra_city",B.aBm,B.b8,null,t.b7)
 B.aee=s([B.Tt,B.Tk],t.FG)
@@ -151191,8 +151192,8 @@ B.an7=new A.a4(B.Vk,B.Pw,null)
 B.jH=new A.C(!0,null,null,null,null,null,16,B.ba,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null)
 B.aCO=new A.A("Deliveries",null,B.jH,null,null,null,null,null,null,null,null)
 B.an9=new A.a4(B.vy,B.aCO,null)
-B.azA=new A.A("Align a product barcode or QR code inside the frame. The matching SKU or code will be placed in the search field.",null,null,B.as,null,null,null,null,null,null,null)
-B.ana=new A.a4(B.du,B.azA,null)
+B.azB=new A.A("Align a product barcode or QR code inside the frame. The matching SKU or code will be placed in the search field.",null,null,B.as,null,null,null,null,null,null,null)
+B.ana=new A.a4(B.du,B.azB,null)
 B.aG7=new A.a7X(null)
 B.are=new A.F(24,24)
 B.SP=new A.B_(B.aG7,null,B.are,null,null)
@@ -151201,8 +151202,8 @@ B.aDE=new A.A("No payments recorded yet.",null,null,null,null,null,null,null,nul
 B.and=new A.a4(B.d5,B.aDE,null)
 B.VP=new A.a2(42,42,42,42)
 B.ane=new A.a4(B.VP,B.be,null)
-B.azT=new A.A("No deliveries found.",null,null,null,null,null,null,null,null,null,null)
-B.Pn=new A.dz(B.K,null,null,B.azT,null)
+B.azU=new A.A("No deliveries found.",null,null,null,null,null,null,null,null,null,null)
+B.Pn=new A.dz(B.K,null,null,B.azU,null)
 B.ang=new A.a4(B.vo,B.Pn,null)
 B.DQ=new A.Cp(null)
 B.ia=new A.Z2()
@@ -151258,10 +151259,10 @@ B.aB5=new A.A("Pay Small Small / Payment history",null,null,null,null,null,null,
 B.aob=new A.fz("payments",B.aB5,null,t.wI)
 B.Kc=new A.A("Update status",null,null,null,null,null,null,null,null,null,null)
 B.aod=new A.fz("status",B.Kc,null,t.wI)
-B.aA4=new A.A("Settle shipping",null,null,null,null,null,null,null,null,null,null)
-B.aoe=new A.fz("settle",B.aA4,null,t.wI)
-B.azu=new A.A("Downgrade to Staff",null,null,null,null,null,null,null,null,null,null)
-B.aoh=new A.fz("role",B.azu,null,t.wI)
+B.aA5=new A.A("Settle shipping",null,null,null,null,null,null,null,null,null,null)
+B.aoe=new A.fz("settle",B.aA5,null,t.wI)
+B.azv=new A.A("Downgrade to Staff",null,null,null,null,null,null,null,null,null,null)
+B.aoh=new A.fz("role",B.azv,null,t.wI)
 B.JY=new A.A("Undo arrival",null,null,null,null,null,null,null,null,null,null)
 B.aoj=new A.fz("undo",B.JY,null,t.wI)
 B.aB7=new A.A("Remind customers of shipping cost",null,null,null,null,null,null,null,null,null,null)
@@ -151274,8 +151275,8 @@ B.K8=new A.A("Delete user",null,null,null,null,null,null,null,null,null,null)
 B.aoq=new A.fz("delete",B.K8,null,t.wI)
 B.aCr=new A.A("Notify customer on WhatsApp",null,null,null,null,null,null,null,null,null,null)
 B.aor=new A.fz("notify",B.aCr,null,t.wI)
-B.azi=new A.A("Notify customers on WhatsApp",null,null,null,null,null,null,null,null,null,null)
-B.aot=new A.fz("notify",B.azi,null,t.wI)
+B.azj=new A.A("Notify customers on WhatsApp",null,null,null,null,null,null,null,null,null,null)
+B.aot=new A.fz("notify",B.azj,null,t.wI)
 B.aou=new A.xQ(null,null,null,null,null,null,null,null,null,null,null,null,null)
 B.ajS=new A.Ki(null)
 B.aov=new A.tN(0,0,0,0,null,null,B.ajS,null)
@@ -151354,8 +151355,8 @@ B.a_f=new A.ar(B.wF,27,B.l,null,null)
 B.jz=new A.bW(13,null,null,null)
 B.awk=new A.C(!0,B.l,null,null,null,null,16,B.C,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null)
 B.aD3=new A.A("Business configuration",null,B.awk,null,null,null,null,null,null,null,null)
-B.azX=new A.A("Protected details used on customer receipts, labels and shipping payment notices.",null,B.hB,null,null,null,null,null,null,null,null)
-B.aij=s([B.aD3,B.at,B.azX],t.p)
+B.azY=new A.A("Protected details used on customer receipts, labels and shipping payment notices.",null,B.hB,null,null,null,null,null,null,null,null)
+B.aij=s([B.aD3,B.at,B.azY],t.p)
 B.Sb=new A.f7(B.a1,B.e,B.j,B.y,null,B.b3,null,0,B.aij,null)
 B.Wg=new A.fH(1,B.bx,B.Sb,null)
 B.a3J=s([B.a_f,B.jz,B.Wg],t.p)
@@ -151371,9 +151372,9 @@ B.a4H=s([B.a_2,B.dH,B.Wj],t.p)
 B.apg=new A.y8(B.aO,B.e,B.j,B.y,null,B.b3,null,0,B.a4H,null)
 B.aBo=new A.A("FULFILMENT OPERATIONS",null,B.fC,null,null,null,null,null,null,null,null)
 B.JU=new A.C(!0,B.l,null,null,null,null,22,B.C,null,-0.5,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null)
-B.azz=new A.A("Every order, one view",null,B.JU,null,null,null,null,null,null,null,null)
-B.azZ=new A.A("Track inbound shipments, order progress and customer deliveries.",null,B.hB,null,null,null,null,null,null,null,null)
-B.a2A=s([B.aBo,B.bB,B.azz,B.bb,B.azZ],t.p)
+B.azA=new A.A("Every order, one view",null,B.JU,null,null,null,null,null,null,null,null)
+B.aA_=new A.A("Track inbound shipments, order progress and customer deliveries.",null,B.hB,null,null,null,null,null,null,null,null)
+B.a2A=s([B.aBo,B.bB,B.azA,B.bb,B.aA_],t.p)
 B.Sa=new A.f7(B.a1,B.e,B.j,B.y,null,B.b3,null,0,B.a2A,null)
 B.Wn=new A.fH(1,B.bx,B.Sa,null)
 B.a_O=new A.ar(B.wH,38,B.cM,null,null)
@@ -151741,8 +151742,8 @@ B.aCA=new A.A("Shipping settled \u2014 sale is now ready for delivery.",null,nul
 B.as2=new A.cE(B.aCA,null,null,null,null,null,null,null,null,null,null,null,null,B.u,!1,null,null,null,B.h,null)
 B.aCY=new A.A("Stock updated locally and queued.",null,null,null,null,null,null,null,null,null,null)
 B.as3=new A.cE(B.aCY,null,null,null,null,null,null,null,null,null,null,null,null,B.u,!1,null,null,null,B.h,null)
-B.aAn=new A.A("Microphone permission is required for voice messages.",null,null,null,null,null,null,null,null,null,null)
-B.as4=new A.cE(B.aAn,null,null,null,null,null,null,null,null,null,null,null,null,B.u,!1,null,null,null,B.h,null)
+B.aAo=new A.A("Microphone permission is required for voice messages.",null,null,null,null,null,null,null,null,null,null)
+B.as4=new A.cE(B.aAo,null,null,null,null,null,null,null,null,null,null,null,null,B.u,!1,null,null,null,B.h,null)
 B.aDb=new A.A("Payment voided. The balance has been recalculated.",null,null,null,null,null,null,null,null,null,null)
 B.as5=new A.cE(B.aDb,null,null,null,null,null,null,null,null,null,null,null,null,B.u,!1,null,null,null,B.h,null)
 B.aCC=new A.A("Copied \u2728",null,null,null,null,null,null,null,null,null,null)
@@ -151753,10 +151754,10 @@ B.aBe=new A.A("Refresh business settings successfully before saving changes.",nu
 B.as8=new A.cE(B.aBe,null,null,null,null,null,null,null,null,null,null,null,null,B.u,!1,null,null,null,B.h,null)
 B.aC1=new A.A("Choose a photo under 2 MB.",null,null,null,null,null,null,null,null,null,null)
 B.J6=new A.cE(B.aC1,null,null,null,null,null,null,null,null,null,null,null,null,B.u,!1,null,null,null,B.h,null)
-B.aA2=new A.A("Batch returned to In Transit.",null,null,null,null,null,null,null,null,null,null)
-B.as9=new A.cE(B.aA2,null,null,null,null,null,null,null,null,null,null,null,null,B.u,!1,null,null,null,B.h,null)
-B.aAi=new A.A("Verified payment recorded.",null,null,null,null,null,null,null,null,null,null)
-B.asa=new A.cE(B.aAi,null,null,null,null,null,null,null,null,null,null,null,null,B.u,!1,null,null,null,B.h,null)
+B.aA3=new A.A("Batch returned to In Transit.",null,null,null,null,null,null,null,null,null,null)
+B.as9=new A.cE(B.aA3,null,null,null,null,null,null,null,null,null,null,null,null,B.u,!1,null,null,null,B.h,null)
+B.aAj=new A.A("Verified payment recorded.",null,null,null,null,null,null,null,null,null,null)
+B.asa=new A.cE(B.aAj,null,null,null,null,null,null,null,null,null,null,null,null,B.u,!1,null,null,null,B.h,null)
 B.aza=new A.A("Your session expired. Sign in again or use biometrics.",null,null,null,null,null,null,null,null,null,null)
 B.asb=new A.cE(B.aza,null,null,null,null,null,null,null,null,null,null,null,null,B.u,!1,null,null,null,B.h,null)
 B.aCF=new A.A("Choose either a photo or a voice recording.",null,null,null,null,null,null,null,null,null,null)
@@ -151795,8 +151796,8 @@ B.ayp=new A.A("Annie used her built-in Oma answer because the on-device model co
 B.asr=new A.cE(B.ayp,null,null,null,null,null,null,null,null,null,null,null,null,B.u,!1,null,null,null,B.h,null)
 B.aCZ=new A.A("That page is restricted to admins.",null,null,null,null,null,null,null,null,null,null)
 B.ass=new A.cE(B.aCZ,null,null,null,null,null,null,null,null,null,null,null,null,B.u,!1,null,null,null,B.h,null)
-B.azq=new A.A("You were logged out after 6 hours of inactivity.",null,null,null,null,null,null,null,null,null,null)
-B.ast=new A.cE(B.azq,null,null,null,null,null,null,null,null,null,null,null,null,B.u,!1,null,null,null,B.h,null)
+B.azr=new A.A("You were logged out after 6 hours of inactivity.",null,null,null,null,null,null,null,null,null,null)
+B.ast=new A.cE(B.azr,null,null,null,null,null,null,null,null,null,null,null,null,B.u,!1,null,null,null,B.h,null)
 B.ayY=new A.A("Annie sent the memo to team chat.",null,null,null,null,null,null,null,null,null,null)
 B.asu=new A.cE(B.ayY,null,null,null,null,null,null,null,null,null,null,null,null,B.u,!1,null,null,null,B.h,null)
 B.aB8=new A.A("Enter a valid amount and reference, then confirm the transfer was verified.",null,null,null,null,null,null,null,null,null,null)
@@ -152272,63 +152273,63 @@ B.azc=new A.A("Sent to customers on WhatsApp when their goods arrive, together w
 B.K_=new A.A("Close",null,null,null,null,null,null,null,null,null,null)
 B.azd=new A.A("Enter the approved percentage for each eligible line (10%\u201340%). Other lines remain undiscounted.",null,B.ml,null,null,null,null,null,null,null,null)
 B.aze=new A.A("Choose from gallery",null,null,null,null,null,null,null,null,null,null)
-B.azh=new A.A("Mark all read",null,null,null,null,null,null,null,null,null,null)
+B.azh=new A.A("Record each account transfer independently. Positive balances remain outstanding until sent; reversal balances carry forward.",null,B.hD,null,null,null,null,null,null,null,null)
+B.azi=new A.A("Mark all read",null,null,null,null,null,null,null,null,null,null)
 B.awa=new A.C(!0,B.l,null,null,null,null,9,B.C,null,1,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null)
-B.azj=new A.A("PROFILE & SECURITY",null,B.awa,null,null,null,null,null,null,null,null)
-B.azl=new A.A("Local business database",null,null,null,null,null,null,null,null,null,null)
-B.azm=new A.A("Notifications could not be loaded",null,B.cE,null,null,null,null,null,null,null,null)
+B.azk=new A.A("PROFILE & SECURITY",null,B.awa,null,null,null,null,null,null,null,null)
+B.azm=new A.A("Local business database",null,null,null,null,null,null,null,null,null,null)
+B.azn=new A.A("Notifications could not be loaded",null,B.cE,null,null,null,null,null,null,null,null)
 B.K0=new A.A("Update",null,null,null,null,null,null,null,null,null,null)
-B.azo=new A.A("Void payment",null,null,null,null,null,null,null,null,null,null)
-B.azp=new A.A("May qualify for a shared-space shipping discount",null,B.hD,null,null,null,null,null,null,null,null)
-B.azr=new A.A("Download / share",null,null,null,null,null,null,null,null,null,null)
-B.azs=new A.A("Settle",null,null,null,null,null,null,null,null,null,null)
-B.azv=new A.A("Batches",null,null,null,null,null,null,null,null,null,null)
-B.azw=new A.A("Sales trend",null,B.eb,null,null,null,null,null,null,null,null)
-B.azC=new A.A("Sales could not be loaded",null,B.eb,null,null,null,null,null,null,null,null)
-B.azD=new A.A("Share it straight to WhatsApp or any other app \u2014 nothing is saved to your phone.",null,null,null,null,null,null,null,null,null,null)
-B.azF=new A.A("Order details",null,null,null,null,null,null,null,null,null,null)
-B.azG=new A.A("Void record",null,null,null,null,null,null,null,null,null,null)
-B.azI=new A.A("Keep editing",null,null,null,null,null,null,null,null,null,null)
+B.azp=new A.A("Void payment",null,null,null,null,null,null,null,null,null,null)
+B.azq=new A.A("May qualify for a shared-space shipping discount",null,B.hD,null,null,null,null,null,null,null,null)
+B.azs=new A.A("Download / share",null,null,null,null,null,null,null,null,null,null)
+B.azt=new A.A("Settle",null,null,null,null,null,null,null,null,null,null)
+B.azw=new A.A("Batches",null,null,null,null,null,null,null,null,null,null)
+B.azx=new A.A("Sales trend",null,B.eb,null,null,null,null,null,null,null,null)
+B.azD=new A.A("Sales could not be loaded",null,B.eb,null,null,null,null,null,null,null,null)
+B.azE=new A.A("Share it straight to WhatsApp or any other app \u2014 nothing is saved to your phone.",null,null,null,null,null,null,null,null,null,null)
+B.azG=new A.A("Order details",null,null,null,null,null,null,null,null,null,null)
+B.azH=new A.A("Void record",null,null,null,null,null,null,null,null,null,null)
+B.azJ=new A.A("Keep editing",null,null,null,null,null,null,null,null,null,null)
 B.R9=new A.D(1,0.7215686274509804,0.9098039215686274,0.8235294117647058,B.i)
 B.awu=new A.C(!0,B.R9,null,null,null,null,9,B.C,null,1.25,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null)
-B.azK=new A.A("PRODUCT INTELLIGENCE",null,B.awu,null,null,null,null,null,null,null,null)
+B.azL=new A.A("PRODUCT INTELLIGENCE",null,B.awu,null,null,null,null,null,null,null,null)
 B.JQ=new A.C(!0,B.l,null,null,null,null,22,B.C,null,-0.65,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null)
-B.azN=new A.A("Your catalogue",null,B.JQ,null,null,null,null,null,null,null,null)
-B.azO=new A.A("Team chat",null,null,null,null,null,null,null,null,null,null)
-B.azP=new A.A("Editing this rate is admin-only",null,null,null,null,null,null,null,null,null,null)
-B.azQ=new A.A("Activity history",null,B.JU,null,null,null,null,null,null,null,null)
+B.azO=new A.A("Your catalogue",null,B.JQ,null,null,null,null,null,null,null,null)
+B.azP=new A.A("Team chat",null,null,null,null,null,null,null,null,null,null)
+B.azQ=new A.A("Editing this rate is admin-only",null,null,null,null,null,null,null,null,null,null)
+B.azR=new A.A("Activity history",null,B.JU,null,null,null,null,null,null,null,null)
 B.avb=new A.C(!0,B.l,null,null,null,null,25,B.C,null,2.2,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null)
-B.azR=new A.A("OMA",null,B.avb,null,null,null,null,null,null,null,null)
-B.azU=new A.A("Log out?",null,null,null,null,null,null,null,null,null,null)
+B.azS=new A.A("OMA",null,B.avb,null,null,null,null,null,null,null,null)
+B.azV=new A.A("Log out?",null,null,null,null,null,null,null,null,null,null)
 B.JF=new A.C(!0,B.it,null,null,null,null,9,B.C,null,1.15,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null)
-B.azY=new A.A("LAST-MILE / DELIVERY RECORD",null,B.JF,null,null,null,null,null,null,null,null)
-B.aA_=new A.A("Mark returned",null,null,null,null,null,null,null,null,null,null)
-B.aA0=new A.A("Audit log",null,null,null,null,null,null,null,null,null,null)
-B.aA1=new A.A("Scan product code",null,null,null,null,null,null,null,null,null,null)
-B.aA3=new A.A("Not now",null,null,null,null,null,null,null,null,null,null)
-B.aA6=new A.A("Receipt",null,null,null,null,null,null,null,null,null,null)
-B.aA8=new A.A("Mark delivered",null,null,null,null,null,null,null,null,null,null)
-B.aAc=new A.A("Edit rate",null,null,null,null,null,null,null,null,null,null)
-B.aAd=new A.A("Appearance",null,null,null,null,null,null,null,null,null,null)
-B.aAf=new A.A("OPERATIONAL TRANSPARENCY",null,B.JF,null,null,null,null,null,null,null,null)
-B.aAg=new A.A("Save rate",null,null,null,null,null,null,null,null,null,null)
-B.aAj=new A.A("Push delivery health",null,null,null,null,null,null,null,null,null,null)
-B.aAk=new A.A("Downloading Annie AI",null,null,null,null,null,null,null,null,null,null)
-B.aAl=new A.A("Delete product",null,null,null,null,null,null,null,null,null,null)
-B.aAo=new A.A("API and database",null,null,null,null,null,null,null,null,null,null)
-B.aAp=new A.A("Verify",null,null,null,null,null,null,null,null,null,null)
-B.aAq=new A.A("Verify with password",null,null,null,null,null,null,null,null,null,null)
-B.aAr=new A.A("Continue",null,null,null,null,null,null,null,null,null,null)
-B.aAt=new A.A("No eligible unassigned preorder sales.",null,B.mn,null,null,null,null,null,null,null,null)
-B.aAu=new A.A("Chargeable weight is the greater of actual and volumetric weight (L \xd7 W \xd7 H \xf7 divisor).",null,B.mo,null,null,null,null,null,null,null,null)
-B.aAv=new A.A("No sales found",null,B.cE,null,null,null,null,null,null,null,null)
-B.aAx=new A.A("Firebase Cloud Messaging",null,null,null,null,null,null,null,null,null,null)
+B.azZ=new A.A("LAST-MILE / DELIVERY RECORD",null,B.JF,null,null,null,null,null,null,null,null)
+B.aA0=new A.A("Mark returned",null,null,null,null,null,null,null,null,null,null)
+B.aA1=new A.A("Audit log",null,null,null,null,null,null,null,null,null,null)
+B.aA2=new A.A("Scan product code",null,null,null,null,null,null,null,null,null,null)
+B.aA4=new A.A("Not now",null,null,null,null,null,null,null,null,null,null)
+B.aA7=new A.A("Receipt",null,null,null,null,null,null,null,null,null,null)
+B.aA9=new A.A("Mark delivered",null,null,null,null,null,null,null,null,null,null)
+B.aAd=new A.A("Edit rate",null,null,null,null,null,null,null,null,null,null)
+B.aAe=new A.A("Appearance",null,null,null,null,null,null,null,null,null,null)
+B.aAg=new A.A("OPERATIONAL TRANSPARENCY",null,B.JF,null,null,null,null,null,null,null,null)
+B.aAh=new A.A("Save rate",null,null,null,null,null,null,null,null,null,null)
+B.aAk=new A.A("Push delivery health",null,null,null,null,null,null,null,null,null,null)
+B.aAl=new A.A("Downloading Annie AI",null,null,null,null,null,null,null,null,null,null)
+B.aAm=new A.A("Delete product",null,null,null,null,null,null,null,null,null,null)
+B.aAp=new A.A("API and database",null,null,null,null,null,null,null,null,null,null)
+B.aAq=new A.A("Verify",null,null,null,null,null,null,null,null,null,null)
+B.aAr=new A.A("Verify with password",null,null,null,null,null,null,null,null,null,null)
+B.aAs=new A.A("Continue",null,null,null,null,null,null,null,null,null,null)
+B.aAu=new A.A("No eligible unassigned preorder sales.",null,B.mn,null,null,null,null,null,null,null,null)
+B.aAv=new A.A("Chargeable weight is the greater of actual and volumetric weight (L \xd7 W \xd7 H \xf7 divisor).",null,B.mo,null,null,null,null,null,null,null,null)
+B.aAw=new A.A("No sales found",null,B.cE,null,null,null,null,null,null,null,null)
+B.aAy=new A.A("Firebase Cloud Messaging",null,null,null,null,null,null,null,null,null,null)
 B.K4=new A.A("Deliveries",null,null,null,null,null,null,null,null,null,null)
-B.aAy=new A.A("Send memo to the whole team?",null,null,null,null,null,null,null,null,null,null)
-B.aAz=new A.A("Correct a payment record?",null,null,null,null,null,null,null,null,null,null)
-B.aAA=new A.A("I have confirmed with the customer that this number should be used for delivery.",null,null,null,null,null,null,null,null,null,null)
-B.aAB=new A.A("PDF is ready: one small 80 mm wide page with the same receipt.",null,null,null,null,null,null,null,null,null,null)
-B.aAC=new A.A("Record each account transfer independently. Any allocation not yet sent remains outstanding.",null,B.hD,null,null,null,null,null,null,null,null)
+B.aAz=new A.A("Send memo to the whole team?",null,null,null,null,null,null,null,null,null,null)
+B.aAA=new A.A("Correct a payment record?",null,null,null,null,null,null,null,null,null,null)
+B.aAB=new A.A("I have confirmed with the customer that this number should be used for delivery.",null,null,null,null,null,null,null,null,null,null)
+B.aAC=new A.A("PDF is ready: one small 80 mm wide page with the same receipt.",null,null,null,null,null,null,null,null,null,null)
 B.aAD=new A.A("Record the packed parcel, verify the customer contact and prepare dispatch details.",null,null,null,null,null,null,null,null,null,null)
 B.aAE=new A.A("4. Customer contact confirmation",null,B.fD,null,null,null,null,null,null,null,null)
 B.aAF=new A.A("New shipment batch",null,null,null,null,null,null,null,null,null,null)
