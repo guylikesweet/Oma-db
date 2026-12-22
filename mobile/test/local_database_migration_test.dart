@@ -8,7 +8,7 @@ void main() {
     sqfliteFfiInit();
   });
 
-  test('upgrades a version 5 database to version 12 without losing rows', () async {
+  test('upgrades a version 1 database to version 12 without losing rows', () async {
     final database = await databaseFactoryFfi.openDatabase(inMemoryDatabasePath);
     try {
       await database.execute('''
@@ -77,6 +77,9 @@ void main() {
           updated_at TEXT NOT NULL
         )
       ''');
+      await database.execute(
+        'CREATE TABLE sync_meta (key TEXT PRIMARY KEY, value TEXT)',
+      );
 
       await database.insert('products', {
         'id': 1,
@@ -100,7 +103,7 @@ void main() {
         'updated_at': '2026-01-01T00:00:00Z',
       });
 
-      await LocalDatabase.instance.upgradeSchema(database, 5, 12);
+      await LocalDatabase.instance.upgradeSchema(database, 1, 12);
 
       Future<Set<String>> columns(String table) async {
         final rows = await database.rawQuery('PRAGMA table_info($table)');
