@@ -95,9 +95,6 @@ class _DeliveriesPageState
 
     final selected = <int>{};
 
-    final method = TextEditingController(
-      text: 'Dispatch Rider',
-    );
     final address = TextEditingController();
     final notes = TextEditingController();
 
@@ -127,13 +124,6 @@ class _DeliveriesPageState
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      TextField(
-                        controller: method,
-                        decoration: const InputDecoration(
-                          labelText: 'Method',
-                        ),
-                      ),
-                      const SizedBox(height: 14),
                       TextField(
                         controller: address,
                         decoration: const InputDecoration(
@@ -255,14 +245,14 @@ class _DeliveriesPageState
       if (kIsWeb) {
         created = await widget.api.createDelivery({
           'sale_ids': selected.toList(),
-          'method': method.text.trim(),
+          'method': 'Awaiting dispatch method',
           'delivery_address': address.text.trim(),
           'notes': notes.text.trim(),
         });
       } else {
         await widget.repo.queueCreateDelivery(
           saleIds: selected.toList(),
-          method: method.text.trim(),
+          method: 'Awaiting dispatch method',
           address: address.text.trim(),
           notes: notes.text.trim(),
         );
