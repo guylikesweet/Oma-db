@@ -959,6 +959,7 @@ class AppSettings(db.Model):
     __tablename__ = "app_settings"
 
     id = db.Column(db.Integer, primary_key=True)
+    updated_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow, onupdate=datetime.utcnow)
     label_width_mm = db.Column(db.Integer, default=100)
     label_height_mm = db.Column(db.Integer, default=150)
     business_name = db.Column(db.String(255))
