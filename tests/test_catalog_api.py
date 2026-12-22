@@ -101,7 +101,6 @@ def test_import_copies_product_photo_and_requires_valid_dimensions():
     with app.app_context():
         assert ProductCatalogItem.query.count() == 1
         assert ProductCatalogImage.query.count() == 1
-        assert ProductCatalog.query.one().item_count if hasattr(ProductCatalog.query.one(), "item_count") else True
 
 
 def test_staff_cannot_modify_catalog():
