@@ -18,6 +18,7 @@ class ProductCatalog(db.Model):
     ))
     contact_email = db.Column(db.String(180))
     website = db.Column(db.String(240))
+    next_pdf_version = db.Column(db.Integer, nullable=False, default=1, server_default="1")
     created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
     updated_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow, onupdate=datetime.utcnow)
     updated_by_user_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="SET NULL"))
