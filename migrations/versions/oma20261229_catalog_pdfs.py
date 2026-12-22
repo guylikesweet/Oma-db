@@ -23,6 +23,7 @@ def upgrade():
     ))
     op.add_column("product_catalogs", sa.Column("contact_email", sa.String(180)))
     op.add_column("product_catalogs", sa.Column("website", sa.String(240)))
+    op.add_column("product_catalogs", sa.Column("next_pdf_version", sa.Integer(), nullable=False, server_default="1"))
     op.create_table(
         "product_catalog_pdfs",
         sa.Column("id", sa.Integer(), primary_key=True),
@@ -47,6 +48,7 @@ def downgrade():
     op.drop_index("ix_product_catalog_pdfs_generated_at", table_name="product_catalog_pdfs")
     op.drop_index("ix_product_catalog_pdfs_catalog_id", table_name="product_catalog_pdfs")
     op.drop_table("product_catalog_pdfs")
+    op.drop_column("product_catalogs", "next_pdf_version")
     op.drop_column("product_catalogs", "website")
     op.drop_column("product_catalogs", "contact_email")
     op.drop_column("product_catalogs", "about_text")
