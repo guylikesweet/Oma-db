@@ -448,6 +448,29 @@ class LocalDatabase {
         "ALTER TABLE sync_queue ADD COLUMN response_json TEXT",
       );
     }
+    // Preserve the legacy version 6 and 7 schema upgrades. These were
+    // present before SQLCipher was introduced; omitting them from the current
+    // upgrade chain leaves older installations without columns used by
+    // product pricing and sale workflows after an app update.
+    if (oldVersion < 6) {
+      await database.execute(
+        "ALTER TABLE sales ADD COLUMN sale_type TEXT NOT NULL DEFAULT 'preorder'",
+      );
+    }
+    if (oldVersion < 7) {
+      await database.execute(
+        'ALTER TABLE products ADD COLUMN supplier_cost TEXT',
+      );
+      await database.execute(
+        'ALTER TABLE products ADD COLUMN inbound_shipping_cost TEXT',
+      );
+      await database.execute(
+        'ALTER TABLE products ADD COLUMN markup_percent TEXT',
+      );
+      await database.execute(
+        'ALTER TABLE products ADD COLUMN selling_price TEXT',
+      );
+    }
     if (oldVersion < 10) {
       await database.execute(
         'ALTER TABLE sale_items ADD COLUMN shared_space_eligible INTEGER NOT NULL DEFAULT 0',
