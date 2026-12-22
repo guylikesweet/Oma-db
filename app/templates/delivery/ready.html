@@ -18,10 +18,11 @@
     {% for sid in g.sale_ids %}{% set s = sales_by_id[sid] %}{{ s.order_id }} ({{ s.customer_name }}){% if not loop.last %}, {% endif %}{% endfor %}
     <form method="post" action="{{ url_for('delivery.create') }}" class="form-inline" style="margin-top:8px;">
       {% for sid in g.sale_ids %}<input type="hidden" name="sale_ids[]" value="{{ sid }}">{% endfor %}
-      <select name="method" class="form-control" style="margin-right:8px;">
-        <option value="Dispatch Rider">Dispatch Rider</option>
-        <option value="Self Pickup">Self Pickup</option>
-        <option value="Interstate Courier">Interstate Courier</option>
+      <select name="method" class="form-control" style="margin-right:8px;" required>
+        <option value="" selected disabled>Choose delivery method</option>
+        <option value="Interstate transport">Interstate transport</option>
+        <option value="Intra-city public transport">Intra-city public transport</option>
+        <option value="Courier">Courier / logistics company</option>
       </select>
       <button type="submit" class="btn btn-primary btn-sm">Put in one bag</button>
     </form>
