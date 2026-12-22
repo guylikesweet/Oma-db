@@ -24,7 +24,9 @@ class MainActivity : FlutterFragmentActivity() {
                     return@setMethodCallHandler
                 }
                 try {
-                    val phone = (call.argument<String>("phone") ?: "").filter { it.isDigit() }
+                    var phone = (call.argument<String>("phone") ?: "").filter { it.isDigit() }
+                    if (phone.length == 11 && phone.startsWith("0")) phone = "234" + phone.drop(1)
+                    else if (phone.length == 10) phone = "234" + phone
                     val message = call.argument<String>("message") ?: ""
                     val bytes = call.argument<ByteArray>("image")
                     if (phone.length !in 10..15 || bytes == null || bytes.isEmpty()) {
