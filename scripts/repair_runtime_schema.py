@@ -76,6 +76,17 @@ REQUIRED_COLUMNS = {
         "read_at": "TIMESTAMP",
         "claimed_at": "TIMESTAMP",
     },
+    # Profit allocation ORM fields introduced after the original ledger migration.
+    # Alembic can be ahead of the physical schema in older production databases.
+    "profit_allocations": {
+        "sale_order_id": "VARCHAR(20)",
+        "sale_customer_name": "VARCHAR(255)",
+        "reversed_at": "TIMESTAMP",
+        "reversal_reason": "VARCHAR(40)",
+        "owner_salary_disbursed_amount": "NUMERIC(12, 2) NOT NULL DEFAULT 0",
+        "business_growth_disbursed_amount": "NUMERIC(12, 2) NOT NULL DEFAULT 0",
+        "tax_emergency_disbursed_amount": "NUMERIC(12, 2) NOT NULL DEFAULT 0",
+    },
     "chat_messages": {
         "audio_data": "BYTEA",
         "audio_mimetype": "VARCHAR(50)",
@@ -166,6 +177,27 @@ def repair() -> None:
                     ON public.profit_allocation_disbursements (period_id)
                 """))
                 repaired.append("profit_allocation_disbursements")
+
+                connection.execute(text("""
+                    CREATE TABLE IF NOT EXISTS public.profit_allocation_adjustments (
+                        id SERIAL PRIMARY KEY,
+                        period_id INTEGER NOT NULL REFERENCES public.profit_allocation_periods(id) ON DELETE RESTRICT,
+                        source_key VARCHAR(120) NOT NULL UNIQUE,
+                        sale_order_id VARCHAR(20),
+                        customer_name VARCHAR(255),
+                        reason VARCHAR(40) NOT NULL,
+                        eligible_profit NUMERIC(12, 2) NOT NULL DEFAULT 0,
+                        owner_salary NUMERIC(12, 2) NOT NULL DEFAULT 0,
+                        business_growth NUMERIC(12, 2) NOT NULL DEFAULT 0,
+                        tax_emergency NUMERIC(12, 2) NOT NULL DEFAULT 0,
+                        created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+                    )
+                """))
+                connection.execute(text("""
+                    CREATE INDEX IF NOT EXISTS ix_profit_allocation_adjustments_period_id
+                    ON public.profit_allocation_adjustments (period_id)
+                """))
+                repaired.append("profit_allocation_adjustments")
 
             # Keep the delivery status timeline available even if an old
             # database has an Alembic marker that is ahead of its physical schema.
