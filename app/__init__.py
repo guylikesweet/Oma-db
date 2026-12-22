@@ -156,8 +156,12 @@ def create_app(config_object="config.Config"):
         # touching the API/data layer.
         from app.api import api_bp
         from app.api_notifications import notifications_bp
+        # Import catalog models before migrations/create_all inspect metadata.
+        from app import catalog_models  # noqa: F401
+        from app.catalog_api import catalog_bp
         app.register_blueprint(api_bp)
         app.register_blueprint(notifications_bp)
+        app.register_blueprint(catalog_bp)
 
         from app.receipts import receipts_bp
         app.register_blueprint(receipts_bp)
