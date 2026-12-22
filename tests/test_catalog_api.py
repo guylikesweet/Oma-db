@@ -208,8 +208,12 @@ def test_catalog_pdf_archive_retains_latest_ten_and_deletes_older_versions():
         f"/api/v1/catalog/pdfs/{generated[-1]['id']}", headers=headers
     ).status_code == 200
     assert client.get("/api/v1/catalog/pdfs", headers=headers).get_json()["count"] == 9
+    next_pdf = client.post("/api/v1/catalog/pdfs", headers=headers)
+    assert next_pdf.status_code == 201
+    assert next_pdf.get_json()["pdf"]["version"] == 12
+    assert client.get("/api/v1/catalog/pdfs", headers=headers).get_json()["count"] == 10
     with app.app_context():
-        assert ProductCatalogPdf.query.count() == 9
+        assert ProductCatalogPdf.query.count() == 10
 
 
 def test_catalog_marketing_profile_updates_validity_date_and_staff_cannot_change_it():
@@ -250,3 +254,7 @@ def test_catalog_marketing_profile_updates_validity_date_and_staff_cannot_change
         headers={"Authorization": f"Bearer {token}"},
     )
     assert denied.status_code == 403
+    blank_story = client.patch(
+        "/api/v1/catalog/profile", json={"about_text": " "}, headers=headers,
+    )
+    assert blank_story.status_code == 400
