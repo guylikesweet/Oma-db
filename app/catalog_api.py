@@ -297,7 +297,7 @@ def delete_catalog_image(image_id):
     was_thumbnail = image.is_thumbnail
     db.session.delete(image)
     db.session.flush()
-    remaining = sorted(item.images, key=lambda row: (row.sort_order, row.id))
+    remaining = sorted((row for row in item.images if row.id != image.id), key=lambda row: (row.sort_order, row.id))
     if was_thumbnail and remaining:
         remaining[0].is_thumbnail = True
     _touch(catalog)
@@ -325,7 +325,9 @@ def get_catalog_image(image_id):
     image = db.session.get(ProductCatalogImage, image_id)
     if image is None:
         return jsonify({"error": "Catalog image not found."}), 404
-    return send_file(io.BytesIO(image.image_data), mimetype=image.mimetype, max_age=300)
+    response = send_file(io.BytesIO(image.image_data), mimetype=image.mimetype, max_age=300)
+    response.headers["Cache-Control"] = "private, max-age=300"
+    return response
 
 
 @catalog_bp.post("/reorder")
