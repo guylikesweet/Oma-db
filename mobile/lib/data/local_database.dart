@@ -138,48 +138,58 @@ class LocalDatabase {
 
     if (encryptedExists) {
       Map<String, int>? legacyCounts;
+      var legacyReadable = false;
       if (legacyExists) {
         // A previous launch may have promoted the encrypted copy but stopped
-        // before deleting plaintext. Recount that source and compare it with
-        // the encrypted copy before removing the only recovery copy.
-        final legacy = await sqlcipher.openDatabase(
-          legacyPath,
-          // SQLCipher must be explicitly given an empty passphrase to open
-          // a legacy plaintext SQLite file. Omitting password can take a
-          // different native open path and fail with open_failed.
-          password: '',
-          version: 12,
-          onCreate: _create,
-          onUpgrade: _upgrade,
-        );
+        // before deleting plaintext. Compare row counts when that recovery
+        // source is readable; a damaged stale plaintext copy must not prevent
+        // a valid encrypted database from opening.
+        Database? legacy;
         try {
-          legacyCounts = await _tableCounts(legacy);
+          legacy = await sqlcipher.openDatabase(
+            legacyPath,
+            // SQLCipher must be explicitly given an empty passphrase to open
+            // a legacy plaintext SQLite file. Omitting password can take a
+            // different native open path and fail with open_failed.
+            password: '',
+            version: 12,
+            onCreate: _create,
+            onUpgrade: _upgrade,
+          );
+          final integrity = await legacy.rawQuery('PRAGMA integrity_check');
+          if (integrity.isNotEmpty &&
+              integrity.first.values.first.toString().toLowerCase() == 'ok') {
+            legacyCounts = await _tableCounts(legacy);
+            legacyReadable = true;
+          }
+        } catch (_) {
+          // Keep an unreadable legacy file as a recovery artifact. It must
+          // never be used as a reason to delete a possibly valid encrypted DB.
         } finally {
-          await legacy.close();
+          await legacy?.close();
         }
       }
 
-      // Verify cipher availability, SQLite integrity, schema version and
-      // row counts before treating this file as the authoritative database.
-      // A previous release may have left an invalid encrypted file after
-      // promotion. If the original plaintext database still exists, retain it
-      // and rebuild the encrypted copy rather than permanently blocking startup.
+      // Verify cipher availability, SQLite integrity, schema version and,
+      // when possible, row counts before treating this file as authoritative.
+      // Rebuild only when a readable plaintext source is available. If both
+      // copies are suspect, preserve them and surface the error for recovery.
       Database? recoveredDatabase;
       try {
         await _verifyEncryptedDatabase(
           encryptedPath,
           key,
-          expectedCounts: legacyCounts,
+          expectedCounts: legacyReadable ? legacyCounts : null,
         );
         recoveredDatabase = await _openEncrypted(encryptedPath, key);
       } catch (_) {
-        if (!legacyExists) rethrow;
+        if (!legacyReadable) rethrow;
         await database_files.deleteDatabaseFiles(encryptedPath);
       }
       if (recoveredDatabase != null) {
-        if (legacyExists) {
-          // Only remove plaintext after the encrypted database has passed
-          // every integrity and data-preservation check above.
+        if (legacyExists && legacyReadable) {
+          // Remove plaintext only after the encrypted copy passes integrity
+          // and row-count verification. An unreadable copy is retained.
           await database_files.deleteDatabaseFiles(legacyPath);
         }
         if (temporaryExists) {
