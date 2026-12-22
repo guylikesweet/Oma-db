@@ -2501,11 +2501,15 @@ def mobile_delivery_preparation(delivery_id):
         delivery.customer_phone_confirmed = confirmed
         delivery.delivery_type = delivery_type
         delivery.route_type = route_type
-        delivery.method = {
-            "interstate_transport": "Interstate transport",
-            "intra_city_public_transport": "Intra-city public transport",
-            "courier": "Courier",
-        }[delivery_type]
+        delivery.method = (
+            f"Courier — {delivery.logistics_company.name}"
+            if delivery_type == "courier" and delivery.logistics_company
+            else {
+                "interstate_transport": "Interstate transport",
+                "intra_city_public_transport": "Intra-city public transport",
+                "courier": "Courier",
+            }[delivery_type]
+        )
         delivery.handler_origin = str(data.get("handler_origin") or "").strip() or None
         if "delivery_address" in data:
             delivery.delivery_address = str(data.get("delivery_address") or "").strip() or None
