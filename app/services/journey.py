@@ -156,6 +156,21 @@ def journey_for(sale):
         current_key = flow[0]
         current_at = sale.created_at
 
+    # A batch is created as an already-departed, immutable consignment. Its
+    # physical state is authoritative: a later manual/legacy Consolidation
+    # event must never move an assigned sale back behind cross-border transit.
+    # Likewise, an arrived batch cannot leave its sales at an earlier stage.
+    if not sale.is_stock_sale and sale.batch is not None:
+        minimum_stage = (
+            "cross_border"
+            if sale.batch.status == ShipmentBatch.STATUS_IN_TRANSIT
+            else "awaiting_clearance"
+        )
+        minimum_index = flow.index(minimum_stage)
+        if flow.index(current_key) < minimum_index:
+            current_key = minimum_stage
+            current_at = reached.get(minimum_stage) or sale.batch.created_at
+
     current_index = flow.index(current_key)
     steps = []
 
