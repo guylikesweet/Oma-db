@@ -28,7 +28,14 @@ def _catalog():
     return catalog
 
 
-def _pdf_json(row, current_updated_at):
+def _validity_snapshot(catalog, settings):
+    catalog_updated_at = catalog.updated_at or datetime.utcnow()
+    settings_updated_at = settings.updated_at or datetime.utcnow()
+    valid_as_of = max(catalog_updated_at, settings_updated_at).date()
+    return catalog_updated_at, settings_updated_at, valid_as_of
+
+
+def _pdf_json(row, current_updated_at, current_settings_updated_at):
     return {
         "id": row.id,
         "version": row.version,
@@ -37,7 +44,7 @@ def _pdf_json(row, current_updated_at):
         "item_count": row.item_count,
         "valid_as_of": row.valid_as_of.isoformat(),
         "generated_at": row.generated_at.isoformat() if row.generated_at else None,
-        "is_current": row.catalog_updated_at == current_updated_at,
+        "is_current": (row.catalog_updated_at == current_updated_at and row.settings_updated_at == current_settings_updated_at),
         "download_url": f"/api/v1/catalog/pdfs/{row.id}/download",
     }
 
@@ -88,6 +95,8 @@ def update_catalog_profile():
 @require_api_token
 def list_catalog_pdfs():
     catalog = _catalog()
+    settings = get_settings()
+    current_updated_at, current_settings_updated_at, _ = _validity_snapshot(catalog, settings)
     rows = ProductCatalogPdf.query.filter_by(catalog_id=catalog.id).order_by(
         desc(ProductCatalogPdf.version), desc(ProductCatalogPdf.id)
     ).all()
@@ -95,7 +104,7 @@ def list_catalog_pdfs():
         "retention_limit": MAX_RETAINED_PDFS,
         "count": len(rows),
         "catalog_updated_at": catalog.updated_at.isoformat() if catalog.updated_at else None,
-        "pdfs": [_pdf_json(row, catalog.updated_at) for row in rows],
+        "pdfs": [_pdf_json(row, current_updated_at, current_settings_updated_at) for row in rows],
     })
 
 
@@ -105,8 +114,9 @@ def list_catalog_pdfs():
 def preview_catalog_pdf():
     catalog = _catalog()
     settings = get_settings()
+    current_updated_at, current_settings_updated_at, valid_as_of = _validity_snapshot(catalog, settings)
     try:
-        data, valid_as_of = render_catalog_pdf(catalog, settings)
+        data, valid_as_of = render_catalog_pdf(catalog, settings, valid_as_of=valid_as_of)
     except ValueError as exc:
         return jsonify({"error": str(exc)}), 422
     response = send_file(
@@ -126,8 +136,9 @@ def generate_catalog_pdf():
     if catalog is None:
         catalog = _catalog()
     settings = get_settings()
+    current_updated_at, current_settings_updated_at, valid_as_of = _validity_snapshot(catalog, settings)
     try:
-        data, valid_as_of = render_catalog_pdf(catalog, settings)
+        data, valid_as_of = render_catalog_pdf(catalog, settings, valid_as_of=valid_as_of)
     except ValueError as exc:
         db.session.rollback()
         return jsonify({"error": str(exc)}), 422
@@ -142,7 +153,8 @@ def generate_catalog_pdf():
     row = ProductCatalogPdf(
         catalog=catalog, version=version, filename=filename,
         pdf_data=data, file_size_bytes=len(data), item_count=len(catalog.items),
-        valid_as_of=valid_as_of, catalog_updated_at=catalog.updated_at,
+        valid_as_of=valid_as_of, catalog_updated_at=current_updated_at,
+        settings_updated_at=current_settings_updated_at,
         sha256=hashlib.sha256(data).hexdigest(),
         generated_at=now, generated_by_user_id=g.api_user.id,
     )
@@ -161,7 +173,7 @@ def generate_catalog_pdf():
 
     return jsonify({
         "success": True,
-        "pdf": _pdf_json(row, catalog.updated_at),
+        "pdf": _pdf_json(row, current_updated_at, current_settings_updated_at),
         "retention_limit": MAX_RETAINED_PDFS,
         "older_versions_removed": len(older),
     }), 201
