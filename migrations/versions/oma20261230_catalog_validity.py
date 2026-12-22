@@ -17,6 +17,20 @@ def upgrade():
         "product_catalog_pdfs",
         sa.Column("settings_updated_at", sa.DateTime(), nullable=False, server_default=sa.func.now()),
     )
+    op.execute(
+        "UPDATE product_catalogs SET tagline = 'Making trading and financing easier.' "
+        "WHERE tagline = 'Trade with confidence. Grow with Oma.'"
+    )
+    op.execute(
+        "UPDATE product_catalogs SET about_text = "
+        "'Oma Group is building a connected trading ecosystem for Nigerian businesses. "
+        "OmaBuy is our B2B trading platform, created to make product sourcing, trade and "
+        "financing easier. We bring together clear product information and practical "
+        "business support so entrepreneurs can make informed purchasing decisions and grow.' "
+        "WHERE about_text = 'OmaBuy is a Nigerian trading platform built to make trading and financing easier. "
+        "We connect businesses with products and practical support, helping entrepreneurs "
+        "source with clarity, manage their trade and grow with confidence.'"
+    )
 
 
 def downgrade():
