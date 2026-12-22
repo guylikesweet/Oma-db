@@ -91,6 +91,10 @@ class LocalDatabase {
         // the encrypted copy before removing the only recovery copy.
         final legacy = await sqlcipher.openDatabase(
           legacyPath,
+          // SQLCipher must be explicitly given an empty passphrase to open
+          // a legacy plaintext SQLite file. Omitting password can take a
+          // different native open path and fail with open_failed.
+          password: '',
           version: 12,
           onCreate: _create,
           onUpgrade: _upgrade,
@@ -215,6 +219,9 @@ class LocalDatabase {
       // before export, then capture counts from the fully upgraded source.
       legacy = await sqlcipher.openDatabase(
         legacyPath,
+        // SQLCipher's documented plaintext-database passphrase is empty.
+        // Passing null/omitting it is not equivalent on every native build.
+        password: '',
         version: 12,
         onCreate: _create,
         onUpgrade: _upgrade,
