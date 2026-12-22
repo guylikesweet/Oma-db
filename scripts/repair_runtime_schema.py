@@ -131,6 +131,17 @@ def repair() -> None:
                     )
                     repaired.append(f"{table}.{column}")
 
+            if table_exists(connection, "notification_outbox"):
+                connection.execute(text("""
+                    CREATE INDEX IF NOT EXISTS ix_notification_outbox_status_claimed
+                    ON public.notification_outbox (status, claimed_at)
+                """))
+                connection.execute(text("""
+                    CREATE INDEX IF NOT EXISTS ix_notification_outbox_user_read_id
+                    ON public.notification_outbox (target_user_id, read_at, id)
+                """))
+                repaired.append("notification_outbox_indexes")
+
             # Keep the delivery status timeline available even if an old
             # database has an Alembic marker that is ahead of its physical schema.
             if table_exists(connection, "deliveries") and table_exists(connection, "users"):
