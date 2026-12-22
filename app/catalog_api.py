@@ -165,7 +165,7 @@ def create_catalog_item():
         for index, ((data, mime), raw) in enumerate(zip(prepared, raw_images)):
             db.session.add(ProductCatalogImage(
                 item=item, image_data=data, mimetype=mime,
-                filename=str(raw.get("filename") or f"catalog-{item.id}-{index + 1}"),
+                filename=str(raw.get("filename") or f"catalog-{item.id}-{index + 1}")[:255],
                 sort_order=index, is_thumbnail=index == thumbnail_index,
             ))
         _touch(catalog)
@@ -233,12 +233,16 @@ def update_catalog_item(item_id):
     item = db.session.get(ProductCatalogItem, item_id)
     if item is None:
         return jsonify({"error": "Catalog item not found."}), 404
-    payload = request.get_json(silent=True) or {}
+    payload = _json_body()
     try:
         name = str(payload.get("name", item.name) or "").strip()
         sku = str(payload.get("sku", item.sku) or "").strip()
         if not name or not sku:
             raise ValueError("Product name and SKU are required.")
+        if len(name) > 255 or len(sku) > 100:
+            raise ValueError("Product name must be 255 characters or fewer and SKU 100 characters or fewer.")
+        if len(str(payload.get("description", item.description or "") or "")) > 2000:
+            raise ValueError("Description must be 2,000 characters or fewer.")
         moq = int(payload.get("moq", item.moq))
         if moq < 1:
             raise ValueError("MOQ must be at least 1.")
@@ -283,14 +287,14 @@ def add_catalog_image(item_id):
     if len(item.images) >= MAX_IMAGES_PER_ITEM:
         return jsonify({"error": f"A catalog item can have at most {MAX_IMAGES_PER_ITEM} images."}), 400
     try:
-        data, mime = _image_bytes(request.get_json(silent=True) or {})
-        make_thumbnail = bool((request.get_json(silent=True) or {}).get("is_thumbnail")) or not item.images
+        data, mime = _image_bytes(_json_body())
+        make_thumbnail = bool((_json_body()).get("is_thumbnail")) or not item.images
         if make_thumbnail:
             for image in item.images:
                 image.is_thumbnail = False
         image = ProductCatalogImage(
             item=item, image_data=data, mimetype=mime,
-            filename=str((request.get_json(silent=True) or {}).get("filename") or "catalog-image"),
+            filename=str((_json_body()).get("filename") or "catalog-image"),
             sort_order=max([row.sort_order for row in item.images], default=-1) + 1,
             is_thumbnail=make_thumbnail,
         )
@@ -353,7 +357,7 @@ def get_catalog_image(image_id):
 @require_api_token
 @require_admin_api
 def reorder_catalog_items():
-    payload = request.get_json(silent=True) or {}
+    payload = _json_body()
     ids = payload.get("item_ids")
     if not isinstance(ids, list) or any(not isinstance(value, int) for value in ids):
         return jsonify({"error": "item_ids must be a list of catalog item IDs."}), 400
