@@ -65,7 +65,7 @@ REQUIRED_COLUMNS = {
         "remarks": "TEXT",
         "delivery_type": "VARCHAR(40)",
         "route_type": "VARCHAR(20)",
-        "logistics_company_id": "INTEGER REFERENCES public.logistics_companies(id) ON DELETE SET NULL",
+        "logistics_company_id": "INTEGER",
         "courier_tracking_number": "VARCHAR(160)",
         "courier_estimated_charge": "NUMERIC(12, 2)",
         "courier_chargeable_weight_kg": "NUMERIC(10, 3)",
