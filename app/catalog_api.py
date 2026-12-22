@@ -108,6 +108,10 @@ def _catalog_json(catalog):
     return {
         "id": catalog.id,
         "name": catalog.name,
+        "tagline": catalog.tagline,
+        "about_text": catalog.about_text,
+        "contact_email": catalog.contact_email or "",
+        "website": catalog.website or "",
         "updated_at": catalog.updated_at.isoformat() if catalog.updated_at else None,
         "item_count": len(items),
         "items": [_item_json(item) for item in items],
