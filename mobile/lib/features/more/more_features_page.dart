@@ -13,6 +13,7 @@ import '../../profile_page.dart';
 import '../../profit_allocations_page.dart';
 import '../sales/sales_management_page.dart';
 import '../inventory/products_page.dart';
+import '../catalog/catalog_page.dart';
 import '../reports/reports_pages.dart';
 import '../admin/admin_pages.dart';
 import '../shipping/shipping_pages.dart';
@@ -152,6 +153,12 @@ class _WebsiteFeaturesPageState extends State<WebsiteFeaturesPage> {
             'Manage products',
             'Product details, prices, stock and product photos',
             () => open(WebProductsPage(api: widget.api, repo: widget.repo)),
+          ),
+          _tile(
+            Icons.auto_awesome_mosaic_outlined,
+            'Product Catalog',
+            'Build and maintain the independent Oma marketing catalog',
+            () => open(CatalogPage(api: widget.api)),
           ),
           _tile(
             Icons.inventory,
