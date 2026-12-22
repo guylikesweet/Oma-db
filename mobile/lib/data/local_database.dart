@@ -77,13 +77,59 @@ class LocalDatabase {
     final temporaryExists =
         await database_files.databaseFileExists(temporaryPath);
 
-    if (encryptedExists) {
-      if (!hasKey) {
+    if (encryptedExists && !hasKey) {
+      if (!legacyExists) {
         throw StateError(
           'OmaSales local database key is missing. The encrypted business data '
           'has been preserved; do not clear app storage or reinstall the app.',
         );
       }
+
+      // Recover only when the original plaintext database is still present.
+      // Validate it first, then retain the inaccessible ciphertext as a
+      // separate backup before rebuilding with a fresh Keystore key. This
+      // handles interrupted upgrades/key loss without deleting either copy.
+      final legacy = await sqlcipher.openDatabase(
+        legacyPath,
+        password: '',
+        version: 12,
+        onCreate: _create,
+        onUpgrade: _upgrade,
+      );
+      try {
+        await legacy.rawQuery('PRAGMA integrity_check');
+        await _tableCounts(legacy);
+      } finally {
+        await legacy.close();
+      }
+
+      final encryptedBackupPath = '$encryptedPath.key-unavailable-backup';
+      if (await database_files.databaseFileExists(encryptedBackupPath)) {
+        throw StateError(
+          'OmaSales found both a plaintext recovery database and an earlier '
+          'encrypted backup, but cannot safely overwrite either. Both copies '
+          'have been preserved for recovery.',
+        );
+      }
+      await database_files.renameDatabaseFile(
+        encryptedPath,
+        encryptedBackupPath,
+      );
+      if (temporaryExists) {
+        await database_files.deleteDatabaseFiles(temporaryPath);
+      }
+      key = _newDatabaseKey();
+      await _secureStorage.write(key: _databaseKeyName, value: key);
+      await _migratePlaintextDatabase(
+        legacyPath: legacyPath,
+        encryptedPath: encryptedPath,
+        temporaryPath: temporaryPath,
+        key: key,
+      );
+      return _openEncrypted(encryptedPath, key);
+    }
+
+    if (encryptedExists) {
       Map<String, int>? legacyCounts;
       if (legacyExists) {
         // A previous launch may have promoted the encrypted copy but stopped
