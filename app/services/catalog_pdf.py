@@ -32,7 +32,7 @@ PAGE_W, PAGE_H = A4
 
 def _money(value):
     try:
-        return f"₦{Decimal(str(value)):,.2f}"
+        return f"NGN {Decimal(str(value)):,.2f}"
     except Exception:
         return f"₦{value}"
 
