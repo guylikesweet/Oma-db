@@ -4,7 +4,7 @@ services:
     env: python
     plan: free
     buildCommand: >-
-      pip install -r requirements.txt && flask db upgrade && flask db current && flask db heads && flask seed-admin
+      pip install -r requirements.txt && flask db upgrade heads && flask db current && flask db heads && flask seed-admin
     # Migrations and admin seeding run once in buildCommand.
     # The web process performs the idempotent runtime schema guard once from create_app().
     startCommand: "gunicorn run:app"
