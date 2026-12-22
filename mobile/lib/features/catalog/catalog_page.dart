@@ -69,40 +69,109 @@ class _CatalogPageState extends State<CatalogPage> {
       notify('Could not load inventory products: $e');
       return;
     }
+    final moq = TextEditingController(text: '1');
+    final price = TextEditingController();
+    final length = TextEditingController();
+    final width = TextEditingController();
+    final height = TextEditingController();
     int? selected;
-    if (!mounted) return;
-    final id = await showDialog<int>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(builder: (ctx, update) => AlertDialog(
-        title: const Text('Import from Products'),
-        content: DropdownButtonFormField<int>(
-          value: selected,
-          isExpanded: true,
-          decoration: const InputDecoration(labelText: 'Choose inventory product'),
-          items: products.whereType<Map>().map((raw) {
-            final p = Map<String, dynamic>.from(raw);
-            return DropdownMenuItem<int>(value: p['id'] as int,
-              child: Text('${p['name'] ?? 'Unnamed'} · ${p['sku'] ?? 'No SKU'}', overflow: TextOverflow.ellipsis));
-          }).toList(),
-          onChanged: (value) => update(() => selected = value),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
-          FilledButton(onPressed: selected == null ? null : () => Navigator.pop(ctx, selected),
-              child: const Text('Import')),
-        ],
-      )),
-    );
-    if (id == null) return;
-    setState(() => busy = true);
     try {
-      await widget.api.importCatalogProduct(id);
+      if (!mounted) return;
+      final result = await showDialog<Map<String, dynamic>>(
+        context: context,
+        builder: (ctx) => StatefulBuilder(builder: (ctx, update) => AlertDialog(
+          title: const Text('Import from Products'),
+          content: SizedBox(
+            width: 440,
+            child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
+              DropdownButtonFormField<int>(
+                value: selected,
+                isExpanded: true,
+                decoration: const InputDecoration(labelText: 'Choose inventory product'),
+                items: products.whereType<Map>().map((raw) {
+                  final p = Map<String, dynamic>.from(raw);
+                  return DropdownMenuItem<int>(value: p['id'] as int,
+                    child: Text('${p['name'] ?? 'Unnamed'} · ${p['sku'] ?? 'No SKU'}', overflow: TextOverflow.ellipsis));
+                }).toList(),
+                onChanged: (value) {
+                  final p = products.whereType<Map>().map((raw) => Map<String, dynamic>.from(raw))
+                      .firstWhere((row) => row['id'] == value);
+                  update(() {
+                    selected = value;
+                    price.text = '${p['selling_price'] ?? p['cost'] ?? 0}';
+                    length.text = '${p['length_cm'] ?? ''}';
+                    width.text = '${p['width_cm'] ?? ''}';
+                    height.text = '${p['height_cm'] ?? ''}';
+                  });
+                },
+              ),
+              if (selected != null) ...[
+                const SizedBox(height: 12),
+                const Align(alignment: Alignment.centerLeft,
+                  child: Text('Catalog-only details', style: TextStyle(fontWeight: FontWeight.w800))),
+                const SizedBox(height: 4),
+                const Align(alignment: Alignment.centerLeft,
+                  child: Text('These values will not change the inventory product.', style: TextStyle(fontSize: 12))),
+                Row(children: [
+                  Expanded(child: TextField(controller: moq, keyboardType: TextInputType.number,
+                    decoration: const InputDecoration(labelText: 'MOQ'))),
+                  const SizedBox(width: 8),
+                  Expanded(child: TextField(controller: price, keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    decoration: const InputDecoration(labelText: 'Unit price (₦)'))),
+                ]),
+                Row(children: [
+                  Expanded(child: TextField(controller: length, keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    decoration: const InputDecoration(labelText: 'Length cm'))),
+                  const SizedBox(width: 6),
+                  Expanded(child: TextField(controller: width, keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    decoration: const InputDecoration(labelText: 'Width cm'))),
+                  const SizedBox(width: 6),
+                  Expanded(child: TextField(controller: height, keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    decoration: const InputDecoration(labelText: 'Height cm'))),
+                ]),
+              ],
+            ])),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+            FilledButton(
+              onPressed: selected == null ? null : () {
+                if ([moq, price, length, width, height].any((field) => field.text.trim().isEmpty)) {
+                  ScaffoldMessenger.of(ctx).showSnackBar(
+                    const SnackBar(content: Text('Enter MOQ, unit price and all three dimensions.')));
+                  return;
+                }
+                Navigator.pop(ctx, {
+                  'product_id': selected,
+                  'overrides': {
+                    'moq': int.tryParse(moq.text) ?? 0,
+                    'unit_price': price.text.trim(),
+                    'length_cm': length.text.trim(),
+                    'width_cm': width.text.trim(),
+                    'height_cm': height.text.trim(),
+                  },
+                });
+              },
+              child: const Text('Import product'),
+            ),
+          ],
+        )),
+      );
+      if (result == null) return;
+      setState(() => busy = true);
+      await widget.api.importCatalogProduct(
+        result['product_id'] as int,
+        catalogOverrides: Map<String, dynamic>.from(result['overrides'] as Map),
+      );
       await load();
-      notify('Imported. You can now change its catalog details without changing inventory.');
+      notify('Imported. Catalog price, MOQ and dimensions are independent from inventory.');
     } catch (e) {
       notify(e.toString());
     } finally {
       if (mounted) setState(() => busy = false);
+      for (final controller in [moq, price, length, width, height]) {
+        controller.dispose();
+      }
     }
   }
 
