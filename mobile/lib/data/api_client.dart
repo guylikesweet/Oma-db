@@ -1701,4 +1701,64 @@ class ApiClient {
 
   Future<Map<String, dynamic>> deleteProductImage(int id) => _map('DELETE', '/v1/products/$id/image');
 
+
+  // ============================================================
+  // PRODUCT CATALOG — independent from inventory product records
+  // ============================================================
+
+  Future<Map<String, dynamic>> productCatalog() =>
+      _map('GET', '/v1/catalog');
+
+  Future<Map<String, dynamic>> createCatalogItem(Map<String, dynamic> payload) =>
+      _map('POST', '/v1/catalog/items', body: payload);
+
+  Future<Map<String, dynamic>> importCatalogProduct(int productId) =>
+      _map('POST', '/v1/catalog/items/import', body: {'product_id': productId});
+
+  Future<Map<String, dynamic>> updateCatalogItem(
+    int id,
+    Map<String, dynamic> payload,
+  ) => _map('PATCH', '/v1/catalog/items/$id', body: payload);
+
+  Future<Map<String, dynamic>> deleteCatalogItem(int id) =>
+      _map('DELETE', '/v1/catalog/items/$id', body: const {});
+
+  Future<Map<String, dynamic>> addCatalogImage(
+    int itemId,
+    Uint8List bytes, {
+    required String filename,
+    required String mimetype,
+    bool isThumbnail = false,
+  }) => _map('POST', '/v1/catalog/items/$itemId/images', body: {
+    'image_base64': base64Encode(bytes),
+    'filename': filename,
+    'mimetype': mimetype,
+    'is_thumbnail': isThumbnail,
+  });
+
+  Future<Map<String, dynamic>> deleteCatalogImage(int imageId) =>
+      _map('DELETE', '/v1/catalog/images/$imageId', body: const {});
+
+  Future<Map<String, dynamic>> setCatalogThumbnail(int imageId) =>
+      _map('POST', '/v1/catalog/images/$imageId/thumbnail', body: const {});
+
+  Future<Map<String, dynamic>> reorderCatalogItems(List<int> ids) =>
+      _map('POST', '/v1/catalog/reorder', body: {'item_ids': ids});
+
+  Future<Uint8List> catalogImage(int imageId) async {
+    final savedToken = await token();
+    final base = Uri.parse(AppConfig.apiBaseUrl);
+    final basePath = base.path.replaceFirst(RegExp(r'/$'), '');
+    final uri = base.replace(path: '$basePath/v1/catalog/images/$imageId');
+    final response = await _client.get(uri, headers: {
+      if (savedToken != null && savedToken.isNotEmpty)
+        'Authorization': 'Bearer $savedToken',
+      'Accept': 'image/*',
+    }).timeout(const Duration(seconds: 30));
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw ApiException(response.statusCode, 'Could not load catalog photo.');
+    }
+    return response.bodyBytes;
+  }
+
 }
