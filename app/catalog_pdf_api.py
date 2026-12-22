@@ -1,7 +1,7 @@
 """Saved PDF generation, preview, download and retention for the Oma catalog."""
 import hashlib
 import io
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 
 from flask import Blueprint, g, jsonify, request, send_file
 from sqlalchemy import desc
@@ -31,7 +31,10 @@ def _catalog():
 def _validity_snapshot(catalog, settings):
     catalog_updated_at = catalog.updated_at or datetime.utcnow()
     settings_updated_at = settings.updated_at or datetime.utcnow()
-    valid_as_of = max(catalog_updated_at, settings_updated_at).date()
+    latest_update = max(catalog_updated_at, settings_updated_at)
+    valid_as_of = latest_update.replace(tzinfo=timezone.utc).astimezone(
+        timezone(timedelta(hours=1))
+    ).date()
     return catalog_updated_at, settings_updated_at, valid_as_of
 
 
@@ -132,10 +135,10 @@ def preview_catalog_pdf():
 @require_api_token
 @require_admin_api
 def generate_catalog_pdf():
+    settings = get_settings()
     catalog = ProductCatalog.query.filter_by(slug="oma-main").with_for_update().first()
     if catalog is None:
         catalog = _catalog()
-    settings = get_settings()
     current_updated_at, current_settings_updated_at, valid_as_of = _validity_snapshot(catalog, settings)
     try:
         data, valid_as_of = render_catalog_pdf(catalog, settings, valid_as_of=valid_as_of)
