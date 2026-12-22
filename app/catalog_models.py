@@ -94,6 +94,7 @@ class ProductCatalogPdf(db.Model):
     item_count = db.Column(db.Integer, nullable=False)
     valid_as_of = db.Column(db.Date, nullable=False)
     catalog_updated_at = db.Column(db.DateTime, nullable=False)
+    settings_updated_at = db.Column(db.DateTime, nullable=False)
     sha256 = db.Column(db.String(64), nullable=False)
     generated_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow, index=True)
     generated_by_user_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="SET NULL"))
