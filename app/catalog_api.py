@@ -20,6 +20,11 @@ MAX_IMAGE_BYTES = 8 * 1024 * 1024
 MAX_IMAGES_PER_ITEM = 12
 
 
+def _json_body():
+    payload = request.get_json(silent=True)
+    return payload if isinstance(payload, dict) else {}
+
+
 def _catalog():
     catalog = ProductCatalog.query.filter_by(slug="oma-main").first()
     if catalog is None:
@@ -45,6 +50,8 @@ def _touch(catalog):
 
 
 def _image_bytes(raw):
+    if not isinstance(raw, dict):
+        raise ValueError("Each catalog image must be an image object.")
     encoded = raw.get("image_base64") or raw.get("data")
     if not isinstance(encoded, str) or not encoded:
         raise ValueError("Each catalog image must include image_base64.")
@@ -58,8 +65,10 @@ def _image_bytes(raw):
         raise ValueError("Each catalog image must be smaller than 8 MB.")
     try:
         with Image.open(io.BytesIO(data)) as image:
-            image.verify()
+            if image.width < 1 or image.height < 1 or image.width * image.height > 40_000_000:
+                raise ValueError("Catalog images must be no larger than 40 megapixels.")
             fmt = (image.format or "").upper()
+            image.verify()
     except (UnidentifiedImageError, OSError, ValueError):
         raise ValueError("Catalog images must be valid JPEG, PNG or WEBP files.")
     mime = {"JPEG": "image/jpeg", "PNG": "image/png", "WEBP": "image/webp"}.get(fmt)
@@ -117,12 +126,16 @@ def get_catalog():
 @require_api_token
 @require_admin_api
 def create_catalog_item():
-    payload = request.get_json(silent=True) or {}
+    payload = _json_body()
     try:
         name = str(payload.get("name") or "").strip()
         sku = str(payload.get("sku") or "").strip()
         if not name or not sku:
             raise ValueError("Product name and SKU are required.")
+        if len(name) > 255 or len(sku) > 100:
+            raise ValueError("Product name must be 255 characters or fewer and SKU 100 characters or fewer.")
+        if len(str(payload.get("description") or "")) > 2000:
+            raise ValueError("Description must be 2,000 characters or fewer.")
         moq = int(payload.get("moq", 1))
         if moq < 1:
             raise ValueError("MOQ must be at least 1.")
@@ -170,7 +183,7 @@ def create_catalog_item():
 @require_api_token
 @require_admin_api
 def import_product():
-    payload = request.get_json(silent=True) or {}
+    payload = _json_body()
     try:
         product_id = int(payload.get("product_id"))
     except (TypeError, ValueError):
