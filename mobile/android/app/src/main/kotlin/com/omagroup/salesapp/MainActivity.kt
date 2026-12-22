@@ -1,5 +1,12 @@
 package com.omagroup.salesapp
 
+import android.content.Intent
+import android.net.Uri
+import androidx.core.content.FileProvider
+import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.MethodChannel
+import java.io.File
+import java.io.FileOutputStream
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.media.AudioAttributes
@@ -8,6 +15,51 @@ import android.util.Log
 import io.flutter.embedding.android.FlutterFragmentActivity
 
 class MainActivity : FlutterFragmentActivity() {
+    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+        super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.omagroup.salesapp/whatsapp")
+            .setMethodCallHandler { call, result ->
+                if (call.method != "sendImageToWhatsApp") {
+                    result.notImplemented()
+                    return@setMethodCallHandler
+                }
+                try {
+                    val phone = (call.argument<String>("phone") ?: "").filter { it.isDigit() }
+                    val message = call.argument<String>("message") ?: ""
+                    val bytes = call.argument<ByteArray>("image")
+                    if (phone.length !in 10..15 || bytes == null || bytes.isEmpty()) {
+                        result.error("INVALID_ARGUMENT", "A valid customer number and parcel collage are required.", null)
+                        return@setMethodCallHandler
+                    }
+                    val file = File(cacheDir, "oma_delivery_${System.currentTimeMillis()}.jpg")
+                    FileOutputStream(file).use { it.write(bytes) }
+                    val uri: Uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
+                    val intent = Intent(Intent.ACTION_SEND).apply {
+                        type = "image/jpeg"
+                        putExtra(Intent.EXTRA_STREAM, uri)
+                        putExtra(Intent.EXTRA_TEXT, message)
+                        putExtra("jid", "$phone@s.whatsapp.net")
+                        setPackage("com.whatsapp")
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                    try {
+                        startActivity(intent)
+                        result.success(true)
+                    } catch (notInstalled: Exception) {
+                        intent.setPackage("com.whatsapp.w4b")
+                        try {
+                            startActivity(intent)
+                            result.success(true)
+                        } catch (businessNotInstalled: Exception) {
+                            result.error("WHATSAPP_UNAVAILABLE", "Install WhatsApp or WhatsApp Business to send the customer update.", null)
+                        }
+                    }
+                } catch (error: Exception) {
+                    result.error("WHATSAPP_SEND_FAILED", error.message ?: "Unable to prepare WhatsApp message.", null)
+                }
+            }
+    }
+
     override fun onCreate(savedInstanceState: android.os.Bundle?) {
         super.onCreate(savedInstanceState)
         createOmaNotificationChannels()
