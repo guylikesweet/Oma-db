@@ -332,12 +332,12 @@ def render_catalog_pdf(catalog, settings):
     doc.valid_as_of = valid_as_of
     doc.logo_bytes = logo
     story = [
-        CatalogCover(doc.width, doc.height, catalog, settings, valid_as_of, logo),
+        CatalogCover(doc.width - 12, doc.height - 12, catalog, settings, valid_as_of, logo),
         PageBreak(),
     ]
     card_h = 326
     for index, item in enumerate(items):
-        story.append(ProductCard(item, doc.width, card_h))
+        story.append(ProductCard(item, doc.width - 12, card_h))
         if index < len(items) - 1:
             story.append(Spacer(1, 12))
         if index < len(items) - 1 and (index + 1) % 2 == 0:
