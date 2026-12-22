@@ -27,6 +27,9 @@ def test_runtime_schema_guard_repairs_profit_allocation_reversal_columns():
     required = REQUIRED_COLUMNS["profit_allocations"]
     assert "reversed_at" in required
     assert "reversal_reason" in required
+    assert "owner_salary_dispensed_at" in required
+    assert "business_growth_dispensed_at" in required
+    assert "tax_emergency_dispensed_at" in required
     assert "sale_order_id" in required
     assert "sale_customer_name" in required
     assert "owner_salary_disbursed_amount" in required
