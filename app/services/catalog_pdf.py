@@ -274,7 +274,7 @@ class ProductCard(Flowable):
         )
         product_name = self.item.name.strip()
         if len(product_name) > 140:
-            product_name = product_name[:137].rsplit(" ", 1)[0].rstrip() + "..."
+            product_name = product_name[:69].rsplit(" ", 1)[0].rstrip() + "..."
         name = Paragraph(
             product_name.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;"),
             name_style,
@@ -283,7 +283,7 @@ class ProductCard(Flowable):
         name.drawOn(c, x, h - 53 - name_h)
 
         y = h - 67 - name_h
-        description = (self.item.description or "A carefully selected product from the Oma collection.").strip()
+        description = (self.item.description or "").strip()
         if len(description) > 240:
             description = description[:237].rsplit(" ", 1)[0].rstrip() + "..."
         desc_style = ParagraphStyle(
