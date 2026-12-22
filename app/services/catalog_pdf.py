@@ -99,7 +99,8 @@ class CatalogCover(Flowable):
 
         c.setFillColor(colors.HexColor("#D5E9DE"))
         c.setFont("Helvetica-Bold", 8)
-        c.drawRightString(w - 28, h - 60, "OMA GROUP  /  NIGERIA")
+        brand_label = (getattr(self.settings, "business_name", None) or "OMABUY").upper()[:32]
+        c.drawRightString(w - 28, h - 60, brand_label)
 
         y = h - 205
         c.setFillColor(colors.HexColor("#A8DCC2"))
@@ -169,6 +170,8 @@ class CatalogCover(Flowable):
         c.setFillColor(colors.HexColor("#A8DCC2"))
         c.setFont("Helvetica-Bold", 8)
         c.drawString(30, 27, f"CATALOG CURRENT AS OF  {_date(self.valid_as_of).upper()}")
+        c.setFillColor(colors.HexColor("#A8DCC2"))
+        c.drawRightString(w - 30, 27, "01  /  OMA PRODUCT COLLECTION")
         c.restoreState()
 
 
@@ -289,7 +292,19 @@ def _page_chrome(canvas, doc):
     canvas.line(38, height - 34, width - 38, height - 34)
     canvas.setFillColor(DARK_GREEN)
     canvas.setFont("Helvetica-Bold", 8)
-    canvas.drawString(38, height - 25, "OMA BUY")
+    logo_bytes = getattr(doc, "logo_bytes", None)
+    if logo_bytes:
+        try:
+            logo = ImageReader(io.BytesIO(logo_bytes))
+            iw, ih = logo.getSize()
+            scale = min(26 / max(iw, 1), 18 / max(ih, 1))
+            canvas.drawImage(logo, 38, height - 30, width=iw * scale, height=ih * scale,
+                             preserveAspectRatio=True, mask="auto")
+            canvas.drawString(70, height - 25, "OMA BUY")
+        except Exception:
+            canvas.drawString(38, height - 25, "OMA BUY")
+    else:
+        canvas.drawString(38, height - 25, "OMA BUY")
     canvas.setFillColor(MUTED)
     canvas.setFont("Helvetica", 7.5)
     canvas.drawRightString(width - 38, height - 25, "PRODUCT COLLECTION")
@@ -315,6 +330,7 @@ def render_catalog_pdf(catalog, settings):
         subject=f"Product catalog current as of {_date(valid_as_of)}",
     )
     doc.valid_as_of = valid_as_of
+    doc.logo_bytes = logo
     story = [
         CatalogCover(doc.width, doc.height, catalog, settings, valid_as_of, logo),
         PageBreak(),
