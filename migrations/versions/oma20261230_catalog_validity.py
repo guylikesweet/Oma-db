@@ -21,6 +21,7 @@ def upgrade():
         "UPDATE product_catalogs SET tagline = 'Making trading and financing easier.' "
         "WHERE tagline = 'Trade with confidence. Grow with Oma.'"
     )
+    op.execute("UPDATE product_catalogs SET updated_at = CURRENT_TIMESTAMP")
     op.execute(
         "UPDATE product_catalogs SET about_text = "
         "'Oma Group is building a connected trading ecosystem for Nigerian businesses. "
