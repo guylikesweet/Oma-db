@@ -1,9 +1,4 @@
-"""Independent, presentation-ready product catalog data.
-
-Catalog values are deliberately snapshots: editing a catalog item never writes
-back to the inventory Product row. Image bytes are kept with the catalog item
-so its marketing photography is independent of stock-photo changes.
-"""
+"""Independent, presentation-ready product catalog data and saved PDF versions."""
 from datetime import datetime
 
 from app import db
@@ -15,12 +10,24 @@ class ProductCatalog(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     slug = db.Column(db.String(80), nullable=False, unique=True, default="oma-main")
     name = db.Column(db.String(180), nullable=False, default="Oma Product Catalog")
+    tagline = db.Column(db.String(240), nullable=False, default="Trade with confidence. Grow with Oma.")
+    about_text = db.Column(db.Text, nullable=False, default=(
+        "OmaBuy is a Nigerian trading platform built to make trading and financing easier. "
+        "We connect businesses with products and practical support, helping entrepreneurs "
+        "source with clarity, manage their trade and grow with confidence."
+    ))
+    contact_email = db.Column(db.String(180))
+    website = db.Column(db.String(240))
     created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
     updated_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow, onupdate=datetime.utcnow)
     updated_by_user_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="SET NULL"))
     items = db.relationship(
         "ProductCatalogItem", back_populates="catalog", lazy="selectin",
         cascade="all, delete-orphan", order_by="ProductCatalogItem.sort_order",
+    )
+    pdf_versions = db.relationship(
+        "ProductCatalogPdf", back_populates="catalog", lazy="dynamic",
+        cascade="all, delete-orphan", order_by="ProductCatalogPdf.id.desc()",
     )
 
 
@@ -68,3 +75,26 @@ class ProductCatalogImage(db.Model):
     created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
 
     item = db.relationship("ProductCatalogItem", back_populates="images")
+
+
+class ProductCatalogPdf(db.Model):
+    """Durable generated PDF archive; the newest ten versions are retained."""
+    __tablename__ = "product_catalog_pdfs"
+    __table_args__ = (
+        db.UniqueConstraint("catalog_id", "version", name="uq_product_catalog_pdf_version"),
+    )
+
+    id = db.Column(db.Integer, primary_key=True)
+    catalog_id = db.Column(db.Integer, db.ForeignKey("product_catalogs.id", ondelete="CASCADE"), nullable=False, index=True)
+    version = db.Column(db.Integer, nullable=False)
+    filename = db.Column(db.String(255), nullable=False)
+    pdf_data = db.Column(db.LargeBinary, nullable=False)
+    file_size_bytes = db.Column(db.Integer, nullable=False)
+    item_count = db.Column(db.Integer, nullable=False)
+    valid_as_of = db.Column(db.Date, nullable=False)
+    catalog_updated_at = db.Column(db.DateTime, nullable=False)
+    sha256 = db.Column(db.String(64), nullable=False)
+    generated_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow, index=True)
+    generated_by_user_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="SET NULL"))
+
+    catalog = db.relationship("ProductCatalog", back_populates="pdf_versions")
