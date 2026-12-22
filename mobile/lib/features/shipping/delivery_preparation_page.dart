@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:image/image.dart' as img;
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../data/api_client.dart';
@@ -112,13 +113,6 @@ class _DeliveryPreparationPageState extends State<DeliveryPreparationPage> {
     if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
   }
 
-  String _mime(String path) {
-    final lower = path.toLowerCase();
-    if (lower.endsWith('.png')) return 'image/png';
-    if (lower.endsWith('.webp')) return 'image/webp';
-    return 'image/jpeg';
-  }
-
   Future<void> addPhoto(String kind) async {
     final source = await showModalBottomSheet<ImageSource>(
       context: context,
@@ -131,13 +125,33 @@ class _DeliveryPreparationPageState extends State<DeliveryPreparationPage> {
     try {
       final file = await picker.pickImage(source: source, imageQuality: 86, maxWidth: 2400, maxHeight: 2400);
       if (file == null) return;
-      final bytes = await file.readAsBytes();
-      if (bytes.length > 5 * 1024 * 1024) {
-        snack('Choose a photo smaller than 5 MB.');
+      final sourceBytes = await file.readAsBytes();
+      final decoded = img.decodeImage(sourceBytes);
+      if (decoded == null) {
+        snack('That file could not be read as an image. Choose a JPEG, PNG or WebP photo.');
         return;
       }
+      final oriented = img.bakeOrientation(decoded);
+      var uploadImage = oriented;
+      if (uploadImage.width > 1800) {
+        uploadImage = img.copyResize(uploadImage, width: 1800);
+      }
+      var compressed = img.encodeJpg(uploadImage, quality: 80);
+      for (final quality in [72, 64, 56]) {
+        if (compressed.length <= 3 * 1024 * 1024) break;
+        compressed = img.encodeJpg(uploadImage, quality: quality);
+      }
+      if (compressed.length > 3 * 1024 * 1024) {
+        uploadImage = img.copyResize(uploadImage, width: 1400);
+        compressed = img.encodeJpg(uploadImage, quality: 60);
+      }
+      if (compressed.length > 4 * 1024 * 1024) {
+        snack('This photo is too large to upload. Choose a smaller image.');
+        return;
+      }
+      final bytes = Uint8List.fromList(compressed);
       setState(() => saving = true);
-      await widget.api.uploadDeliveryPhoto(id, kind: kind, bytes: bytes, mimetype: file.mimeType ?? _mime(file.path));
+      await widget.api.uploadDeliveryPhoto(id, kind: kind, bytes: bytes, mimetype: 'image/jpeg');
       if (kind == 'opened') openedBytes = bytes; else sealedBytes = bytes;
       if (openedBytes != null && sealedBytes != null) {
         collageBytes = await widget.api.deliveryPhoto(id, 'collage');
