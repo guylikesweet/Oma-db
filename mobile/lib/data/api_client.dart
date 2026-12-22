@@ -1712,8 +1712,13 @@ class ApiClient {
   Future<Map<String, dynamic>> createCatalogItem(Map<String, dynamic> payload) =>
       _map('POST', '/v1/catalog/items', body: payload);
 
-  Future<Map<String, dynamic>> importCatalogProduct(int productId) =>
-      _map('POST', '/v1/catalog/items/import', body: {'product_id': productId});
+  Future<Map<String, dynamic>> importCatalogProduct(
+    int productId, {
+    Map<String, dynamic> catalogOverrides = const {},
+  }) => _map('POST', '/v1/catalog/items/import', body: {
+    'product_id': productId,
+    ...catalogOverrides,
+  });
 
   Future<Map<String, dynamic>> updateCatalogItem(
     int id,
