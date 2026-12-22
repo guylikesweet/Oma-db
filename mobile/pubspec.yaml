@@ -48,7 +48,7 @@ dev_dependencies:
     sdk: flutter
   flutter_lints: ^4.0.0
   flutter_launcher_icons: ^0.14.3
-  sqflite_common_ffi: 2.3.7+1
+  sqflite_common_ffi: ^2.4.8
 
 # record 5.2.1 allows a newer record_platform_interface to resolve than
 # record_linux 0.7.2 supports. Pin the Linux implementation to a compatible
