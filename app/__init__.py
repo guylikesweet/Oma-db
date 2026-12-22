@@ -159,9 +159,11 @@ def create_app(config_object="config.Config"):
         # Import catalog models before migrations/create_all inspect metadata.
         from app import catalog_models  # noqa: F401
         from app.catalog_api import catalog_bp
+        from app.catalog_pdf_api import catalog_pdf_bp
         app.register_blueprint(api_bp)
         app.register_blueprint(notifications_bp)
         app.register_blueprint(catalog_bp)
+        app.register_blueprint(catalog_pdf_bp)
 
         from app.receipts import receipts_bp
         app.register_blueprint(receipts_bp)
