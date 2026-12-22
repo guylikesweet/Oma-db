@@ -5,6 +5,7 @@ import '../../brand_loader.dart';
 import '../../core/network_errors.dart';
 import '../../core/brand_theme.dart';
 import '../../data/api_client.dart';
+import '../../data/app_session.dart';
 import '../../data/local_database.dart';
 import '../../data/sync_repository.dart';
 import '../../product_photo.dart';
@@ -300,9 +301,27 @@ class _ProductsPageState extends State<ProductsPage> {
                               Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
                                 Text('₦${_money(p['selling_price'] ?? p['cost'])}',
                                   style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 13)),
-                                const SizedBox(height: 5),
+                                const SizedBox(height: 2),
                                 Icon(Icons.edit_outlined, size: 17,
                                   color: scheme.onSurfaceVariant),
+                                if (AppSession.isAdmin)
+                                  PopupMenuButton<String>(
+                                    tooltip: 'Catalog actions',
+                                    padding: EdgeInsets.zero,
+                                    onSelected: (value) {
+                                      if (value == 'catalog') _addToCatalog(p);
+                                    },
+                                    itemBuilder: (_) => const [
+                                      PopupMenuItem(
+                                        value: 'catalog',
+                                        child: Row(children: [
+                                          Icon(Icons.playlist_add_rounded, size: 18),
+                                          SizedBox(width: 8),
+                                          Text('Add to Product Catalog'),
+                                        ]),
+                                      ),
+                                    ],
+                                  ),
                               ]),
                             ]),
                           ),
@@ -370,6 +389,24 @@ class _ProductsPageState extends State<ProductsPage> {
               id == l;
         })
         .toList();
+  }
+
+
+  Future<void> _addToCatalog(Map<String, dynamic> product) async {
+    final id = product['id'];
+    if (id is! int) return;
+    try {
+      await widget.api.importCatalogProduct(id);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('${product['name']} added to Product Catalog.')),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(error.toString())),
+      );
+    }
   }
 
   Future<void> _editProduct(
