@@ -1766,22 +1766,7 @@ class ApiClient {
   Future<Uint8List> previewCatalogPdf() async {
     final savedToken = await token();
     final base = Uri.parse(AppConfig.apiBaseUrl);
-    final basePath = base.path.replaceFirst(RegExp(r'/    final savedToken = await token();
-    final base = Uri.parse(AppConfig.apiBaseUrl);
     final basePath = base.path.replaceFirst(RegExp(r'/$'), '');
-    final uri = base.replace(path: '$basePath/v1/catalog/images/$imageId');
-    final response = await _client.get(uri, headers: {
-      if (savedToken != null && savedToken.isNotEmpty)
-        'Authorization': 'Bearer $savedToken',
-      'Accept': 'image/*',
-    }).timeout(const Duration(seconds: 30));
-    if (response.statusCode < 200 || response.statusCode >= 300) {
-      throw ApiException(response.statusCode, 'Could not load catalog photo.');
-    }
-    return response.bodyBytes;
-  }
-
-}), '');
     final uri = base.replace(path: '$basePath/v1/catalog/pdfs/preview');
     final response = await _client.post(uri, headers: {
       'Accept': 'application/pdf',
@@ -1798,22 +1783,7 @@ class ApiClient {
   Future<Uint8List> downloadCatalogPdf(int id) async {
     final savedToken = await token();
     final base = Uri.parse(AppConfig.apiBaseUrl);
-    final basePath = base.path.replaceFirst(RegExp(r'/    final savedToken = await token();
-    final base = Uri.parse(AppConfig.apiBaseUrl);
     final basePath = base.path.replaceFirst(RegExp(r'/$'), '');
-    final uri = base.replace(path: '$basePath/v1/catalog/images/$imageId');
-    final response = await _client.get(uri, headers: {
-      if (savedToken != null && savedToken.isNotEmpty)
-        'Authorization': 'Bearer $savedToken',
-      'Accept': 'image/*',
-    }).timeout(const Duration(seconds: 30));
-    if (response.statusCode < 200 || response.statusCode >= 300) {
-      throw ApiException(response.statusCode, 'Could not load catalog photo.');
-    }
-    return response.bodyBytes;
-  }
-
-}), '');
     final uri = base.replace(path: '$basePath/v1/catalog/pdfs/$id/download');
     final response = await _client.get(uri, headers: {
       'Accept': 'application/pdf',
@@ -1841,5 +1811,4 @@ class ApiClient {
     }
     return response.bodyBytes;
   }
-
 }
