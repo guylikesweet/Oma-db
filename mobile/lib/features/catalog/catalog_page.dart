@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:image/image.dart' as img;
+import 'package:printing/printing.dart';
 
 import '../../data/api_client.dart';
 import '../../data/app_session.dart';
@@ -20,6 +21,10 @@ class _CatalogPageState extends State<CatalogPage> {
   bool loading = true;
   bool busy = false;
   String? error;
+  Map<String, dynamic>? pdfArchive;
+  bool archiveLoading = true;
+  bool pdfBusy = false;
+  String? archiveError;
   final Map<int, Future<Uint8List>> photos = {};
   bool get canEdit => AppSession.isAdmin;
 
@@ -27,6 +32,17 @@ class _CatalogPageState extends State<CatalogPage> {
   void initState() {
     super.initState();
     load();
+    loadPdfArchive();
+  }
+
+  Future<void> loadPdfArchive() async {
+    if (mounted) setState(() { archiveLoading = true; archiveError = null; });
+    try {
+      final value = await widget.api.catalogPdfs();
+      if (mounted) setState(() { pdfArchive = value; archiveLoading = false; });
+    } catch (e) {
+      if (mounted) setState(() { archiveError = e.toString(); archiveLoading = false; });
+    }
   }
 
   Future<void> load() async {
@@ -328,6 +344,219 @@ class _CatalogPageState extends State<CatalogPage> {
     }
   }
 
+
+  Future<void> editMarketingProfile() async {
+    final tagline = TextEditingController(text: '${catalog?['tagline'] ?? 'Trade with confidence. Grow with Oma.'}');
+    final about = TextEditingController(text: '${catalog?['about_text'] ?? ''}');
+    final email = TextEditingController(text: '${catalog?['contact_email'] ?? ''}');
+    final website = TextEditingController(text: '${catalog?['website'] ?? ''}');
+    try {
+      final save = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('About Oma — catalog cover'),
+          content: SizedBox(width: 520, child: SingleChildScrollView(child: Column(
+            mainAxisSize: MainAxisSize.min, children: [
+              TextField(controller: tagline, maxLength: 240,
+                decoration: const InputDecoration(labelText: 'Cover tagline')),
+              TextField(controller: about, minLines: 5, maxLines: 9, maxLength: 5000,
+                decoration: const InputDecoration(labelText: 'About Oma', helperText: 'This story appears on the first page of the PDF.')),
+              TextField(controller: email, keyboardType: TextInputType.emailAddress,
+                decoration: const InputDecoration(labelText: 'Catalog contact email')),
+              TextField(controller: website, keyboardType: TextInputType.url,
+                decoration: const InputDecoration(labelText: 'Website')),
+            ],
+          ))),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Save introduction')),
+          ],
+        ),
+      );
+      if (save != true) return;
+      setState(() => busy = true);
+      await widget.api.updateCatalogProfile({
+        'tagline': tagline.text.trim(),
+        'about_text': about.text.trim(),
+        'contact_email': email.text.trim(),
+        'website': website.text.trim(),
+      });
+      await load();
+      notify('Oma catalog introduction updated. The catalog validity date has advanced.');
+    } catch (e) {
+      notify(e.toString());
+    } finally {
+      if (mounted) setState(() => busy = false);
+      tagline.dispose(); about.dispose(); email.dispose(); website.dispose();
+    }
+  }
+
+  Future<void> previewCatalogPdf() async {
+    try {
+      setState(() => pdfBusy = true);
+      final bytes = await widget.api.previewCatalogPdf();
+      if (!mounted) return;
+      await Printing.layoutPdf(
+        name: 'OmaBuy-Catalog-Preview.pdf',
+        onLayout: (_) async => bytes,
+      );
+    } catch (e) {
+      notify('Could not preview catalog: $e');
+    } finally {
+      if (mounted) setState(() => pdfBusy = false);
+    }
+  }
+
+  Future<void> generateCatalogPdf() async {
+    try {
+      setState(() => pdfBusy = true);
+      final result = await widget.api.generateCatalogPdf();
+      await loadPdfArchive();
+      final pdf = Map<String, dynamic>.from(result['pdf'] as Map);
+      notify('Saved catalog edition v${pdf['version']}. The archive keeps the latest 10 editions.');
+      final bytes = await widget.api.downloadCatalogPdf(pdf['id'] as int);
+      if (!mounted) return;
+      await Printing.layoutPdf(
+        name: pdf['filename']?.toString() ?? 'OmaBuy-Catalog.pdf',
+        onLayout: (_) async => bytes,
+      );
+    } catch (e) {
+      notify('Catalog PDF generation failed: $e');
+    } finally {
+      if (mounted) setState(() => pdfBusy = false);
+    }
+  }
+
+  Future<void> downloadCatalogEdition(Map<String, dynamic> pdf) async {
+    try {
+      setState(() => pdfBusy = true);
+      final bytes = await widget.api.downloadCatalogPdf(pdf['id'] as int);
+      await Printing.sharePdf(
+        bytes: bytes,
+        filename: pdf['filename']?.toString() ?? 'OmaBuy-Catalog.pdf',
+      );
+    } catch (e) {
+      notify('Could not download catalog PDF: $e');
+    } finally {
+      if (mounted) setState(() => pdfBusy = false);
+    }
+  }
+
+  Future<void> deleteCatalogEdition(Map<String, dynamic> pdf) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Delete saved catalog PDF?'),
+        content: Text('${pdf['filename']} will be permanently deleted from Oma server storage. This does not delete catalog products.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Keep PDF')),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: Colors.red),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Delete permanently'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    try {
+      await widget.api.deleteCatalogPdf(pdf['id'] as int);
+      await loadPdfArchive();
+      notify('Saved catalog PDF deleted from server storage.');
+    } catch (e) {
+      notify(e.toString());
+    }
+  }
+
+  Widget pdfArchivePanel() {
+    final rows = (pdfArchive?['pdfs'] as List? ?? [])
+        .whereType<Map>().map((row) => Map<String, dynamic>.from(row)).toList();
+    final scheme = Theme.of(context).colorScheme;
+    return Card(
+      clipBehavior: Clip.antiAlias,
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            Icon(Icons.picture_as_pdf_rounded, color: scheme.primary, size: 25),
+            const SizedBox(width: 9),
+            const Expanded(child: Text('Catalog PDF editions', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w900))),
+            Text('${rows.length}/10', style: TextStyle(color: scheme.onSurfaceVariant, fontWeight: FontWeight.w800)),
+          ]),
+          const SizedBox(height: 5),
+          Text('Preview before saving. Saved editions stay on the server; the archive automatically removes an edition once 10 newer editions exist.',
+            style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant)),
+          if (canEdit) ...[
+            const SizedBox(height: 12),
+            OutlinedButton.icon(
+              onPressed: pdfBusy || busy ? null : editMarketingProfile,
+              icon: const Icon(Icons.edit_note_rounded),
+              label: const Text('Edit “About Oma” cover'),
+            ),
+            Row(children: [
+              Expanded(child: OutlinedButton.icon(
+                onPressed: pdfBusy || busy || (catalog?['item_count'] ?? 0) == 0 ? null : previewCatalogPdf,
+                icon: const Icon(Icons.visibility_outlined),
+                label: const Text('Preview PDF'),
+              )),
+              const SizedBox(width: 8),
+              Expanded(child: FilledButton.icon(
+                onPressed: pdfBusy || busy || (catalog?['item_count'] ?? 0) == 0 ? null : generateCatalogPdf,
+                icon: pdfBusy ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                    : const Icon(Icons.auto_awesome),
+                label: const Text('Generate & save'),
+              )),
+            ]),
+          ],
+          const Divider(height: 24),
+          if (archiveLoading) const Center(child: Padding(
+            padding: EdgeInsets.all(12), child: CircularProgressIndicator())),
+          if (!archiveLoading && archiveError != null)
+            Text(archiveError!, style: const TextStyle(color: Colors.red)),
+          if (!archiveLoading && rows.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 12),
+              child: Text('No saved catalog PDFs yet.', style: TextStyle(color: scheme.onSurfaceVariant)),
+            ),
+          for (final pdf in rows) ...[
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: Container(
+                width: 42, height: 48,
+                decoration: BoxDecoration(color: scheme.primaryContainer, borderRadius: BorderRadius.circular(8)),
+                child: Icon(Icons.picture_as_pdf_rounded, color: scheme.primary),
+              ),
+              title: Text('Edition v${pdf['version']}',
+                style: const TextStyle(fontWeight: FontWeight.w800)),
+              subtitle: Text(
+                'Current as of ${pdf['valid_as_of']} · ${pdf['item_count']} items · ${((pdf['file_size_bytes'] as num? ?? 0) / (1024 * 1024)).toStringAsFixed(2)} MB${pdf['is_current'] == true ? ' · CURRENT' : ' · OUTDATED'}',
+                style: const TextStyle(fontSize: 11),
+              ),
+              trailing: PopupMenuButton<String>(
+                enabled: !pdfBusy,
+                onSelected: (value) {
+                  if (value == 'download') downloadCatalogEdition(pdf);
+                  if (value == 'delete' && canEdit) deleteCatalogEdition(pdf);
+                },
+                itemBuilder: (_) => [
+                  const PopupMenuItem(value: 'download', child: ListTile(
+                    dense: true, leading: Icon(Icons.download_outlined), title: Text('Download PDF'))),
+                  if (canEdit) const PopupMenuItem(value: 'delete', child: ListTile(
+                    dense: true, leading: Icon(Icons.delete_outline, color: Colors.red), title: Text('Delete PDF'))),
+                ],
+              ),
+            ),
+            if (pdf != rows.last) const Divider(height: 1),
+          ],
+          if (!archiveLoading && archiveError != null)
+            Align(alignment: Alignment.centerRight, child: TextButton(
+              onPressed: loadPdfArchive, child: const Text('Retry archive')),
+            ),
+        ]),
+      ),
+    );
+  }
+
   Widget photo(int id) {
     final future = photos.putIfAbsent(id, () => widget.api.catalogImage(id));
     return FutureBuilder<Uint8List>(future: future, builder: (context, snapshot) {
@@ -374,6 +603,8 @@ class _CatalogPageState extends State<CatalogPage> {
                   ]),
                 ),
                 const SizedBox(height: 14),
+                pdfArchivePanel(),
+                const SizedBox(height: 8),
                 if (canEdit) OutlinedButton.icon(onPressed: busy ? null : importProduct,
                     icon: const Icon(Icons.playlist_add_rounded), label: const Text('Import from Products')),
                 if (items.isEmpty) Padding(padding: const EdgeInsets.symmetric(vertical: 46),
