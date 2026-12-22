@@ -1,6 +1,8 @@
 """Independent, presentation-ready product catalog data and saved PDF versions."""
 from datetime import datetime
 
+from sqlalchemy.orm import deferred
+
 from app import db
 
 
@@ -69,7 +71,7 @@ class ProductCatalogImage(db.Model):
 
     id = db.Column(db.Integer, primary_key=True)
     item_id = db.Column(db.Integer, db.ForeignKey("product_catalog_items.id", ondelete="CASCADE"), nullable=False, index=True)
-    image_data = db.Column(db.LargeBinary, nullable=False)
+    image_data = deferred(db.Column(db.LargeBinary, nullable=False))
     mimetype = db.Column(db.String(50), nullable=False, default="image/jpeg")
     filename = db.Column(db.String(255))
     sort_order = db.Column(db.Integer, nullable=False, default=0)
@@ -90,7 +92,7 @@ class ProductCatalogPdf(db.Model):
     catalog_id = db.Column(db.Integer, db.ForeignKey("product_catalogs.id", ondelete="CASCADE"), nullable=False, index=True)
     version = db.Column(db.Integer, nullable=False)
     filename = db.Column(db.String(255), nullable=False)
-    pdf_data = db.Column(db.LargeBinary, nullable=False)
+    pdf_data = deferred(db.Column(db.LargeBinary, nullable=False))
     file_size_bytes = db.Column(db.Integer, nullable=False)
     item_count = db.Column(db.Integer, nullable=False)
     valid_as_of = db.Column(db.Date, nullable=False)
