@@ -918,7 +918,7 @@ class MobileChange(db.Model):
     """
     __tablename__ = "mobile_changes"
 
-    sequence = db.Column(db.BigInteger, primary_key=True, autoincrement=True)
+    sequence = db.Column(db.BigInteger().with_variant(db.Integer, "sqlite"), primary_key=True, autoincrement=True)
     entity_type = db.Column(db.String(50), nullable=False)
     entity_id = db.Column(db.String(100), nullable=False)
     operation = db.Column(db.String(20), nullable=False)  # upsert, delete
