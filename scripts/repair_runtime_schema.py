@@ -83,6 +83,9 @@ REQUIRED_COLUMNS = {
         "sale_customer_name": "VARCHAR(255)",
         "reversed_at": "TIMESTAMP",
         "reversal_reason": "VARCHAR(40)",
+        "owner_salary_dispensed_at": "TIMESTAMP",
+        "business_growth_dispensed_at": "TIMESTAMP",
+        "tax_emergency_dispensed_at": "TIMESTAMP",
         "owner_salary_disbursed_amount": "NUMERIC(12, 2) NOT NULL DEFAULT 0",
         "business_growth_disbursed_amount": "NUMERIC(12, 2) NOT NULL DEFAULT 0",
         "tax_emergency_disbursed_amount": "NUMERIC(12, 2) NOT NULL DEFAULT 0",
@@ -153,6 +156,30 @@ def repair() -> None:
                 """))
                 repaired.append("notification_outbox_indexes")
 
+
+            # Backfill exact historical payout attribution only for buckets
+            # already marked dispensed. This keeps reversal accounting intact
+            # when production had the migration marker but missed these columns.
+            if table_exists(connection, "profit_allocations"):
+                connection.execute(text("""
+                    UPDATE public.profit_allocations
+                    SET owner_salary_disbursed_amount = owner_salary
+                    WHERE owner_salary_dispensed_at IS NOT NULL
+                      AND COALESCE(owner_salary_disbursed_amount, 0) = 0
+                """))
+                connection.execute(text("""
+                    UPDATE public.profit_allocations
+                    SET business_growth_disbursed_amount = business_growth
+                    WHERE business_growth_dispensed_at IS NOT NULL
+                      AND COALESCE(business_growth_disbursed_amount, 0) = 0
+                """))
+                connection.execute(text("""
+                    UPDATE public.profit_allocations
+                    SET tax_emergency_disbursed_amount = tax_emergency
+                    WHERE tax_emergency_dispensed_at IS NOT NULL
+                      AND COALESCE(tax_emergency_disbursed_amount, 0) = 0
+                """))
+                repaired.append("profit_allocation_dispensed_history")
 
             # Profit allocation tables are essential for monthly reconciliation.
             # A prior production migration marker advanced without creating the
