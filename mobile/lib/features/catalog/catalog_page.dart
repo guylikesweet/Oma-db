@@ -51,6 +51,7 @@ class _CatalogPageState extends State<CatalogPage> {
       final value = await widget.api.productCatalog();
       if (!mounted) return;
       setState(() { catalog = value; loading = false; photos.clear(); });
+      await loadPdfArchive();
     } catch (e) {
       if (mounted) setState(() { error = e.toString(); loading = false; });
     }
