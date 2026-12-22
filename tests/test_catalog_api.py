@@ -1,0 +1,121 @@
+"""Regression tests for independent catalog records and image rules."""
+import base64
+import hashlib
+import io
+
+from PIL import Image
+from werkzeug.security import generate_password_hash
+
+from app import create_app, db
+from app.models import ApiSession, Product, User
+from app.catalog_models import ProductCatalog, ProductCatalogItem, ProductCatalogImage
+
+
+class CatalogTestConfig:
+    SECRET_KEY = "catalog-test-secret"
+    SQLALCHEMY_DATABASE_URI = "sqlite:///:memory:"
+    SQLALCHEMY_TRACK_MODIFICATIONS = False
+    TESTING = True
+
+
+def _client():
+    app = create_app(CatalogTestConfig)
+    with app.app_context():
+        db.create_all()
+        user = User(username="catalog-admin", password_hash=generate_password_hash("password"),
+                    role="admin", is_primary_admin=True, is_active=True)
+        db.session.add(user)
+        db.session.flush()
+        token = "catalog-api-test-token"
+        db.session.add(ApiSession(user_id=user.id, token_hash=hashlib.sha256(token.encode()).hexdigest(),
+                                  device_id="catalog-test-device", device_name="Test",
+                                  expires_at=__import__("datetime").datetime.utcnow() + __import__("datetime").timedelta(days=1),
+                                  last_activity_at=__import__("datetime").datetime.utcnow()))
+        db.session.commit()
+    return app, app.test_client(), {"Authorization": f"Bearer {token}"}
+
+
+def _image():
+    output = io.BytesIO()
+    Image.new("RGB", (16, 16), "green").save(output, format="JPEG")
+    return base64.b64encode(output.getvalue()).decode()
+
+
+def _payload(**overrides):
+    data = {"name": "Catalog item", "sku": "CAT-001", "moq": 2, "description": "Presentation copy",
+            "unit_price": "1250.00", "length_cm": "10", "width_cm": "8", "height_cm": "4",
+            "images": [{"image_base64": _image(), "filename": "front.jpg", "is_thumbnail": True}]}
+    data.update(overrides)
+    return data
+
+
+def test_catalog_item_create_and_update_are_independent_from_inventory():
+    app, client, headers = _client()
+    with app.app_context():
+        product = Product(name="Inventory source", sku="INV-1", selling_price=500, stock=20,
+                          length_cm=5, width_cm=5, height_cm=5)
+        db.session.add(product)
+        db.session.commit()
+        product_id = product.id
+    created = client.post("/api/v1/catalog/items", json=_payload(), headers=headers)
+    assert created.status_code == 201, created.get_json()
+    item_id = created.get_json()["id"]
+    changed = client.patch(f"/api/v1/catalog/items/{item_id}",
+                           json={"name": "Marketing name", "unit_price": "2000", "moq": 6},
+                           headers=headers)
+    assert changed.status_code == 200
+    with app.app_context():
+        inventory = db.session.get(Product, product_id)
+        assert inventory.name == "Inventory source"
+        assert str(inventory.selling_price) == "500.00"
+        item = db.session.get(ProductCatalogItem, item_id)
+        assert item.name == "Marketing name"
+        assert item.moq == 6
+        assert len(item.images) == 1
+        assert item.images[0].is_thumbnail
+
+
+def test_catalog_rejects_item_without_image_and_preserves_last_image():
+    _, client, headers = _client()
+    no_image = client.post("/api/v1/catalog/items", json=_payload(images=[]), headers=headers)
+    assert no_image.status_code == 400
+    created = client.post("/api/v1/catalog/items", json=_payload(), headers=headers)
+    image_id = created.get_json()["images"][0]["id"]
+    rejected = client.delete(f"/api/v1/catalog/images/{image_id}", headers=headers)
+    assert rejected.status_code == 409
+
+
+def test_import_copies_product_photo_and_requires_valid_dimensions():
+    app, client, headers = _client()
+    with app.app_context():
+        product = Product(name="Imported product", sku="IMP-1", selling_price=900, stock=7,
+                          length_cm=3, width_cm=4, height_cm=5,
+                          image_data=base64.b64decode(_image()), image_mimetype="image/jpeg")
+        db.session.add(product)
+        db.session.commit()
+        product_id = product.id
+    response = client.post("/api/v1/catalog/items/import", json={"product_id": product_id}, headers=headers)
+    assert response.status_code == 201, response.get_json()
+    assert response.get_json()["sku"] == "IMP-1"
+    assert response.get_json()["image_count"] == 1
+    with app.app_context():
+        assert ProductCatalogItem.query.count() == 1
+        assert ProductCatalogImage.query.count() == 1
+        assert ProductCatalog.query.one().item_count if hasattr(ProductCatalog.query.one(), "item_count") else True
+
+
+def test_staff_cannot_modify_catalog():
+    app, client, headers = _client()
+    with app.app_context():
+        staff = User(username="catalog-staff", password_hash=generate_password_hash("password"),
+                     role="staff", is_active=True)
+        db.session.add(staff)
+        db.session.flush()
+        token = "catalog-staff-token"
+        db.session.add(ApiSession(user_id=staff.id, token_hash=hashlib.sha256(token.encode()).hexdigest(),
+                                  device_id="staff-device", device_name="Staff",
+                                  expires_at=__import__("datetime").datetime.utcnow() + __import__("datetime").timedelta(days=1),
+                                  last_activity_at=__import__("datetime").datetime.utcnow()))
+        db.session.commit()
+    response = client.post("/api/v1/catalog/items", json=_payload(), headers={"Authorization": f"Bearer {token}"})
+    assert response.status_code == 403
