@@ -52,7 +52,7 @@ class LocalDatabase {
       options: OpenDatabaseOptions(
         version: 12,
         onCreate: _create,
-        onUpgrade: _upgrade,
+        onUpgrade: upgradeSchema,
       ),
     );
   }
@@ -94,7 +94,7 @@ class LocalDatabase {
         password: '',
         version: 12,
         onCreate: _create,
-        onUpgrade: _upgrade,
+        onUpgrade: upgradeSchema,
       );
       try {
         final integrity = await legacy.rawQuery('PRAGMA integrity_check');
@@ -154,7 +154,7 @@ class LocalDatabase {
             password: '',
             version: 12,
             onCreate: _create,
-            onUpgrade: _upgrade,
+            onUpgrade: upgradeSchema,
           );
           final integrity = await legacy.rawQuery('PRAGMA integrity_check');
           if (integrity.isNotEmpty &&
@@ -260,7 +260,7 @@ class LocalDatabase {
       password: key,
       version: 12,
       onCreate: _create,
-      onUpgrade: _upgrade,
+      onUpgrade: upgradeSchema,
     );
     try {
       final cipher = await database.rawQuery('PRAGMA cipher_version');
@@ -298,7 +298,7 @@ class LocalDatabase {
         password: '',
         version: 12,
         onCreate: _create,
-        onUpgrade: _upgrade,
+        onUpgrade: upgradeSchema,
       );
       final sourceCounts = await _tableCounts(legacy);
 
@@ -418,7 +418,11 @@ class LocalDatabase {
     }
   }
 
-  Future<void> _upgrade(
+  /// Applies every supported local SQLite schema upgrade in order.
+  ///
+  /// Kept as a named method so migration paths can be exercised against a
+  /// real SQLite engine in automated tests.
+  Future<void> upgradeSchema(
     Database database,
     int oldVersion,
     int newVersion,
