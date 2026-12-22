@@ -34,20 +34,35 @@ class OmaPushNotifications {
     if (await local.getMeta(key) == '1') return;
 
     try {
-      await _local.initialize(_initSettings, onDidReceiveNotificationResponse: _handleLocalNotificationTap);
+      await _local.initialize(
+        _initSettings,
+        onDidReceiveNotificationResponse: _handleLocalNotificationTap,
+      );
 
-      final android = _local.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
+      final android = _local
+          .resolvePlatformSpecificImplementation<
+              AndroidFlutterLocalNotificationsPlugin>();
       await android?.requestNotificationsPermission();
-      final ios = _local.resolvePlatformSpecificImplementation<IOSFlutterLocalNotificationsPlugin>();
-      await ios?.requestPermissions(alert: true, badge: true, sound: true);
+      final ios = _local
+          .resolvePlatformSpecificImplementation<
+              IOSFlutterLocalNotificationsPlugin>();
+      await ios?.requestPermissions(
+        alert: true,
+        badge: true,
+        sound: true,
+      );
 
       // Location is optional and is only relevant to the sunset-to-sunrise
       // theme. Never request GPS permission as part of push-notification
       // setup or first-launch initialization.
-    } catch (_) {
-      // Permission prompts must never prevent the app from opening.
-    } finally {
+      // Persist completion only after initialization and permission handling
+      // finish successfully. A transient plugin failure must be retried on a
+      // later launch instead of permanently suppressing this setup.
       await local.setMeta(key, '1');
+    } catch (error, stackTrace) {
+      debugPrint('OmaPush: initial notification setup will be retried: $error');
+      debugPrint('$stackTrace');
+      // Permission prompts must never prevent the app from opening.
     }
   }
 
