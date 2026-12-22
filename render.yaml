@@ -8,6 +8,8 @@ services:
     # Migrations and admin seeding run once in buildCommand. The web process\n    # performs the idempotent runtime schema guard once from create_app().\n    startCommand: "gunicorn run:app"
     healthCheckPath: /healthz
     envVars:
+      - key: PYTHON_VERSION
+        value: "3.11.18"
       - key: FLASK_APP
         value: run.py
       - key: SECRET_KEY
