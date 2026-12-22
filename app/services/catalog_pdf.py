@@ -176,17 +176,18 @@ class CatalogCover(Flowable):
 
 
 class ProductCard(Flowable):
-    def __init__(self, item, width, height):
+    def __init__(self, item, width, height, position):
         super().__init__()
         self.item, self.width, self.height = item, width, height
-        self.photo = None
+        self.position = position
         images = sorted(item.images, key=lambda x: (not x.is_thumbnail, x.sort_order, x.id))
-        for row in images:
-            if row.is_thumbnail:
-                self.photo = _photo_bytes(row)
-                break
-        if self.photo is None and images:
-            self.photo = _photo_bytes(images[0])
+        self.photos = []
+        for row in images[:4]:
+            photo = _photo_bytes(row)
+            if photo:
+                self.photos.append(photo)
+        self.extra_photo_count = max(0, len(images) - 4)
+        self.photo = self.photos[0] if self.photos else None
 
     def wrap(self, availWidth, availHeight):
         return self.width, self.height
@@ -202,16 +203,18 @@ class ProductCard(Flowable):
 
         image_x, image_y = 12, 12
         image_w, image_h = w * 0.405, h - 24
+        gallery_h = 48 if len(self.photos) > 1 else 0
+        main_h = image_h - gallery_h - (7 if gallery_h else 0)
         c.setFillColor(PALE)
         c.roundRect(image_x, image_y, image_w, image_h, 8, fill=1, stroke=0)
         if self.photo:
             try:
                 reader = ImageReader(io.BytesIO(self.photo))
                 iw, ih = reader.getSize()
-                scale = min((image_w - 12) / iw, (image_h - 12) / ih)
+                scale = min((image_w - 12) / iw, (main_h - 12) / ih)
                 dw, dh = iw * scale, ih * scale
                 c.drawImage(reader, image_x + (image_w - dw) / 2,
-                            image_y + (image_h - dh) / 2,
+                            image_y + gallery_h + (main_h - dh) / 2,
                             width=dw, height=dh, preserveAspectRatio=True, mask="auto")
             except Exception:
                 pass
@@ -219,6 +222,29 @@ class ProductCard(Flowable):
             c.setFillColor(MUTED)
             c.setFont("Helvetica", 9)
             c.drawCentredString(image_x + image_w / 2, image_y + image_h / 2, "PRODUCT IMAGE")
+        if gallery_h:
+            thumb_w = min(48, (image_w - 20) / 3)
+            thumb_h = 38
+            for photo_index, photo in enumerate(self.photos[1:4]):
+                try:
+                    reader = ImageReader(io.BytesIO(photo))
+                    iw, ih = reader.getSize()
+                    scale = min((thumb_w - 4) / iw, (thumb_h - 4) / ih)
+                    dw, dh = iw * scale, ih * scale
+                    tx = image_x + 6 + photo_index * (thumb_w + 5)
+                    ty = image_y + 5
+                    c.setFillColor(WHITE)
+                    c.roundRect(tx, ty, thumb_w, thumb_h, 4, fill=1, stroke=0)
+                    c.drawImage(reader, tx + (thumb_w - dw) / 2,
+                                ty + (thumb_h - dh) / 2,
+                                width=dw, height=dh, preserveAspectRatio=True, mask="auto")
+                except Exception:
+                    pass
+            if self.extra_photo_count:
+                c.setFillColor(DARK_GREEN)
+                c.setFont("Helvetica-Bold", 6.5)
+                c.drawRightString(image_x + image_w - 7, image_y + 18,
+                                  f"+{self.extra_photo_count} more")
 
         x = image_x + image_w + 18
         right = w - 18
@@ -227,7 +253,7 @@ class ProductCard(Flowable):
         c.roundRect(x, h - 34, 58, 17, 7, fill=1, stroke=0)
         c.setFillColor(WHITE)
         c.setFont("Helvetica-Bold", 7)
-        c.drawCentredString(x + 29, h - 28, f"ITEM {self.item.sort_order + 1:02d}")
+        c.drawCentredString(x + 29, h - 28, f"ITEM {self.position:02d}")
         c.setFillColor(MUTED)
         c.setFont("Helvetica-Bold", 7.2)
         c.drawRightString(right, h - 28, f"SKU  {self.item.sku[:24]}")
@@ -316,11 +342,11 @@ def _page_chrome(canvas, doc):
     canvas.restoreState()
 
 
-def render_catalog_pdf(catalog, settings):
+def render_catalog_pdf(catalog, settings, valid_as_of=None):
     items = sorted(catalog.items, key=lambda item: (item.sort_order, item.id))
     if not items:
         raise ValueError("Add at least one product to the catalog before generating a PDF.")
-    valid_as_of = (catalog.updated_at or datetime.utcnow()).date()
+    valid_as_of = valid_as_of or (catalog.updated_at or datetime.utcnow()).date()
     logo = _logo(settings)
     output = io.BytesIO()
     doc = SimpleDocTemplate(
@@ -337,7 +363,7 @@ def render_catalog_pdf(catalog, settings):
     ]
     card_h = 326
     for index, item in enumerate(items):
-        story.append(ProductCard(item, doc.width - 12, card_h))
+        story.append(ProductCard(item, doc.width - 12, card_h, index + 1))
         if index < len(items) - 1:
             story.append(Spacer(1, 12))
         if index < len(items) - 1 and (index + 1) % 2 == 0:
