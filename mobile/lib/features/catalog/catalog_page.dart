@@ -533,19 +533,18 @@ class _CatalogPageState extends State<CatalogPage> {
                 'Current as of ${pdf['valid_as_of']} · ${pdf['item_count']} items · ${((pdf['file_size_bytes'] as num? ?? 0) / (1024 * 1024)).toStringAsFixed(2)} MB${pdf['is_current'] == true ? ' · CURRENT' : ' · OUTDATED'}',
                 style: const TextStyle(fontSize: 11),
               ),
-              trailing: PopupMenuButton<String>(
-                enabled: !pdfBusy,
-                onSelected: (value) {
-                  if (value == 'download') downloadCatalogEdition(pdf);
-                  if (value == 'delete' && canEdit) deleteCatalogEdition(pdf);
-                },
-                itemBuilder: (_) => [
-                  const PopupMenuItem(value: 'download', child: ListTile(
-                    dense: true, leading: Icon(Icons.download_outlined), title: Text('Download PDF'))),
-                  if (canEdit) const PopupMenuItem(value: 'delete', child: ListTile(
-                    dense: true, leading: Icon(Icons.delete_outline, color: Colors.red), title: Text('Delete PDF'))),
-                ],
-              ),
+              trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                IconButton(
+                  tooltip: 'Download PDF',
+                  onPressed: pdfBusy ? null : () => downloadCatalogEdition(pdf),
+                  icon: const Icon(Icons.download_rounded),
+                ),
+                if (canEdit) IconButton(
+                  tooltip: 'Delete saved PDF',
+                  onPressed: pdfBusy ? null : () => deleteCatalogEdition(pdf),
+                  icon: const Icon(Icons.delete_outline_rounded, color: Colors.red),
+                ),
+              ]),
             ),
             if (pdf != rows.last) const Divider(height: 1),
           ],
