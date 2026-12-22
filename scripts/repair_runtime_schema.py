@@ -69,6 +69,13 @@ REQUIRED_COLUMNS = {
         "voided_by_user_id": "INTEGER REFERENCES public.users(id) ON DELETE SET NULL",
         "void_reason": "VARCHAR(500)",
     },
+    # Notification outbox columns used by current ORM/push delivery code.
+    # The Alembic revision may be recorded even when a production database is
+    # missing the physical claim lease column; keep the runtime guard additive.
+    "notification_outbox": {
+        "read_at": "TIMESTAMP",
+        "claimed_at": "TIMESTAMP",
+    },
     "chat_messages": {
         "audio_data": "BYTEA",
         "audio_mimetype": "VARCHAR(50)",
