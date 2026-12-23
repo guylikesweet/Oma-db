@@ -131,6 +131,8 @@ def test_logistics_notification_uses_tracking_and_one_to_five_day_window_not_cou
     assert "+234 809 876 5432" not in message
     assert "Estimated delivery: 23 Dec 2026" not in message
     assert "WAT" not in message
+    assert "\\n" not in message
+    assert "\n" in message
 
 
 def test_direct_transport_notification_keeps_specific_arrival_estimate():
