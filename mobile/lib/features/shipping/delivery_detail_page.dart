@@ -518,10 +518,10 @@ class _DeliveryDetailPageState
                         child: const Text('Mark delivered'),
                       ),
                       OutlinedButton(
-                        onPressed: status == 'Delivered' && !updatingStatus
+                        onPressed: status == 'Delivered' && delivery['return_eligible'] == true && !updatingStatus
                             ? () => setStatus('Return in Progress')
                             : null,
-                        child: const Text('Start return'),
+                        child: Text(status == 'Delivered' && delivery['return_eligible'] != true ? 'Return window expired' : 'Start return'),
                       ),
                       OutlinedButton(
                         onPressed: status == 'Return in Progress' && !updatingStatus
