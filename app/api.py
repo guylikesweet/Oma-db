@@ -1696,6 +1696,12 @@ def mobile_sale_journey(sale_id):
     data["estimated_shipping_sea"] = float(sale.estimated_shipping_sea) if sale.estimated_shipping_sea is not None else None
     data["estimated_shipping_air"] = float(sale.estimated_shipping_air) if sale.estimated_shipping_air is not None else None
     data["batch_transport_mode"] = sale.batch.transport_mode if sale.batch is not None else None
+    if sale.batch is not None and sale.batch.status == ShipmentBatch.STATUS_IN_TRANSIT:
+        data["next_milestone"] = {"key": "awaiting_clearance", "label": "Awaiting customs clearance"}
+    elif sale.batch is not None and not sale.shipping_payment_settled:
+        data["next_milestone"] = {"key": "packing", "label": "Packing (after shipping cost is settled)"}
+    else:
+        data["next_milestone"] = None
     return jsonify(data)
 
 
