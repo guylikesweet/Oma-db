@@ -75,10 +75,10 @@ def create_app(config_object="config.Config"):
                 "Content-Security-Policy",
                 "default-src 'self'; base-uri 'self'; object-src 'none'; "
                 "frame-ancestors 'none'; form-action 'self'; "
-                "script-src 'self' 'unsafe-inline' https://www.gstatic.com; "
+                "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://www.gstatic.com; "
                 "style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; "
                 "font-src 'self' data:; worker-src 'self' blob:; "
-                "connect-src 'self' https://*.googleapis.com https://*.firebaseio.com "
+                "connect-src 'self' https://www.gstatic.com https://*.googleapis.com https://*.firebaseio.com "
                 "wss://*.firebaseio.com; upgrade-insecure-requests",
             )
 
