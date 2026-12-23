@@ -610,6 +610,8 @@ def _delivery_json(d):
         "shipped_at": d.shipped_at.isoformat() if d.shipped_at else None,
         "delivered_at": d.delivered_at.isoformat() if d.delivered_at else None,
         "returned_at": d.returned_at.isoformat() if d.returned_at else None,
+        "return_window_ends_at": (d.delivered_at + timedelta(days=7)).isoformat() if d.delivered_at else None,
+        "return_eligible": bool(d.status == Delivery.STATUS_DELIVERED and d.delivered_at and datetime.utcnow() <= d.delivered_at + timedelta(days=7)),
         "package_weight_kg": float(d.package_weight_kg) if d.package_weight_kg is not None else None,
         "package_dimensions": d.package_dimensions,
         "package_length_cm": float(d.package_length_cm) if d.package_length_cm is not None else None,
