@@ -97,7 +97,7 @@ class _DeliveryDetailPageState
     final recipientName = TextEditingController(text: delivery['recipient_name']?.toString() ?? '');
     final proofReference = TextEditingController(text: delivery['proof_reference']?.toString() ?? '');
     final failureReason = TextEditingController(text: delivery['failure_reason']?.toString() ?? '');
-    final needsDetails = status == 'Out for Delivery' || status == 'Delivered' || status == 'Returned';
+    final needsDetails = status == 'Out for Delivery' || status == 'Delivered' || status == 'Return in Progress';
     Map<String, dynamic> fields = {};
     if (needsDetails) {
       final ok = await showDialog<bool>(
@@ -105,7 +105,7 @@ class _DeliveryDetailPageState
         builder: (dialogContext) => AlertDialog(
           title: Text(status == 'Out for Delivery'
               ? 'Dispatch hand-off'
-              : status == 'Delivered' ? 'Delivery confirmation' : 'Return details'),
+              : status == 'Delivered' ? 'Delivery confirmation' : 'Start return'),
           content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
             if (status == 'Out for Delivery') ...[
               TextField(controller: courierName, decoration: const InputDecoration(labelText: 'Courier / rider name')),
@@ -118,9 +118,9 @@ class _DeliveryDetailPageState
               const SizedBox(height: 10),
               TextField(controller: proofReference, decoration: const InputDecoration(labelText: 'Proof reference / OTP / photo reference')),
             ],
-            if (status == 'Returned')
+            if (status == 'Return in Progress')
               TextField(controller: failureReason, maxLines: 3,
-                decoration: const InputDecoration(labelText: 'Reason for failed delivery / return')),
+                decoration: const InputDecoration(labelText: 'Reason for return')),
           ])),
           actions: [
             TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancel')),
@@ -134,7 +134,7 @@ class _DeliveryDetailPageState
         if (status == 'Out for Delivery') 'courier_phone': courierPhone.text.trim(),
         if (status == 'Delivered') 'recipient_name': recipientName.text.trim(),
         if (status == 'Delivered') 'proof_reference': proofReference.text.trim(),
-        if (status == 'Returned') 'failure_reason': failureReason.text.trim(),
+        if (status == 'Return in Progress') 'failure_reason': failureReason.text.trim(),
       };
     }
     if (updatingStatus) return;
@@ -518,10 +518,16 @@ class _DeliveryDetailPageState
                         child: const Text('Mark delivered'),
                       ),
                       OutlinedButton(
-                        onPressed: status == 'Out for Delivery' && !updatingStatus
+                        onPressed: status == 'Delivered' && !updatingStatus
+                            ? () => setStatus('Return in Progress')
+                            : null,
+                        child: const Text('Start return'),
+                      ),
+                      OutlinedButton(
+                        onPressed: status == 'Return in Progress' && !updatingStatus
                             ? () => setStatus('Returned')
                             : null,
-                        child: const Text('Mark returned'),
+                        child: const Text('Confirm parcel returned'),
                       ),
                     ],
                   ),
