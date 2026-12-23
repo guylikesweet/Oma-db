@@ -41,19 +41,28 @@ class MainActivity : FlutterFragmentActivity() {
                         putExtra(Intent.EXTRA_STREAM, uri)
                         putExtra(Intent.EXTRA_TEXT, message)
                         putExtra("jid", "$phone@s.whatsapp.net")
-                        setPackage("com.whatsapp")
                         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                     }
+
+                    // OmaSales customer messaging should consistently prefer
+                    // WhatsApp Business, matching the other customer-message
+                    // actions in the app. Use personal WhatsApp only when
+                    // WhatsApp Business is not installed or cannot handle it.
                     try {
+                        intent.setPackage("com.whatsapp.w4b")
                         startActivity(intent)
                         result.success(true)
-                    } catch (notInstalled: Exception) {
-                        intent.setPackage("com.whatsapp.w4b")
+                    } catch (businessUnavailable: Exception) {
                         try {
+                            intent.setPackage("com.whatsapp")
                             startActivity(intent)
                             result.success(true)
-                        } catch (businessNotInstalled: Exception) {
-                            result.error("WHATSAPP_UNAVAILABLE", "Install WhatsApp or WhatsApp Business to send the customer update.", null)
+                        } catch (personalUnavailable: Exception) {
+                            result.error(
+                                "WHATSAPP_UNAVAILABLE",
+                                "Install WhatsApp Business or WhatsApp to send the customer update.",
+                                null
+                            )
                         }
                     }
                 } catch (error: Exception) {
