@@ -331,6 +331,7 @@ def api_login():
         db.session.add(device_credential)
     device_credential.credential_hash = generate_password_hash(biometric_credential)
     device_credential.updated_at = datetime.utcnow()
+    device_credential.revoked_at = None
     record_audit(
         "login",
         target_type="user",
