@@ -585,8 +585,10 @@ class _JourneyEditorState extends State<_JourneyEditor> {
           ),
           const SizedBox(height: 12),
           if (stages.isEmpty)
-            const Text(
-              'There are no manual milestones available for this order yet.',
+            Text(
+              widget.detail['batch_transport_mode'] != null
+                  ? 'This order is already assigned to its departed shipment. Earlier China milestones are locked; customs clearance and packing update automatically from batch arrival and shipping-cost settlement.'
+                  : 'There are no manual milestones available for this order yet.',
             )
           else
             DropdownButtonFormField<String>(
