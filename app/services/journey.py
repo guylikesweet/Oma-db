@@ -35,6 +35,7 @@ STAGE_INFO = {
     "packing": ("Packing", "Your order is being prepared for delivery.", "Your order is being prepared for delivery."),
     "ng_transit": ("Out for delivery", "Your order is out for delivery.", "Your order is out for delivery."),
     "delivered": ("Delivered", "Your order has been delivered and signed for.", "Your order has been delivered."),
+    "return_in_progress": ("Return in Progress", "Your parcel is being returned to the handler.", "Your return is in progress."),
     "returned": ("Returned", "Your order was rejected and has been returned.", "Your order has been returned."),
 }
 
@@ -43,9 +44,9 @@ STAGES = tuple(STAGE_INFO.keys())
 
 PREORDER_FLOW = [
     "confirmed", "fulfilled", "cn_transit", "consolidation", "cross_border",
-    "awaiting_clearance", "packing", "ng_transit", "delivered",
+    "awaiting_clearance", "packing", "ng_transit", "delivered", "return_in_progress", "returned",
 ]
-STOCK_FLOW = ["confirmed", "packing", "ng_transit", "delivered"]
+STOCK_FLOW = ["confirmed", "packing", "ng_transit", "delivered", "return_in_progress", "returned"]
 
 # Stages that are set by hand, per kind of sale.
 MANUAL_STAGES = {
@@ -67,7 +68,7 @@ def flow_for(sale):
 
 
 def manual_stages_for(sale):
-    return MANUAL_STAGES["stock" if sale.is_stock_sale else "preorder"]
+    # Once a preorder is assigned to a departed batch, all China/export and\n    # customs milestones are controlled by the actual batch record. Do not\n    # offer obsolete manual milestones in the editor.\n    if not sale.is_stock_sale and sale.batch is not None:\n        return ()\n    return MANUAL_STAGES["stock" if sale.is_stock_sale else "preorder"]
 
 
 def _reached(sale):
