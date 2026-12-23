@@ -2252,44 +2252,89 @@ def _delivery_image(raw_value, mimetype):
 
 
 def _build_delivery_collage(opened, sealed):
-    from PIL import Image, ImageDraw, ImageFont
-    tile_w, tile_h, header_h, gap = 900, 700, 76, 24
-    canvas = Image.new("RGB", (tile_w * 2 + gap, tile_h + header_h), "white")
-    draw = ImageDraw.Draw(canvas)
-    draw.text((24, 24), "OPENED PARCEL — CONTENTS VERIFIED", fill="#07543d")
-    draw.text((tile_w + gap + 24, 24), "SEALED PARCEL — READY FOR DISPATCH", fill="#07543d")
-    try:
-        watermark_font = ImageFont.truetype("DejaVuSans-Bold.ttf", 64)
-    except OSError:
-        watermark_font = ImageFont.load_default()
-    for index, source in enumerate((opened, sealed)):
-        image = source.copy()
-        image.thumbnail((tile_w, tile_h), Image.Resampling.LANCZOS)
-        x = index * (tile_w + gap) + (tile_w - image.width) // 2
-        y = header_h + (tile_h - image.height) // 2
-        canvas.paste(image, (x, y))
+    from PIL import Image, ImageDraw, ImageFont, ImageOps
+    from pathlib import Path
 
-        # Apply a subtle, semi-transparent OmaBuy wordmark to each photo tile.
-        # Keep the mark visible enough for brand attribution without obscuring parcel details.
-        watermark = Image.new("RGBA", (tile_w, tile_h), (0, 0, 0, 0))
-        watermark_draw = ImageDraw.Draw(watermark)
-        label = "OmaBuy"
-        bounds = watermark_draw.textbbox((0, 0), label, font=watermark_font)
-        text_w, text_h = bounds[2] - bounds[0], bounds[3] - bounds[1]
-        watermark_draw.text(
-            ((tile_w - text_w) // 2, (tile_h - text_h) // 2),
-            label,
-            font=watermark_font,
-            fill=(7, 84, 61, 46),
+    # Two edge-to-edge photo panels: no wide white gutter or letterboxed photos.
+    tile_w, tile_h, header_h = 900, 720, 104
+    canvas = Image.new("RGB", (tile_w * 2, tile_h + header_h), "#ffffff")
+    draw = ImageDraw.Draw(canvas)
+    try:
+        caption_font = ImageFont.truetype("DejaVuSans-Bold.ttf", 30)
+    except OSError:
+        caption_font = ImageFont.load_default()
+
+    captions = (
+        "OPENED PARCEL & CONTENTS VERIFIED",
+        "SEALED PARCEL READY FOR DISPATCH",
+    )
+    for index, (source, caption) in enumerate(zip((opened, sealed), captions)):
+        x = index * tile_w
+        draw.rectangle((x, 0, x + tile_w - 1, header_h - 1), fill="#07543d")
+        bounds = draw.textbbox((0, 0), caption, font=caption_font)
+        text_w = bounds[2] - bounds[0]
+        text_h = bounds[3] - bounds[1]
+        draw.text(
+            (x + (tile_w - text_w) // 2, (header_h - text_h) // 2 - bounds[1]),
+            caption,
+            font=caption_font,
+            fill="#ffffff",
+            stroke_width=1,
+            stroke_fill="#043b2b",
         )
-        watermark = watermark.rotate(0, resample=Image.Resampling.BICUBIC)
+        panel = ImageOps.fit(
+            source.convert("RGB"),
+            (tile_w, tile_h),
+            method=Image.Resampling.LANCZOS,
+            centering=(0.5, 0.5),
+        )
+        canvas.paste(panel, (x, header_h))
+
+    # Use the repository's actual OmaBuy cart logo once, as one watermark
+    # spanning the centre seam of the combined two-photo collage.
+    logo_path = Path(current_app.root_path) / "static" / "logo.png"
+    if logo_path.is_file():
+        with Image.open(logo_path) as logo_source:
+            logo = logo_source.convert("RGBA")
+        logo.thumbnail((680, 190), Image.Resampling.LANCZOS)
+        logo.putalpha(logo.getchannel("A").point(lambda value: int(value * 0.34)))
+        x = (canvas.width - logo.width) // 2
+        y = header_h + (tile_h - logo.height) // 2
         canvas_rgba = canvas.convert("RGBA")
-        canvas_rgba.alpha_composite(watermark, (index * (tile_w + gap), header_h))
+        canvas_rgba.alpha_composite(logo, (x, y))
         canvas = canvas_rgba.convert("RGB")
+
     output = io.BytesIO()
-    canvas.save(output, format="JPEG", quality=88, optimize=True)
+    canvas.save(output, format="JPEG", quality=90, optimize=True)
     return output.getvalue()
 
+
+def _delivery_notification_message(delivery):
+    from urllib.parse import quote
+
+    customer = delivery.sales[0].customer_name if delivery.sales else "Customer"
+    lines = [f"Hello {customer}, your parcel is on its way."]
+    if delivery.delivery_type:
+        lines.append(f"Delivery method: {delivery.method}.")
+    if delivery.logistics_company:
+        lines.append(f"Logistics company: {delivery.logistics_company.name}.")
+        courier_phone = str(delivery.logistics_company.contact_phone or "").strip()
+        if courier_phone:
+            lines.append(f"Courier contact number: {courier_phone}.")
+    if delivery.courier_tracking_number:
+        lines.append(f"Tracking number: {delivery.courier_tracking_number}.")
+        template = delivery.logistics_company.tracking_url_template if delivery.logistics_company else None
+        if template:
+            lines.append("Track your parcel: " + template.replace("{tracking_number}", quote(delivery.courier_tracking_number)))
+    if delivery.route_distance_km is not None:
+        lines.append(f"Estimated route distance: {delivery.route_distance_km} km.")
+    if delivery.expected_delivery_at:
+        expected_local = delivery.expected_delivery_at.replace(tzinfo=ZoneInfo("UTC")).astimezone(ZoneInfo("Africa/Lagos"))
+        lines.append("Estimated delivery: " + expected_local.strftime("%d %b %Y, %I:%M %p") + ".")
+    elif delivery.route_duration_minutes:
+        lines.append(f"Estimated journey duration: about {delivery.route_duration_minutes} minutes; please allow for traffic and handover delays.")
+    lines.append("A photo showing your parcel contents before sealing and the sealed parcel is attached.")
+    return "\n".join(lines)
 
 @api_bp.route("/v1/logistics-companies", methods=("GET",))
 @require_api_token
@@ -2623,26 +2668,7 @@ def mobile_delivery_notification(delivery_id):
         return jsonify({"error": "Confirm the customer's delivery phone number before preparing the notification."}), 400
     if not delivery.opened_photo_data or not delivery.sealed_photo_data or not delivery.collage_photo_data:
         return jsonify({"error": "Upload both opened and sealed parcel photographs before preparing the notification."}), 400
-    customer = delivery.sales[0].customer_name if delivery.sales else "Customer"
-    lines = [f"Hello {customer}, your parcel is on its way."]
-    if delivery.delivery_type:
-        lines.append(f"Delivery method: {delivery.method}.")
-    if delivery.logistics_company:
-        lines.append(f"Logistics company: {delivery.logistics_company.name}.")
-    if delivery.courier_tracking_number:
-        lines.append(f"Tracking number: {delivery.courier_tracking_number}.")
-        template = delivery.logistics_company.tracking_url_template if delivery.logistics_company else None
-        if template:
-            lines.append("Track your parcel: " + template.replace("{tracking_number}", quote(delivery.courier_tracking_number)))
-    if delivery.route_distance_km is not None:
-        lines.append(f"Estimated route distance: {delivery.route_distance_km} km.")
-    if delivery.expected_delivery_at:
-        expected_local = delivery.expected_delivery_at.replace(tzinfo=ZoneInfo("UTC")).astimezone(ZoneInfo("Africa/Lagos"))
-        lines.append("Estimated delivery: " + expected_local.strftime("%d %b %Y, %I:%M %p") + " WAT.")
-    elif delivery.route_duration_minutes:
-        lines.append(f"Estimated journey duration: about {delivery.route_duration_minutes} minutes; please allow for traffic and handover delays.")
-    lines.append("A photo showing your parcel contents before sealing and the sealed parcel is attached.")
-    message = "\n".join(lines)
+    message = _delivery_notification_message(delivery)
     digits = "".join(ch for ch in delivery.customer_contact_phone if ch.isdigit())
     if len(digits) == 11 and digits.startswith("0"):
         digits = "234" + digits[1:]
