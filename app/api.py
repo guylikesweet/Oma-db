@@ -2043,6 +2043,17 @@ def mobile_create_delivery():
         db.session.rollback(); return jsonify({"error":str(e)}),400
 
 
+def _validate_return_start(delivery, now=None):
+    """Allow a return to begin only within seven days of confirmed delivery."""
+    if delivery.status != Delivery.STATUS_DELIVERED:
+        raise ValueError("A return can only begin after the parcel has been marked delivered.")
+    if not delivery.delivered_at:
+        raise ValueError("The delivery date is missing; return eligibility cannot be verified.")
+    now = now or datetime.utcnow()
+    if now > delivery.delivered_at + timedelta(days=7):
+        raise ValueError("The 7-day return window has expired. Returns are no longer available for this delivery.")
+
+
 def _validate_delivery_completion(status, recipient_name, proof_reference):
     """Require auditable proof at the API boundary before confirming delivery."""
     if status == Delivery.STATUS_DELIVERED:
