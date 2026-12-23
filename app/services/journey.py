@@ -68,7 +68,7 @@ def flow_for(sale):
 
 
 def manual_stages_for(sale):
-    # Once a preorder is assigned to a departed batch, all China/export and\n    # customs milestones are controlled by the actual batch record. Do not\n    # offer obsolete manual milestones in the editor.\n    if not sale.is_stock_sale and sale.batch is not None:\n        return ()\n    return MANUAL_STAGES["stock" if sale.is_stock_sale else "preorder"]
+    # Once a preorder is assigned to a departed batch, all China/export and\n    # customs milestones are controlled by the actual batch record. Do not\n    # offer obsolete manual milestones in the editor.\n    if not sale.is_stock_sale and sale.batch is not None:\n        return ()\n    if not sale.is_stock_sale and sale.batch is not None:\n        return ()\n    return MANUAL_STAGES["stock" if sale.is_stock_sale else "preorder"]
 
 
 def _reached(sale):
