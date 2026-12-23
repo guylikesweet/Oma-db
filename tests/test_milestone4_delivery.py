@@ -106,7 +106,7 @@ def test_parcel_collage_contains_both_photographs_in_landscape_layout():
         assert collage.getpixel((900, 500)) != (255, 255, 255)
 
 
-def test_delivery_notification_includes_courier_contact_and_omits_wat_suffix():
+def test_logistics_notification_uses_tracking_and_one_to_five_day_window_not_courier_phone():
     delivery = SimpleNamespace(
         sales=[SimpleNamespace(customer_name="Ada")],
         delivery_type="courier",
@@ -116,38 +116,38 @@ def test_delivery_notification_includes_courier_contact_and_omits_wat_suffix():
             contact_phone="+234 801 234 5678",
             tracking_url_template=None,
         ),
-        courier_phone=None,
+        courier_phone="+234 809 876 5432",
         courier_tracking_number="TRACK-123",
         route_distance_km=12,
         expected_delivery_at=datetime(2026, 12, 23, 10, 0),
         route_duration_minutes=60,
     )
     message = _delivery_notification_message(delivery)
-    assert "Courier contact number: +234 801 234 5678." in message
+    assert "Logistics company: Fast Logistics." in message
     assert "Tracking number: TRACK-123." in message
-    assert "Estimated delivery: 23 Dec 2026, 11:00 AM." in message
+    assert "Estimated delivery: 1–5 days from now." in message
+    assert "Courier contact number:" not in message
+    assert "+234 801 234 5678" not in message
+    assert "+234 809 876 5432" not in message
+    assert "Estimated delivery: 23 Dec 2026" not in message
     assert "WAT" not in message
 
 
-
-def test_delivery_notification_prefers_saved_delivery_courier_phone():
+def test_direct_transport_notification_keeps_specific_arrival_estimate():
     delivery = SimpleNamespace(
         sales=[SimpleNamespace(customer_name="Ada")],
-        delivery_type="courier",
-        method="Courier",
-        logistics_company=SimpleNamespace(
-            name="Fast Logistics",
-            contact_phone="",
-            tracking_url_template=None,
-        ),
-        courier_phone="+234 809 876 5432",
-        courier_tracking_number="TRACK-456",
-        route_distance_km=None,
-        expected_delivery_at=None,
-        route_duration_minutes=None,
+        delivery_type="interstate_transport",
+        method="Interstate transport",
+        logistics_company=None,
+        courier_tracking_number=None,
+        route_distance_km=12,
+        expected_delivery_at=datetime(2026, 12, 23, 10, 0),
+        route_duration_minutes=60,
     )
     message = _delivery_notification_message(delivery)
-    assert "Courier contact number: +234 809 876 5432." in message
+    assert "Estimated delivery: 23 Dec 2026, 11:00 AM." in message
+    assert "1–5 days from now" not in message
+    assert "WAT" not in message
 
 def test_delivery_photo_upload_rejects_non_image_and_oversized_payload():
     import base64
