@@ -2648,7 +2648,22 @@ def mobile_delivery_photo(delivery_id, kind):
     }.get(kind)
     if not photo or not photo[0]:
         return jsonify({"error": "Parcel photograph not found."}), 404
-    return send_file(io.BytesIO(photo[0]), mimetype=photo[1] or "image/jpeg",
+
+    # Rebuild the collage from the saved originals on read. This upgrades
+    # previously saved collages to the current close-cropped layout and logo
+    # watermark without asking staff to upload the parcel photos again.
+    if kind == "collage" and delivery.opened_photo_data and delivery.sealed_photo_data:
+        from PIL import Image
+        with Image.open(io.BytesIO(delivery.opened_photo_data)) as opened_source:
+            opened = opened_source.convert("RGB")
+        with Image.open(io.BytesIO(delivery.sealed_photo_data)) as sealed_source:
+            sealed = sealed_source.convert("RGB")
+        photo_data = _build_delivery_collage(opened, sealed)
+        photo_mimetype = "image/jpeg"
+    else:
+        photo_data, photo_mimetype = photo
+
+    return send_file(io.BytesIO(photo_data), mimetype=photo_mimetype or "image/jpeg",
                      download_name=f"delivery-{delivery.id}-{kind}.jpg", max_age=0)
 
 
