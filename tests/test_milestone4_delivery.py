@@ -106,15 +106,15 @@ def test_parcel_collage_contains_both_photographs_in_landscape_layout():
         assert collage.getpixel((900, 500)) != (255, 255, 255)
 
 
-def test_logistics_notification_includes_courier_phone_and_omits_route_distance():
+def test_logistics_notification_uses_sales_number_company_method_and_tracking_only():
     delivery = SimpleNamespace(
-        sales=[SimpleNamespace(customer_name="Ada")],
+        sales=[SimpleNamespace(customer_name="Ada", order_id="OMB-123ABC")],
         delivery_type="courier",
         method="Courier",
         logistics_company=SimpleNamespace(
             name="Fast Logistics",
             contact_phone="+234 801 234 5678",
-            tracking_url_template=None,
+            tracking_url_template="https://track.example/{tracking_number}",
         ),
         courier_phone="+234 809 876 5432",
         courier_tracking_number="TRACK-123",
@@ -123,34 +123,37 @@ def test_logistics_notification_includes_courier_phone_and_omits_route_distance(
         route_duration_minutes=60,
     )
     message = _delivery_notification_message(delivery)
-    assert "Logistics company: Fast Logistics." in message
+    assert "Sales number: OMB-123ABC." in message
+    assert "Delivery method: Fast Logistics." in message
     assert "Tracking number: TRACK-123." in message
-    assert "Courier phone: +234 809 876 5432." in message
-    assert "+234 801 234 5678" not in message
-    assert "Estimated route distance:" not in message
-    assert "12 km" not in message
+    assert "Courier phone:" not in message
+    assert "Logistics company:" not in message
+    assert "track.example" not in message
     assert "Estimated delivery: 1–5 days from now." in message
-    assert "Estimated delivery: 23 Dec 2026" not in message
-    assert "WAT" not in message
-    assert "\\n" not in message
-    assert "\n" in message
+    assert "Please keep your phone available for the courier." in message
+    assert "12 km" not in message
 
 
-def test_direct_transport_notification_keeps_specific_arrival_estimate():
+@pytest.mark.parametrize("delivery_type", ["interstate_transport", "intra_city_public_transport"])
+def test_public_transport_notification_uses_courier_phone_without_tracking(delivery_type):
     delivery = SimpleNamespace(
-        sales=[SimpleNamespace(customer_name="Ada")],
-        delivery_type="interstate_transport",
-        method="Interstate transport",
+        sales=[SimpleNamespace(customer_name="Ada", order_id="OMB-456DEF")],
+        delivery_type=delivery_type,
+        method="Some internal method label",
         logistics_company=None,
-        courier_tracking_number=None,
-        route_distance_km=12,
+        courier_phone="+234 809 876 5432",
+        courier_tracking_number="SHOULD-NOT-APPEAR",
         expected_delivery_at=datetime(2026, 12, 23, 10, 0),
         route_duration_minutes=60,
     )
     message = _delivery_notification_message(delivery)
+    assert "Sales number: OMB-456DEF." in message
+    assert "Delivery method: Public transport." in message
+    assert "Courier phone: +234 809 876 5432." in message
+    assert "Tracking number:" not in message
+    assert "track" not in message.lower()
     assert "Estimated delivery: 23 Dec 2026, 11:00 AM." in message
-    assert "1–5 days from now" not in message
-    assert "WAT" not in message
+    assert "Please keep your phone available for the courier."
 
 def test_delivery_photo_upload_rejects_non_image_and_oversized_payload():
     import base64
