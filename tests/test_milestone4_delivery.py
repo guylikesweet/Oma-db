@@ -1,11 +1,12 @@
 from decimal import Decimal
 from types import SimpleNamespace
 from io import BytesIO
+from datetime import datetime
 
 import pytest
 from PIL import Image
 
-from app.api import _validate_delivery_dispatch, _build_delivery_collage, _delivery_image
+from app.api import _validate_delivery_dispatch, _build_delivery_collage, _delivery_image, _delivery_notification_message
 from app.models import Delivery
 
 
@@ -100,7 +101,31 @@ def test_parcel_collage_contains_both_photographs_in_landscape_layout():
     result = _build_delivery_collage(opened, sealed)
     with Image.open(BytesIO(result)) as collage:
         assert collage.format == "JPEG"
-        assert collage.width > collage.height
+        assert collage.size == (1800, 824)
+        assert collage.getpixel((899, 500)) != (255, 255, 255)
+        assert collage.getpixel((900, 500)) != (255, 255, 255)
+
+
+def test_delivery_notification_includes_courier_contact_and_omits_wat_suffix():
+    delivery = SimpleNamespace(
+        sales=[SimpleNamespace(customer_name="Ada")],
+        delivery_type="courier",
+        method="Courier",
+        logistics_company=SimpleNamespace(
+            name="Fast Logistics",
+            contact_phone="+234 801 234 5678",
+            tracking_url_template=None,
+        ),
+        courier_tracking_number="TRACK-123",
+        route_distance_km=12,
+        expected_delivery_at=datetime(2026, 12, 23, 10, 0),
+        route_duration_minutes=60,
+    )
+    message = _delivery_notification_message(delivery)
+    assert "Courier contact number: +234 801 234 5678." in message
+    assert "Tracking number: TRACK-123." in message
+    assert "Estimated delivery: 23 Dec 2026, 11:00 AM." in message
+    assert "WAT" not in message
 
 
 def test_delivery_photo_upload_rejects_non_image_and_oversized_payload():
