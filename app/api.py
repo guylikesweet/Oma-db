@@ -2318,16 +2318,9 @@ def _delivery_notification_message(delivery):
         lines.append(f"Delivery method: {delivery.method}.")
     if delivery.logistics_company:
         lines.append(f"Logistics company: {delivery.logistics_company.name}.")
-    # The handler may save the operational courier number directly on the
-    # delivery during dispatch. Prefer that confirmed value, then fall back
-    # to the logistics-company directory for older or incomplete records.
-    courier_phone = str(
-        getattr(delivery, "courier_phone", None)
-        or (delivery.logistics_company.contact_phone if delivery.logistics_company else None)
-        or ""
-    ).strip()
-    if courier_phone:
-        lines.append(f"Courier contact number: {courier_phone}.")
+    # Logistics-company deliveries are tracked by the company reference, not
+    # by a separate courier phone number. Do not expose directory contact data
+    # as if it were the customer's driver/courier contact.
     if delivery.courier_tracking_number:
         lines.append(f"Tracking number: {delivery.courier_tracking_number}.")
         template = delivery.logistics_company.tracking_url_template if delivery.logistics_company else None
@@ -2335,13 +2328,15 @@ def _delivery_notification_message(delivery):
             lines.append("Track your parcel: " + template.replace("{tracking_number}", quote(delivery.courier_tracking_number)))
     if delivery.route_distance_km is not None:
         lines.append(f"Estimated route distance: {delivery.route_distance_km} km.")
-    if delivery.expected_delivery_at:
+    if delivery.delivery_type == "courier" or delivery.logistics_company:
+        lines.append("Estimated delivery: 1–5 days from now.")
+    elif delivery.expected_delivery_at:
         expected_local = delivery.expected_delivery_at.replace(tzinfo=ZoneInfo("UTC")).astimezone(ZoneInfo("Africa/Lagos"))
         lines.append("Estimated delivery: " + expected_local.strftime("%d %b %Y, %I:%M %p") + ".")
     elif delivery.route_duration_minutes:
         lines.append(f"Estimated journey duration: about {delivery.route_duration_minutes} minutes; please allow for traffic and handover delays.")
     lines.append("A photo showing your parcel contents before sealing and the sealed parcel is attached.")
-    return "\n".join(lines)
+    return "\\n".join(lines)
 
 @api_bp.route("/v1/logistics-companies", methods=("GET",))
 @require_api_token
