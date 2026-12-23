@@ -6,7 +6,7 @@ from datetime import datetime
 import pytest
 from PIL import Image
 
-from app.api import _validate_delivery_dispatch, _build_delivery_collage, _delivery_image, _delivery_notification_message
+from app.api import _validate_delivery_dispatch, _validate_return_start, _build_delivery_collage, _delivery_image, _delivery_notification_message
 from app.models import Delivery
 
 
@@ -157,3 +157,18 @@ def test_delivery_photo_upload_rejects_non_image_and_oversized_payload():
         _delivery_image(base64.b64encode(b"not an image").decode(), "image/jpeg")
     with pytest.raises(ValueError, match="JPEG, PNG or WebP"):
         _delivery_image("", "application/pdf")
+
+
+def test_return_window_allows_exactly_seven_days_and_rejects_afterwards():
+    from datetime import timedelta
+    delivered_at = datetime(2026, 12, 1, 12, 0)
+    delivery = SimpleNamespace(status=Delivery.STATUS_DELIVERED, delivered_at=delivered_at)
+    _validate_return_start(delivery, now=delivered_at + timedelta(days=7))
+    with pytest.raises(ValueError, match="7-day return window has expired"):
+        _validate_return_start(delivery, now=delivered_at + timedelta(days=7, seconds=1))
+
+
+def test_return_cannot_start_before_delivery_is_confirmed():
+    delivery = SimpleNamespace(status=Delivery.STATUS_OUT_FOR_DELIVERY, delivered_at=datetime(2026, 12, 1, 12, 0))
+    with pytest.raises(ValueError, match="only begin after"):
+        _validate_return_start(delivery, now=datetime(2026, 12, 2, 12, 0))
