@@ -36,6 +36,7 @@ class _DeliveryDetailPageState
   bool loading = true;
   String? error;
   bool sharingDispatchNotice = false;
+  bool updatingStatus = false;
   static const MethodChannel _whatsAppChannel = MethodChannel('com.omagroup.salesapp/whatsapp');
 
   int get id => delivery['id'] as int;
@@ -136,16 +137,23 @@ class _DeliveryDetailPageState
         if (status == 'Returned') 'failure_reason': failureReason.text.trim(),
       };
     }
+    if (updatingStatus) return;
+    setState(() => updatingStatus = true);
     try {
-      if (kIsWeb) {
-        await widget.api.updateDeliveryStatus(id, {'status': status, ...fields});
-      } else {
-        await widget.repo.queueDeliveryStatus(id, status, fields: fields);
-        await widget.repo.syncOnce();
-      }
+      // Dispatch, delivery and return transitions are safety-critical and
+      // require immediate server validation. Do not hide a rejection inside
+      // the background offline queue.
+      await widget.api.updateDeliveryStatus(id, {'status': status, ...fields});
       await load();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Delivery status updated: $status.')),
+        );
+      }
     } catch (e) {
       _snack(e);
+    } finally {
+      if (mounted) setState(() => updatingStatus = false);
     }
   }
 
@@ -494,21 +502,23 @@ class _DeliveryDetailPageState
                     spacing: 8,
                     runSpacing: 8,
                     children: [
-                      OutlinedButton(
-                        onPressed: status == 'Pending'
+                      OutlinedButton.icon(
+                        onPressed: status == 'Pending' && !updatingStatus
                             ? () => setStatus('Out for Delivery')
                             : null,
-                        child:
-                            const Text('Mark out for delivery'),
+                        icon: updatingStatus && status == 'Pending'
+                            ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                            : const Icon(Icons.local_shipping_outlined),
+                        label: Text(updatingStatus && status == 'Pending' ? 'Updating dispatch…' : 'Mark out for delivery'),
                       ),
                       FilledButton(
-                        onPressed: status == 'Out for Delivery'
+                        onPressed: status == 'Out for Delivery' && !updatingStatus
                             ? () => setStatus('Delivered')
                             : null,
                         child: const Text('Mark delivered'),
                       ),
                       OutlinedButton(
-                        onPressed: status == 'Out for Delivery'
+                        onPressed: status == 'Out for Delivery' && !updatingStatus
                             ? () => setStatus('Returned')
                             : null,
                         child: const Text('Mark returned'),
@@ -525,14 +535,21 @@ class _DeliveryDetailPageState
                         icon: const Icon(Icons.inventory_2_outlined),
                         label: Text(status == 'Pending' ? 'Parcel preparation' : 'Preparation locked'),
                       ),
-                      if (status == 'Out for Delivery')
-                        FilledButton.icon(
-                          onPressed: sharingDispatchNotice ? null : shareDispatchNotice,
-                          icon: sharingDispatchNotice
-                              ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
-                              : const Icon(Icons.send_rounded),
-                          label: Text(sharingDispatchNotice ? 'Preparing collage…' : 'Send collage & delivery details'),
+                      FilledButton.icon(
+                        onPressed: status == 'Out for Delivery' && !sharingDispatchNotice
+                            ? shareDispatchNotice
+                            : null,
+                        icon: sharingDispatchNotice
+                            ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                            : const Icon(Icons.chat_rounded),
+                        label: Text(
+                          sharingDispatchNotice
+                              ? 'Preparing WhatsApp message…'
+                              : status == 'Out for Delivery'
+                                  ? 'Send delivery update on WhatsApp'
+                                  : 'WhatsApp update available after dispatch',
                         ),
+                      ),
                       FilledButton.tonalIcon(
                         onPressed: status == 'Pending' ? enterPackageDetails : null,
                         icon: const Icon(Icons.scale),
