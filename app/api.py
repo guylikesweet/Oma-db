@@ -2348,29 +2348,38 @@ def _build_delivery_collage(opened, sealed):
 
 
 def _delivery_notification_message(delivery):
-    from urllib.parse import quote
-
     customer = delivery.sales[0].customer_name if delivery.sales else "Customer"
-    lines = [f"Hello {customer}, your parcel is on its way."]
-    if delivery.delivery_type:
-        lines.append(f"Delivery method: {delivery.method}.")
-    if delivery.logistics_company:
-        lines.append(f"Logistics company: {delivery.logistics_company.name}.")
-    if delivery.courier_phone:
+    order_numbers = [
+        str(sale.order_id).strip()
+        for sale in delivery.sales
+        if getattr(sale, "order_id", None)
+    ]
+    sales_number = ", ".join(dict.fromkeys(order_numbers)) or "N/A"
+    company = delivery.logistics_company
+    delivery_method = company.name if company else "Public transport"
+
+    lines = [
+        f"Hello {customer}, your parcel is on its way.",
+        f"Sales number: {sales_number}.",
+        f"Delivery method: {delivery_method}.",
+    ]
+    if company:
+        if delivery.courier_tracking_number:
+            lines.append(f"Tracking number: {delivery.courier_tracking_number}.")
+    elif delivery.courier_phone:
         lines.append(f"Courier phone: {delivery.courier_phone}.")
-    if delivery.courier_tracking_number:
-        lines.append(f"Tracking number: {delivery.courier_tracking_number}.")
-        template = delivery.logistics_company.tracking_url_template if delivery.logistics_company else None
-        if template:
-            lines.append("Track your parcel: " + template.replace("{tracking_number}", quote(delivery.courier_tracking_number)))
-    if delivery.delivery_type == "courier" or delivery.logistics_company:
+
+    if company:
         lines.append("Estimated delivery: 1–5 days from now.")
     elif delivery.expected_delivery_at:
         expected_local = delivery.expected_delivery_at.replace(tzinfo=ZoneInfo("UTC")).astimezone(ZoneInfo("Africa/Lagos"))
         lines.append("Estimated delivery: " + expected_local.strftime("%d %b %Y, %I:%M %p") + ".")
     elif delivery.route_duration_minutes:
-        lines.append(f"Estimated journey duration: about {delivery.route_duration_minutes} minutes; please allow for traffic and handover delays.")
-    lines.append("A photo showing your parcel contents before sealing and the sealed parcel is attached.")
+        lines.append(f"Estimated delivery: about {delivery.route_duration_minutes} minutes; please allow for traffic and handover delays.")
+    else:
+        lines.append("Estimated delivery: Please contact the courier for an update.")
+
+    lines.append("Please keep your phone available for the courier.")
     return "\n".join(lines)
 
 @api_bp.route("/v1/logistics-companies", methods=("GET",))
