@@ -116,6 +116,7 @@ def test_delivery_notification_includes_courier_contact_and_omits_wat_suffix():
             contact_phone="+234 801 234 5678",
             tracking_url_template=None,
         ),
+        courier_phone=None,
         courier_tracking_number="TRACK-123",
         route_distance_km=12,
         expected_delivery_at=datetime(2026, 12, 23, 10, 0),
@@ -127,6 +128,26 @@ def test_delivery_notification_includes_courier_contact_and_omits_wat_suffix():
     assert "Estimated delivery: 23 Dec 2026, 11:00 AM." in message
     assert "WAT" not in message
 
+
+
+def test_delivery_notification_prefers_saved_delivery_courier_phone():
+    delivery = SimpleNamespace(
+        sales=[SimpleNamespace(customer_name="Ada")],
+        delivery_type="courier",
+        method="Courier",
+        logistics_company=SimpleNamespace(
+            name="Fast Logistics",
+            contact_phone="",
+            tracking_url_template=None,
+        ),
+        courier_phone="+234 809 876 5432",
+        courier_tracking_number="TRACK-456",
+        route_distance_km=None,
+        expected_delivery_at=None,
+        route_duration_minutes=None,
+    )
+    message = _delivery_notification_message(delivery)
+    assert "Courier contact number: +234 809 876 5432." in message
 
 def test_delivery_photo_upload_rejects_non_image_and_oversized_payload():
     import base64
