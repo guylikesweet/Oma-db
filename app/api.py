@@ -32,7 +32,7 @@ from app import db, limiter
 from app.services.journey import journey_public, flow_for, manual_stages_for, stage_label, set_manual_stage_bulk, JourneyError
 from app.access import require_admin_api
 from app.models import (
-    User, ApiSession, Product, Sale, SaleItem, SalePayment, Shipping, Delivery, DeliveryStatusEvent, ShipmentBatch,
+    User, ApiSession, DeviceBiometricCredential, Product, Sale, SaleItem, SalePayment, Shipping, Delivery, DeliveryStatusEvent, ShipmentBatch,
     LogisticsCompany, LogisticsCompanyRate, CourierRate, MonthlyShippingRate, MonthlyAirRate, StockLog, MobileOperation, MobileChange, AuditLog, PushDevice,
     ChatMessage, ChatMention, ChatReaction, ChatReadCursor, NotificationOutbox, AnniePrivateMessage, AnnieReplyTask,
 )
@@ -321,7 +321,16 @@ def api_login():
         user, data.get("device_id"), data.get("device_name")
     )
     biometric_credential = secrets.token_urlsafe(48)
-    user.biometric_credential_hash = generate_password_hash(biometric_credential)
+    device_credential = DeviceBiometricCredential.query.filter_by(
+        user_id=user.id, device_id=session.device_id
+    ).first()
+    if device_credential is None:
+        device_credential = DeviceBiometricCredential(
+            user_id=user.id, device_id=session.device_id
+        )
+        db.session.add(device_credential)
+    device_credential.credential_hash = generate_password_hash(biometric_credential)
+    device_credential.updated_at = datetime.utcnow()
     record_audit(
         "login",
         target_type="user",
@@ -379,20 +388,27 @@ def api_biometric_login():
     data = request.get_json(silent=True) or {}
     username = str(data.get("username") or "").strip()
     credential = str(data.get("credential") or "").strip()
-    if not username or not credential:
-        return jsonify({"error": "Username and biometric credential are required."}), 400
+    device_id = str(data.get("device_id") or "").strip()[:128]
+    if not username or not credential or not device_id:
+        return jsonify({"error": "Username, biometric credential and device identity are required."}), 400
 
     user = User.query.filter_by(username=username).first()
+    device_credential = (
+        DeviceBiometricCredential.query.filter_by(
+            user_id=user.id, device_id=device_id, revoked_at=None
+        ).first()
+        if user is not None else None
+    )
     if (
         not user
         or not user.is_active
-        or not user.biometric_credential_hash
-        or not check_password_hash(user.biometric_credential_hash, credential)
+        or not device_credential
+        or not check_password_hash(device_credential.credential_hash, credential)
     ):
         return jsonify({"error": "This username does not have a valid biometric login on this device."}), 401
 
     token, session = _issue_api_session(
-        user, data.get("device_id"), data.get("device_name")
+        user, device_id, data.get("device_name")
     )
 
     record_audit(
