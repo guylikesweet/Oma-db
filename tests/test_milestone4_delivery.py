@@ -106,7 +106,7 @@ def test_parcel_collage_contains_both_photographs_in_landscape_layout():
         assert collage.getpixel((900, 500)) != (255, 255, 255)
 
 
-def test_logistics_notification_uses_tracking_and_one_to_five_day_window_not_courier_phone():
+def test_logistics_notification_includes_courier_phone_and_omits_route_distance():
     delivery = SimpleNamespace(
         sales=[SimpleNamespace(customer_name="Ada")],
         delivery_type="courier",
@@ -125,10 +125,11 @@ def test_logistics_notification_uses_tracking_and_one_to_five_day_window_not_cou
     message = _delivery_notification_message(delivery)
     assert "Logistics company: Fast Logistics." in message
     assert "Tracking number: TRACK-123." in message
-    assert "Estimated delivery: 1–5 days from now." in message
-    assert "Courier contact number:" not in message
+    assert "Courier phone: +234 809 876 5432." in message
     assert "+234 801 234 5678" not in message
-    assert "+234 809 876 5432" not in message
+    assert "Estimated route distance:" not in message
+    assert "12 km" not in message
+    assert "Estimated delivery: 1–5 days from now." in message
     assert "Estimated delivery: 23 Dec 2026" not in message
     assert "WAT" not in message
     assert "\\n" not in message
