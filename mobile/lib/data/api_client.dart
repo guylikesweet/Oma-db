@@ -197,7 +197,22 @@ class ApiClient {
           decoded['message'] != null) {
         message = decoded['message'].toString();
       } else if (response.body.trim().isNotEmpty) {
-        message = response.body.trim();
+        final contentType = (response.headers['content-type'] ?? '').toLowerCase();
+        final body = response.body.trim();
+        final looksLikeHtml = contentType.contains('text/html') ||
+            body.toLowerCase().startsWith('<!doctype html') ||
+            body.toLowerCase().startsWith('<html');
+        if (looksLikeHtml) {
+          final requestId = response.headers['x-request-id'];
+          final edgeRay = response.headers['cf-ray'];
+          final diagnostic = [
+            if (requestId != null && requestId.isNotEmpty) 'Request ID: $requestId',
+            if (edgeRay != null && edgeRay.isNotEmpty) 'Cloudflare Ray: $edgeRay',
+          ].join(' • ');
+          message = 'The network security layer returned a web challenge instead of the OmaSales API response (HTTP ${response.statusCode}). Check your connection or try another network.${diagnostic.isEmpty ? '' : ' $diagnostic'}';
+        } else {
+          message = body.length > 500 ? '${body.substring(0, 500)}…' : body;
+        }
       }
 
       throw ApiException(
