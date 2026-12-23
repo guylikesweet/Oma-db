@@ -1,6 +1,6 @@
 services:
   - type: web
-    name: logistics-app
+    name: oma-db
     env: python
     plan: free
     buildCommand: >-
