@@ -2336,7 +2336,7 @@ def _delivery_notification_message(delivery):
     elif delivery.route_duration_minutes:
         lines.append(f"Estimated journey duration: about {delivery.route_duration_minutes} minutes; please allow for traffic and handover delays.")
     lines.append("A photo showing your parcel contents before sealing and the sealed parcel is attached.")
-    return "\\n".join(lines)
+    return "\n".join(lines)
 
 @api_bp.route("/v1/logistics-companies", methods=("GET",))
 @require_api_token
