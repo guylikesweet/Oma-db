@@ -2318,9 +2318,16 @@ def _delivery_notification_message(delivery):
         lines.append(f"Delivery method: {delivery.method}.")
     if delivery.logistics_company:
         lines.append(f"Logistics company: {delivery.logistics_company.name}.")
-        courier_phone = str(delivery.logistics_company.contact_phone or "").strip()
-        if courier_phone:
-            lines.append(f"Courier contact number: {courier_phone}.")
+    # The handler may save the operational courier number directly on the
+    # delivery during dispatch. Prefer that confirmed value, then fall back
+    # to the logistics-company directory for older or incomplete records.
+    courier_phone = str(
+        getattr(delivery, "courier_phone", None)
+        or (delivery.logistics_company.contact_phone if delivery.logistics_company else None)
+        or ""
+    ).strip()
+    if courier_phone:
+        lines.append(f"Courier contact number: {courier_phone}.")
     if delivery.courier_tracking_number:
         lines.append(f"Tracking number: {delivery.courier_tracking_number}.")
         template = delivery.logistics_company.tracking_url_template if delivery.logistics_company else None
