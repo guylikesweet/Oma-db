@@ -59,3 +59,29 @@ def test_runtime_schema_guard_repairs_delivery_preparation_and_photo_columns():
         "collage_photo_data", "collage_photo_mimetype",
     ):
         assert column in required
+
+
+
+def test_runtime_schema_guard_repairs_catalog_pdf_schema():
+    required = REQUIRED_COLUMNS["product_catalogs"]
+    assert "next_pdf_version" in required
+    assert "tagline" in required
+    assert "about_text" in required
+    assert "updated_at" in REQUIRED_COLUMNS["app_settings"]
+    source = __import__("pathlib").Path("scripts/repair_runtime_schema.py").read_text()
+    assert "CREATE TABLE IF NOT EXISTS public.product_catalog_pdfs" in source
+    assert "settings_updated_at TIMESTAMP" in source
+
+
+def test_delivery_photo_bytes_are_excluded_from_mobile_json_payload():
+    from app.models import Delivery, _model_payload
+
+    delivery = Delivery()
+    delivery.opened_photo_data = b"opened"
+    delivery.sealed_photo_data = b"sealed"
+    delivery.collage_photo_data = b"collage"
+    payload = _model_payload(delivery)
+
+    assert "opened_photo_data" not in payload
+    assert "sealed_photo_data" not in payload
+    assert "collage_photo_data" not in payload
