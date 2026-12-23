@@ -79,3 +79,34 @@ def test_arrived_batch_moves_to_packing_after_shipping_settlement():
     sale.shipping_payment_settled_at = sale.batch.arrived_at + timedelta(hours=3)
     packed = journey_for(sale)
     assert packed["current"] == "packing"
+
+
+def test_return_in_progress_and_returned_are_visible_after_delivery():
+    delivered_at = datetime(2026, 12, 10, 10, 0)
+    return_started = delivered_at + timedelta(days=2)
+    delivery = SimpleNamespace(
+        status="Return in Progress",
+        created_at=delivered_at - timedelta(hours=1),
+        shipped_at=delivered_at - timedelta(days=1),
+        delivered_at=delivered_at,
+        returned_at=None,
+        status_events=[SimpleNamespace(to_status="Return in Progress", created_at=return_started)],
+    )
+    sale = SimpleNamespace(
+        is_stock_sale=True,
+        created_at=delivered_at - timedelta(days=3),
+        batch=None,
+        journey_events=[],
+        delivery=delivery,
+        shipping_payment_settled=False,
+        shipping_payment_settled_at=None,
+        order_status="Delivered",
+    )
+    journey = journey_for(sale)
+    assert journey["current"] == "return_in_progress"
+    assert any(step["label"] == "Return in Progress" for step in journey["steps"])
+
+    delivery.status = "Returned"
+    delivery.returned_at = return_started + timedelta(days=1)
+    journey = journey_for(sale)
+    assert journey["current"] == "returned"
