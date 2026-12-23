@@ -4,7 +4,7 @@ from types import SimpleNamespace
 import pytest
 
 from app.models import ShipmentBatch
-from app.services.journey import journey_for
+from app.services.journey import journey_for, manual_stages_for
 
 
 def _sale_with_batch(mode, *, batch_status=None, manual_stage="consolidation"):
@@ -63,3 +63,19 @@ def test_arrived_batch_cannot_remain_at_consolidation():
 
     assert journey["current"] == "awaiting_clearance"
     assert journey["current_label"] == "Awaiting customs clearance"
+
+
+def test_departed_batch_hides_obsolete_manual_china_stages():
+    sale = _sale_with_batch(ShipmentBatch.MODE_SEA)
+    assert manual_stages_for(sale) == ()
+
+
+def test_arrived_batch_moves_to_packing_after_shipping_settlement():
+    sale = _sale_with_batch(ShipmentBatch.MODE_SEA, batch_status=ShipmentBatch.STATUS_ARRIVED)
+    sale.delivery = None
+    arrived = journey_for(sale)
+    assert arrived["current"] == "awaiting_clearance"
+    sale.shipping_payment_settled = True
+    sale.shipping_payment_settled_at = sale.batch.arrived_at + timedelta(hours=3)
+    packed = journey_for(sale)
+    assert packed["current"] == "packing"
