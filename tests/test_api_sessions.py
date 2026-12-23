@@ -192,3 +192,92 @@ def test_logout_revokes_only_the_current_device_session():
     )
     assert first_identity.status_code == 401
     assert second_identity.status_code == 200
+
+
+def test_biometric_credentials_are_scoped_to_the_device_that_enrolled_them():
+    app, client = _client()
+    first = _login(client, "android-primary", "Owner Android")
+    second = _login(client, "android-backup", "Backup Android")
+
+    with app.app_context():
+        from app.models import DeviceBiometricCredential
+        rows = DeviceBiometricCredential.query.order_by(
+            DeviceBiometricCredential.device_id.asc()
+        ).all()
+        assert len(rows) == 2
+        assert {row.device_id for row in rows} == {"android-primary", "android-backup"}
+        assert all(row.credential_hash not in {
+            first["biometric_credential"], second["biometric_credential"]
+        } for row in rows)
+
+    accepted = client.post(
+        "/api/v1/auth/biometric-login",
+        json={
+            "username": "session-owner",
+            "credential": first["biometric_credential"],
+            "device_id": "android-primary",
+            "device_name": "Owner Android",
+        },
+    )
+    assert accepted.status_code == 200
+
+    cross_device = client.post(
+        "/api/v1/auth/biometric-login",
+        json={
+            "username": "session-owner",
+            "credential": first["biometric_credential"],
+            "device_id": "android-backup",
+            "device_name": "Backup Android",
+        },
+    )
+    assert cross_device.status_code == 401
+
+
+def test_biometric_login_requires_registered_device_identity():
+    _, client = _client()
+    enrolled = _login(client, "android-primary", "Owner Android")
+    response = client.post(
+        "/api/v1/auth/biometric-login",
+        json={
+            "username": "session-owner",
+            "credential": enrolled["biometric_credential"],
+        },
+    )
+    assert response.status_code == 400
+
+
+def test_password_login_rotates_only_the_current_devices_biometric_credential():
+    app, client = _client()
+    first = _login(client, "android-primary", "Owner Android")
+    second = _login(client, "android-backup", "Backup Android")
+    refreshed = _login(client, "android-primary", "Owner Android")
+
+    assert first["biometric_credential"] != refreshed["biometric_credential"]
+    with app.app_context():
+        from app.models import DeviceBiometricCredential
+        rows = DeviceBiometricCredential.query.all()
+        assert len(rows) == 2
+        assert DeviceBiometricCredential.query.filter_by(
+            device_id="android-backup"
+        ).one().credential_hash
+        assert DeviceBiometricCredential.query.filter_by(
+            device_id="android-primary"
+        ).one().credential_hash
+    rejected_old = client.post(
+        "/api/v1/auth/biometric-login",
+        json={
+            "username": "session-owner",
+            "credential": first["biometric_credential"],
+            "device_id": "android-primary",
+        },
+    )
+    assert rejected_old.status_code == 401
+    accepted_other = client.post(
+        "/api/v1/auth/biometric-login",
+        json={
+            "username": "session-owner",
+            "credential": second["biometric_credential"],
+            "device_id": "android-backup",
+        },
+    )
+    assert accepted_other.status_code == 200
