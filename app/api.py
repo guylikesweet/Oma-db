@@ -2110,7 +2110,8 @@ def mobile_delivery_status(delivery_id):
         status = str(data.get("status") or "").strip()
         if status not in {
             Delivery.STATUS_PENDING, Delivery.STATUS_OUT_FOR_DELIVERY,
-            Delivery.STATUS_DELIVERED, Delivery.STATUS_RETURNED,
+            Delivery.STATUS_DELIVERED, Delivery.STATUS_RETURN_IN_PROGRESS,
+            Delivery.STATUS_RETURNED,
         }:
             raise ValueError("Invalid delivery status.")
 
@@ -2119,8 +2120,10 @@ def mobile_delivery_status(delivery_id):
             raise ValueError("Only a pending parcel can be dispatched.")
         if status == Delivery.STATUS_DELIVERED and old_status != Delivery.STATUS_OUT_FOR_DELIVERY:
             raise ValueError("A parcel must be out for delivery before it can be marked delivered.")
-        if status == Delivery.STATUS_RETURNED and old_status != Delivery.STATUS_OUT_FOR_DELIVERY:
-            raise ValueError("Only a dispatched parcel can be marked returned.")
+        if status == Delivery.STATUS_RETURN_IN_PROGRESS:
+            _validate_return_start(d)
+        if status == Delivery.STATUS_RETURNED and old_status != Delivery.STATUS_RETURN_IN_PROGRESS:
+            raise ValueError("A parcel must be marked Return in Progress before confirming it has been returned.")
         for field in ("courier_name", "courier_phone", "recipient_name", "proof_reference", "failure_reason"):
             if field in data:
                 value = str(data.get(field) or "").strip()
@@ -2146,8 +2149,7 @@ def mobile_delivery_status(delivery_id):
         elif status == Delivery.STATUS_RETURNED:
             d.returned_at = now
             for sale in d.sales:
-                if sale.order_status == "Delivered":
-                    sale.order_status = "Shipped"
+                sale.order_status = "Returned"
 
         if old_status != status:
             db.session.add(DeliveryStatusEvent(
