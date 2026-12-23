@@ -68,7 +68,9 @@ def flow_for(sale):
 
 
 def manual_stages_for(sale):
-    # Once a preorder is assigned to a departed batch, all China/export and\n    # customs milestones are controlled by the actual batch record. Do not\n    # offer obsolete manual milestones in the editor.\n    if not sale.is_stock_sale and sale.batch is not None:\n        return ()\n    if not sale.is_stock_sale and sale.batch is not None:\n        return ()\n    return MANUAL_STAGES["stock" if sale.is_stock_sale else "preorder"]
+    # Once a preorder is assigned to a departed batch, all China/export and\n    # customs milestones are controlled by the actual batch record. Do not\n    # offer obsolete manual milestones in the editor.\n    if not sale.is_stock_sale and sale.batch is not None:\n        return ()\n    if not sale.is_stock_sale and sale.batch is not None:\n        return ()\n    if not sale.is_stock_sale and sale.batch is not None:
+        return ()
+    return MANUAL_STAGES["stock" if sale.is_stock_sale else "preorder"]
 
 
 def _reached(sale):
@@ -104,13 +106,17 @@ def _reached(sale):
         reached["packing"] = min(known) if known else None
 
     if delivery and delivery.status in (
-        Delivery.STATUS_OUT_FOR_DELIVERY, Delivery.STATUS_DELIVERED, Delivery.STATUS_RETURNED,
+        Delivery.STATUS_OUT_FOR_DELIVERY, Delivery.STATUS_DELIVERED,
+        Delivery.STATUS_RETURN_IN_PROGRESS, Delivery.STATUS_RETURNED,
     ):
         reached["ng_transit"] = delivery.shipped_at
-    if delivery and delivery.status == Delivery.STATUS_DELIVERED:
+    if delivery and delivery.status in (Delivery.STATUS_DELIVERED, Delivery.STATUS_RETURN_IN_PROGRESS, Delivery.STATUS_RETURNED):
         reached["delivered"] = delivery.delivered_at
     elif sale.order_status == "Delivered":
         reached["delivered"] = reached.get("delivered")
+    if delivery and delivery.status in (Delivery.STATUS_RETURN_IN_PROGRESS, Delivery.STATUS_RETURNED):
+        return_events = [e.created_at for e in delivery.status_events if e.to_status == Delivery.STATUS_RETURN_IN_PROGRESS and e.created_at]
+        reached["return_in_progress"] = min(return_events) if return_events else delivery.delivered_at
     if delivery and delivery.status == Delivery.STATUS_RETURNED:
         reached["returned"] = delivery.returned_at
 
