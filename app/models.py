@@ -1117,3 +1117,24 @@ class ApiSession(db.Model):
     def is_active(self):
         now = datetime.utcnow()
         return self.revoked_at is None and self.expires_at > now and now - self.last_activity_at < __import__("datetime").timedelta(hours=6)
+
+
+
+class DeviceBiometricCredential(db.Model):
+    """A biometric refresh credential scoped to one user's registered device."""
+    __tablename__ = "device_biometric_credentials"
+    __table_args__ = (
+        db.UniqueConstraint("user_id", "device_id", name="uq_device_biometric_user_device"),
+    )
+
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    device_id = db.Column(db.String(128), nullable=False)
+    credential_hash = db.Column(db.String(255), nullable=False)
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+    updated_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+    revoked_at = db.Column(db.DateTime, nullable=True)
+    user = db.relationship("User", backref=db.backref(
+        "device_biometric_credentials", lazy="dynamic", cascade="all, delete-orphan"
+    ))
+
