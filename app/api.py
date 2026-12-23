@@ -2292,7 +2292,7 @@ def _build_delivery_collage(opened, sealed):
 
     # Use the repository's actual OmaBuy cart logo once, as one watermark
     # spanning the centre seam of the combined two-photo collage.
-    logo_path = Path(current_app.root_path) / "static" / "logo.png"
+    logo_path = Path(__file__).resolve().parent / "static" / "logo.png"
     if logo_path.is_file():
         with Image.open(logo_path) as logo_source:
             logo = logo_source.convert("RGBA")
