@@ -2356,16 +2356,13 @@ def _delivery_notification_message(delivery):
         lines.append(f"Delivery method: {delivery.method}.")
     if delivery.logistics_company:
         lines.append(f"Logistics company: {delivery.logistics_company.name}.")
-    # Logistics-company deliveries are tracked by the company reference, not
-    # by a separate courier phone number. Do not expose directory contact data
-    # as if it were the customer's driver/courier contact.
+    if delivery.courier_phone:
+        lines.append(f"Courier phone: {delivery.courier_phone}.")
     if delivery.courier_tracking_number:
         lines.append(f"Tracking number: {delivery.courier_tracking_number}.")
         template = delivery.logistics_company.tracking_url_template if delivery.logistics_company else None
         if template:
             lines.append("Track your parcel: " + template.replace("{tracking_number}", quote(delivery.courier_tracking_number)))
-    if delivery.route_distance_km is not None:
-        lines.append(f"Estimated route distance: {delivery.route_distance_km} km.")
     if delivery.delivery_type == "courier" or delivery.logistics_company:
         lines.append("Estimated delivery: 1–5 days from now.")
     elif delivery.expected_delivery_at:
