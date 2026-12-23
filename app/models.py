@@ -259,6 +259,7 @@ class Delivery(db.Model):
     STATUS_PENDING = "Pending"
     STATUS_OUT_FOR_DELIVERY = "Out for Delivery"
     STATUS_DELIVERED = "Delivered"
+    STATUS_RETURN_IN_PROGRESS = "Return in Progress"
     STATUS_RETURNED = "Returned"
 
     id = db.Column(db.Integer, primary_key=True)
