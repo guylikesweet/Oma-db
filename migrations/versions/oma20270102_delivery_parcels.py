@@ -111,7 +111,7 @@ def upgrade():
                 "collage": d["collage_photo_data"] if single else None, "collage_type": d["collage_photo_mimetype"] if single else None,
                 "recipient": d["recipient_name"] if single else None, "proof": d["proof_reference"] if single else None,
                 "failure": d["failure_reason"] if single else None, "shipped": d["shipped_at"],
-                "delivered": d["delivered_at"] if single else None, "returned": d["returned_at"] if single else None,
+                "delivered": d["delivered_at"], "returned": d["returned_at"],
             }).scalar_one()
             bind.execute(sa.text("INSERT INTO delivery_parcel_status_events (parcel_id, from_status, to_status, note, created_at) VALUES (:parcel, NULL, :status, :note, CURRENT_TIMESTAMP)"), {"parcel": result, "status": d["status"] or "Pending", "note": "Migrated from delivery run; prior history remains on the run."})
             for sale in group:
