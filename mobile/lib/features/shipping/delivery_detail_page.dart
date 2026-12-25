@@ -367,6 +367,18 @@ class _DeliveryDetailPageState
           _kv('Dimensions', '${parcel['package_dimensions'] ?? ''}'),
           _kv('Tracking number', '${parcel['courier_tracking_number'] ?? ''}'),
           _kv('Expected delivery', _dt(parcel['expected_delivery_at'])),
+          if (((parcel['status_history'] as List?) ?? const []).isNotEmpty) ...[
+            const SizedBox(height: 6),
+            const Text('Parcel status history', style: TextStyle(fontWeight: FontWeight.w800)),
+            ...((parcel['status_history'] as List).whereType<Map>().map((event) {
+              final item = Map<String, dynamic>.from(event);
+              return ListTile(dense: true, contentPadding: EdgeInsets.zero,
+                title: Text('${item['from_status'] ?? 'Created'} → ${item['to_status'] ?? ''}'),
+                subtitle: Text([_dt(item['changed_at']), if ((item['note'] ?? '').toString().isNotEmpty) item['note'].toString()].join(' • ')));
+            })),
+          ],
+          if (((parcel['notifications'] as List?) ?? const []).isNotEmpty)
+            _kv('WhatsApp attempts', ((parcel['notifications'] as List).map((n) => '${n['status']} #${n['attempt_number']}').join(', '))),
           Wrap(spacing: 8, runSpacing: 6, children: [
             OutlinedButton.icon(onPressed: canPrepare ? () => openParcelPreparation(parcel) : null,
               icon: const Icon(Icons.inventory_2_outlined), label: const Text('Prepare parcel')),
