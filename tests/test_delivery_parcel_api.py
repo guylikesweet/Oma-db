@@ -117,6 +117,31 @@ def test_each_parcel_gets_its_own_notification_record(parcel_app):
     assert result.get_json()["status"] == "opened"
 
 
+
+def test_dispatched_parcel_can_reconfirm_a_changed_customer_phone(parcel_app):
+    run_id, parcel_id, _ = create_run_and_two_parcels(parcel_app)
+    client = parcel_app.test_client()
+    dispatched = client.post(
+        f"/api/v1/deliveries/{run_id}/parcels/{parcel_id}/status",
+        json={"status": "Out for Delivery"}, headers=auth(),
+    )
+    assert dispatched.status_code == 200
+
+    response = client.post(
+        f"/api/v1/delivery-parcels/{parcel_id}/contact-confirmation",
+        json={"customer_contact_phone": "08099999999",
+              "customer_phone_confirmed": True,
+              "sale_phone_at_confirmation": ""},
+        headers=auth(),
+    )
+    assert response.status_code == 200
+    with parcel_app.app_context():
+        parcel = db.session.get(DeliveryParcel, parcel_id)
+        assert parcel.customer_phone == "08099999999"
+        assert parcel.customer_phone_confirmed is True
+        assert parcel.customer_phone_confirmed_at is not None
+
+
 def test_parcel_dispatch_requires_its_own_phone_confirmation(parcel_app):
     run_id, parcel_id, sibling_id = create_run_and_two_parcels(parcel_app)
     with parcel_app.app_context():
