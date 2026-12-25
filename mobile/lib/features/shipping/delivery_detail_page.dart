@@ -260,6 +260,107 @@ class _DeliveryDetailPageState
     if (saved == true) await load();
   }
 
+
+  Future<void> openParcelPreparation(Map<String, dynamic> parcel) async {
+    final saved = await Navigator.push<bool>(context, MaterialPageRoute(
+      builder: (_) => DeliveryPreparationPage(api: widget.api, delivery: delivery, parcel: parcel),
+    ));
+    if (saved == true) await load();
+  }
+
+  Future<void> updateParcelStatus(Map<String, dynamic> parcel, String status) async {
+    final recipient = TextEditingController(text: parcel['recipient_name']?.toString() ?? '');
+    final proof = TextEditingController(text: parcel['proof_reference']?.toString() ?? '');
+    final reason = TextEditingController(text: parcel['failure_reason']?.toString() ?? '');
+    final needsProof = status == 'Delivered';
+    final needsReason = status == 'Return in Progress';
+    if (needsProof || needsReason) {
+      final ok = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
+        title: Text(needsProof ? 'Confirm this customer’s delivery' : 'Start this customer’s return'),
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          if (needsProof) TextField(controller: recipient, decoration: const InputDecoration(labelText: 'Received by')),
+          if (needsProof) TextField(controller: proof, decoration: const InputDecoration(labelText: 'Proof reference / OTP')),
+          if (needsReason) TextField(controller: reason, maxLines: 3, decoration: const InputDecoration(labelText: 'Reason for return')),
+        ]),
+        actions: [TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Continue'))],
+      ));
+      if (ok != true) return;
+    }
+    try {
+      await widget.api.updateDeliveryParcelStatus(id, parcel['id'] as int, {
+        'status': status,
+        if (needsProof) 'recipient_name': recipient.text.trim(),
+        if (needsProof) 'proof_reference': proof.text.trim(),
+        if (needsReason) 'failure_reason': reason.text.trim(),
+      });
+      await load();
+    } catch (e) { _snack(e); }
+  }
+
+  Future<void> shareParcelNotice(Map<String, dynamic> parcel) async {
+    final parcelId = parcel['id'] as int;
+    try {
+      final notice = await widget.api.deliveryParcelNotification(parcelId);
+      final bytes = await widget.api.deliveryParcelPhoto(parcelId, 'collage');
+      final phone = (notice['phone'] ?? parcel['customer_phone'] ?? '').toString();
+      final message = (notice['message'] ?? 'Your parcel is on its way.').toString();
+      if (!kIsWeb) {
+        final sent = await _whatsAppChannel.invokeMethod<bool>('sendImageToWhatsApp', <String, dynamic>{
+          'phone': phone, 'message': message, 'image': bytes,
+          'fileName': 'OmaSales-parcel-$parcelId-collage.jpg',
+        });
+        if (sent != true) throw StateError('WhatsApp could not open this customer’s confirmed chat.');
+      } else {
+        await Share.shareXFiles([XFile.fromData(bytes, mimeType: 'image/jpeg', name: 'OmaSales-parcel-$parcelId-collage.jpg')],
+          text: message, subject: 'OmaSales delivery update');
+      }
+      await load();
+    } catch (e) { _snack(e); }
+  }
+
+  Widget _parcelCard(Map<String, dynamic> parcel) {
+    final parcelStatus = '\${parcel['status'] ?? 'Pending'}';
+    final saleNumbers = ((parcel['sales_numbers'] as List?) ?? const []).join(', ');
+    final canPrepare = parcelStatus == 'Pending';
+    return Card(
+      margin: const EdgeInsets.only(bottom: 12),
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            Expanded(child: Text('\${parcel['customer_name'] ?? 'Customer'}',
+              style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16))),
+            Chip(label: Text(parcelStatus)),
+          ]),
+          _kv('Sales number', saleNumbers),
+          _kv('Phone', '\${parcel['customer_phone'] ?? 'Not recorded'}'),
+          _kv('Phone confirmed', parcel['customer_phone_confirmed'] == true ? 'Confirmed' : 'Not confirmed'),
+          _kv('Address', '\${parcel['delivery_address'] ?? ''}'),
+          _kv('Weight', parcel['package_weight_kg'] == null ? '' : '\${parcel['package_weight_kg']} kg'),
+          _kv('Dimensions', '\${parcel['package_dimensions'] ?? ''}'),
+          _kv('Tracking number', '\${parcel['courier_tracking_number'] ?? ''}'),
+          _kv('Expected delivery', _dt(parcel['expected_delivery_at'])),
+          Wrap(spacing: 8, runSpacing: 6, children: [
+            OutlinedButton.icon(onPressed: canPrepare ? () => openParcelPreparation(parcel) : null,
+              icon: const Icon(Icons.inventory_2_outlined), label: const Text('Prepare parcel')),
+            if (parcelStatus == 'Pending')
+              FilledButton.tonal(onPressed: () => updateParcelStatus(parcel, 'Out for Delivery'), child: const Text('Dispatch')),
+            if (parcelStatus == 'Out for Delivery')
+              FilledButton(onPressed: () => updateParcelStatus(parcel, 'Delivered'), child: const Text('Mark delivered')),
+            if (parcelStatus == 'Delivered' && parcel['return_eligible'] == true)
+              OutlinedButton(onPressed: () => updateParcelStatus(parcel, 'Return in Progress'), child: const Text('Start return')),
+            if (parcelStatus == 'Return in Progress')
+              OutlinedButton(onPressed: () => updateParcelStatus(parcel, 'Returned'), child: const Text('Confirm returned')),
+            if (parcelStatus == 'Out for Delivery')
+              OutlinedButton.icon(onPressed: () => shareParcelNotice(parcel),
+                icon: const Icon(Icons.chat), label: const Text('WhatsApp customer')),
+          ]),
+        ]),
+      ),
+    );
+  }
+
   Future<void> shareDispatchNotice() async {
     if (sharingDispatchNotice) return;
     setState(() => sharingDispatchNotice = true);
@@ -466,6 +567,12 @@ class _DeliveryDetailPageState
                   _kv('Proof reference', '${delivery['proof_reference'] ?? ''}'),
                   _kv('Return / failure reason', '${delivery['failure_reason'] ?? ''}'),
                   _kv('Returned at', _dt(delivery['returned_at'])),
+                  const SizedBox(height: 14),
+                  Text('Customer parcels (\${((delivery['parcels'] as List?) ?? const []).length})',
+                    style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 17)),
+                  const SizedBox(height: 8),
+                  ...(((delivery['parcels'] as List?) ?? const [])
+                    .whereType<Map>().map((p) => _parcelCard(Map<String, dynamic>.from(p)))),
                   const SizedBox(height: 10),
                   const Text('Delivery history', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 15)),
                   const SizedBox(height: 6),
