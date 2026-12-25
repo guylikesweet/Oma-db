@@ -296,6 +296,36 @@ class _DeliveryDetailPageState
     } catch (e) { _snack(e); }
   }
 
+
+  Future<void> reconfirmParcelPhone(Map<String, dynamic> parcel) async {
+    final phone = TextEditingController(text: '${parcel['customer_phone'] ?? ''}');
+    final salePhones = ((parcel['sale_phones'] as List?) ?? const [])
+        .map((value) => value.toString().trim()).where((value) => value.isNotEmpty).toList();
+    final confirmed = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
+      title: const Text('Reconfirm customer phone'),
+      content: Column(mainAxisSize: MainAxisSize.min, children: [
+        const Text('Contact the customer and enter the number they confirm.'),
+        const SizedBox(height: 12),
+        TextField(controller: phone, keyboardType: TextInputType.phone,
+          decoration: const InputDecoration(labelText: 'Confirmed phone number')),
+      ]),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+        FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Confirm number')),
+      ],
+    ));
+    if (confirmed != true) return;
+    try {
+      await widget.api.reconfirmDeliveryParcelPhone(parcel['id'] as int, {
+        'customer_contact_phone': phone.text.trim(),
+        'customer_phone_confirmed': true,
+        'sale_phone_at_confirmation': salePhones.isNotEmpty ? salePhones.first : '',
+      });
+      await load();
+      _snack('Customer phone reconfirmed.');
+    } catch (e) { _snack(e); }
+  }
+
   Future<void> shareParcelNotice(Map<String, dynamic> parcel) async {
     final parcelId = parcel['id'] as int;
     int? notificationId;
@@ -358,6 +388,7 @@ class _DeliveryDetailPageState
             Chip(label: Text(parcelStatus)),
           ]),
           _kv('Sales number', saleNumbers),
+          _kv('Sale type', ((parcel['sale_types'] as List?) ?? const []).map((value) => value == 'stock' ? 'Stock' : 'Preorder').toSet().join(' + ')),
           _kv('Phone', '${parcel['customer_phone'] ?? 'Not recorded'}'),
           _kv('Phone confirmed', parcel['customer_phone_confirmed'] == true ? 'Confirmed' : 'Not confirmed'),
           _kv('Address', '${parcel['delivery_address'] ?? ''}'),
@@ -392,9 +423,12 @@ class _DeliveryDetailPageState
               OutlinedButton(onPressed: () => updateParcelStatus(parcel, 'Return in Progress'), child: const Text('Start return')),
             if (parcelStatus == 'Return in Progress')
               OutlinedButton(onPressed: () => updateParcelStatus(parcel, 'Returned'), child: const Text('Confirm returned')),
-            if (parcelStatus == 'Out for Delivery')
+            if (parcelStatus == 'Out for Delivery') ...[
+              OutlinedButton.icon(onPressed: () => reconfirmParcelPhone(parcel),
+                icon: const Icon(Icons.phone_android), label: const Text('Reconfirm phone')),
               OutlinedButton.icon(onPressed: () => shareParcelNotice(parcel),
                 icon: const Icon(Icons.chat), label: const Text('WhatsApp customer')),
+            ],
           ]),
         ]),
       ),
