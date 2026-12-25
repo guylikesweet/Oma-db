@@ -2890,6 +2890,29 @@ def mobile_delivery_parcel_preparation(delivery_id, parcel_id):
         db.session.rollback(); return jsonify({"error": str(exc)}), 400
 
 
+
+@api_bp.route("/v1/delivery-parcels/<int:parcel_id>/label.pdf", methods=("GET",))
+@require_api_token
+def mobile_delivery_parcel_label_pdf(parcel_id):
+    from types import SimpleNamespace
+    from flask import send_file
+    from app.services.labels import label_ready, generate_label_pdf
+    parcel = DeliveryParcel.query.get_or_404(parcel_id)
+    label_record = SimpleNamespace(
+        package_weight_kg=parcel.package_weight_kg,
+        package_dimensions=parcel.package_dimensions,
+        sales=list(parcel.sales),
+        shipped_at=parcel.shipped_at,
+        delivery_address=parcel.delivery_address,
+        remarks=parcel.remarks,
+    )
+    if not label_ready(label_record):
+        return jsonify({"error": "Enter this customer's actual parcel weight and dimensions before generating the label."}), 400
+    pdf = generate_label_pdf(label_record)
+    order = parcel.sales[0].order_id if parcel.sales else str(parcel.id)
+    return send_file(pdf, mimetype="application/pdf", as_attachment=True, download_name=f"label-{order}.pdf")
+
+
 @api_bp.route("/v1/delivery-parcels/<int:parcel_id>/photos", methods=("POST",))
 @require_api_token
 def mobile_delivery_parcel_photos(parcel_id):
