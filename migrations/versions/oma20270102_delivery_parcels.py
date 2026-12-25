@@ -97,8 +97,8 @@ def upgrade():
                 (delivery_id, customer_name, customer_phone, customer_sale_phone_snapshot, customer_phone_confirmed, customer_phone_confirmed_at, delivery_address, status, package_weight_kg, package_dimensions, package_length_cm, package_width_cm, package_height_cm, remarks, opened_photo_data, opened_photo_mimetype, sealed_photo_data, sealed_photo_mimetype, collage_photo_data, collage_photo_mimetype, recipient_name, proof_reference, failure_reason, shipped_at, delivered_at, returned_at)
                 VALUES (:delivery_id, :customer_name, :customer_phone, :snapshot, :confirmed, :confirmed_at, :address, :status, :weight, :dimensions, :length, :width, :height, :remarks, :opened, :opened_type, :sealed, :sealed_type, :collage, :collage_type, :recipient, :proof, :failure, :shipped, :delivered, :returned) RETURNING id"""), {
                 "delivery_id": d["id"], "customer_name": group[0]["customer_name"] if group else "Customer",
-                "customer_phone": group[0]["customer_phone"] if group else d["customer_contact_phone"],
-                "snapshot": group[0]["customer_phone"] if group else d["customer_sale_phone_snapshot"],
+                "customer_phone": (d["customer_contact_phone"] if single else group[0]["customer_phone"]) if group else d["customer_contact_phone"],
+                "snapshot": (d["customer_sale_phone_snapshot"] if single else group[0]["customer_phone"]) if group else d["customer_sale_phone_snapshot"],
                 "confirmed": bool(d["customer_phone_confirmed"]) if single else False,
                 "confirmed_at": d["customer_phone_confirmed_at"] if single else None,
                 "address": (group[0]["customer_address"] if group else d["delivery_address"]),
@@ -113,6 +113,7 @@ def upgrade():
                 "failure": d["failure_reason"] if single else None, "shipped": d["shipped_at"],
                 "delivered": d["delivered_at"] if single else None, "returned": d["returned_at"] if single else None,
             }).scalar_one()
+            bind.execute(sa.text("INSERT INTO delivery_parcel_status_events (parcel_id, from_status, to_status, note, created_at) VALUES (:parcel, NULL, :status, :note, CURRENT_TIMESTAMP)"), {"parcel": result, "status": d["status"] or "Pending", "note": "Migrated from delivery run; prior history remains on the run."})
             for sale in group:
                 bind.execute(sa.text("INSERT INTO delivery_parcel_sales (parcel_id, sale_id) VALUES (:parcel, :sale)"), {"parcel": result, "sale": sale["id"]})
 
