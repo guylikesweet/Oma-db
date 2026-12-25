@@ -2261,6 +2261,8 @@ def mobile_prepare_label(delivery_id):
         op,existing=_mobile_operation(data)
         if existing:return _mobile_replay(existing)
         d=Delivery.query.options(selectinload(Delivery.sales), selectinload(Delivery.status_events).joinedload(DeliveryStatusEvent.changed_by)).get_or_404(delivery_id)
+        if d.parcels:
+            return jsonify({"error": "This run contains individual customer parcels. Save package details on each parcel."}), 409
         if d.status != Delivery.STATUS_PENDING:
             return jsonify({"error": "Parcel dimensions are locked after dispatch."}), 409
         weight=Decimal(str(data.get("package_weight_kg") or "0"));dims=str(data.get("package_dimensions") or "").strip()
@@ -2284,6 +2286,8 @@ def mobile_prepare_label(delivery_id):
 def mobile_label_pdf(delivery_id):
     from app.services.labels import label_ready, generate_label_pdf
     delivery = Delivery.query.options(selectinload(Delivery.sales)).get_or_404(delivery_id)
+    if delivery.parcels:
+        return jsonify({"error": "This run contains individual customer parcels. Generate a label from each parcel card."}), 409
     if not label_ready(delivery):
         return jsonify({"error": "Enter package weight and dimensions before generating the label."}), 400
     pdf = generate_label_pdf(delivery)
