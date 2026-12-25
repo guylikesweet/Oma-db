@@ -2010,8 +2010,8 @@ def mobile_ready_deliveries():
 @api_bp.route("/v1/deliveries/suggestions", methods=("GET",))
 @require_api_token
 def mobile_delivery_suggestions():
-    """Groups of ready sales that could share one courier bag (same phone, name, city or state).
-    Purely a suggestion list — consolidating is always the person's choice."""
+    """Optional joint-delivery suggestions across all ready preorder and stock sales,
+    regardless of inbound shipment batch. The handler chooses which sales to combine."""
     return jsonify(find_consolidation_groups())
 
 
