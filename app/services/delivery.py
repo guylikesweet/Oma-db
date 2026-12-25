@@ -80,20 +80,18 @@ def consolidation_type_for(sales):
 
 def find_consolidation_groups(sales=None):
     """
-    Suggested bags: for each of phone/name/city/state, groups of 2+ ready sales
-    sharing that value within the same shipment batch. Unbatched/stock sales
-    remain individual deliveries.
+    Suggested delivery runs: for each of phone/name/city/state, groups of 2+
+    independently ready sales. Incoming shipment batch and sale type are
+    deliberately irrelevant to last-mile delivery grouping.
     """
     ready = sales if sales is not None else get_ready_for_delivery_sales()
     groups = []
     for attr in CONSOLIDATION_ATTRS:
         buckets = defaultdict(list)
         for sale in ready:
-            if sale.batch_id is None:
-                continue
             key = _attr_key(sale, attr)
             if key:
-                buckets[(sale.batch_id, key)].append(sale)
+                buckets[key].append(sale)
         for matched in buckets.values():
             if len(matched) > 1:
                 display = {
@@ -113,22 +111,17 @@ def find_consolidation_groups(sales=None):
 
 def check_consolidation(sales):
     """
-    Validates that the chosen sales may share one bag and returns the
-    consolidation_type to store. A consolidated delivery must contain
-    shipments from one and only one actual batch.
+    Validates that the chosen sales may share one delivery run and returns
+    the strongest shared matching attribute. Shipment batch and sale type
+    do not constrain last-mile delivery grouping.
     """
     if len(sales) < 2:
         return None
-    batch_ids = {sale.batch_id for sale in sales}
-    if len(batch_ids) != 1 or None in batch_ids:
-        raise DeliveryValidationError(
-            "Consolidated deliveries must contain sales from the same shipment batch."
-        )
     attr = consolidation_type_for(sales)
     if attr is None:
         raise DeliveryValidationError(
             "These sales don't share a phone number, name, city or state, so they "
-            "can't go in the same courier bag. Create separate deliveries instead."
+            "can't go in the same delivery run. Create separate deliveries instead."
         )
     return attr
 
