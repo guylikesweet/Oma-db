@@ -208,11 +208,11 @@ def create_delivery(sale_ids, method, consolidation_type=None, delivery_address=
 
     parcel_groups = {}
     for sale in sales:
-        digits = "".join(ch for ch in str(sale.customer_phone or "") if ch.isdigit())[-10:]
-        key = ("phone", digits) if digits else ("identity", (
-            " ".join((sale.customer_name or "").split()).lower(),
-            " ".join((sale.customer_address or "").split()).lower(),
-        ))
+        raw_digits = "".join(ch for ch in str(sale.customer_phone or "") if ch.isdigit())
+        digits = raw_digits[-10:] if len(raw_digits) >= 10 else ""
+        name = " ".join((sale.customer_name or "").split()).lower()
+        address = " ".join((sale.customer_address or "").split()).lower()
+        key = ("phone", digits) if digits else ("identity", (name, address)) if (name or address) else ("sale", sale.id)
         parcel_groups.setdefault(key, []).append(sale)
     for group in parcel_groups.values():
         first = group[0]
