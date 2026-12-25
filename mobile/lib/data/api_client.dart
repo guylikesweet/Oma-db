@@ -969,6 +969,9 @@ class ApiClient {
   Future<Map<String, dynamic>> deliveryParcelNotification(int parcelId) =>
       _map('GET', '/v1/delivery-parcels/$parcelId/notification');
 
+  Future<Map<String, dynamic>> recordDeliveryNotificationResult(int notificationId, String status, {String? error}) =>
+      _map('POST', '/v1/delivery-notifications/$notificationId/result', body: {'status': status, if (error != null) 'error': error});
+
   Future<Map<String, dynamic>> uploadDeliveryParcelPhoto(
     int parcelId, {required String kind, required Uint8List bytes, required String mimetype}
   ) => _map('POST', '/v1/delivery-parcels/$parcelId/photos', body: {
