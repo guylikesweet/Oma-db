@@ -32,7 +32,7 @@ from app import db, limiter
 from app.services.journey import journey_public, flow_for, manual_stages_for, stage_label, set_manual_stage_bulk, JourneyError
 from app.access import require_admin_api
 from app.models import (
-    User, ApiSession, DeviceBiometricCredential, Product, Sale, SaleItem, SalePayment, Shipping, Delivery, DeliveryStatusEvent, ShipmentBatch,
+    User, ApiSession, DeviceBiometricCredential, Product, Sale, SaleItem, SalePayment, Shipping, Delivery, DeliveryParcel, DeliveryNotification, DeliveryParcelStatusEvent, DeliveryStatusEvent, ShipmentBatch,
     LogisticsCompany, LogisticsCompanyRate, CourierRate, MonthlyShippingRate, MonthlyAirRate, StockLog, MobileOperation, MobileChange, AuditLog, PushDevice,
     ChatMessage, ChatMention, ChatReaction, ChatReadCursor, NotificationOutbox, AnniePrivateMessage, AnnieReplyTask,
 )
@@ -614,6 +614,35 @@ def _sale_query_with_details():
     )
 
 
+
+def _delivery_parcel_json(parcel):
+    return {"id": parcel.id, "delivery_id": parcel.delivery_id, "customer_name": parcel.customer_name,
+        "customer_phone": parcel.customer_phone, "customer_phone_confirmed": bool(parcel.customer_phone_confirmed),
+        "customer_phone_confirmed_at": parcel.customer_phone_confirmed_at.isoformat() if parcel.customer_phone_confirmed_at else None,
+        "customer_sale_phone_snapshot": parcel.customer_sale_phone_snapshot, "delivery_address": parcel.delivery_address,
+        "status": parcel.status, "package_weight_kg": float(parcel.package_weight_kg) if parcel.package_weight_kg is not None else None,
+        "package_dimensions": parcel.package_dimensions, "package_length_cm": float(parcel.package_length_cm) if parcel.package_length_cm is not None else None,
+        "package_width_cm": float(parcel.package_width_cm) if parcel.package_width_cm is not None else None,
+        "package_height_cm": float(parcel.package_height_cm) if parcel.package_height_cm is not None else None,
+        "remarks": parcel.remarks, "has_opened_photo": bool(parcel.opened_photo_data), "has_sealed_photo": bool(parcel.sealed_photo_data),
+        "has_collage_photo": bool(parcel.collage_photo_data),
+        "opened_photo_url": f"/api/v1/delivery-parcels/{parcel.id}/photo/opened" if parcel.opened_photo_data else None,
+        "sealed_photo_url": f"/api/v1/delivery-parcels/{parcel.id}/photo/sealed" if parcel.sealed_photo_data else None,
+        "collage_photo_url": f"/api/v1/delivery-parcels/{parcel.id}/photo/collage" if parcel.collage_photo_data else None,
+        "recipient_name": parcel.recipient_name, "proof_reference": parcel.proof_reference, "failure_reason": parcel.failure_reason,
+        "courier_tracking_number": parcel.courier_tracking_number,
+        "courier_estimated_charge": float(parcel.courier_estimated_charge) if parcel.courier_estimated_charge is not None else None,
+        "courier_chargeable_weight_kg": float(parcel.courier_chargeable_weight_kg) if parcel.courier_chargeable_weight_kg is not None else None,
+        "expected_delivery_at": parcel.expected_delivery_at.isoformat() if parcel.expected_delivery_at else None,
+        "shipped_at": parcel.shipped_at.isoformat() if parcel.shipped_at else None, "delivered_at": parcel.delivered_at.isoformat() if parcel.delivered_at else None,
+        "returned_at": parcel.returned_at.isoformat() if parcel.returned_at else None,
+        "return_window_ends_at": (parcel.delivered_at + timedelta(days=7)).isoformat() if parcel.delivered_at else None,
+        "return_eligible": bool(parcel.status == DeliveryParcel.STATUS_DELIVERED and parcel.delivered_at and datetime.utcnow() <= parcel.delivered_at + timedelta(days=7)),
+        "sale_ids": [s.id for s in parcel.sales], "sales_numbers": [s.order_id for s in parcel.sales if s.order_id],
+        "notifications": [{"id": n.id, "channel": n.channel, "recipient_phone": n.recipient_phone, "status": n.status, "error": n.error, "attempt_number": n.attempt_number, "created_at": n.created_at.isoformat() if n.created_at else None} for n in parcel.notifications],
+        "status_history": [{"id": e.id, "from_status": e.from_status, "to_status": e.to_status, "note": e.note, "changed_at": e.created_at.isoformat() if e.created_at else None} for e in parcel.status_events]}
+
+
 def _delivery_json(d):
     return {
         "id": d.id,
@@ -673,6 +702,8 @@ def _delivery_json(d):
             for event in d.status_events
         ],
         "sale_ids": [sale.id for sale in d.sales],
+        "parcels": [_delivery_parcel_json(parcel) for parcel in d.parcels],
+        "parcel_count": len(d.parcels),
     }
 
 
@@ -2049,7 +2080,21 @@ def mobile_create_delivery():
             to_status=Delivery.STATUS_PENDING, note="Delivery created",
             changed_by_user_id=g.api_user.id,
         ))
-        for s in sales: s.delivery_id=d.id
+        groups = {}
+        for sale in sales:
+            digits = "".join(ch for ch in str(sale.customer_phone or "") if ch.isdigit())[-10:]
+            key = ("phone", digits) if digits else ("identity", (str(sale.customer_name or "").strip().lower(), str(sale.customer_address or "").strip().lower()))
+            groups.setdefault(key, []).append(sale)
+        for group in groups.values():
+            first = group[0]
+            parcel = DeliveryParcel(delivery_id=d.id, customer_name=first.customer_name, customer_phone=first.customer_phone,
+                customer_sale_phone_snapshot=first.customer_phone, delivery_address=first.customer_address or d.delivery_address,
+                status=DeliveryParcel.STATUS_PENDING)
+            parcel.sales.extend(group)
+            db.session.add(parcel); db.session.flush()
+            db.session.add(DeliveryParcelStatusEvent(parcel_id=parcel.id, from_status=None, to_status=DeliveryParcel.STATUS_PENDING,
+                note="Parcel created", changed_by_user_id=g.api_user.id))
+            for sale in group: sale.delivery_id=d.id
         record_audit(
             "delivery.create",
             target_type="delivery",
@@ -2126,6 +2171,8 @@ def mobile_delivery_status(delivery_id):
             selectinload(Delivery.sales),
             selectinload(Delivery.status_events).joinedload(DeliveryStatusEvent.changed_by),
         ).get_or_404(delivery_id)
+        if len(d.parcels) > 1:
+            raise ValueError("This run contains multiple customer parcels. Update each parcel independently.")
         status = str(data.get("status") or "").strip()
         if status not in {
             Delivery.STATUS_PENDING, Delivery.STATUS_OUT_FOR_DELIVERY,
@@ -2535,6 +2582,8 @@ def mobile_delivery_preparation(delivery_id):
     delivery = Delivery.query.options(selectinload(Delivery.sales)).get_or_404(delivery_id)
     if delivery.status != Delivery.STATUS_PENDING:
         return jsonify({"error": "Dispatch preparation is locked after the parcel leaves Pending status."}), 409
+    if len(delivery.parcels) > 1:
+        return jsonify({"error": "This run contains multiple customer parcels. Prepare each parcel separately."}), 409
     try:
         delivery_type = str(data.get("delivery_type") or "").strip()
         route_type = str(data.get("route_type") or "").strip()
@@ -2744,6 +2793,179 @@ def mobile_delivery_notification(delivery_id):
     })
 
 
+
+
+
+
+def _get_run_parcel(delivery_id, parcel_id):
+    return DeliveryParcel.query.filter_by(id=parcel_id, delivery_id=delivery_id).first_or_404(), Delivery.query.get_or_404(delivery_id)
+
+
+@api_bp.route("/v1/deliveries/<int:delivery_id>/parcels", methods=("GET",))
+@require_api_token
+def mobile_delivery_parcels(delivery_id):
+    run = Delivery.query.get_or_404(delivery_id)
+    return jsonify([_delivery_parcel_json(p) for p in run.parcels])
+
+
+@api_bp.route("/v1/deliveries/<int:delivery_id>/parcels/<int:parcel_id>/preparation", methods=("POST",))
+@require_api_token
+def mobile_delivery_parcel_preparation(delivery_id, parcel_id):
+    data = request.get_json(silent=True) or {}
+    parcel, run = _get_run_parcel(delivery_id, parcel_id)
+    if run.status != Delivery.STATUS_PENDING or parcel.status != DeliveryParcel.STATUS_PENDING:
+        return jsonify({"error": "Parcel preparation is locked after dispatch."}), 409
+    try:
+        phone = str(data.get("customer_contact_phone") or "").strip() or next((s.customer_phone for s in parcel.sales if s.customer_phone), "")
+        if not phone: raise ValueError("A customer delivery phone number is required.")
+        current = {"".join(ch for ch in str(s.customer_phone or "") if ch.isdigit())[-10:] for s in parcel.sales}
+        observed = "".join(ch for ch in str(data.get("sale_phone_at_confirmation") or "") if ch.isdigit())[-10:]
+        if observed and current and observed not in current: raise ValueError("The sale phone changed. Refresh and reconfirm the latest customer number.")
+        confirmed = bool(data.get("customer_phone_confirmed"))
+        if confirmed and (not parcel.customer_phone_confirmed or parcel.customer_phone != phone): parcel.customer_phone_confirmed_at = datetime.utcnow()
+        if not confirmed: parcel.customer_phone_confirmed_at = None
+        parcel.customer_phone, parcel.customer_phone_confirmed = phone[:50], confirmed
+        parcel.customer_sale_phone_snapshot = str(data.get("sale_phone_at_confirmation") or phone)[:50]
+        parcel.delivery_address = str(data.get("delivery_address") or parcel.delivery_address or "").strip() or None
+        weight = Decimal(str(data.get("package_weight_kg") or "0"))
+        length, width, height = (Decimal(str(data.get(k) or "0")) for k in ("package_length_cm", "package_width_cm", "package_height_cm"))
+        if weight <= 0 or min(length, width, height) <= 0: raise ValueError("Enter actual packed weight and all three positive dimensions for this parcel.")
+        parcel.package_weight_kg, parcel.package_length_cm, parcel.package_width_cm, parcel.package_height_cm = weight, length, width, height
+        parcel.package_dimensions = str(data.get("package_dimensions") or f"{length} x {width} x {height} cm")[:100]
+        parcel.remarks = str(data.get("remarks") or "").strip() or None
+        parcel.expected_delivery_at = datetime.fromisoformat(str(data["expected_delivery_at"])) if data.get("expected_delivery_at") else None
+        parcel.courier_tracking_number = str(data.get("courier_tracking_number") or "").strip()[:160] or None
+        if data.get("courier_estimated_charge") not in (None, ""): parcel.courier_estimated_charge = Decimal(str(data["courier_estimated_charge"]))
+        if data.get("courier_chargeable_weight_kg") not in (None, ""): parcel.courier_chargeable_weight_kg = Decimal(str(data["courier_chargeable_weight_kg"]))
+        record_audit("delivery.parcel.preparation", target_type="delivery_parcel", target_id=parcel.id,
+            details={"delivery_id": run.id, "phone_confirmed": confirmed, "sale_ids": [s.id for s in parcel.sales]}, user=g.api_user)
+        db.session.commit()
+        return jsonify(_delivery_parcel_json(parcel))
+    except (ValueError, InvalidOperation, TypeError) as exc:
+        db.session.rollback(); return jsonify({"error": str(exc)}), 400
+
+
+@api_bp.route("/v1/delivery-parcels/<int:parcel_id>/photos", methods=("POST",))
+@require_api_token
+def mobile_delivery_parcel_photos(parcel_id):
+    parcel = DeliveryParcel.query.get_or_404(parcel_id)
+    if parcel.status != DeliveryParcel.STATUS_PENDING or parcel.delivery.status != Delivery.STATUS_PENDING:
+        return jsonify({"error": "Parcel photographs are locked after dispatch."}), 409
+    data = request.get_json(silent=True) or {}
+    kind = str(data.get("kind") or "").strip()
+    if kind not in {"opened", "sealed"}: return jsonify({"error": "Photo kind must be opened or sealed."}), 400
+    try:
+        raw, mimetype, _ = _delivery_image(data.get("image_base64"), str(data.get("mimetype") or ""))
+        if kind == "opened": parcel.opened_photo_data, parcel.opened_photo_mimetype = raw, mimetype
+        else: parcel.sealed_photo_data, parcel.sealed_photo_mimetype = raw, mimetype
+        if parcel.opened_photo_data and parcel.sealed_photo_data:
+            from PIL import Image
+            with Image.open(io.BytesIO(parcel.opened_photo_data)) as a: opened = a.convert("RGB")
+            with Image.open(io.BytesIO(parcel.sealed_photo_data)) as b: sealed = b.convert("RGB")
+            parcel.collage_photo_data, parcel.collage_photo_mimetype = _build_delivery_collage(opened, sealed), "image/jpeg"
+        db.session.commit()
+        return jsonify(_delivery_parcel_json(parcel))
+    except ValueError as exc:
+        db.session.rollback(); return jsonify({"error": str(exc)}), 400
+
+
+@api_bp.route("/v1/delivery-parcels/<int:parcel_id>/photo/<string:kind>", methods=("GET",))
+@require_api_token
+def mobile_delivery_parcel_photo(parcel_id, kind):
+    from flask import send_file
+    parcel = DeliveryParcel.query.get_or_404(parcel_id)
+    photo = {"opened": (parcel.opened_photo_data, parcel.opened_photo_mimetype), "sealed": (parcel.sealed_photo_data, parcel.sealed_photo_mimetype), "collage": (parcel.collage_photo_data, parcel.collage_photo_mimetype)}.get(kind)
+    if not photo or not photo[0]: return jsonify({"error": "Customer parcel photograph not found."}), 404
+    return send_file(io.BytesIO(photo[0]), mimetype=photo[1] or "image/jpeg", download_name=f"parcel-{parcel.id}-{kind}.jpg", max_age=0)
+
+
+def _validate_individual_parcel_dispatch(parcel, run):
+    if not parcel.package_weight_kg or parcel.package_weight_kg <= 0 or not parcel.package_dimensions: raise ValueError("Record this customer's actual parcel weight and dimensions before dispatch.")
+    if not parcel.opened_photo_data or not parcel.sealed_photo_data or not parcel.collage_photo_data: raise ValueError("Upload opened and sealed photographs for this customer's parcel before dispatch.")
+    if not parcel.customer_phone_confirmed or not parcel.customer_phone: raise ValueError("Confirm this customer's delivery phone before dispatch.")
+    latest = {"".join(ch for ch in str(s.customer_phone or "") if ch.isdigit())[-10:] for s in parcel.sales}
+    saved = "".join(ch for ch in str(parcel.customer_sale_phone_snapshot or "") if ch.isdigit())[-10:]
+    if latest and saved and saved not in latest: raise ValueError("This customer's sale phone changed. Reconfirm before dispatch.")
+    if not parcel.expected_delivery_at and not run.route_duration_minutes: raise ValueError("Enter an estimated delivery time before dispatch.")
+    if run.delivery_type not in {"interstate_transport", "intra_city_public_transport", "courier"}: raise ValueError("Choose the delivery method for this run before dispatch.")
+
+
+@api_bp.route("/v1/deliveries/<int:delivery_id>/parcels/<int:parcel_id>/status", methods=("POST",))
+@require_api_token
+def mobile_delivery_parcel_status(delivery_id, parcel_id):
+    data = request.get_json(silent=True) or {}
+    parcel, run = _get_run_parcel(delivery_id, parcel_id)
+    status = str(data.get("status") or "").strip()
+    allowed = {DeliveryParcel.STATUS_PENDING, DeliveryParcel.STATUS_OUT_FOR_DELIVERY, DeliveryParcel.STATUS_DELIVERED, DeliveryParcel.STATUS_RETURN_IN_PROGRESS, DeliveryParcel.STATUS_RETURNED}
+    if status not in allowed: return jsonify({"error": "Invalid parcel status."}), 400
+    old, now = parcel.status, datetime.utcnow()
+    try:
+        if status == DeliveryParcel.STATUS_OUT_FOR_DELIVERY:
+            if old != DeliveryParcel.STATUS_PENDING: raise ValueError("Only a pending parcel can be dispatched.")
+            _validate_individual_parcel_dispatch(parcel, run)
+        elif status == DeliveryParcel.STATUS_DELIVERED and old != DeliveryParcel.STATUS_OUT_FOR_DELIVERY: raise ValueError("This parcel must be out for delivery first.")
+        elif status == DeliveryParcel.STATUS_RETURN_IN_PROGRESS:
+            if old != DeliveryParcel.STATUS_DELIVERED or not parcel.delivered_at or now > parcel.delivered_at + timedelta(days=7): raise ValueError("Returns are only available within seven days of this parcel's confirmed delivery.")
+        elif status == DeliveryParcel.STATUS_RETURNED and old != DeliveryParcel.STATUS_RETURN_IN_PROGRESS: raise ValueError("This parcel must be Return in Progress first.")
+        for field in ("recipient_name", "proof_reference", "failure_reason"):
+            if field in data: setattr(parcel, field, str(data.get(field) or "").strip() or None)
+        if status == DeliveryParcel.STATUS_DELIVERED and (not parcel.recipient_name or not parcel.proof_reference): raise ValueError("Recipient name and proof reference are required for this parcel.")
+        parcel.status = status
+        if status == DeliveryParcel.STATUS_OUT_FOR_DELIVERY: parcel.shipped_at = now
+        if status == DeliveryParcel.STATUS_DELIVERED: parcel.delivered_at = now
+        if status == DeliveryParcel.STATUS_RETURNED: parcel.returned_at = now
+        if old != status:
+            db.session.add(DeliveryParcelStatusEvent(parcel_id=parcel.id, from_status=old, to_status=status,
+                note=str(data.get("history_note") or parcel.failure_reason or "").strip() or None, changed_by_user_id=g.api_user.id, created_at=now))
+        for sale in parcel.sales:
+            if status == DeliveryParcel.STATUS_OUT_FOR_DELIVERY: sale.order_status = "Shipped"
+            elif status == DeliveryParcel.STATUS_DELIVERED: sale.order_status = "Delivered"
+            elif status == DeliveryParcel.STATUS_RETURNED: sale.order_status = "Returned"
+        parcels = list(run.parcels)
+        if parcels and all(p.status == DeliveryParcel.STATUS_DELIVERED for p in parcels): run.status, run.delivered_at = Delivery.STATUS_DELIVERED, now
+        elif parcels and all(p.status != DeliveryParcel.STATUS_PENDING for p in parcels): run.status, run.shipped_at = Delivery.STATUS_OUT_FOR_DELIVERY, run.shipped_at or now
+        record_audit("delivery.parcel.status", target_type="delivery_parcel", target_id=parcel.id,
+            details={"delivery_id": run.id, "from": old, "to": status, "sale_ids": [s.id for s in parcel.sales]}, user=g.api_user)
+        db.session.commit()
+        return jsonify(_delivery_parcel_json(parcel))
+    except ValueError as exc:
+        db.session.rollback(); return jsonify({"error": str(exc)}), 400
+
+
+@api_bp.route("/v1/delivery-parcels/<int:parcel_id>/notification", methods=("GET",))
+@require_api_token
+def mobile_delivery_parcel_notification(parcel_id):
+    from urllib.parse import quote
+    parcel = DeliveryParcel.query.get_or_404(parcel_id)
+    run = parcel.delivery
+    if parcel.status != DeliveryParcel.STATUS_OUT_FOR_DELIVERY: return jsonify({"error": "Notify this customer after their parcel is Out for Delivery."}), 409
+    latest = {"".join(ch for ch in str(s.customer_phone or "") if ch.isdigit())[-10:] for s in parcel.sales}
+    saved = "".join(ch for ch in str(parcel.customer_sale_phone_snapshot or "") if ch.isdigit())[-10:]
+    if latest and saved and saved not in latest: return jsonify({"error": "The sale phone changed. Reconfirm this customer's number before notification."}), 409
+    if not parcel.customer_phone_confirmed or not parcel.customer_phone or not parcel.collage_photo_data: return jsonify({"error": "Confirm this customer's phone and upload both parcel photographs before notification."}), 400
+    company = run.logistics_company
+    numbers = ", ".join(dict.fromkeys(str(s.order_id) for s in parcel.sales if s.order_id)) or "N/A"
+    lines = [f"Hello {parcel.customer_name or 'Customer'}, your parcel is on its way.", f"Sales number: {numbers}.", f"Delivery method: {company.name if company else 'Public transport'}."]
+    if company and parcel.courier_tracking_number: lines.append(f"Tracking number: {parcel.courier_tracking_number}.")
+    elif not company and run.courier_phone: lines.append(f"Courier phone: {run.courier_phone}.")
+    if company: lines.append("Estimated delivery: 1–5 days from now.")
+    elif parcel.expected_delivery_at:
+        local = parcel.expected_delivery_at.replace(tzinfo=ZoneInfo("UTC")).astimezone(ZoneInfo("Africa/Lagos"))
+        lines.append("Estimated delivery: " + local.strftime("%d %b %Y, %I:%M %p") + ".")
+    elif run.route_duration_minutes: lines.append(f"Estimated delivery: about {run.route_duration_minutes} minutes; please allow for traffic and handover delays.")
+    else: lines.append("Estimated delivery: Please contact the courier for an update.")
+    lines.append("Please keep your phone available for the courier.")
+    message = "\n".join(lines)
+    digits = "".join(ch for ch in parcel.customer_phone if ch.isdigit())
+    if len(digits) == 11 and digits.startswith("0"): digits = "234" + digits[1:]
+    elif len(digits) == 10: digits = "234" + digits
+    previous = DeliveryNotification.query.filter_by(parcel_id=parcel.id).order_by(DeliveryNotification.attempt_number.desc()).first()
+    notification = DeliveryNotification(parcel_id=parcel.id, recipient_phone=parcel.customer_phone, message=message,
+        attempt_number=(previous.attempt_number + 1 if previous else 1), created_by_user_id=g.api_user.id)
+    db.session.add(notification); db.session.commit()
+    return jsonify({"notification_id": notification.id, "phone": parcel.customer_phone, "message": message,
+        "whatsapp_url": f"https://wa.me/{digits}?text={quote(message)}", "collage_url": f"/api/v1/delivery-parcels/{parcel.id}/photo/collage",
+        "can_share_attachment": True, "attempt_number": notification.attempt_number})
 
 
 
