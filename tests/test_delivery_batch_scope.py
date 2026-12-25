@@ -9,10 +9,11 @@ from app.services.delivery import (
 )
 
 
-def sale(sale_id, batch_id, phone, name="Customer", city="Lagos", state="Lagos"):
+def sale(sale_id, batch_id, phone, name="Customer", city="Lagos", state="Lagos", sale_type="preorder"):
     return SimpleNamespace(
         id=sale_id,
         batch_id=batch_id,
+        sale_type=sale_type,
         customer_phone=phone,
         customer_name=name,
         customer_city=city,
@@ -20,47 +21,72 @@ def sale(sale_id, batch_id, phone, name="Customer", city="Lagos", state="Lagos")
     )
 
 
-def test_phone_normalization_suggests_consolidation_only_inside_same_batch():
+def test_phone_normalization_suggests_cross_batch_and_stock_preorder_group():
     rows = [
-        sale(1, 42, "0801 234 5678"),
-        sale(2, 42, "+234 801 234 5678"),
+        sale(1, 42, "0801 234 5678", sale_type="preorder"),
+        sale(2, None, "+234 801 234 5678", sale_type="stock"),
     ]
     groups = find_consolidation_groups(rows)
     assert any(group["type"] == "phone" and group["sale_ids"] == [1, 2] for group in groups)
     assert check_consolidation(rows) == "phone"
 
 
-def test_same_customer_across_different_batches_is_not_suggested_or_allowed():
+def test_same_customer_across_different_batches_is_suggested_and_allowed():
     rows = [
         sale(1, 42, "0801 234 5678"),
         sale(2, 43, "+234 801 234 5678"),
     ]
-    assert find_consolidation_groups(rows) == []
-    with pytest.raises(DeliveryValidationError, match="same shipment batch"):
-        check_consolidation(rows)
+    groups = find_consolidation_groups(rows)
+    assert any(group["type"] == "phone" and group["sale_ids"] == [1, 2] for group in groups)
+    assert check_consolidation(rows) == "phone"
 
 
-def test_unbatched_stock_sales_cannot_be_consolidated():
+def test_unbatched_stock_sales_can_be_consolidated():
     rows = [
-        sale(1, None, "0801 234 5678"),
-        sale(2, None, "+234 801 234 5678"),
+        sale(1, None, "0801 234 5678", sale_type="stock"),
+        sale(2, None, "+234 801 234 5678", sale_type="stock"),
     ]
-    assert find_consolidation_groups(rows) == []
-    with pytest.raises(DeliveryValidationError, match="same shipment batch"):
-        check_consolidation(rows)
+    assert any(group["type"] == "phone" for group in find_consolidation_groups(rows))
+    assert check_consolidation(rows) == "phone"
 
 
-def test_same_batch_sales_can_still_match_by_name_or_location():
+def test_city_match_can_combine_preorder_and_stock_across_batches():
+    rows = [
+        sale(1, 77, "0801 111 1111", name="Ada", city="Ikeja", state="Lagos", sale_type="preorder"),
+        sale(2, None, "0802 222 2222", name="Bola", city="Ikeja", state="Lagos", sale_type="stock"),
+    ]
+    assert check_consolidation(rows) == "city"
+    assert any(group["type"] == "city" and group["sale_ids"] == [1, 2] for group in find_consolidation_groups(rows))
+
+
+def test_state_match_is_available_when_city_differs():
     rows = [
         sale(1, 77, "0801 111 1111", name="Ada", city="Ikeja", state="Lagos"),
-        sale(2, 77, "0802 222 2222", name="Ada", city="Ikeja", state="Lagos"),
+        sale(2, 88, "0802 222 2222", name="Bola", city="Surulere", state="Lagos"),
+    ]
+    assert check_consolidation(rows) == "state"
+    assert any(group["type"] == "state" and group["sale_ids"] == [1, 2] for group in find_consolidation_groups(rows))
+
+
+def test_same_name_matches_across_batches():
+    rows = [
+        sale(1, 77, "0801 111 1111", name="Ada", city="Ikeja", state="Lagos"),
+        sale(2, 88, "0802 222 2222", name=" ada ", city="Abuja", state="FCT"),
     ]
     assert check_consolidation(rows) == "name"
 
 
+def test_unrelated_customers_cannot_be_forced_into_one_delivery():
+    rows = [
+        sale(11, 88, "0801 111 1111", name="Ada", city="Ikeja", state="Lagos"),
+        sale(12, None, "0802 222 2222", name="Bola", city="Abuja", state="FCT", sale_type="stock"),
+    ]
+    assert find_consolidation_groups(rows) == []
+    with pytest.raises(DeliveryValidationError, match="don't share a phone number"):
+        check_consolidation(rows)
+
 
 def test_delivery_completion_requires_recipient_and_proof_at_api_boundary():
-    import pytest
     from app.api import _validate_delivery_completion
     from app.models import Delivery
 
@@ -76,13 +102,3 @@ def test_non_delivered_status_does_not_require_delivery_proof():
     from app.models import Delivery
 
     _validate_delivery_completion(Delivery.STATUS_OUT_FOR_DELIVERY, "", "")
-
-
-def test_same_batch_unrelated_customers_cannot_be_forced_into_one_delivery():
-    rows = [
-        sale(11, 88, "0801 111 1111", name="Ada", city="Ikeja", state="Lagos"),
-        sale(12, 88, "0802 222 2222", name="Bola", city="Abuja", state="FCT"),
-    ]
-    assert find_consolidation_groups(rows) == []
-    with pytest.raises(DeliveryValidationError, match="don't share a phone number"):
-        check_consolidation(rows)
