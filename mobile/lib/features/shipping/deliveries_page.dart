@@ -107,6 +107,8 @@ class _DeliveriesPageState
           '${sale['customer_city']}',
         if ('${sale['customer_state'] ?? ''}'.isNotEmpty)
           '${sale['customer_state']}',
+        if ('${sale['customer_address'] ?? ''}'.isNotEmpty)
+          '${sale['customer_address']}',
       ];
       return parts.where((x) => x.isNotEmpty).join(' • ');
     }
