@@ -1139,3 +1139,80 @@ class DeviceBiometricCredential(db.Model):
         "device_biometric_credentials", lazy="dynamic", cascade="all, delete-orphan"
     ))
 
+
+
+# Individual customer parcels carried together by one Delivery run.
+delivery_parcel_sales = db.Table(
+    "delivery_parcel_sales",
+    db.Column("parcel_id", db.Integer, db.ForeignKey("delivery_parcels.id", ondelete="CASCADE"), primary_key=True),
+    db.Column("sale_id", db.Integer, db.ForeignKey("sales.id", ondelete="CASCADE"), unique=True, nullable=False),
+)
+
+
+class DeliveryParcel(db.Model):
+    __tablename__ = "delivery_parcels"
+    STATUS_PENDING = "Pending"
+    STATUS_OUT_FOR_DELIVERY = "Out for Delivery"
+    STATUS_DELIVERED = "Delivered"
+    STATUS_RETURN_IN_PROGRESS = "Return in Progress"
+    STATUS_RETURNED = "Returned"
+
+    id = db.Column(db.Integer, primary_key=True)
+    delivery_id = db.Column(db.Integer, db.ForeignKey("deliveries.id", ondelete="CASCADE"), nullable=False, index=True)
+    customer_name = db.Column(db.String(255))
+    customer_phone = db.Column(db.String(50))
+    customer_sale_phone_snapshot = db.Column(db.String(50))
+    customer_phone_confirmed = db.Column(db.Boolean, nullable=False, default=False, server_default="false")
+    customer_phone_confirmed_at = db.Column(db.DateTime)
+    delivery_address = db.Column(db.Text)
+    status = db.Column(db.String(50), nullable=False, default=STATUS_PENDING, server_default=STATUS_PENDING)
+    package_weight_kg = db.Column(db.Numeric(10, 3))
+    package_dimensions = db.Column(db.String(100))
+    package_length_cm = db.Column(db.Numeric(10, 2))
+    package_width_cm = db.Column(db.Numeric(10, 2))
+    package_height_cm = db.Column(db.Numeric(10, 2))
+    remarks = db.Column(db.Text)
+    opened_photo_data = db.Column(db.LargeBinary)
+    opened_photo_mimetype = db.Column(db.String(50))
+    sealed_photo_data = db.Column(db.LargeBinary)
+    sealed_photo_mimetype = db.Column(db.String(50))
+    collage_photo_data = db.Column(db.LargeBinary)
+    collage_photo_mimetype = db.Column(db.String(50))
+    recipient_name = db.Column(db.String(255))
+    proof_reference = db.Column(db.String(255))
+    failure_reason = db.Column(db.String(500))
+    shipped_at = db.Column(db.DateTime)
+    delivered_at = db.Column(db.DateTime)
+    returned_at = db.Column(db.DateTime)
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+    delivery = db.relationship("Delivery", backref=db.backref("parcels", lazy="selectin", cascade="all, delete-orphan"))
+    sales = db.relationship("Sale", secondary=delivery_parcel_sales, lazy="selectin")
+    notifications = db.relationship("DeliveryNotification", back_populates="parcel", lazy="selectin", cascade="all, delete-orphan")
+    status_events = db.relationship("DeliveryParcelStatusEvent", back_populates="parcel", lazy="selectin", cascade="all, delete-orphan", order_by="DeliveryParcelStatusEvent.created_at")
+
+
+class DeliveryNotification(db.Model):
+    __tablename__ = "delivery_notifications"
+    id = db.Column(db.Integer, primary_key=True)
+    parcel_id = db.Column(db.Integer, db.ForeignKey("delivery_parcels.id", ondelete="CASCADE"), nullable=False, index=True)
+    channel = db.Column(db.String(30), nullable=False, default="whatsapp")
+    recipient_phone = db.Column(db.String(50), nullable=False)
+    message = db.Column(db.Text, nullable=False)
+    status = db.Column(db.String(30), nullable=False, default="prepared")
+    error = db.Column(db.String(500))
+    attempt_number = db.Column(db.Integer, nullable=False, default=1)
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+    created_by_user_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="SET NULL"))
+    parcel = db.relationship("DeliveryParcel", back_populates="notifications")
+
+
+class DeliveryParcelStatusEvent(db.Model):
+    __tablename__ = "delivery_parcel_status_events"
+    id = db.Column(db.Integer, primary_key=True)
+    parcel_id = db.Column(db.Integer, db.ForeignKey("delivery_parcels.id", ondelete="CASCADE"), nullable=False, index=True)
+    from_status = db.Column(db.String(50))
+    to_status = db.Column(db.String(50), nullable=False)
+    note = db.Column(db.String(500))
+    changed_by_user_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="SET NULL"))
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+    parcel = db.relationship("DeliveryParcel", back_populates="status_events")
