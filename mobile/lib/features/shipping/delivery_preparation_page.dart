@@ -64,9 +64,10 @@ class _DeliveryPreparationPageState extends State<DeliveryPreparationPage> {
     tracking = TextEditingController(text: '${d['courier_tracking_number'] ?? ''}');
     remarks = TextEditingController(text: '${d['remarks'] ?? ''}');
     address = TextEditingController(text: '${d['delivery_address'] ?? ''}');
-    if (d['delivery_type'] != null) deliveryType = d['delivery_type'].toString();
-    if (d['route_type'] != null) routeType = d['route_type'].toString();
-    companyId = d['logistics_company_id'] is int ? d['logistics_company_id'] as int : int.tryParse('${d['logistics_company_id'] ?? ''}');
+    final run = widget.delivery;
+    if (run['delivery_type'] != null) deliveryType = run['delivery_type'].toString();
+    if (run['route_type'] != null) routeType = run['route_type'].toString();
+    companyId = run['logistics_company_id'] is int ? run['logistics_company_id'] as int : int.tryParse('${run['logistics_company_id'] ?? ''}');
     phoneConfirmed = d['customer_phone_confirmed'] == true;
     load();
   }
@@ -80,6 +81,7 @@ class _DeliveryPreparationPageState extends State<DeliveryPreparationPage> {
   }
 
   Future<void> load() async {
+    final d = widget.parcel ?? widget.delivery;
     try {
       final results = await Future.wait([widget.api.logisticsCompanies(), widget.api.sales()]);
       companies = results[0].whereType<Map>().map((x) => Map<String, dynamic>.from(x)).where((x) => x['is_active'] == true).toList();
@@ -88,7 +90,7 @@ class _DeliveryPreparationPageState extends State<DeliveryPreparationPage> {
       if (sales.isNotEmpty) {
         final latestPhone = '${sales.first['customer_phone'] ?? ''}'.trim();
         salePhoneAtLoad = latestPhone;
-        final savedSalePhone = '${widget.delivery['customer_sale_phone_snapshot'] ?? ''}'.trim();
+        final savedSalePhone = '${d['customer_sale_phone_snapshot'] ?? ''}'.trim();
         if (latestPhone.isNotEmpty && latestPhone != savedSalePhone) {
           phone.text = latestPhone;
           phoneConfirmed = false;
