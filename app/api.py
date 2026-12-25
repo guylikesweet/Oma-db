@@ -2171,8 +2171,8 @@ def mobile_delivery_status(delivery_id):
             selectinload(Delivery.sales),
             selectinload(Delivery.status_events).joinedload(DeliveryStatusEvent.changed_by),
         ).get_or_404(delivery_id)
-        if len(d.parcels) > 1:
-            raise ValueError("This run contains multiple customer parcels. Update each parcel independently.")
+        if d.parcels:
+            raise ValueError("This is a delivery run. Update each customer parcel independently.")
         status = str(data.get("status") or "").strip()
         if status not in {
             Delivery.STATUS_PENDING, Delivery.STATUS_OUT_FOR_DELIVERY,
@@ -2582,8 +2582,8 @@ def mobile_delivery_preparation(delivery_id):
     delivery = Delivery.query.options(selectinload(Delivery.sales)).get_or_404(delivery_id)
     if delivery.status != Delivery.STATUS_PENDING:
         return jsonify({"error": "Dispatch preparation is locked after the parcel leaves Pending status."}), 409
-    if len(delivery.parcels) > 1:
-        return jsonify({"error": "This run contains multiple customer parcels. Prepare each parcel separately."}), 409
+    if delivery.parcels:
+        return jsonify({"error": "This delivery is a parcel run. Prepare each customer parcel separately."}), 409
     try:
         delivery_type = str(data.get("delivery_type") or "").strip()
         route_type = str(data.get("route_type") or "").strip()
@@ -2702,6 +2702,8 @@ def mobile_delivery_photos(delivery_id):
     delivery = Delivery.query.get_or_404(delivery_id)
     if delivery.status != Delivery.STATUS_PENDING:
         return jsonify({"error": "Parcel photographs are locked after dispatch."}), 409
+    if delivery.parcels:
+        return jsonify({"error": "Upload photographs to the individual customer parcel, not the shared run."}), 409
     kind = str(data.get("kind") or "").strip()
     if kind not in {"opened", "sealed"}:
         return jsonify({"error": "Photo kind must be opened or sealed."}), 400
@@ -2767,6 +2769,8 @@ def mobile_delivery_photo(delivery_id, kind):
 def mobile_delivery_notification(delivery_id):
     from urllib.parse import quote
     delivery = Delivery.query.options(selectinload(Delivery.sales)).get_or_404(delivery_id)
+    if delivery.parcels:
+        return jsonify({"error": "Prepare a separate notification for each customer parcel."}), 409
     if delivery.status != Delivery.STATUS_OUT_FOR_DELIVERY:
         return jsonify({"error": "The customer dispatch notification is available after the parcel has been marked out for delivery."}), 409
     if delivery.sales:
@@ -2955,7 +2959,8 @@ def mobile_delivery_parcel_status(delivery_id, parcel_id):
             elif status == DeliveryParcel.STATUS_RETURNED: sale.order_status = "Returned"
         parcels = list(run.parcels)
         if parcels and all(p.status == DeliveryParcel.STATUS_DELIVERED for p in parcels): run.status, run.delivered_at = Delivery.STATUS_DELIVERED, now
-        elif parcels and all(p.status != DeliveryParcel.STATUS_PENDING for p in parcels): run.status, run.shipped_at = Delivery.STATUS_OUT_FOR_DELIVERY, run.shipped_at or now
+        elif parcels and all(p.status == DeliveryParcel.STATUS_RETURNED for p in parcels): run.status, run.returned_at = Delivery.STATUS_RETURNED, now
+        elif any(p.status != DeliveryParcel.STATUS_PENDING for p in parcels): run.status, run.shipped_at = Delivery.STATUS_OUT_FOR_DELIVERY, run.shipped_at or now
         record_audit("delivery.parcel.status", target_type="delivery_parcel", target_id=parcel.id,
             details={"delivery_id": run.id, "from": old, "to": status, "sale_ids": [s.id for s in parcel.sales]}, user=g.api_user)
         db.session.commit()
