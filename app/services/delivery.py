@@ -212,7 +212,7 @@ def create_delivery(sale_ids, method, consolidation_type=None, delivery_address=
         digits = raw_digits[-10:] if len(raw_digits) >= 10 else ""
         name = " ".join((sale.customer_name or "").split()).lower()
         address = " ".join((sale.customer_address or "").split()).lower()
-        key = ("phone", digits) if digits else ("identity", (name, address)) if (name or address) else ("sale", sale.id)
+        key = ("phone", digits) if digits else ("identity", (name, address)) if (name and address) else ("sale", sale.id)
         parcel_groups.setdefault(key, []).append(sale)
     for group in parcel_groups.values():
         first = group[0]
