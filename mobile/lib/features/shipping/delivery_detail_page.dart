@@ -300,8 +300,10 @@ class _DeliveryDetailPageState
 
   Future<void> shareParcelNotice(Map<String, dynamic> parcel) async {
     final parcelId = parcel['id'] as int;
+    int? notificationId;
     try {
       final notice = await widget.api.deliveryParcelNotification(parcelId);
+      notificationId = notice['notification_id'] as int?;
       final bytes = await widget.api.deliveryParcelPhoto(parcelId, 'collage');
       final phone = (notice['phone'] ?? parcel['customer_phone'] ?? '').toString();
       final message = (notice['message'] ?? 'Your parcel is on its way.').toString();
@@ -315,8 +317,16 @@ class _DeliveryDetailPageState
         await Share.shareXFiles([XFile.fromData(bytes, mimeType: 'image/jpeg', name: 'OmaSales-parcel-$parcelId-collage.jpg')],
           text: message, subject: 'OmaSales delivery update');
       }
+      if (notificationId != null) {
+        await widget.api.recordDeliveryNotificationResult(notificationId!, 'sent');
+      }
       await load();
-    } catch (e) { _snack(e); }
+    } catch (e) {
+      if (notificationId != null) {
+        try { await widget.api.recordDeliveryNotificationResult(notificationId!, 'failed', error: e.toString()); } catch (_) {}
+      }
+      _snack(e);
+    }
   }
 
   Widget _parcelCard(Map<String, dynamic> parcel) {
