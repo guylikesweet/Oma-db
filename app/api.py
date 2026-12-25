@@ -3037,6 +3037,34 @@ def mobile_delivery_notification_result(notification_id):
         "status": notification.status, "error": notification.error})
 
 
+
+@api_bp.route("/v1/delivery-parcels/<int:parcel_id>/contact-confirmation", methods=("POST",))
+@require_api_token
+def mobile_delivery_parcel_contact_confirmation(parcel_id):
+    parcel = DeliveryParcel.query.get_or_404(parcel_id)
+    if parcel.status != DeliveryParcel.STATUS_OUT_FOR_DELIVERY:
+        return jsonify({"error": "Contact reconfirmation is available after this parcel is dispatched."}), 409
+    data = request.get_json(silent=True) or {}
+    phone = str(data.get("customer_contact_phone") or "").strip()
+    if not phone or not bool(data.get("customer_phone_confirmed")):
+        return jsonify({"error": "Enter the number confirmed directly with the customer."}), 400
+    current = {"".join(ch for ch in str(s.customer_phone or "") if ch.isdigit())[-10:] for s in parcel.sales}
+    current.discard("")
+    observed = "".join(ch for ch in str(data.get("sale_phone_at_confirmation") or "") if ch.isdigit())[-10:]
+    if current and (len(current) != 1 or observed not in current):
+        return jsonify({"error": "Refresh the parcel. Its sales have changed or contain inconsistent contact numbers."}), 409
+    previous_phone = parcel.customer_phone
+    parcel.customer_phone = phone[:50]
+    parcel.customer_sale_phone_snapshot = str(data.get("sale_phone_at_confirmation") or "").strip()[:50] or None
+    parcel.customer_phone_confirmed = True
+    parcel.customer_phone_confirmed_at = datetime.utcnow()
+    record_audit("delivery.parcel.contact_reconfirmed", target_type="delivery_parcel", target_id=parcel.id,
+        details={"previous_phone": previous_phone, "new_phone": parcel.customer_phone,
+                 "sale_ids": [sale.id for sale in parcel.sales]}, user=g.api_user)
+    db.session.commit()
+    return jsonify(_delivery_parcel_json(parcel))
+
+
 @api_bp.route("/v1/delivery-parcels/<int:parcel_id>/notification", methods=("GET",))
 @require_api_token
 def mobile_delivery_parcel_notification(parcel_id):
