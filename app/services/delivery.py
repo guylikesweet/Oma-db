@@ -1,13 +1,12 @@
 """
 Delivery logic — Stage 7, eligibility reworked in Stage 8.
 
-A sale becomes eligible for delivery once its OWN shipping payment has
-been settled (Sale.shipping_payment_settled) — not when its whole batch
-reaches some status. At that point it can be moved into a Delivery record
-either on its own, or consolidated with other eligible sales that share
-the same customer name/phone or the same destination state — always as
-an explicit choice, never automatic, since the customer may have changed
-their mind.
+A preorder becomes eligible once its OWN shipping payment is settled;
+stock sales are eligible without inbound shipping settlement. Any eligible
+sales can be combined into an optional last-mile delivery run, including
+mixed preorder/stock sales and sales from different inbound batches.
+Suggestions are based on shared phone, name, city or state; consolidation
+always requires the handler's explicit choice.
 """
 from datetime import datetime
 from collections import defaultdict
