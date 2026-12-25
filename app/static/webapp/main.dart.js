@@ -152420,15 +152420,19 @@ A.b1N.prototype={
 $0(){return this.a.w=!1},
 $S:0}
 A.b1H.prototype={
-$1(a){var s,r="customer_phone",q="customer_city",p="customer_state",o=J.S(a),n=o.h(a,"customer_name")
-n=A.b([A.d(n==null?"":n)],t.s)
-s=o.h(a,r)
-if(A.d(s==null?"":s).length!==0)n.push(A.d(o.h(a,r)))
-s=o.h(a,q)
-if(A.d(s==null?"":s).length!==0)n.push(A.d(o.h(a,q)))
-s=o.h(a,p)
-if(A.d(s==null?"":s).length!==0)n.push(A.d(o.h(a,p)))
-return new A.aI(n,new A.b1I(),t.gD).bK(0," \u2022 ")},
+$1(a){var s,r="sale_type",q="customer_phone",p="customer_city",o="customer_state",n="customer_address",m=J.S(a),l=m.h(a,"customer_name")
+l=A.b([A.d(l==null?"":l)],t.s)
+s=m.h(a,r)
+if(A.d(s==null?"":s).length!==0)l.push(J.e(m.h(a,r),"stock")?"Stock sale":"Preorder")
+s=m.h(a,q)
+if(A.d(s==null?"":s).length!==0)l.push(A.d(m.h(a,q)))
+s=m.h(a,p)
+if(A.d(s==null?"":s).length!==0)l.push(A.d(m.h(a,p)))
+s=m.h(a,o)
+if(A.d(s==null?"":s).length!==0)l.push(A.d(m.h(a,o)))
+s=m.h(a,n)
+if(A.d(s==null?"":s).length!==0)l.push(A.d(m.h(a,n)))
+return new A.aI(l,new A.b1I(),t.gD).bK(0," \u2022 ")},
 $S:125}
 A.b1I.prototype={
 $1(a){return a.length!==0},
