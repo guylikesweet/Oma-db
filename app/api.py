@@ -2856,6 +2856,7 @@ def mobile_delivery_parcel_preparation(delivery_id, parcel_id):
         run.delivery_type, run.route_type = delivery_type, route_type
         run.logistics_company_id = int(data.get("logistics_company_id") or 0) or None
         if delivery_type == "courier":
+            if not parcel.courier_tracking_number: raise ValueError("Enter this parcel’s courier tracking number.")
             company = LogisticsCompany.query.filter_by(id=run.logistics_company_id, is_active=True).first()
             if not company: raise ValueError("Select an active logistics company for courier delivery.")
             run.courier_name, run.courier_phone = company.name, company.contact_phone
@@ -2932,6 +2933,7 @@ def _validate_individual_parcel_dispatch(parcel, run):
     if latest and saved and saved not in latest: raise ValueError("This customer's sale phone changed. Reconfirm before dispatch.")
     if not parcel.expected_delivery_at and not run.route_duration_minutes: raise ValueError("Enter an estimated delivery time before dispatch.")
     if run.delivery_type not in {"interstate_transport", "intra_city_public_transport", "courier"}: raise ValueError("Choose the delivery method for this run before dispatch.")
+    if run.delivery_type == "courier" and not parcel.courier_tracking_number: raise ValueError("Enter this parcel’s courier tracking number before dispatch.")
 
 
 @api_bp.route("/v1/deliveries/<int:delivery_id>/parcels/<int:parcel_id>/status", methods=("POST",))
@@ -3009,7 +3011,10 @@ def mobile_delivery_parcel_notification(parcel_id):
     lines = [f"Sales number: {numbers}.", f"Hello {parcel.customer_name or 'Customer'}, your parcel is on its way.", f"Delivery method: {company.name if company else 'Public transport'}."]
     if company and parcel.courier_tracking_number: lines.append(f"Tracking number: {parcel.courier_tracking_number}.")
     elif not company and run.courier_phone: lines.append(f"Courier phone: {run.courier_phone}.")
-    if company: lines.append("Estimated delivery: 1–5 days from now.")
+    if parcel.expected_delivery_at:
+        local = parcel.expected_delivery_at.replace(tzinfo=ZoneInfo("UTC")).astimezone(ZoneInfo("Africa/Lagos"))
+        lines.append("Estimated delivery: " + local.strftime("%d %b %Y, %I:%M %p") + ".")
+    elif company: lines.append("Estimated delivery: 1–5 days from now.")
     elif parcel.expected_delivery_at:
         local = parcel.expected_delivery_at.replace(tzinfo=ZoneInfo("UTC")).astimezone(ZoneInfo("Africa/Lagos"))
         lines.append("Estimated delivery: " + local.strftime("%d %b %Y, %I:%M %p") + ".")
