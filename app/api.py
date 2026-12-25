@@ -2998,7 +2998,7 @@ def mobile_delivery_parcel_notification(parcel_id):
     if not parcel.customer_phone_confirmed or not parcel.customer_phone or not parcel.collage_photo_data: return jsonify({"error": "Confirm this customer's phone and upload both parcel photographs before notification."}), 400
     company = run.logistics_company
     numbers = ", ".join(dict.fromkeys(str(s.order_id) for s in parcel.sales if s.order_id)) or "N/A"
-    lines = [f"Hello {parcel.customer_name or 'Customer'}, your parcel is on its way.", f"Sales number: {numbers}.", f"Delivery method: {company.name if company else 'Public transport'}."]
+    lines = [f"Sales number: {numbers}.", f"Hello {parcel.customer_name or 'Customer'}, your parcel is on its way.", f"Delivery method: {company.name if company else 'Public transport'}."]
     if company and parcel.courier_tracking_number: lines.append(f"Tracking number: {parcel.courier_tracking_number}.")
     elif not company and run.courier_phone: lines.append(f"Courier phone: {run.courier_phone}.")
     if company: lines.append("Estimated delivery: 1–5 days from now.")
