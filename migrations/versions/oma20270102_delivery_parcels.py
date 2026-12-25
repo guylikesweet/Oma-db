@@ -90,7 +90,7 @@ def upgrade():
             phone = raw_phone[-10:] if len(raw_phone) >= 10 else ""
             name = str(sale["customer_name"] or "").strip().lower()
             address = str(sale["customer_address"] or "").strip().lower()
-            key = ("phone", phone) if phone else ("identity", (name, address)) if (name or address) else ("sale", sale["id"])
+            key = ("phone", phone) if phone else ("identity", (name, address)) if (name and address) else ("sale", sale["id"])
             groups.setdefault(key, []).append(sale)
         if not groups:
             groups[("legacy", d["id"])] = []
