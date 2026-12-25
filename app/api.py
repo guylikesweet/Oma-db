@@ -2835,6 +2835,38 @@ def mobile_delivery_parcel_preparation(delivery_id, parcel_id):
         parcel.remarks = str(data.get("remarks") or "").strip() or None
         parcel.expected_delivery_at = datetime.fromisoformat(str(data["expected_delivery_at"])) if data.get("expected_delivery_at") else None
         parcel.courier_tracking_number = str(data.get("courier_tracking_number") or "").strip()[:160] or None
+        delivery_type = str(data.get("delivery_type") or run.delivery_type or "").strip()
+        route_type = str(data.get("route_type") or run.route_type or "").strip()
+        if delivery_type not in {"interstate_transport", "intra_city_public_transport", "courier"}: raise ValueError("Choose a valid delivery method for the shared run.")
+        if route_type not in {"interstate", "intra_city"}: raise ValueError("Choose the route type for the shared run.")
+        if delivery_type == "interstate_transport" and route_type != "interstate": raise ValueError("Interstate transport requires an interstate route.")
+        if delivery_type == "intra_city_public_transport" and route_type != "intra_city": raise ValueError("Intra-city public transport requires an intra-city route.")
+        run.delivery_type, run.route_type = delivery_type, route_type
+        run.logistics_company_id = int(data.get("logistics_company_id") or 0) or None
+        if delivery_type == "courier":
+            company = LogisticsCompany.query.filter_by(id=run.logistics_company_id, is_active=True).first()
+            if not company: raise ValueError("Select an active logistics company for courier delivery.")
+            run.courier_name, run.courier_phone = company.name, company.contact_phone
+            actual = weight
+            volumetric_quotes = []
+            for rate in company.rates:
+                if rate.route_type not in {route_type, "both"}: continue
+                chargeable = max(actual, (length * width * height) / Decimal(rate.volumetric_divisor))
+                if chargeable < Decimal(rate.min_weight_kg or 0): continue
+                if rate.max_weight_kg is not None and chargeable > Decimal(rate.max_weight_kg): continue
+                volumetric_quotes.append((rate, chargeable))
+            if not volumetric_quotes: raise ValueError("No courier rate covers this parcel's chargeable weight and route.")
+            rate, chargeable = sorted(volumetric_quotes, key=lambda x: Decimal(x[0].min_weight_kg or 0), reverse=True)[0]
+            parcel.courier_chargeable_weight_kg = chargeable.quantize(Decimal("0.001"))
+            parcel.courier_estimated_charge = (Decimal(rate.base_fee or 0) + chargeable * Decimal(rate.price_per_kg or 0)).quantize(Decimal("0.01"))
+        else:
+            run.logistics_company_id = None
+            run.courier_name = None
+            run.courier_phone = str(data.get("courier_phone") or "").strip() or None
+        run.method = company.name if delivery_type == "courier" else ("Interstate transport" if delivery_type == "interstate_transport" else "Intra-city public transport")
+        run.handler_origin = str(data.get("handler_origin") or "").strip() or None
+        run.route_duration_minutes = int(data["route_duration_minutes"]) if data.get("route_duration_minutes") not in (None, "") else run.route_duration_minutes
+        run.route_distance_km = Decimal(str(data["route_distance_km"])) if data.get("route_distance_km") not in (None, "") else run.route_distance_km
         if data.get("courier_estimated_charge") not in (None, ""): parcel.courier_estimated_charge = Decimal(str(data["courier_estimated_charge"]))
         if data.get("courier_chargeable_weight_kg") not in (None, ""): parcel.courier_chargeable_weight_kg = Decimal(str(data["courier_chargeable_weight_kg"]))
         record_audit("delivery.parcel.preparation", target_type="delivery_parcel", target_id=parcel.id,
