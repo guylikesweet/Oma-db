@@ -2835,6 +2835,7 @@ def mobile_delivery_parcel_preparation(delivery_id, parcel_id):
         phone = str(data.get("customer_contact_phone") or "").strip() or next((s.customer_phone for s in parcel.sales if s.customer_phone), "")
         if not phone: raise ValueError("A customer delivery phone number is required.")
         current = {"".join(ch for ch in str(s.customer_phone or "") if ch.isdigit())[-10:] for s in parcel.sales}
+        current.discard("")
         observed = "".join(ch for ch in str(data.get("sale_phone_at_confirmation") or "") if ch.isdigit())[-10:]
         if observed and current and (len(current) != 1 or observed not in current): raise ValueError("The sale phone changed or this parcel contains inconsistent contact numbers. Refresh and reconfirm the latest customer number.")
         confirmed = bool(data.get("customer_phone_confirmed"))
@@ -2963,6 +2964,7 @@ def _validate_individual_parcel_dispatch(parcel, run):
     if not parcel.opened_photo_data or not parcel.sealed_photo_data or not parcel.collage_photo_data: raise ValueError("Upload opened and sealed photographs for this customer's parcel before dispatch.")
     if not parcel.customer_phone_confirmed or not parcel.customer_phone: raise ValueError("Confirm this customer's delivery phone before dispatch.")
     latest = {"".join(ch for ch in str(s.customer_phone or "") if ch.isdigit())[-10:] for s in parcel.sales}
+    latest.discard("")
     saved = "".join(ch for ch in str(parcel.customer_sale_phone_snapshot or "") if ch.isdigit())[-10:]
     if latest and (len(latest) != 1 or saved not in latest): raise ValueError("This customer's sale phone changed or sales have inconsistent contact numbers. Reconfirm before dispatch.")
     if not parcel.expected_delivery_at and not run.route_duration_minutes: raise ValueError("Enter an estimated delivery time before dispatch.")
