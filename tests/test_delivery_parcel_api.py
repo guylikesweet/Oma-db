@@ -39,7 +39,7 @@ def create_run_and_two_parcels(app):
     with app.app_context():
         run = Delivery(method="Interstate transport", status=Delivery.STATUS_PENDING,
                        delivery_type="interstate_transport", route_type="interstate",
-                       route_duration_minutes=50)
+                       route_duration_minutes=50, courier_phone="08030000000")
         ready = DeliveryParcel(
             customer_name="Ada", customer_phone="08012345678",
             customer_sale_phone_snapshot="08012345678", customer_phone_confirmed=True,
@@ -102,6 +102,7 @@ def test_each_parcel_gets_its_own_notification_record(parcel_app):
     notice = response.get_json()
     assert notice["phone"] == "08012345678"
     assert notice["message"].splitlines()[0].startswith("Sales number:")
+    assert "Courier phone: 08030000000." in notice["message"]
     assert notice["message"].splitlines()[-1] == "Please keep your phone available for the courier."
     with parcel_app.app_context():
         rows = DeliveryNotification.query.filter_by(parcel_id=parcel_id).all()
