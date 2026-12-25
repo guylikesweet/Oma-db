@@ -2050,11 +2050,11 @@ def _group_sales_into_delivery_parcels(sales):
     """Keep each recipient's orders together while a run can carry many recipients."""
     groups = {}
     for sale in sales:
-        digits = "".join(ch for ch in str(sale.customer_phone or "") if ch.isdigit())[-10:]
-        key = ("phone", digits) if digits else ("identity", (
-            str(sale.customer_name or "").strip().lower(),
-            str(sale.customer_address or "").strip().lower(),
-        ))
+        raw_digits = "".join(ch for ch in str(sale.customer_phone or "") if ch.isdigit())
+        digits = raw_digits[-10:] if len(raw_digits) >= 10 else ""
+        name = str(sale.customer_name or "").strip().lower()
+        address = str(sale.customer_address or "").strip().lower()
+        key = ("phone", digits) if digits else ("identity", (name, address)) if (name or address) else ("sale", sale.id)
         groups.setdefault(key, []).append(sale)
     return list(groups.values())
 
