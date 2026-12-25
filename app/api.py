@@ -2046,6 +2046,19 @@ def mobile_delivery_suggestions():
     return jsonify(find_consolidation_groups())
 
 
+def _group_sales_into_delivery_parcels(sales):
+    """Keep each recipient's orders together while a run can carry many recipients."""
+    groups = {}
+    for sale in sales:
+        digits = "".join(ch for ch in str(sale.customer_phone or "") if ch.isdigit())[-10:]
+        key = ("phone", digits) if digits else ("identity", (
+            str(sale.customer_name or "").strip().lower(),
+            str(sale.customer_address or "").strip().lower(),
+        ))
+        groups.setdefault(key, []).append(sale)
+    return list(groups.values())
+
+
 @api_bp.route("/v1/deliveries", methods=("POST",))
 @require_api_token
 def mobile_create_delivery():
@@ -2080,12 +2093,7 @@ def mobile_create_delivery():
             to_status=Delivery.STATUS_PENDING, note="Delivery created",
             changed_by_user_id=g.api_user.id,
         ))
-        groups = {}
-        for sale in sales:
-            digits = "".join(ch for ch in str(sale.customer_phone or "") if ch.isdigit())[-10:]
-            key = ("phone", digits) if digits else ("identity", (str(sale.customer_name or "").strip().lower(), str(sale.customer_address or "").strip().lower()))
-            groups.setdefault(key, []).append(sale)
-        for group in groups.values():
+        for group in _group_sales_into_delivery_parcels(sales):
             first = group[0]
             parcel = DeliveryParcel(delivery_id=d.id, customer_name=first.customer_name, customer_phone=first.customer_phone,
                 customer_sale_phone_snapshot=first.customer_phone, delivery_address=first.customer_address or d.delivery_address,
