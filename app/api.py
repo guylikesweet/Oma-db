@@ -2054,7 +2054,7 @@ def _group_sales_into_delivery_parcels(sales):
         digits = raw_digits[-10:] if len(raw_digits) >= 10 else ""
         name = str(sale.customer_name or "").strip().lower()
         address = str(sale.customer_address or "").strip().lower()
-        key = ("phone", digits) if digits else ("identity", (name, address)) if (name or address) else ("sale", sale.id)
+        key = ("phone", digits) if digits else ("identity", (name, address)) if (name and address) else ("sale", sale.id)
         groups.setdefault(key, []).append(sale)
     return list(groups.values())
 
