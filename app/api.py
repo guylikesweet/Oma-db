@@ -2969,6 +2969,22 @@ def mobile_delivery_parcel_status(delivery_id, parcel_id):
         db.session.rollback(); return jsonify({"error": str(exc)}), 400
 
 
+
+@api_bp.route("/v1/delivery-notifications/<int:notification_id>/result", methods=("POST",))
+@require_api_token
+def mobile_delivery_notification_result(notification_id):
+    notification = DeliveryNotification.query.get_or_404(notification_id)
+    data = request.get_json(silent=True) or {}
+    status = str(data.get("status") or "").strip().lower()
+    if status not in {"opened", "sent", "failed"}:
+        return jsonify({"error": "Notification result must be opened, sent or failed."}), 400
+    notification.status = status
+    notification.error = str(data.get("error") or "").strip()[:500] or None
+    db.session.commit()
+    return jsonify({"id": notification.id, "parcel_id": notification.parcel_id,
+        "status": notification.status, "error": notification.error})
+
+
 @api_bp.route("/v1/delivery-parcels/<int:parcel_id>/notification", methods=("GET",))
 @require_api_token
 def mobile_delivery_parcel_notification(parcel_id):
