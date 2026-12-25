@@ -1168,7 +1168,39 @@ class ApiClient {
   Future<Uint8List> deliveryParcelLabelPdf(int parcelId) async {
     final savedToken = await token();
     final base = Uri.parse(AppConfig.apiBaseUrl);
-    final basePath = base.path.replaceFirst(RegExp(r'/  // ============================================================
+    final basePath = base.path.endsWith('/')
+        ? base.path.substring(0, base.path.length - 1)
+        : base.path;
+    final uri = base.replace(
+      path: '$basePath/v1/delivery-parcels/$parcelId/label.pdf',
+    );
+    final headers = <String, String>{'Accept': 'application/pdf'};
+    if (savedToken != null && savedToken.isNotEmpty) {
+      headers['Authorization'] = 'Bearer $savedToken';
+    }
+    late http.Response response;
+    try {
+      response = await _client.get(uri, headers: headers)
+          .timeout(const Duration(seconds: 30));
+    } on TimeoutException catch (e) {
+      throw ApiException(0, 'Network request timed out.', cause: e);
+    } on SocketException catch (e) {
+      throw ApiException(0, 'Network connection failed.', cause: e);
+    } on http.ClientException catch (e) {
+      throw ApiException(0, 'Network connection failed.', cause: e);
+    }
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      var message = 'Could not generate customer parcel label.';
+      try {
+        final decoded = jsonDecode(response.body);
+        if (decoded is Map && decoded['error'] != null) {
+          message = decoded['error'].toString();
+        }
+      } catch (_) {}
+      throw ApiException(response.statusCode, message);
+    }
+    return response.bodyBytes;
+  }
 
   Future<List<dynamic>> shipping({
     String? trackingNumber,
