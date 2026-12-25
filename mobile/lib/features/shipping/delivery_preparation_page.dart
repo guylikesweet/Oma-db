@@ -8,9 +8,10 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../data/api_client.dart';
 
 class DeliveryPreparationPage extends StatefulWidget {
-  const DeliveryPreparationPage({super.key, required this.api, required this.delivery});
+  const DeliveryPreparationPage({super.key, required this.api, required this.delivery, this.parcel});
   final ApiClient api;
   final Map<String, dynamic> delivery;
+  final Map<String, dynamic>? parcel;
 
   @override
   State<DeliveryPreparationPage> createState() => _DeliveryPreparationPageState();
@@ -18,6 +19,7 @@ class DeliveryPreparationPage extends StatefulWidget {
 
 class _DeliveryPreparationPageState extends State<DeliveryPreparationPage> {
   late final int id;
+  late final int? parcelId;
   late final TextEditingController phone;
   late final TextEditingController origin;
   late final TextEditingController weight;
@@ -49,7 +51,8 @@ class _DeliveryPreparationPageState extends State<DeliveryPreparationPage> {
   void initState() {
     super.initState();
     id = widget.delivery['id'] as int;
-    final d = widget.delivery;
+    parcelId = widget.parcel?['id'] as int?;
+    final d = widget.parcel ?? widget.delivery;
     phone = TextEditingController(text: '${d['customer_contact_phone'] ?? ''}');
     origin = TextEditingController(text: '${d['handler_origin'] ?? ''}');
     weight = TextEditingController(text: '${d['package_weight_kg'] ?? ''}');
@@ -80,7 +83,7 @@ class _DeliveryPreparationPageState extends State<DeliveryPreparationPage> {
     try {
       final results = await Future.wait([widget.api.logisticsCompanies(), widget.api.sales()]);
       companies = results[0].whereType<Map>().map((x) => Map<String, dynamic>.from(x)).where((x) => x['is_active'] == true).toList();
-      final ids = ((widget.delivery['sale_ids'] as List?) ?? const []).toSet();
+      final ids = ((widget.parcel?['sale_ids'] ?? widget.delivery['sale_ids']) as List? ?? const []).toSet();
       final sales = results[1].whereType<Map>().map((x) => Map<String, dynamic>.from(x)).where((x) => ids.contains(x['id'])).toList();
       if (sales.isNotEmpty) {
         final latestPhone = '${sales.first['customer_phone'] ?? ''}'.trim();
@@ -94,14 +97,14 @@ class _DeliveryPreparationPageState extends State<DeliveryPreparationPage> {
         }
         if (address.text.trim().isEmpty) address.text = '${sales.first['customer_address'] ?? ''}';
       }
-      if (widget.delivery['has_opened_photo'] == true) {
-        try { openedBytes = await widget.api.deliveryPhoto(id, 'opened'); } catch (_) {}
+      if (d['has_opened_photo'] == true) {
+        try { openedBytes = parcelId == null ? await widget.api.deliveryPhoto(id, 'opened') : await widget.api.deliveryParcelPhoto(parcelId!, 'opened'); } catch (_) {}
       }
-      if (widget.delivery['has_sealed_photo'] == true) {
-        try { sealedBytes = await widget.api.deliveryPhoto(id, 'sealed'); } catch (_) {}
+      if (d['has_sealed_photo'] == true) {
+        try { sealedBytes = parcelId == null ? await widget.api.deliveryPhoto(id, 'sealed') : await widget.api.deliveryParcelPhoto(parcelId!, 'sealed'); } catch (_) {}
       }
-      if (widget.delivery['has_collage_photo'] == true) {
-        try { collageBytes = await widget.api.deliveryPhoto(id, 'collage'); } catch (_) {}
+      if (d['has_collage_photo'] == true) {
+        try { collageBytes = parcelId == null ? await widget.api.deliveryPhoto(id, 'collage') : await widget.api.deliveryParcelPhoto(parcelId!, 'collage'); } catch (_) {}
       }
     } catch (e) {
       error = e.toString();
@@ -151,7 +154,11 @@ class _DeliveryPreparationPageState extends State<DeliveryPreparationPage> {
       }
       final bytes = Uint8List.fromList(compressed);
       setState(() => saving = true);
-      await widget.api.uploadDeliveryPhoto(id, kind: kind, bytes: bytes, mimetype: 'image/jpeg');
+      if (parcelId == null) {
+        await widget.api.uploadDeliveryPhoto(id, kind: kind, bytes: bytes, mimetype: 'image/jpeg');
+      } else {
+        await widget.api.uploadDeliveryParcelPhoto(parcelId!, kind: kind, bytes: bytes, mimetype: 'image/jpeg');
+      }
       if (kind == 'opened') openedBytes = bytes; else sealedBytes = bytes;
       if (openedBytes != null && sealedBytes != null) {
         collageBytes = await widget.api.deliveryPhoto(id, 'collage');
@@ -227,14 +234,8 @@ class _DeliveryPreparationPageState extends State<DeliveryPreparationPage> {
 
     setState(() => saving = true);
     try {
-      await widget.api.saveLabelData(id, {
-        'package_weight_kg': parsedWeight,
-        'package_dimensions': '${l.toStringAsFixed(1)} × ${wi.toStringAsFixed(1)} × ${h.toStringAsFixed(1)} cm',
-        'package_length_cm': l, 'package_width_cm': wi, 'package_height_cm': h,
-        'remarks': remarks.text.trim(),
-      });
       final eta = DateTime.now().toUtc().add(Duration(minutes: minutes)).toIso8601String().split('.').first;
-      await widget.api.saveDeliveryPreparation(id, {
+      final prepPayload = {
         'delivery_type': deliveryType!, 'route_type': routeType!,
         'logistics_company_id': deliveryType == 'courier' ? companyId : null,
         'courier_tracking_number': deliveryType == 'courier' ? tracking.text.trim() : null,
@@ -245,7 +246,20 @@ class _DeliveryPreparationPageState extends State<DeliveryPreparationPage> {
         'delivery_address': address.text.trim(),
         'route_distance_km': km, 'route_duration_minutes': minutes,
         'expected_delivery_at': eta,
-      });
+        'package_weight_kg': parsedWeight,
+        'package_dimensions': '${l.toStringAsFixed(1)} × ${wi.toStringAsFixed(1)} × ${h.toStringAsFixed(1)} cm',
+        'package_length_cm': l, 'package_width_cm': wi, 'package_height_cm': h,
+        'remarks': remarks.text.trim(),
+      };
+      if (parcelId == null) {
+        await widget.api.saveLabelData(id, {
+          'package_weight_kg': parsedWeight, 'package_dimensions': prepPayload['package_dimensions'],
+          'package_length_cm': l, 'package_width_cm': wi, 'package_height_cm': h, 'remarks': remarks.text.trim(),
+        });
+        await widget.api.saveDeliveryPreparation(id, prepPayload);
+      } else {
+        await widget.api.saveDeliveryParcelPreparation(id, parcelId!, prepPayload);
+      }
       if (mounted) {
         setState(() => saving = false);
         snack('Parcel preparation details saved.');
