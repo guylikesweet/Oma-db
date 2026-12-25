@@ -45,6 +45,15 @@ def test_different_customer_numbers_form_separate_parcels_in_one_run():
     assert {group[0].customer_name for group in groups} == {"Ada", "Bola"}
 
 
+def test_sales_without_any_customer_identity_never_get_merged():
+    rows = [
+        sale(1, 12, "", "", ""),
+        sale(2, None, None, "", ""),
+    ]
+    groups = _group_sales_into_delivery_parcels(rows)
+    assert len(groups) == 2
+
+
 def test_missing_phone_falls_back_to_normalized_name_and_address():
     rows = [
         sale(1, 12, "", " Ada ", "12 IKEJA ROAD "),
