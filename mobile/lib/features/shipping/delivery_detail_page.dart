@@ -329,6 +329,22 @@ class _DeliveryDetailPageState
     }
   }
 
+
+  Future<void> printParcelLabel(Map<String, dynamic> parcel) async {
+    try {
+      final bytes = await widget.api.deliveryParcelLabelPdf(parcel['id'] as int);
+      await Printing.layoutPdf(name: 'parcel-label-${parcel['id']}.pdf', onLayout: (_) async => bytes);
+    } catch (e) { _snack(e); }
+  }
+
+  Future<void> shareParcelLabel(Map<String, dynamic> parcel) async {
+    try {
+      final bytes = await widget.api.deliveryParcelLabelPdf(parcel['id'] as int);
+      await Share.shareXFiles([XFile.fromData(bytes, mimeType: 'application/pdf', name: 'parcel-label-${parcel['id']}.pdf')],
+        text: 'Customer parcel delivery label');
+    } catch (e) { _snack(e); }
+  }
+
   Widget _parcelCard(Map<String, dynamic> parcel) {
     final parcelStatus = '${parcel['status'] ?? 'Pending'}';
     final saleNumbers = ((parcel['sales_numbers'] as List?) ?? const []).join(', ');
@@ -354,6 +370,10 @@ class _DeliveryDetailPageState
           Wrap(spacing: 8, runSpacing: 6, children: [
             OutlinedButton.icon(onPressed: canPrepare ? () => openParcelPreparation(parcel) : null,
               icon: const Icon(Icons.inventory_2_outlined), label: const Text('Prepare parcel')),
+            OutlinedButton.icon(onPressed: parcel['package_weight_kg'] != null ? () => printParcelLabel(parcel) : null,
+              icon: const Icon(Icons.print_outlined), label: const Text('Print label')),
+            OutlinedButton.icon(onPressed: parcel['package_weight_kg'] != null ? () => shareParcelLabel(parcel) : null,
+              icon: const Icon(Icons.share_outlined), label: const Text('Share label')),
             if (parcelStatus == 'Pending')
               FilledButton.tonal(onPressed: () => updateParcelStatus(parcel, 'Out for Delivery'), child: const Text('Dispatch')),
             if (parcelStatus == 'Out for Delivery')
