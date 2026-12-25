@@ -976,6 +976,10 @@ class ApiClient {
     if (error != null) 'error': error,
   });
 
+  Future<Map<String, dynamic>> reconfirmDeliveryParcelPhone(
+    int parcelId, Map<String, dynamic> payload,
+  ) => _map('POST', '/v1/delivery-parcels/$parcelId/contact-confirmation', body: payload);
+
   Future<Map<String, dynamic>> uploadDeliveryParcelPhoto(
     int parcelId, {required String kind, required Uint8List bytes, required String mimetype}
   ) => _map('POST', '/v1/delivery-parcels/$parcelId/photos', body: {
