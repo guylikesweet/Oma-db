@@ -3037,7 +3037,7 @@ def mobile_delivery_parcel_notification(parcel_id):
     if parcel.status != DeliveryParcel.STATUS_OUT_FOR_DELIVERY: return jsonify({"error": "Notify this customer after their parcel is Out for Delivery."}), 409
     latest = {"".join(ch for ch in str(s.customer_phone or "") if ch.isdigit())[-10:] for s in parcel.sales}
     saved = "".join(ch for ch in str(parcel.customer_sale_phone_snapshot or "") if ch.isdigit())[-10:]
-    if latest and saved and saved not in latest: return jsonify({"error": "The sale phone changed. Reconfirm this customer's number before notification."}), 409
+    if latest and (len(latest) != 1 or saved not in latest): return jsonify({"error": "The sale phone changed or order contacts differ. Reconfirm before notification."}), 409
     if not parcel.customer_phone_confirmed or not parcel.customer_phone or not parcel.collage_photo_data: return jsonify({"error": "Confirm this customer's phone and upload both parcel photographs before notification."}), 400
     company = run.logistics_company
     numbers = ", ".join(dict.fromkeys(str(s.order_id) for s in parcel.sales if s.order_id)) or "N/A"
@@ -3048,9 +3048,6 @@ def mobile_delivery_parcel_notification(parcel_id):
         local = parcel.expected_delivery_at.replace(tzinfo=ZoneInfo("UTC")).astimezone(ZoneInfo("Africa/Lagos"))
         lines.append("Estimated delivery: " + local.strftime("%d %b %Y, %I:%M %p") + ".")
     elif company: lines.append("Estimated delivery: 1–5 days from now.")
-    elif parcel.expected_delivery_at:
-        local = parcel.expected_delivery_at.replace(tzinfo=ZoneInfo("UTC")).astimezone(ZoneInfo("Africa/Lagos"))
-        lines.append("Estimated delivery: " + local.strftime("%d %b %Y, %I:%M %p") + ".")
     elif run.route_duration_minutes: lines.append(f"Estimated delivery: about {run.route_duration_minutes} minutes; please allow for traffic and handover delays.")
     else: lines.append("Estimated delivery: Please contact the courier for an update.")
     lines.append("Please keep your phone available for the courier.")
