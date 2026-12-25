@@ -2969,7 +2969,7 @@ def mobile_delivery_parcel_status(delivery_id, parcel_id):
     status = str(data.get("status") or "").strip()
     allowed = {DeliveryParcel.STATUS_PENDING, DeliveryParcel.STATUS_OUT_FOR_DELIVERY, DeliveryParcel.STATUS_DELIVERED, DeliveryParcel.STATUS_RETURN_IN_PROGRESS, DeliveryParcel.STATUS_RETURNED}
     if status not in allowed: return jsonify({"error": "Invalid parcel status."}), 400
-    old, now = parcel.status, datetime.utcnow()
+    old, old_run_status, now = parcel.status, run.status, datetime.utcnow()
     try:
         if status == DeliveryParcel.STATUS_OUT_FOR_DELIVERY:
             if old != DeliveryParcel.STATUS_PENDING: raise ValueError("Only a pending parcel can be dispatched.")
@@ -2996,6 +2996,9 @@ def mobile_delivery_parcel_status(delivery_id, parcel_id):
         if parcels and all(p.status == DeliveryParcel.STATUS_DELIVERED for p in parcels): run.status, run.delivered_at = Delivery.STATUS_DELIVERED, now
         elif parcels and all(p.status == DeliveryParcel.STATUS_RETURNED for p in parcels): run.status, run.returned_at = Delivery.STATUS_RETURNED, now
         elif parcels and all(p.status != DeliveryParcel.STATUS_PENDING for p in parcels): run.status, run.shipped_at = Delivery.STATUS_OUT_FOR_DELIVERY, run.shipped_at or now
+        if run.status != old_run_status:
+            db.session.add(DeliveryStatusEvent(delivery_id=run.id, from_status=old_run_status, to_status=run.status,
+                note="Run progress updated from individual parcel statuses.", changed_by_user_id=g.api_user.id, created_at=now))
         record_audit("delivery.parcel.status", target_type="delivery_parcel", target_id=parcel.id,
             details={"delivery_id": run.id, "from": old, "to": status, "sale_ids": [s.id for s in parcel.sales]}, user=g.api_user)
         db.session.commit()
