@@ -457,6 +457,7 @@ class _DeliveryDetailPageState
   @override
   Widget build(BuildContext context) {
     final status = '${delivery['status'] ?? ''}';
+    final hasParcels = ((delivery['parcels'] as List?) ?? const []).isNotEmpty;
 
     return Scaffold(
       appBar: AppBar(title: Text('Delivery #$id')),
@@ -610,7 +611,7 @@ class _DeliveryDetailPageState
                     runSpacing: 8,
                     children: [
                       OutlinedButton.icon(
-                        onPressed: status == 'Pending' && !updatingStatus
+                        onPressed: !hasParcels && status == 'Pending' && !updatingStatus
                             ? () => setStatus('Out for Delivery')
                             : null,
                         icon: updatingStatus && status == 'Pending'
@@ -619,19 +620,19 @@ class _DeliveryDetailPageState
                         label: Text(updatingStatus && status == 'Pending' ? 'Updating dispatch…' : 'Mark out for delivery'),
                       ),
                       FilledButton(
-                        onPressed: status == 'Out for Delivery' && !updatingStatus
+                        onPressed: !hasParcels && status == 'Out for Delivery' && !updatingStatus
                             ? () => setStatus('Delivered')
                             : null,
                         child: const Text('Mark delivered'),
                       ),
                       OutlinedButton(
-                        onPressed: status == 'Delivered' && delivery['return_eligible'] == true && !updatingStatus
+                        onPressed: !hasParcels && status == 'Delivered' && delivery['return_eligible'] == true && !updatingStatus
                             ? () => setStatus('Return in Progress')
                             : null,
                         child: Text(status == 'Delivered' && delivery['return_eligible'] != true ? 'Return window expired' : 'Start return'),
                       ),
                       OutlinedButton(
-                        onPressed: status == 'Return in Progress' && !updatingStatus
+                        onPressed: !hasParcels && status == 'Return in Progress' && !updatingStatus
                             ? () => setStatus('Returned')
                             : null,
                         child: const Text('Confirm parcel returned'),
@@ -644,12 +645,12 @@ class _DeliveryDetailPageState
                     runSpacing: 8,
                     children: [
                       FilledButton.icon(
-                        onPressed: status == 'Pending' ? openPreparation : null,
+                        onPressed: !hasParcels && status == 'Pending' ? openPreparation : null,
                         icon: const Icon(Icons.inventory_2_outlined),
                         label: Text(status == 'Pending' ? 'Parcel preparation' : 'Preparation locked'),
                       ),
                       FilledButton.icon(
-                        onPressed: status == 'Out for Delivery' && !sharingDispatchNotice
+                        onPressed: !hasParcels && status == 'Out for Delivery' && !sharingDispatchNotice
                             ? shareDispatchNotice
                             : null,
                         icon: sharingDispatchNotice
@@ -664,7 +665,7 @@ class _DeliveryDetailPageState
                         ),
                       ),
                       FilledButton.tonalIcon(
-                        onPressed: status == 'Pending' ? enterPackageDetails : null,
+                        onPressed: !hasParcels && status == 'Pending' ? enterPackageDetails : null,
                         icon: const Icon(Icons.scale),
                         label: Text(
                           _hasPackageDetails
