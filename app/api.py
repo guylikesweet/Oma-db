@@ -639,6 +639,8 @@ def _delivery_parcel_json(parcel):
         "return_window_ends_at": (parcel.delivered_at + timedelta(days=7)).isoformat() if parcel.delivered_at else None,
         "return_eligible": bool(parcel.status == DeliveryParcel.STATUS_DELIVERED and parcel.delivered_at and datetime.utcnow() <= parcel.delivered_at + timedelta(days=7)),
         "sale_ids": [s.id for s in parcel.sales], "sales_numbers": [s.order_id for s in parcel.sales if s.order_id],
+        "sale_types": list(dict.fromkeys(str(s.sale_type or "preorder") for s in parcel.sales)),
+        "sale_phones": [s.customer_phone for s in parcel.sales if s.customer_phone],
         "notifications": [{"id": n.id, "channel": n.channel, "recipient_phone": n.recipient_phone, "status": n.status, "error": n.error, "attempt_number": n.attempt_number, "created_at": n.created_at.isoformat() if n.created_at else None} for n in parcel.notifications],
         "status_history": [{"id": e.id, "from_status": e.from_status, "to_status": e.to_status, "note": e.note, "changed_at": e.created_at.isoformat() if e.created_at else None} for e in parcel.status_events]}
 
