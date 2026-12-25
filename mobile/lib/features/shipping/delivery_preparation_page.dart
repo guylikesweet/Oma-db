@@ -29,6 +29,7 @@ class _DeliveryPreparationPageState extends State<DeliveryPreparationPage> {
   late final TextEditingController distance;
   late final TextEditingController duration;
   late final TextEditingController tracking;
+  late final TextEditingController courierPhone;
   late final TextEditingController remarks;
   late final TextEditingController address;
   final ImagePicker picker = ImagePicker();
@@ -62,6 +63,7 @@ class _DeliveryPreparationPageState extends State<DeliveryPreparationPage> {
     distance = TextEditingController(text: '${widget.delivery['route_distance_km'] ?? d['route_distance_km'] ?? ''}');
     duration = TextEditingController(text: '${widget.delivery['route_duration_minutes'] ?? d['route_duration_minutes'] ?? ''}');
     tracking = TextEditingController(text: '${d['courier_tracking_number'] ?? ''}');
+    courierPhone = TextEditingController(text: '${widget.delivery['courier_phone'] ?? ''}');
     remarks = TextEditingController(text: '${d['remarks'] ?? ''}');
     address = TextEditingController(text: '${d['delivery_address'] ?? ''}');
     final run = widget.delivery;
@@ -74,7 +76,7 @@ class _DeliveryPreparationPageState extends State<DeliveryPreparationPage> {
 
   @override
   void dispose() {
-    for (final controller in [phone, origin, weight, length, width, height, distance, duration, tracking, remarks, address]) {
+    for (final controller in [phone, origin, weight, length, width, height, distance, duration, tracking, courierPhone, remarks, address]) {
       controller.dispose();
     }
     super.dispose();
@@ -241,6 +243,7 @@ class _DeliveryPreparationPageState extends State<DeliveryPreparationPage> {
         'delivery_type': deliveryType!, 'route_type': routeType!,
         'logistics_company_id': deliveryType == 'courier' ? companyId : null,
         'courier_tracking_number': deliveryType == 'courier' ? tracking.text.trim() : null,
+        'courier_phone': deliveryType == 'courier' ? null : courierPhone.text.trim(),
         'customer_contact_phone': phone.text.trim(),
         'customer_phone_confirmed': phoneConfirmed,
         'sale_phone_at_confirmation': salePhoneAtLoad,
@@ -364,7 +367,12 @@ class _DeliveryPreparationPageState extends State<DeliveryPreparationPage> {
             ),
             const SizedBox(height: 10),
             TextField(controller: tracking, decoration: const InputDecoration(labelText: 'Courier tracking number', border: OutlineInputBorder())),
+          ],          if (deliveryType != 'courier') ...[
+            const SizedBox(height: 10),
+            TextField(controller: courierPhone, keyboardType: TextInputType.phone,
+              decoration: const InputDecoration(labelText: 'Public transport courier phone (optional)', border: OutlineInputBorder())),
           ],
+
           const SizedBox(height: 10),
           TextField(controller: origin, decoration: const InputDecoration(labelText: 'Handler dispatch location', border: OutlineInputBorder())),
           const SizedBox(height: 10),
