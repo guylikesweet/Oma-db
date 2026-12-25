@@ -1,5 +1,3 @@
-import 'dart:typed_data';
-
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -318,12 +316,12 @@ class _DeliveryDetailPageState
           text: message, subject: 'OmaSales delivery update');
       }
       if (notificationId != null) {
-        await widget.api.recordDeliveryNotificationResult(notificationId!, 'opened');
+        await widget.api.recordDeliveryNotificationResult(notificationId, 'opened');
       }
       await load();
     } catch (e) {
       if (notificationId != null) {
-        try { await widget.api.recordDeliveryNotificationResult(notificationId!, 'failed', error: e.toString()); } catch (_) {}
+        try { await widget.api.recordDeliveryNotificationResult(notificationId, 'failed', error: e.toString()); } catch (_) {}
       }
       _snack(e);
     }
