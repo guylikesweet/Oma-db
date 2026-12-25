@@ -86,8 +86,11 @@ def upgrade():
         sales = bind.execute(sa.text("SELECT id, customer_name, customer_phone, customer_address FROM sales WHERE delivery_id=:id ORDER BY id"), {"id": d["id"]}).mappings().all()
         groups = {}
         for sale in sales:
-            phone = "".join(ch for ch in str(sale["customer_phone"] or "") if ch.isdigit())[-10:]
-            key = ("phone", phone) if phone else ("identity", (str(sale["customer_name"] or "").strip().lower(), str(sale["customer_address"] or "").strip().lower()))
+            raw_phone = "".join(ch for ch in str(sale["customer_phone"] or "") if ch.isdigit())
+            phone = raw_phone[-10:] if len(raw_phone) >= 10 else ""
+            name = str(sale["customer_name"] or "").strip().lower()
+            address = str(sale["customer_address"] or "").strip().lower()
+            key = ("phone", phone) if phone else ("identity", (name, address)) if (name or address) else ("sale", sale["id"])
             groups.setdefault(key, []).append(sale)
         if not groups:
             groups[("legacy", d["id"])] = []
