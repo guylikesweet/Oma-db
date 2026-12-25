@@ -2832,7 +2832,7 @@ def mobile_delivery_parcel_preparation(delivery_id, parcel_id):
         if not phone: raise ValueError("A customer delivery phone number is required.")
         current = {"".join(ch for ch in str(s.customer_phone or "") if ch.isdigit())[-10:] for s in parcel.sales}
         observed = "".join(ch for ch in str(data.get("sale_phone_at_confirmation") or "") if ch.isdigit())[-10:]
-        if observed and current and observed not in current: raise ValueError("The sale phone changed. Refresh and reconfirm the latest customer number.")
+        if observed and current and (len(current) != 1 or observed not in current): raise ValueError("The sale phone changed or this parcel contains inconsistent contact numbers. Refresh and reconfirm the latest customer number.")
         confirmed = bool(data.get("customer_phone_confirmed"))
         if confirmed and (not parcel.customer_phone_confirmed or parcel.customer_phone != phone): parcel.customer_phone_confirmed_at = datetime.utcnow()
         if not confirmed: parcel.customer_phone_confirmed_at = None
@@ -2872,6 +2872,8 @@ def mobile_delivery_parcel_preparation(delivery_id, parcel_id):
             rate, chargeable = sorted(volumetric_quotes, key=lambda x: Decimal(x[0].min_weight_kg or 0), reverse=True)[0]
             parcel.courier_chargeable_weight_kg = chargeable.quantize(Decimal("0.001"))
             parcel.courier_estimated_charge = (Decimal(rate.base_fee or 0) + chargeable * Decimal(rate.price_per_kg or 0)).quantize(Decimal("0.01"))
+            run.courier_estimated_charge = sum((Decimal(p.courier_estimated_charge or 0) for p in run.parcels if p.id != parcel.id), Decimal("0")) + parcel.courier_estimated_charge
+            run.courier_chargeable_weight_kg = sum((Decimal(p.courier_chargeable_weight_kg or 0) for p in run.parcels if p.id != parcel.id), Decimal("0")) + parcel.courier_chargeable_weight_kg
         else:
             run.logistics_company_id = None
             run.courier_name = None
@@ -2953,7 +2955,7 @@ def _validate_individual_parcel_dispatch(parcel, run):
     if not parcel.customer_phone_confirmed or not parcel.customer_phone: raise ValueError("Confirm this customer's delivery phone before dispatch.")
     latest = {"".join(ch for ch in str(s.customer_phone or "") if ch.isdigit())[-10:] for s in parcel.sales}
     saved = "".join(ch for ch in str(parcel.customer_sale_phone_snapshot or "") if ch.isdigit())[-10:]
-    if latest and saved and saved not in latest: raise ValueError("This customer's sale phone changed. Reconfirm before dispatch.")
+    if latest and (len(latest) != 1 or saved not in latest): raise ValueError("This customer's sale phone changed or sales have inconsistent contact numbers. Reconfirm before dispatch.")
     if not parcel.expected_delivery_at and not run.route_duration_minutes: raise ValueError("Enter an estimated delivery time before dispatch.")
     if run.delivery_type not in {"interstate_transport", "intra_city_public_transport", "courier"}: raise ValueError("Choose the delivery method for this run before dispatch.")
     if run.delivery_type == "courier" and not parcel.courier_tracking_number: raise ValueError("Enter this parcel’s courier tracking number before dispatch.")
