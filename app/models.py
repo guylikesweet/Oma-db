@@ -251,7 +251,8 @@ class LogisticsCompanyRate(db.Model):
 # ---------------------------------------------------------------------------
 # DELIVERIES — Stage 7. Created once a sale's batch is "Payment Settled -
 # Ready for Delivery". One Delivery can cover multiple sales when consolidated
-# (same customer phone across orders, or same destination state) into one parcel.
+# (same phone, name, city or state) into one optional last-mile delivery run.
+# Sales may come from different inbound batches and may mix preorder + stock.
 # ---------------------------------------------------------------------------
 class Delivery(db.Model):
     __tablename__ = "deliveries"
