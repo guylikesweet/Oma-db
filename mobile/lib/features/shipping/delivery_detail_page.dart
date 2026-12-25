@@ -320,7 +320,7 @@ class _DeliveryDetailPageState
   }
 
   Widget _parcelCard(Map<String, dynamic> parcel) {
-    final parcelStatus = '\${parcel['status'] ?? 'Pending'}';
+    final parcelStatus = '${parcel['status'] ?? 'Pending'}';
     final saleNumbers = ((parcel['sales_numbers'] as List?) ?? const []).join(', ');
     final canPrepare = parcelStatus == 'Pending';
     return Card(
@@ -329,17 +329,17 @@ class _DeliveryDetailPageState
         padding: const EdgeInsets.all(14),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [
-            Expanded(child: Text('\${parcel['customer_name'] ?? 'Customer'}',
+            Expanded(child: Text('${parcel['customer_name'] ?? 'Customer'}',
               style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16))),
             Chip(label: Text(parcelStatus)),
           ]),
           _kv('Sales number', saleNumbers),
-          _kv('Phone', '\${parcel['customer_phone'] ?? 'Not recorded'}'),
+          _kv('Phone', '${parcel['customer_phone'] ?? 'Not recorded'}'),
           _kv('Phone confirmed', parcel['customer_phone_confirmed'] == true ? 'Confirmed' : 'Not confirmed'),
-          _kv('Address', '\${parcel['delivery_address'] ?? ''}'),
-          _kv('Weight', parcel['package_weight_kg'] == null ? '' : '\${parcel['package_weight_kg']} kg'),
-          _kv('Dimensions', '\${parcel['package_dimensions'] ?? ''}'),
-          _kv('Tracking number', '\${parcel['courier_tracking_number'] ?? ''}'),
+          _kv('Address', '${parcel['delivery_address'] ?? ''}'),
+          _kv('Weight', parcel['package_weight_kg'] == null ? '' : '${parcel['package_weight_kg']} kg'),
+          _kv('Dimensions', '${parcel['package_dimensions'] ?? ''}'),
+          _kv('Tracking number', '${parcel['courier_tracking_number'] ?? ''}'),
           _kv('Expected delivery', _dt(parcel['expected_delivery_at'])),
           Wrap(spacing: 8, runSpacing: 6, children: [
             OutlinedButton.icon(onPressed: canPrepare ? () => openParcelPreparation(parcel) : null,
@@ -568,7 +568,7 @@ class _DeliveryDetailPageState
                   _kv('Return / failure reason', '${delivery['failure_reason'] ?? ''}'),
                   _kv('Returned at', _dt(delivery['returned_at'])),
                   const SizedBox(height: 14),
-                  Text('Customer parcels (\${((delivery['parcels'] as List?) ?? const []).length})',
+                  Text('Customer parcels (${((delivery['parcels'] as List?) ?? const []).length})',
                     style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 17)),
                   const SizedBox(height: 8),
                   ...(((delivery['parcels'] as List?) ?? const [])
