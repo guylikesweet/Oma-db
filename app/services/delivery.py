@@ -14,7 +14,7 @@ from collections import defaultdict
 from sqlalchemy import or_
 
 from app import db
-from app.models import Sale, Delivery, DeliveryStatusEvent
+from app.models import Sale, Delivery, DeliveryParcel, DeliveryParcelStatusEvent, DeliveryStatusEvent
 from app.services.audit import record_audit
 
 
@@ -206,8 +206,33 @@ def create_delivery(sale_ids, method, consolidation_type=None, delivery_address=
         changed_by_user_id=user_id,
     ))
 
+    parcel_groups = {}
     for sale in sales:
-        sale.delivery_id = delivery.id
+        digits = "".join(ch for ch in str(sale.customer_phone or "") if ch.isdigit())[-10:]
+        key = ("phone", digits) if digits else ("identity", (
+            " ".join((sale.customer_name or "").split()).lower(),
+            " ".join((sale.customer_address or "").split()).lower(),
+        ))
+        parcel_groups.setdefault(key, []).append(sale)
+    for group in parcel_groups.values():
+        first = group[0]
+        parcel = DeliveryParcel(
+            delivery_id=delivery.id,
+            customer_name=first.customer_name,
+            customer_phone=first.customer_phone,
+            customer_sale_phone_snapshot=first.customer_phone,
+            delivery_address=first.customer_address or delivery.delivery_address,
+            status=DeliveryParcel.STATUS_PENDING,
+        )
+        parcel.sales.extend(group)
+        db.session.add(parcel)
+        db.session.flush()
+        db.session.add(DeliveryParcelStatusEvent(
+            parcel_id=parcel.id, from_status=None, to_status=DeliveryParcel.STATUS_PENDING,
+            note="Parcel created", changed_by_user_id=user_id,
+        ))
+        for sale in group:
+            sale.delivery_id = delivery.id
 
     record_audit(
         "delivery.create",
@@ -230,6 +255,9 @@ def update_delivery_status(delivery_id, new_status, user_id=None, note=None):
     }
     if new_status not in valid_statuses:
         raise DeliveryValidationError(f"Invalid delivery status '{new_status}'.")
+
+    if delivery.parcels:
+        raise DeliveryValidationError("This is a delivery run. Update each customer parcel independently in OmaSales.")
 
     old_status = delivery.status
     if new_status == Delivery.STATUS_OUT_FOR_DELIVERY:
