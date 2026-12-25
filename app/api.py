@@ -2889,7 +2889,7 @@ def mobile_delivery_parcel_preparation(delivery_id, parcel_id):
         else:
             run.logistics_company_id = None
             run.courier_name = None
-            run.courier_phone = str(data.get("courier_phone") or "").strip() or None
+            run.courier_phone = str(data.get("courier_phone") or run.courier_phone or "").strip() or None
         run.method = company.name if delivery_type == "courier" else ("Interstate transport" if delivery_type == "interstate_transport" else "Intra-city public transport")
         run.handler_origin = str(data.get("handler_origin") or "").strip() or None
         run.route_duration_minutes = int(data["route_duration_minutes"]) if data.get("route_duration_minutes") not in (None, "") else run.route_duration_minutes
@@ -2945,6 +2945,8 @@ def mobile_delivery_parcel_photos(parcel_id):
             with Image.open(io.BytesIO(parcel.opened_photo_data)) as a: opened = a.convert("RGB")
             with Image.open(io.BytesIO(parcel.sealed_photo_data)) as b: sealed = b.convert("RGB")
             parcel.collage_photo_data, parcel.collage_photo_mimetype = _build_delivery_collage(opened, sealed), "image/jpeg"
+        record_audit("delivery.parcel.photo_upload", target_type="delivery_parcel", target_id=parcel.id,
+            details={"kind": kind, "collage_ready": bool(parcel.collage_photo_data)}, user=g.api_user)
         db.session.commit()
         return jsonify(_delivery_parcel_json(parcel))
     except ValueError as exc:
