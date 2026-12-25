@@ -101,6 +101,8 @@ class _DeliveriesPageState
     String describe(dynamic sale) {
       final parts = <String>[
         '${sale['customer_name'] ?? ''}',
+        if ('${sale['sale_type'] ?? ''}'.isNotEmpty)
+          '${sale['sale_type'] == 'stock' ? 'Stock sale' : 'Preorder'}',
         if ('${sale['customer_phone'] ?? ''}'.isNotEmpty)
           '${sale['customer_phone']}',
         if ('${sale['customer_city'] ?? ''}'.isNotEmpty)
