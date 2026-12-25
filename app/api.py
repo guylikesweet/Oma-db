@@ -2960,7 +2960,7 @@ def mobile_delivery_parcel_status(delivery_id, parcel_id):
         parcels = list(run.parcels)
         if parcels and all(p.status == DeliveryParcel.STATUS_DELIVERED for p in parcels): run.status, run.delivered_at = Delivery.STATUS_DELIVERED, now
         elif parcels and all(p.status == DeliveryParcel.STATUS_RETURNED for p in parcels): run.status, run.returned_at = Delivery.STATUS_RETURNED, now
-        elif any(p.status != DeliveryParcel.STATUS_PENDING for p in parcels): run.status, run.shipped_at = Delivery.STATUS_OUT_FOR_DELIVERY, run.shipped_at or now
+        elif parcels and all(p.status != DeliveryParcel.STATUS_PENDING for p in parcels): run.status, run.shipped_at = Delivery.STATUS_OUT_FOR_DELIVERY, run.shipped_at or now
         record_audit("delivery.parcel.status", target_type="delivery_parcel", target_id=parcel.id,
             details={"delivery_id": run.id, "from": old, "to": status, "sale_ids": [s.id for s in parcel.sales]}, user=g.api_user)
         db.session.commit()
