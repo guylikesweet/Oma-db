@@ -955,6 +955,41 @@ class ApiClient {
   Future<Map<String, dynamic>> saveDeliveryPreparation(int id, Map<String, dynamic> payload) =>
       _map('POST', '/v1/deliveries/$id/preparation', body: payload);
 
+  Future<List<dynamic>> deliveryParcels(int deliveryId) =>
+      _list('GET', '/v1/deliveries/$deliveryId/parcels');
+
+  Future<Map<String, dynamic>> saveDeliveryParcelPreparation(
+    int deliveryId, int parcelId, Map<String, dynamic> payload,
+  ) => _map('POST', '/v1/deliveries/$deliveryId/parcels/$parcelId/preparation', body: payload);
+
+  Future<Map<String, dynamic>> updateDeliveryParcelStatus(
+    int deliveryId, int parcelId, Map<String, dynamic> payload,
+  ) => _map('POST', '/v1/deliveries/$deliveryId/parcels/$parcelId/status', body: payload);
+
+  Future<Map<String, dynamic>> deliveryParcelNotification(int parcelId) =>
+      _map('GET', '/v1/delivery-parcels/$parcelId/notification');
+
+  Future<Map<String, dynamic>> uploadDeliveryParcelPhoto(
+    int parcelId, {required String kind, required Uint8List bytes, required String mimetype}
+  ) => _map('POST', '/v1/delivery-parcels/$parcelId/photos', body: {
+    'kind': kind, 'image_base64': base64Encode(bytes), 'mimetype': mimetype,
+  });
+
+  Future<Uint8List> deliveryParcelPhoto(int parcelId, String kind) async {
+    final savedToken = await token();
+    final base = Uri.parse(AppConfig.apiBaseUrl);
+    final basePath = base.path.endsWith('/') ? base.path.substring(0, base.path.length - 1) : base.path;
+    final uri = base.replace(path: '$basePath/v1/delivery-parcels/$parcelId/photo/$kind');
+    final headers = <String, String>{'Accept': 'image/*'};
+    if (savedToken != null && savedToken.isNotEmpty) headers['Authorization'] = 'Bearer $savedToken';
+    final response = await _client.get(uri, headers: headers).timeout(const Duration(seconds: 90));
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw ApiException(response.statusCode, 'Could not load this customer parcel photograph.');
+    }
+    return response.bodyBytes;
+  }
+
+
   Future<Map<String, dynamic>> uploadDeliveryPhoto(
     int id, {
     required String kind,
