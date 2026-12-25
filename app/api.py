@@ -3000,7 +3000,10 @@ def mobile_delivery_parcel_status(delivery_id, parcel_id):
         for sale in parcel.sales:
             if status == DeliveryParcel.STATUS_OUT_FOR_DELIVERY: sale.order_status = "Shipped"
             elif status == DeliveryParcel.STATUS_DELIVERED: sale.order_status = "Delivered"
-            elif status == DeliveryParcel.STATUS_RETURNED: sale.order_status = "Returned"
+            elif status == DeliveryParcel.STATUS_RETURNED:
+                from app.services.profit_allocations import reverse_sale_allocation
+                reverse_sale_allocation(sale, "returned")
+                sale.order_status = "Returned"
         parcels = list(run.parcels)
         if parcels and all(p.status == DeliveryParcel.STATUS_DELIVERED for p in parcels): run.status, run.delivered_at = Delivery.STATUS_DELIVERED, now
         elif parcels and all(p.status == DeliveryParcel.STATUS_RETURNED for p in parcels): run.status, run.returned_at = Delivery.STATUS_RETURNED, now
