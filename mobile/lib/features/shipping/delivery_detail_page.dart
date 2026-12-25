@@ -575,7 +575,7 @@ class _DeliveryDetailPageState
                   ),
                   const SizedBox(height: 8),
                   _kv('Method', '${delivery['method'] ?? ''}'),
-                  _kv(
+                  if (!hasParcels) _kv(
                     'Delivery address',
                     '${delivery['delivery_address'] ?? ''}',
                   ),
@@ -588,11 +588,11 @@ class _DeliveryDetailPageState
                   _kv('Notes', '${delivery['notes'] ?? ''}'),
                   _kv('Courier', '${delivery['courier_name'] ?? ''}'),
                   _kv('Courier phone', '${delivery['courier_phone'] ?? ''}'),
-                  _kv('Tracking number', '${delivery['courier_tracking_number'] ?? ''}'),
+                  if (!hasParcels) _kv('Tracking number', '${delivery['courier_tracking_number'] ?? ''}'),
                   _kv('Courier estimate', delivery['courier_estimated_charge'] == null ? '' : '₦${(delivery['courier_estimated_charge'] as num).toStringAsFixed(2)}'),
                   _kv('Chargeable weight', delivery['courier_chargeable_weight_kg'] == null ? '' : '${delivery['courier_chargeable_weight_kg']} kg'),
-                  _kv('Customer contact confirmed', delivery['customer_phone_confirmed'] == true ? '${delivery['customer_contact_phone'] ?? ''} • Confirmed' : 'Not confirmed'),
-                  _kv('Expected delivery', _dt(delivery['expected_delivery_at'])),
+                  if (!hasParcels) _kv('Customer contact confirmed', delivery['customer_phone_confirmed'] == true ? '${delivery['customer_contact_phone'] ?? ''} • Confirmed' : 'Not confirmed'),
+                  if (!hasParcels) _kv('Expected delivery', _dt(delivery['expected_delivery_at'])),
                   _kv('Route distance', delivery['route_distance_km'] == null ? '' : '${delivery['route_distance_km']} km'),
                   _kv('Received by', '${delivery['recipient_name'] ?? ''}'),
                   _kv('Proof reference', '${delivery['proof_reference'] ?? ''}'),
@@ -704,12 +704,12 @@ class _DeliveryDetailPageState
                         ),
                       ),
                       OutlinedButton.icon(
-                        onPressed: printLabel,
+                        onPressed: hasParcels ? null : printLabel,
                         icon: const Icon(Icons.print),
                         label: const Text('Print label'),
                       ),
                       OutlinedButton.icon(
-                        onPressed: shareLabel,
+                        onPressed: hasParcels ? null : shareLabel,
                         icon: const Icon(Icons.download),
                         label: const Text('Download / share'),
                       ),
