@@ -318,7 +318,7 @@ class _DeliveryDetailPageState
           text: message, subject: 'OmaSales delivery update');
       }
       if (notificationId != null) {
-        await widget.api.recordDeliveryNotificationResult(notificationId!, 'sent');
+        await widget.api.recordDeliveryNotificationResult(notificationId!, 'opened');
       }
       await load();
     } catch (e) {
