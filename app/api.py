@@ -2846,6 +2846,7 @@ def mobile_delivery_parcel_preparation(delivery_id, parcel_id):
         parcel.package_dimensions = str(data.get("package_dimensions") or f"{length} x {width} x {height} cm")[:100]
         parcel.remarks = str(data.get("remarks") or "").strip() or None
         parcel.expected_delivery_at = datetime.fromisoformat(str(data["expected_delivery_at"])) if data.get("expected_delivery_at") else None
+        if parcel.expected_delivery_at and parcel.expected_delivery_at <= datetime.utcnow(): raise ValueError("Expected delivery time must be in the future.")
         parcel.courier_tracking_number = str(data.get("courier_tracking_number") or "").strip()[:160] or None
         delivery_type = str(data.get("delivery_type") or run.delivery_type or "").strip()
         route_type = str(data.get("route_type") or run.route_type or "").strip()
@@ -2853,8 +2854,12 @@ def mobile_delivery_parcel_preparation(delivery_id, parcel_id):
         if route_type not in {"interstate", "intra_city"}: raise ValueError("Choose the route type for the shared run.")
         if delivery_type == "interstate_transport" and route_type != "interstate": raise ValueError("Interstate transport requires an interstate route.")
         if delivery_type == "intra_city_public_transport" and route_type != "intra_city": raise ValueError("Intra-city public transport requires an intra-city route.")
+        if run.delivery_type and run.delivery_type != delivery_type: raise ValueError("All parcels in one delivery run must use the same delivery method.")
+        if run.route_type and run.route_type != route_type: raise ValueError("All parcels in one delivery run must use the same route type.")
         run.delivery_type, run.route_type = delivery_type, route_type
-        run.logistics_company_id = int(data.get("logistics_company_id") or 0) or None
+        requested_company_id = int(data.get("logistics_company_id") or 0) or None
+        if run.logistics_company_id and run.logistics_company_id != requested_company_id: raise ValueError("All parcels in one run must use the same logistics company.")
+        run.logistics_company_id = requested_company_id
         if delivery_type == "courier":
             if not parcel.courier_tracking_number: raise ValueError("Enter this parcel’s courier tracking number.")
             company = LogisticsCompany.query.filter_by(id=run.logistics_company_id, is_active=True).first()
