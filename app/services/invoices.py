@@ -278,12 +278,16 @@ def get_invoice_context(sale):
     for item in sale.items:
         unit_price = item.unit_price or 0
         qty = item.qty or 0
+        dimensions = None
+        if all(v is not None for v in (item.length_cm_snapshot, item.width_cm_snapshot, item.height_cm_snapshot)):
+            dimensions = " × ".join(str(v) for v in (item.length_cm_snapshot, item.width_cm_snapshot, item.height_cm_snapshot)) + " cm"
+        details = [
+            _clean(item.variant_note), _clean(item.product_description_snapshot), dimensions,
+            (str(item.actual_weight_kg_snapshot) + " kg") if item.actual_weight_kg_snapshot is not None else None,
+        ]
         line_items.append({
             "name": item.product_name_snapshot or (item.product.name if item.product else "Custom item"),
-            "description": item.product_description_snapshot,
-            "dimensions": " × ".join(str(v) for v in (item.length_cm_snapshot, item.width_cm_snapshot, item.height_cm_snapshot) if v is not None),
-            "weight_kg": str(item.actual_weight_kg_snapshot) if item.actual_weight_kg_snapshot is not None else None,
-            "variant": _clean(item.variant_note),
+            "variant": " · ".join(part for part in details if part),
             "qty": qty,
             "unit_text": _money(unit_price),
             "line_text": _money(unit_price * qty),
