@@ -2,7 +2,7 @@
 from alembic import op
 import sqlalchemy as sa
 
-revision = "oma20270103_custom_preorder_items"
+revision = "oma20270103_custom_pre"
 down_revision = "oma20270102_delivery_parcels"
 branch_labels = None
 depends_on = None
