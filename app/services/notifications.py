@@ -78,7 +78,7 @@ def format_ngn(amount):
 def _product_summary(sale):
     parts = []
     for item in sale.items:
-        name = item.product.name if item.product else f"Product #{item.product_id}"
+        name = item.product_name_snapshot or (item.product.name if item.product else "Custom item")
         if item.variant_note:
             name += f" ({item.variant_note})"
         if item.qty and item.qty > 1:

@@ -107,7 +107,7 @@ def _canonical(sale):
     matching the server's record."""
     items = sorted(
         (
-            (it.product.name if it.product else str(it.product_id)),
+            (it.product_name_snapshot or (it.product.name if it.product else str(it.product_id))),
             int(it.qty or 0),
             f"{(it.unit_price or 0):.2f}",
         )
@@ -279,7 +279,10 @@ def get_invoice_context(sale):
         unit_price = item.unit_price or 0
         qty = item.qty or 0
         line_items.append({
-            "name": item.product.name if item.product else f"Product #{item.product_id}",
+            "name": item.product_name_snapshot or (item.product.name if item.product else "Custom item"),
+            "description": item.product_description_snapshot,
+            "dimensions": " × ".join(str(v) for v in (item.length_cm_snapshot, item.width_cm_snapshot, item.height_cm_snapshot) if v is not None),
+            "weight_kg": str(item.actual_weight_kg_snapshot) if item.actual_weight_kg_snapshot is not None else None,
             "variant": _clean(item.variant_note),
             "qty": qty,
             "unit_text": _money(unit_price),

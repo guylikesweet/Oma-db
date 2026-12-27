@@ -65,7 +65,7 @@
       <tbody>
         {% for item in sale.items %}
         <tr>
-          <td>{{ item.product.name if item.product else item.product_id }}</td>
+          <td>{{ item.product_name_snapshot or (item.product.name if item.product else 'Custom item') }}</td>
           <td>{{ item.variant_note or '—' }}</td>
           <td>{{ item.qty }}</td>
         </tr>

@@ -61,7 +61,7 @@ PAGE = """<!doctype html>
  <b>Payment status:</b> {{ sale.payment_status }}</p>
  <table><tr><th>Item</th><th class="n">Qty</th><th class="n">Price</th></tr>
  {% for it in sale.items %}
-  <tr><td>{{ it.product.name if it.product else 'Item' }}{% if it.variant_note %} ({{ it.variant_note }}){% endif %}</td>
+  <tr><td>{{ it.product_name_snapshot or (it.product.name if it.product else 'Item') }}{% if it.variant_note %} ({{ it.variant_note }}){% endif %}</td>
   <td class="n">{{ it.qty }}</td><td class="n">{{ '{:,.2f}'.format(it.unit_price or 0) }}</td></tr>
  {% endfor %}
  <tr><th colspan="2">Total paid (products only)</th><th class="n">{{ '{:,.2f}'.format(sale.subtotal_amount or 0) }}</th></tr></table>

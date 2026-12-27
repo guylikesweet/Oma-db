@@ -145,9 +145,7 @@ def get_label_context(delivery):
 
             line_items.append({
                 "product_name": (
-                    item.product.name
-                    if item.product
-                    else f"Product #{item.product_id}"
+                    item.product_name_snapshot or (item.product.name if item.product else "Custom item")
                 ),
                 "variant_note": (
                     item.variant_note
