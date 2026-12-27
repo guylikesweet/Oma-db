@@ -91,15 +91,20 @@ def item_weight_kg(item):
     sales that predate it) the product's current weight x qty."""
     if item.line_weight_kg is not None:
         return item.line_weight_kg
-    product_kg = (item.product.actual_weight_kg if item.product else None) or Decimal("0")
-    return product_kg * (item.qty or 0)
+    product_kg = item.actual_weight_kg_snapshot
+    if product_kg is None:
+        product_kg = item.product.actual_weight_kg if item.product else None
+    return (product_kg or Decimal("0")) * (item.qty or 0)
 
 
 def item_volumetric_kg(item):
     """A line's volumetric weight: the snapshot, or the product's x qty."""
     if item.line_volumetric_kg is not None:
         return item.line_volumetric_kg
-    product_kg = (item.product.volumetric_kg if item.product else None) or Decimal("0")
+    if item.length_cm_snapshot is not None and item.width_cm_snapshot is not None and item.height_cm_snapshot is not None:
+        product_kg = item.length_cm_snapshot * item.width_cm_snapshot * item.height_cm_snapshot / Decimal("5000")
+    else:
+        product_kg = (item.product.volumetric_kg if item.product else None) or Decimal("0")
     return product_kg * (item.qty or 0)
 
 
@@ -160,50 +165,44 @@ def create_sale(customer_name, customer_phone, customer_address, customer_state,
         raise SaleValidationError("Invalid payment status.")
 
     products = {}
-    requested = {}  # product_id -> total qty across ALL lines (one product can be on several lines, e.g. two colours)
+    requested = {}
     for line in line_items:
-        qty = line["qty"]
-        if qty <= 0:
-            raise SaleValidationError("Quantity must be greater than zero for every line.")
-
-        product_id = line["product_id"]
+        qty = line.get('qty')
+        if not isinstance(qty, int) or qty <= 0:
+            raise SaleValidationError('Quantity must be greater than zero for every line.')
+        product_id = line.get('product_id')
+        if product_id is None:
+            if is_stock:
+                raise SaleValidationError('Custom items are only allowed on preorder sales.')
+            if not str(line.get('custom_product_name') or '').strip():
+                raise SaleValidationError('A custom preorder item needs a product name.')
+            for key, label in [('custom_supplier_cost','supplier cost'),('unit_price','selling price'),('custom_length_cm','length'),('custom_width_cm','width'),('custom_height_cm','height'),('custom_actual_weight_kg','actual weight')]:
+                try:
+                    value = Decimal(str(line.get(key)))
+                except (InvalidOperation, ValueError, TypeError):
+                    raise SaleValidationError('Enter a valid ' + label + ' for every custom preorder item.')
+                if value < 0 or (key != 'unit_price' and value <= 0):
+                    raise SaleValidationError('The ' + label + ' must be greater than zero.')
+            continue
+        try:
+            product_id = int(product_id)
+        except (TypeError, ValueError):
+            raise SaleValidationError('Invalid catalogue product.')
+        line['product_id'] = product_id
         requested[product_id] = requested.get(product_id, 0) + qty
-
-    if is_stock:
-        # Stock-changing sales must serialize against every other stock writer.
-        # Lock products in deterministic ID order to avoid deadlocks when two
-        # multi-product sales arrive concurrently.
-        for product_id in sorted(requested):
-            product = (
-                Product.query
-                .filter_by(id=product_id)
-                .with_for_update()
-                .first()
-            )
-            if not product:
-                raise SaleValidationError(
-                    f"Product id {product_id} does not exist."
-                )
-            products[product_id] = product
-    else:
-        # Preorders don't mutate inventory, so avoid unnecessary row locks.
-        for product_id in sorted(requested):
-            product = Product.query.filter_by(id=product_id).first()
-            if not product:
-                raise SaleValidationError(
-                    f"Product id {product_id} does not exist."
-                )
-            products[product_id] = product
-
-    # Preorders are for goods still to be shipped in, so stock is irrelevant:
-    # the quantity is simply what the customer asked for. Only stocked sales check it.
+    for product_id in sorted(requested):
+        query = Product.query.filter_by(id=product_id)
+        if is_stock:
+            query = query.with_for_update()
+        product = query.first()
+        if not product:
+            raise SaleValidationError('Product id ' + str(product_id) + ' does not exist.')
+        products[product_id] = product
     if is_stock:
         for product_id, total_qty in requested.items():
             product = products[product_id]
             if product.stock < total_qty:
-                raise SaleValidationError(
-                    f"Not enough stock for '{product.name}' (have {product.stock}, need {total_qty})."
-                )
+                raise SaleValidationError('Not enough stock for ' + product.name + '.')
 
     # --- Everything validated. Now build the sale. ---
     sale = Sale(
@@ -244,20 +243,36 @@ def create_sale(customer_name, customer_phone, customer_address, customer_state,
     estimated_air_weight = Decimal("0")
 
     for line in line_items:
-        product = products[line["product_id"]]
-        qty = line["qty"]
+        product = products.get(line.get('product_id'))
+        qty = line['qty']
         try:
-            unit_price = Decimal(str(line["unit_price"]))
+            unit_price = Decimal(str(line['unit_price']))
         except (InvalidOperation, ValueError, TypeError):
-            raise SaleValidationError("Every sale line needs a valid price.")
+            raise SaleValidationError('Every sale line needs a valid price.')
         if unit_price < 0:
-            raise SaleValidationError("Sale prices cannot be negative.")
-        unit_cost = product.cost or Decimal("0")
-        supplier_unit_cost = product.supplier_cost or Decimal("0")
-
-        line_cbm = (product.cbm or Decimal("0")) * qty
-        line_volumetric_kg = (product.volumetric_kg or Decimal("0")) * qty
-        line_weight_kg = (product.actual_weight_kg or Decimal("0")) * qty
+            raise SaleValidationError('Sale prices cannot be negative.')
+        if product is None:
+            unit_cost = Decimal(str(line['custom_supplier_cost']))
+            supplier_unit_cost = unit_cost
+            length = Decimal(str(line['custom_length_cm']))
+            width = Decimal(str(line['custom_width_cm']))
+            height = Decimal(str(line['custom_height_cm']))
+            actual_weight = Decimal(str(line['custom_actual_weight_kg']))
+            line_cbm = length * width * height / Decimal('1000000') * qty
+            line_volumetric_kg = length * width * height / Decimal('5000') * qty
+            line_weight_kg = actual_weight * qty
+            item_name = str(line['custom_product_name']).strip()
+            item_description = str(line.get('custom_product_description') or '').strip() or None
+        else:
+            unit_cost = product.cost or Decimal('0')
+            supplier_unit_cost = product.supplier_cost or Decimal('0')
+            length, width, height = product.length_cm, product.width_cm, product.height_cm
+            actual_weight = product.actual_weight_kg
+            line_cbm = (product.cbm or Decimal('0')) * qty
+            line_volumetric_kg = (product.volumetric_kg or Decimal('0')) * qty
+            line_weight_kg = (product.actual_weight_kg or Decimal('0')) * qty
+            item_name = product.name
+            item_description = None
         # Snapshot the packing component only. The CBM/air freight component
         # remains a separate arrival charge and is not part of the deposit.
         line_packing_cost = (
@@ -285,8 +300,14 @@ def create_sale(customer_name, customer_phone, customer_address, customer_state,
 
         db.session.add(SaleItem(
             sale_id=sale.id,
-            product_id=product.id,
+            product_id=product.id if product is not None else None,
             qty=qty,
+            product_name_snapshot=item_name,
+            product_description_snapshot=item_description,
+            length_cm_snapshot=length,
+            width_cm_snapshot=width,
+            height_cm_snapshot=height,
+            actual_weight_kg_snapshot=actual_weight,
             unit_cost=unit_cost,
             unit_price=unit_price,
             supplier_cost=supplier_unit_cost,

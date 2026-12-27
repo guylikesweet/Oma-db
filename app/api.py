@@ -561,7 +561,13 @@ def _sale_json(s):
             {
                 "id": item.id,
                 "product_id": item.product_id,
-                "product_name": item.product.name if item.product else None,
+                "product_name": item.product_name_snapshot or (item.product.name if item.product else None),
+                "product_description": item.product_description_snapshot,
+                "supplier_cost": float(item.supplier_cost) if g.api_user.is_admin and item.supplier_cost is not None else None,
+                "length_cm": float(item.length_cm_snapshot) if item.length_cm_snapshot is not None else None,
+                "width_cm": float(item.width_cm_snapshot) if item.width_cm_snapshot is not None else None,
+                "height_cm": float(item.height_cm_snapshot) if item.height_cm_snapshot is not None else None,
+                "actual_weight_kg": float(item.actual_weight_kg_snapshot) if item.actual_weight_kg_snapshot is not None else None,
                 "qty": item.qty,
                 "unit_cost": float(item.unit_cost) if g.api_user.is_admin and item.unit_cost is not None else None,
                 "unit_price": float(item.unit_price) if item.unit_price is not None else None,
@@ -1136,19 +1142,23 @@ def _create_sale_api(require_operation_id):
         if existing:
             return jsonify(existing.response_json if isinstance(existing.response_json, dict) else json.loads(existing.response_json)), existing.response_code
 
-    raw_items = data.get("items") or []
+    sale_type = (data.get('sale_type') or 'preorder').strip().lower()
+    raw_items = data.get('items') or []
     line_items = []
     for line in raw_items:
+        if not isinstance(line, dict):
+            return jsonify({'error': 'Each sale item must be an object.'}), 400
         try:
-            line_items.append({
-                "product_id": int(line["product_id"]),
-                "qty": int(line["qty"]),
-                "unit_price": Decimal(str(line["unit_price"])),
-                "variant_note": line.get("variant_note") or None,
-                "shared_space_eligible": bool(line.get("shared_space_eligible")) and (data.get("sale_type") or "preorder").strip().lower() == "preorder",
-            })
+            item = {'qty': int(line['qty']), 'unit_price': Decimal(str(line['unit_price'])), 'variant_note': line.get('variant_note') or None, 'shared_space_eligible': bool(line.get('shared_space_eligible')) and sale_type == 'preorder'}
+            if line.get('product_id') is not None:
+                item['product_id'] = int(line['product_id'])
+            else:
+                if sale_type != 'preorder':
+                    return jsonify({'error': 'Custom items are only allowed on preorder sales.'}), 400
+                item.update({'custom_product_name': str(line.get('custom_product_name') or '').strip(), 'custom_product_description': str(line.get('custom_product_description') or '').strip(), 'custom_supplier_cost': Decimal(str(line['custom_supplier_cost'])), 'custom_length_cm': Decimal(str(line['custom_length_cm'])), 'custom_width_cm': Decimal(str(line['custom_width_cm'])), 'custom_height_cm': Decimal(str(line['custom_height_cm'])), 'custom_actual_weight_kg': Decimal(str(line['custom_actual_weight_kg']))})
+            line_items.append(item)
         except (KeyError, TypeError, ValueError, InvalidOperation):
-            return jsonify({"error": "Each item needs product_id, qty, and unit_price."}), 400
+            return jsonify({'error': 'Each item needs quantity and selling price; custom preorder items also need name, supplier cost, dimensions and actual weight.'}), 400
 
     try:
         # create_sale(commit=False) keeps the sale, stock deductions, audit rows,
@@ -1163,7 +1173,7 @@ def _create_sale_api(require_operation_id):
             notes=(data.get("notes") or "").strip(),
             line_items=line_items,
             commit=False,
-            sale_type=(data.get("sale_type") or "preorder").strip().lower(),
+            sale_type=sale_type,
             client_operation_id=operation_id or None,
         )
 

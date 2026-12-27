@@ -463,8 +463,15 @@ class SaleItem(db.Model):
 
     id = db.Column(db.Integer, primary_key=True)
     sale_id = db.Column(db.Integer, db.ForeignKey("sales.id", ondelete="CASCADE"), nullable=False)
-    product_id = db.Column(db.Integer, db.ForeignKey("products.id"), nullable=False)
+    product_id = db.Column(db.Integer, db.ForeignKey("products.id"), nullable=True)
     qty = db.Column(db.Integer, nullable=False)
+
+    product_name_snapshot = db.Column(db.String(255), nullable=True)
+    product_description_snapshot = db.Column(db.Text, nullable=True)
+    length_cm_snapshot = db.Column(db.Numeric(10, 2), nullable=True)
+    width_cm_snapshot = db.Column(db.Numeric(10, 2), nullable=True)
+    height_cm_snapshot = db.Column(db.Numeric(10, 2), nullable=True)
+    actual_weight_kg_snapshot = db.Column(db.Numeric(10, 3), nullable=True)
 
     # Snapshot pricing at time of sale
     unit_cost = db.Column(db.Numeric(12, 2))
