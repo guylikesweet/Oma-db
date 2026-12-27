@@ -334,7 +334,7 @@ class SaleView(SecureModelView):
 
 
 class SaleItemView(SecureModelView):
-    column_list = ("id", "sale_id", "product_id", "qty", "unit_price", "variant_note", "line_cbm")
+    column_list = ("id", "sale_id", "product_id", "product_name_snapshot", "qty", "unit_price", "variant_note", "line_cbm")
     can_create = False  # items are only ever written by app/services/sales.create_sale
     can_edit = False
     can_delete = False

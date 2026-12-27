@@ -1010,6 +1010,8 @@ def v1_products():
             or_(
                 Product.name.ilike(pattern),
                 Product.sku.ilike(pattern),
+                SaleItem.product_name_snapshot.ilike(pattern),
+                SaleItem.product_description_snapshot.ilike(pattern),
             )
         )
     query = query.order_by(Product.name.asc(), Product.id.asc())
