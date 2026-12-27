@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -123,6 +125,25 @@ class _SaleDetailPageState extends State<SaleDetailPage> {
       } catch (_) {
         // Payment references remain available when the device reconnects.
       }
+
+      its = its.map((row) {
+        final raw = row['raw_json']?.toString();
+        if (raw == null || raw.isEmpty) return Map<String, dynamic>.from(row);
+        try {
+          final decoded = Map<String, dynamic>.from(jsonDecode(raw) as Map);
+          return <String, dynamic>{
+            ...row,
+            ...decoded,
+            'product_description': decoded['product_description'] ?? decoded['custom_product_description'],
+            'length_cm': decoded['length_cm'] ?? decoded['custom_length_cm'],
+            'width_cm': decoded['width_cm'] ?? decoded['custom_width_cm'],
+            'height_cm': decoded['height_cm'] ?? decoded['custom_height_cm'],
+            'actual_weight_kg': decoded['actual_weight_kg'] ?? decoded['custom_actual_weight_kg'],
+          };
+        } catch (_) {
+          return Map<String, dynamic>.from(row);
+        }
+      }).toList();
 
       if (mounted) {
         setState(() {
@@ -503,6 +524,12 @@ class _SaleDetailPageState extends State<SaleDetailPage> {
     final price = double.tryParse('${item['unit_price'] ?? 0}') ?? 0;
     final total = qty * price;
     final variant = '${item['variant_note'] ?? ''}'.trim();
+    final description = '${item['product_description'] ?? ''}'.trim();
+    final dimensions = [item['length_cm'], item['width_cm'], item['height_cm']].every((v) => v != null && '$v'.isNotEmpty)
+        ? '${item['length_cm']} × ${item['width_cm']} × ${item['height_cm']} cm'
+        : '';
+    final weight = item['actual_weight_kg'] == null ? '' : '${item['actual_weight_kg']} kg';
+    final packageDetails = [dimensions, weight].where((v) => v.isNotEmpty).join(' · ');
 
     return Container(
       margin: const EdgeInsets.only(bottom: 8),
@@ -541,12 +568,14 @@ class _SaleDetailPageState extends State<SaleDetailPage> {
                   'Qty $qty × ₦${_money(price)}',
                   style: Theme.of(context).textTheme.bodySmall,
                 ),
+                if (description.isNotEmpty)
+                  Text(description, style: Theme.of(context).textTheme.bodySmall),
+                if (packageDetails.isNotEmpty)
+                  Text(packageDetails, style: Theme.of(context).textTheme.bodySmall),
                 if (variant.isNotEmpty)
                   Text(
                     variant,
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          fontStyle: FontStyle.italic,
-                        ),
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(fontStyle: FontStyle.italic),
                   ),
               ],
             ),
