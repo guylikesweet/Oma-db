@@ -159,6 +159,74 @@ class _NewSalePageState extends ConsumerState<NewSalePage> {
     setState(() => lines.add(_SaleLine(picked, stocked: widget.stocked)));
   }
 
+  Future<void> addCustomPreorderItem() async {
+    final controllers = List.generate(7, (_) => TextEditingController());
+    final nameController = controllers[0];
+    final descriptionController = controllers[1];
+    final supplierCostController = controllers[2];
+    final lengthController = controllers[3];
+    final widthController = controllers[4];
+    final heightController = controllers[5];
+    final weightController = controllers[6];
+    final result = await showDialog<Map<String, dynamic>>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Custom preorder item'),
+        content: SizedBox(
+          width: 460,
+          child: SingleChildScrollView(
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              TextField(controller: nameController, textCapitalization: TextCapitalization.sentences,
+                decoration: const InputDecoration(labelText: 'Product name *')),
+              TextField(controller: descriptionController, maxLines: 2,
+                decoration: const InputDecoration(labelText: 'Description / specifications')),
+              TextField(controller: supplierCostController, keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                decoration: const InputDecoration(labelText: 'Supplier cost per unit *', prefixText: '₦')),
+              const SizedBox(height: 8),
+              const Align(alignment: Alignment.centerLeft, child: Text('Product dimensions (cm)', style: TextStyle(fontWeight: FontWeight.w800))),
+              Row(children: [
+                Expanded(child: TextField(controller: lengthController, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Length *'))),
+                const SizedBox(width: 8),
+                Expanded(child: TextField(controller: widthController, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Width *'))),
+                const SizedBox(width: 8),
+                Expanded(child: TextField(controller: heightController, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Height *'))),
+              ]),
+              TextField(controller: weightController, keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                decoration: const InputDecoration(labelText: 'Actual weight per unit (kg) *')),
+              const SizedBox(height: 8),
+              const Text('Selling price and quantity are set on the order line after adding this item.', style: TextStyle(fontSize: 12)),
+            ]),
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Cancel')),
+          FilledButton(onPressed: () {
+            final values = controllers.map((item) => item.text.trim()).toList();
+            final numeric = values.skip(2).map((value) => double.tryParse(value)).toList();
+            if (values[0].isEmpty || numeric.any((value) => value == null || value <= 0)) {
+              ScaffoldMessenger.of(dialogContext).showSnackBar(const SnackBar(content: Text('Enter a name and valid positive cost, dimensions and weight.')));
+              return;
+            }
+            Navigator.pop(dialogContext, {
+              'id': -1, 'name': values[0], 'is_custom': true,
+              'custom_product_name': values[0],
+              'custom_product_description': values[1],
+              'custom_supplier_cost': numeric[0]!.toStringAsFixed(2),
+              'custom_length_cm': numeric[1]!.toString(),
+              'custom_width_cm': numeric[2]!.toString(),
+              'custom_height_cm': numeric[3]!.toString(),
+              'custom_actual_weight_kg': numeric[4]!.toString(),
+            });
+          }, child: const Text('Add item')),
+        ],
+      ),
+    );
+    for (final controller in controllers) { controller.dispose(); }
+    if (result != null && mounted) {
+      setState(() => lines.add(_SaleLine(result, stocked: false)));
+    }
+  }
+
   void removeLine(_SaleLine line) {
     setState(() => lines.remove(line));
     line.dispose();
@@ -215,7 +283,16 @@ class _NewSalePageState extends ConsumerState<NewSalePage> {
       final variant = line.variant.text.trim();
 
       items.add({
-        'product_id': line.id,
+        if (line.product['is_custom'] != true) 'product_id': line.id,
+        if (line.product['is_custom'] == true) ...{
+          'custom_product_name': line.product['custom_product_name'],
+          'custom_product_description': line.product['custom_product_description'],
+          'custom_supplier_cost': line.product['custom_supplier_cost'],
+          'custom_length_cm': line.product['custom_length_cm'],
+          'custom_width_cm': line.product['custom_width_cm'],
+          'custom_height_cm': line.product['custom_height_cm'],
+          'custom_actual_weight_kg': line.product['custom_actual_weight_kg'],
+        },
         'qty': line.quantity,
         'unit_price': price.toStringAsFixed(2),
         if (variant.isNotEmpty) 'variant_note': variant,
@@ -299,15 +376,15 @@ class _NewSalePageState extends ConsumerState<NewSalePage> {
         padding: const EdgeInsets.all(14),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [
-            ProductPhoto(
-              api: ref.read(apiClientProvider),
-              productId: line.id,
-              hasImage: line.product['has_image'] == true ||
-                  line.product['has_image'] == 1 ||
-                  '${line.product['has_image']}'.toLowerCase() == 'true',
-              size: 54,
-              borderRadius: 14,
-            ),
+            line.product['is_custom'] == true
+                ? Container(width: 54, height: 54, decoration: BoxDecoration(color: scheme.primaryContainer, borderRadius: BorderRadius.circular(14)), child: Icon(Icons.edit_note_rounded, color: scheme.onPrimaryContainer))
+                : ProductPhoto(
+                    api: ref.read(apiClientProvider),
+                    productId: line.id,
+                    hasImage: line.product['has_image'] == true || line.product['has_image'] == 1 || '${line.product['has_image']}'.toLowerCase() == 'true',
+                    size: 54,
+                    borderRadius: 14,
+                  ),
             const SizedBox(width: 10),
             Container(width: 30, height: 30,
               decoration: BoxDecoration(color: scheme.primaryContainer,
@@ -583,6 +660,16 @@ class _NewSalePageState extends ConsumerState<NewSalePage> {
                 icon: const Icon(Icons.add_rounded),
                 label: Text(lines.isEmpty ? 'Add a product' : 'Add another product'),
               ),
+              if (!widget.stocked) ...[
+                const SizedBox(height: 8),
+                OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
+                  onPressed: addCustomPreorderItem,
+                  icon: const Icon(Icons.playlist_add_rounded),
+                  label: const Text('Add a custom preorder item'),
+                ),
+              ],
               section('Additional information', 'Optional notes for the team.',
                 Icons.notes_rounded),
               TextField(

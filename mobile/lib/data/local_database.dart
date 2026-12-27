@@ -49,7 +49,7 @@ class LocalDatabase {
     return databaseFactory.openDatabase(
       path,
       options: OpenDatabaseOptions(
-        version: 12,
+        version: 13,
         onCreate: _create,
         onUpgrade: upgradeSchema,
       ),
@@ -94,7 +94,7 @@ class LocalDatabase {
     final database = await sqlcipher.openDatabase(
       path,
       password: key,
-      version: 12,
+      version: 13,
       onCreate: _create,
       onUpgrade: upgradeSchema,
     );
@@ -225,6 +225,25 @@ class LocalDatabase {
     if (oldVersion < 12) {
       await _createPerformanceIndexes(database);
     }
+    if (oldVersion < 13) {
+      await database.execute('''CREATE TABLE sale_items_v13 (
+        id INTEGER PRIMARY KEY, sale_id INTEGER NOT NULL, product_id INTEGER,
+        product_name TEXT, qty INTEGER NOT NULL, unit_cost TEXT, unit_price TEXT,
+        variant_note TEXT, line_cbm TEXT, line_volumetric_kg TEXT,
+        shared_space_eligible INTEGER NOT NULL DEFAULT 0, shared_space_discount_percent TEXT,
+        shipping_cost_before_discount TEXT, shipping_discount_amount TEXT, actual_shipping_cost TEXT,
+        raw_json TEXT)''');
+      await database.execute('''INSERT INTO sale_items_v13
+        (id, sale_id, product_id, product_name, qty, unit_cost, unit_price, variant_note,
+         line_cbm, line_volumetric_kg, shared_space_eligible, shared_space_discount_percent,
+         shipping_cost_before_discount, shipping_discount_amount, actual_shipping_cost)
+        SELECT id, sale_id, product_id, product_name, qty, unit_cost, unit_price, variant_note,
+         line_cbm, line_volumetric_kg, shared_space_eligible, shared_space_discount_percent,
+         shipping_cost_before_discount, shipping_discount_amount, actual_shipping_cost FROM sale_items''');
+      await database.execute('DROP TABLE sale_items');
+      await database.execute('ALTER TABLE sale_items_v13 RENAME TO sale_items');
+      await database.execute('CREATE INDEX IF NOT EXISTS idx_sale_items_sale_id ON sale_items(sale_id)');
+    }
   }
 
   Future<void> _create(Database database, int version) async {
@@ -244,11 +263,11 @@ class LocalDatabase {
       local_only INTEGER NOT NULL DEFAULT 0, sync_error TEXT,
       sale_type TEXT NOT NULL DEFAULT 'preorder')''');
     await database.execute('''CREATE TABLE sale_items (
-      id INTEGER PRIMARY KEY, sale_id INTEGER NOT NULL, product_id INTEGER NOT NULL,
+      id INTEGER PRIMARY KEY, sale_id INTEGER NOT NULL, product_id INTEGER,
       product_name TEXT, qty INTEGER NOT NULL, unit_cost TEXT, unit_price TEXT,
       variant_note TEXT, line_cbm TEXT, line_volumetric_kg TEXT,
       shared_space_eligible INTEGER NOT NULL DEFAULT 0, shared_space_discount_percent TEXT,
-      shipping_cost_before_discount TEXT, shipping_discount_amount TEXT, actual_shipping_cost TEXT)''');
+      shipping_cost_before_discount TEXT, shipping_discount_amount TEXT, actual_shipping_cost TEXT, raw_json TEXT)''');
     await database.execute('''CREATE TABLE sync_queue (
       local_id INTEGER PRIMARY KEY AUTOINCREMENT, operation_id TEXT NOT NULL UNIQUE,
       operation_type TEXT NOT NULL, payload_json TEXT NOT NULL, local_sale_id INTEGER,
@@ -461,11 +480,12 @@ class LocalDatabase {
       var itemId = ((itemIdRows.first['min_id'] as int?) ?? 0) - 1;
       for (final item in items) {
         final productRows = await txn.query('products', columns: ['name'], where: 'id = ?', whereArgs: [item['product_id']], limit: 1);
-        final name = productRows.isEmpty ? '' : productRows.first['name'];
+        final name = item['custom_product_name']?.toString() ?? (productRows.isEmpty ? '' : productRows.first['name']);
         await txn.insert('sale_items', {
           'id': itemId--, 'sale_id': localId, 'product_id': item['product_id'], 'product_name': name,
           'qty': item['qty'], 'unit_price': item['unit_price']?.toString(), 'variant_note': item['variant_note'],
           'shared_space_eligible': item['shared_space_eligible'] == true ? 1 : 0,
+          'raw_json': jsonEncode(item),
         });
         if (isStock) {
           await txn.rawUpdate('UPDATE products SET stock = stock - ? WHERE id = ?', [item['qty'], item['product_id']]);
@@ -700,6 +720,7 @@ class LocalDatabase {
       'shipping_cost_before_discount': i['shipping_cost_before_discount']?.toString(),
       'shipping_discount_amount': i['shipping_discount_amount']?.toString(),
       'actual_shipping_cost': i['actual_shipping_cost']?.toString(),
+      'raw_json': jsonEncode(i),
     }, conflictAlgorithm: ConflictAlgorithm.replace);
   }
 
