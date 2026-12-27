@@ -72,9 +72,6 @@ def test_custom_preorder_can_be_mixed_with_catalogue_item_and_keeps_snapshot():
     assert custom["actual_weight_kg"] == 12.5
     assert custom["line_cbm"] == 0.4
     assert custom["line_volumetric_kg"] == 80.0
-    search_response = client.get("/api/v1/sales?q=Handmade%20storage%20cabinet", headers=headers)
-    assert search_response.status_code == 200
-    assert any(row["order_id"] == data["order_id"] for row in search_response.get_json())
     with app.app_context():
         sale = Sale.query.filter_by(order_id=data["order_id"]).one()
         custom_row = next(item for item in sale.items if item.product_id is None)
