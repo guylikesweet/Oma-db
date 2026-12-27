@@ -8,7 +8,7 @@ void main() {
     sqfliteFfiInit();
   });
 
-  test('upgrades a version 1 database to version 12 without losing rows', () async {
+  test('upgrades a version 1 database to version 13 without losing rows', () async {
     final database = await databaseFactoryFfi.openDatabase(inMemoryDatabasePath);
     try {
       await database.execute('''
@@ -95,6 +95,14 @@ void main() {
         'batch_id': null,
         'delivery_id': null,
       });
+      await database.insert('sale_items', {
+        'id': 31,
+        'sale_id': 21,
+        'product_id': 1,
+        'product_name': 'Legacy item',
+        'qty': 2,
+        'unit_price': '1200',
+      });
       await database.insert('sync_queue', {
         'operation_id': 'legacy-op-1',
         'operation_type': 'create_sale',
@@ -103,7 +111,7 @@ void main() {
         'updated_at': '2026-01-01T00:00:00Z',
       });
 
-      await LocalDatabase.instance.upgradeSchema(database, 1, 12);
+      await LocalDatabase.instance.upgradeSchema(database, 1, 13);
 
       Future<Set<String>> columns(String table) async {
         final rows = await database.rawQuery('PRAGMA table_info($table)');
@@ -136,8 +144,12 @@ void main() {
           'shipping_cost_before_discount',
           'shipping_discount_amount',
           'actual_shipping_cost',
+          'raw_json',
         ]),
       );
+      final itemInfo = await database.rawQuery('PRAGMA table_info(sale_items)');
+      final productIdInfo = itemInfo.singleWhere((row) => row['name'] == 'product_id');
+      expect(productIdInfo['notnull'], 0);
       final queueColumns = await columns('sync_queue');
       expect(
         queueColumns,
@@ -172,6 +184,7 @@ void main() {
 
       final product = await database.query('products', where: 'id = 1');
       final sale = await database.query('sales', where: 'id = 21');
+      final item = await database.query('sale_items', where: 'id = 31');
       final queued = await database.query(
         'sync_queue',
         where: "operation_id = 'legacy-op-1'",
@@ -180,6 +193,8 @@ void main() {
       expect(product.single['stock'], 7);
       expect(sale.single['customer_name'], 'Legacy customer');
       expect(sale.single['sale_type'], 'preorder');
+      expect(item.single['product_name'], 'Legacy item');
+      expect(item.single['product_id'], 1);
       expect(queued.single['operation_id'], 'legacy-op-1');
 
       final indexes = await database.rawQuery(
