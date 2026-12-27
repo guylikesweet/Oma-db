@@ -25,6 +25,10 @@ def _client():
             INSERT INTO users (username, password_hash, api_token, role, is_active)
             VALUES ('custom-preorder-user', 'not-used', :token, 'staff', true)
         """), {"token": hashlib.sha256(token.encode()).hexdigest()})
+        db.session.execute(text("""
+            INSERT INTO users (username, password_hash, role, is_active, is_system)
+            VALUES ('Annie', 'not-used', 'staff', true, true)
+        """))
         db.session.add(Product(
             name="Catalogue item", sku="CAT-1", cost=Decimal("900"),
             supplier_cost=Decimal("700"), selling_price=Decimal("1500"),
