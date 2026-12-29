@@ -331,6 +331,40 @@ class LocalDatabase {
     await (await db).insert('sync_meta', {'key': key, 'value': value}, conflictAlgorithm: ConflictAlgorithm.replace);
   }
 
+  /// Prevents one staff member from syncing or viewing another staff member's
+  /// queued local work. A device can switch accounts only after the previous
+  /// account has no unsynced operations; then its server-owned cache is reset.
+  Future<bool> ensureAccountScope(int accountId) async {
+    final database = await db;
+    return database.transaction((txn) async {
+      final scopeRows = await txn.query('sync_meta',
+        columns: ['value'], where: 'key = ?', whereArgs: ['sync_account_id'], limit: 1);
+      final stored = scopeRows.isEmpty ? null : int.tryParse('${scopeRows.first['value']}');
+      if (stored == null) {
+        // Older queue rows predate account scoping. Bind them to the first
+        // authenticated account after this upgrade rather than discarding work.
+        await txn.update('sync_queue', {'account_id': accountId}, where: 'account_id IS NULL');
+        await txn.insert('sync_meta', {'key': 'sync_account_id', 'value': '$accountId'},
+          conflictAlgorithm: ConflictAlgorithm.replace);
+        return true;
+      }
+      if (stored == accountId) {
+        await txn.update('sync_queue', {'account_id': accountId}, where: 'account_id IS NULL');
+        return true;
+      }
+      final pending = await txn.query('sync_queue', columns: ['local_id'],
+        where: "status != 'synced'", limit: 1);
+      if (pending.isNotEmpty) return false;
+      for (final table in ['sale_items', 'sales', 'products', 'batches', 'deliveries',
+        'shipping', 'stock_purchases_cache', 'inventory_lots_cache']) {
+        await txn.delete(table);
+      }
+      await txn.delete('sync_meta', where: 'key IN (?, ?)', whereArgs: ['bootstrapped', 'sync_cursor']);
+      await txn.insert('sync_meta', {'key': 'sync_account_id', 'value': '$accountId'},
+        conflictAlgorithm: ConflictAlgorithm.replace);
+      return true;
+    });
+  }
   Future<void> cacheFulfilmentSnapshots({
     List<dynamic> batches = const [],
     List<dynamic> deliveries = const [],
