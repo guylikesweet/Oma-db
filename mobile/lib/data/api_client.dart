@@ -1481,7 +1481,7 @@ class ApiClient {
     required String widthCm,
     required String heightCm,
     required String actualWeightKg,
-    required String markupPercent,
+    required String targetMarginPercent,
     String mode = 'sea',
   }) {
     return _map(
@@ -1493,7 +1493,7 @@ class ApiClient {
         'width_cm': widthCm,
         'height_cm': heightCm,
         'actual_weight_kg': actualWeightKg,
-        'markup_percent': markupPercent,
+        'target_margin_percent': targetMarginPercent,
         'mode': mode,
       },
     );

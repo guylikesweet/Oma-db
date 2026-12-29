@@ -487,6 +487,7 @@ def _product_json(p):
         "inbound_shipping_cost": float(p.inbound_shipping_cost) if g.api_user.is_admin and p.inbound_shipping_cost is not None else None,
         "landed_cost": float(p.cost) if g.api_user.is_admin and p.cost is not None else None,
         "markup_percent": float(p.markup_percent) if p.markup_percent is not None else None,
+        "target_margin_percent": float(p.target_margin_percent) if p.target_margin_percent is not None else None,
         "selling_price": float(p.selling_price) if p.selling_price is not None else None,
         "gross_profit": float((p.selling_price or Decimal('0')) - (p.cost or Decimal('0'))) if g.api_user.is_admin else None,
         "gross_margin_percent": float((((p.selling_price or Decimal('0')) - (p.cost or Decimal('0'))) / p.selling_price * Decimal('100')) if p.selling_price else Decimal('0')) if g.api_user.is_admin else None,
@@ -1682,6 +1683,7 @@ def mobile_create_product():
                     supplier_cost=Decimal(str(data.get("supplier_cost") or data.get("cost") or "0")),
                     inbound_shipping_cost=Decimal(str(data.get("inbound_shipping_cost") or "0")),
                     markup_percent=Decimal(str(data.get("markup_percent") or "0")),
+                    target_margin_percent=(Decimal(str(data.get("target_margin_percent"))) if data.get("target_margin_percent") not in (None, "") else None),
                     selling_price=Decimal(str(data.get("selling_price") or "0")),
                     length_cm=data.get("length_cm"), width_cm=data.get("width_cm"),
                     height_cm=data.get("height_cm"), actual_weight_kg=data.get("actual_weight_kg"),
@@ -1705,10 +1707,10 @@ def mobile_update_product(product_id):
         p = Product.query.get_or_404(product_id)
         numeric_fields = {
             "cost", "supplier_cost", "inbound_shipping_cost",
-            "markup_percent", "selling_price",
+            "markup_percent", "target_margin_percent", "selling_price",
             "length_cm", "width_cm", "height_cm", "actual_weight_kg",
         }
-        if not g.api_user.is_admin and {"cost", "supplier_cost", "inbound_shipping_cost"}.intersection(data):
+        if not g.api_user.is_admin and {"cost", "supplier_cost", "inbound_shipping_cost", "target_margin_percent"}.intersection(data):
             raise ValueError("Only an admin can change internal product costs.")
         for f in ("name", "sku", *numeric_fields):
             if f not in data:

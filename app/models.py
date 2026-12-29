@@ -70,6 +70,7 @@ class Product(db.Model):
     supplier_cost = db.Column(db.Numeric(12, 2), default=0.00)
     inbound_shipping_cost = db.Column(db.Numeric(12, 2), default=0.00)
     markup_percent = db.Column(db.Numeric(8, 2), default=0.00)
+    target_margin_percent = db.Column(db.Numeric(8, 2), nullable=True)
     selling_price = db.Column(db.Numeric(12, 2), default=0.00)
 
     length_cm = db.Column(db.Numeric(10, 2))

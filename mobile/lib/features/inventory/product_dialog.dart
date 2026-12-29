@@ -42,8 +42,8 @@ class _ProductDialogState extends State<ProductDialog> {
     text: widget.product?['cost']?.toString() ?? '',
   );
 
-  late final markup = TextEditingController(
-    text: widget.product?['markup_percent']?.toString() ?? '0',
+  late final targetMargin = TextEditingController(
+    text: widget.product?['target_margin_percent']?.toString() ?? '30',
   );
 
   late final sellingPrice = TextEditingController(
@@ -92,7 +92,7 @@ class _ProductDialogState extends State<ProductDialog> {
       sku,
       supplierCost,
       landedCost,
-      markup,
+      targetMargin,
       sellingPrice,
       shippingCost,
       l,
@@ -129,7 +129,7 @@ class _ProductDialogState extends State<ProductDialog> {
           cost: landedCost.text,
           supplierCost: supplierCost.text,
           inboundShippingCost: shippingCost.text,
-          markupPercent: markup.text,
+          targetMarginPercent: targetMargin.text,
           sellingPrice: sellingPrice.text,
           lengthCm: l.text,
           widthCm: w.text,
@@ -146,7 +146,7 @@ class _ProductDialogState extends State<ProductDialog> {
             'cost': landedCost.text,
             'supplier_cost': supplierCost.text,
             'inbound_shipping_cost': shippingCost.text,
-            'markup_percent': markup.text,
+            'target_margin_percent': targetMargin.text,
             'selling_price': sellingPrice.text,
             'length_cm': l.text,
             'width_cm': w.text,
@@ -218,7 +218,7 @@ class _ProductDialogState extends State<ProductDialog> {
         widthCm: w.text,
         heightCm: h.text,
         actualWeightKg: weight.text,
-        markupPercent: markup.text,
+        targetMarginPercent: targetMargin.text,
         mode: shippingMode,
       );
       landedCost.text = (result['landed_cost'] ?? 0).toString();
@@ -395,11 +395,11 @@ class _ProductDialogState extends State<ProductDialog> {
                 ),
                 const SizedBox(height: 10),
                 TextField(
-                  controller: markup,
+                  controller: targetMargin,
                   keyboardType: const TextInputType.numberWithOptions(decimal: true),
                   decoration: const InputDecoration(
-                    labelText: 'Markup %',
-                    helperText: 'Example: 30 means 30% above true cost',
+                    labelText: 'Target margin %',
+                    helperText: 'Example: 30 means 30% of the selling price is gross profit',
                   ),
                 ),
                 const SizedBox(height: 10),
@@ -504,7 +504,7 @@ class _ProductDialogState extends State<ProductDialog> {
                           const Divider(),
                           _financeRow('True landed cost', costResult!['landed_cost'], bold: true),
                           _financeRow('Break-even price', costResult!['break_even_price'], bold: true),
-                          _financeRow('Markup', '${costResult!['markup_percent'] ?? 0}%'),
+                          _financeRow('Target margin', '${costResult!['target_margin_percent'] ?? 0}%'),
                           _financeRow('Selling price', costResult!['selling_price'], bold: true),
                           _financeRow('Gross profit / unit', costResult!['gross_profit'], bold: true),
                           _financeRow('Gross margin', '${(costResult!['gross_margin_percent'] ?? 0).toStringAsFixed(2)}%', bold: true),
