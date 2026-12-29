@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:oma_sales/features/sales/new_sale_page.dart';
+import 'package:oma_mobile/features/sales/new_sale_page.dart';
 
 void main() {
   group('buildRecentCustomerSuggestions', () {
