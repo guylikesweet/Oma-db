@@ -21,6 +21,12 @@ void main() {
       expect(SyncPolicy.isPermanentError(Exception('network')), isFalse);
     });
 
+    test('requires sync cursor progress when more changes remain', () {
+      expect(SyncPolicy.hasValidCursorProgress(10, 11, true), isTrue);
+      expect(SyncPolicy.hasValidCursorProgress(10, 10, true), isFalse);
+      expect(SyncPolicy.hasValidCursorProgress(10, 10, false), isTrue);
+    });
+
     test('rolls back and safely reapplies optimistic stock changes', () {
       expect(SyncPolicy.stockAfterRollback(8, -3), 11);
       expect(SyncPolicy.stockAfterRollback(8, 3), 5);
