@@ -4419,6 +4419,12 @@ def mobile_delete_sale(sale_id):
                     .first()
                 )
                 if product:
+                    consumptions = InventoryLotConsumption.query.filter_by(sale_item_id=item.id).all()
+                    for consumption in consumptions:
+                        lot = InventoryLot.query.filter_by(id=consumption.inventory_lot_id).with_for_update().first()
+                        if lot:
+                            lot.remaining_quantity += consumption.quantity
+                        db.session.delete(consumption)
                     product.stock += item.qty
                     db.session.add(
                         StockLog(
@@ -4427,6 +4433,13 @@ def mobile_delete_sale(sale_id):
                             reason=f"Deleted sale #{sale.id}",
                         )
                     )
+        else:
+            # A cancelled sale already returned its stock. Remove only the
+            # consumption audit rows so the sale can be deleted without a
+            # second inventory restoration.
+            for item in sale.items:
+                for consumption in InventoryLotConsumption.query.filter_by(sale_item_id=item.id).all():
+                    db.session.delete(consumption)
         from app.services.profit_allocations import reverse_sale_allocation
         reverse_sale_allocation(sale, "deleted")
         record_audit(
