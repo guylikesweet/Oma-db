@@ -8,7 +8,8 @@ from app.models import (
     User, Product, StockPurchase, StockPurchaseItem, StockPurchasePayment,
     StockPurchaseExpense, StockReceipt, InventoryLot, InventoryLotConsumption, SaleItem, Sale,
 )
-from app.services.sales import create_sale, update_sale_status, refresh_sale_profit\nfrom app.services.stock_costing import (
+from app.services.sales import create_sale, update_sale_status, refresh_sale_profit
+from app.services.stock_costing import (
     create_stock_purchase, record_stock_payment, record_stock_expense,
     receive_stock, mark_stock_sale_ready, StockCostingError,
 )
