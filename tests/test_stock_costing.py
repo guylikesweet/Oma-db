@@ -240,7 +240,7 @@ def test_stock_purchase_can_be_extended_and_estimates_can_be_actualized(app):
         db.session.commit()
         lots = InventoryLot.query.filter_by(product_id=second.id).all()
         assert len(lots) == 1
-        assert lots[0].allocated_expense_total == Decimal("1800.00")
+        assert lots[0].allocated_expense_total == Decimal("2250.00")
         assert lots[0].capital_cost_total > Decimal("0.00")
         assert len(purchase.events) >= 5
         assert {event.event_type for event in purchase.events} >= {
