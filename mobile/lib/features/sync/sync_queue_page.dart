@@ -22,14 +22,18 @@ class SyncQueuePage extends StatefulWidget {
 
 class _SyncQueuePageState
     extends State<SyncQueuePage> {
-  Future<List<Map<String, dynamic>>> load() async =>
-      (await widget.local.db).query(
-        'sync_queue',
-        where: 'account_id = ?',
-        whereArgs: [AppSession.userId ?? -1],
-        orderBy: 'local_id DESC',
-        limit: 100,
-      );
+  Future<List<Map<String, dynamic>>> load() async {
+    final accountId = AppSession.userId ??
+        int.tryParse(await widget.local.getMeta('sync_account_id') ?? '');
+    if (accountId == null) return [];
+    return (await widget.local.db).query(
+      'sync_queue',
+      where: 'account_id = ?',
+      whereArgs: [accountId],
+      orderBy: 'local_id DESC',
+      limit: 100,
+    );
+  }
 
   Future<void> retry() async {
     await widget.repo.retryFailed();
