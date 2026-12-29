@@ -10,7 +10,7 @@ from app.models import (
 )
 from app.services.sales import create_sale, update_sale_status, refresh_sale_profit
 from app.services.stock_costing import (
-    create_stock_purchase, record_stock_payment, record_stock_expense,
+    create_stock_purchase, add_stock_purchase_item, record_stock_payment, record_stock_expense,
     receive_stock, mark_stock_sale_ready, StockCostingError,
 )
 
@@ -201,3 +201,74 @@ def test_actual_storage_invoice_is_prorated_and_stops_at_sale_ready(app):
         # Invoice covers ten calendar days; only the five days before sale-ready
         # are allocated. Storage after readiness is never charged.
         assert lot.storage_cost_total == Decimal("500.00")
+
+
+def test_stock_purchase_can_be_extended_and_estimates_can_be_actualized(app):
+    with app.app_context():
+        user = User(username="progressive-user", password_hash="x", role="admin")
+        first = Product(name="First product", stock=0)
+        second = Product(name="Second product", stock=0)
+        db.session.add_all([user, first, second])
+        db.session.commit()
+        purchase = create_stock_purchase({
+            "supplier_name": "Supplier", "currency": "NGN", "exchange_rate": 1,
+            "capital_rate_percent": 18,
+            "items": [{"product_id": first.id, "quantity_ordered": 2, "supplier_unit_cost": 1000}],
+        }, user.id)
+        added = add_stock_purchase_item(purchase, {
+            "product_id": second.id, "quantity_ordered": 3, "supplier_unit_cost": 2000,
+        }, user.id)
+        estimate = record_stock_expense(purchase, {
+            "category": "shipping", "amount": 2500, "currency": "NGN",
+            "exchange_rate": 1, "is_estimate": True, "description": "Freight estimate",
+        }, user.id)
+        assert estimate.paid_at is None
+        assert estimate.is_estimate is True
+        actual = record_stock_expense(purchase, {
+            "category": "shipping", "amount": 3000, "currency": "NGN",
+            "exchange_rate": 1, "funding_source": "business",
+            "paid_at": (datetime.utcnow() - timedelta(days=4)).isoformat(),
+            "actualizes_expense_id": estimate.id, "description": "Freight invoice",
+        }, user.id)
+        assert actual.actualizes_expense_id == estimate.id
+        assert estimate.actualizes_expense_id == actual.id
+        receipt = receive_stock(purchase, {
+            "purchase_item_id": added.id, "quantity_received": 3,
+            "arrived_at": (datetime.utcnow() - timedelta(days=2)).isoformat(),
+        }, user.id)
+        mark_stock_sale_ready(purchase, receipt.id, {"quantity": 3}, user.id)
+        db.session.commit()
+        lots = InventoryLot.query.filter_by(product_id=second.id).all()
+        assert len(lots) == 1
+        assert lots[0].allocated_expense_total == Decimal("1800.00")
+        assert lots[0].capital_cost_total > Decimal("0.00")
+        assert len(purchase.events) >= 5
+        assert {event.event_type for event in purchase.events} >= {
+            "purchase_created", "item_added", "expense_estimated",
+            "expense_recorded", "goods_received", "sale_ready",
+        }
+
+
+def test_estimated_expense_does_not_change_landed_cost(app):
+    with app.app_context():
+        user = User(username="estimate-only", password_hash="x", role="admin")
+        product = Product(name="Estimate product", stock=0)
+        db.session.add_all([user, product])
+        db.session.commit()
+        purchase = create_stock_purchase({
+            "supplier_name": "Supplier", "currency": "NGN", "exchange_rate": 1,
+            "items": [{"product_id": product.id, "quantity_ordered": 1, "supplier_unit_cost": 1000}],
+        }, user.id)
+        estimate = record_stock_expense(purchase, {
+            "category": "clearing", "amount": 700, "currency": "NGN",
+            "exchange_rate": 1, "is_estimate": True,
+        }, user.id)
+        receipt = receive_stock(purchase, {
+            "purchase_item_id": purchase.items[0].id, "quantity_received": 1,
+        }, user.id)
+        mark_stock_sale_ready(purchase, receipt.id, {"quantity": 1}, user.id)
+        db.session.commit()
+        lot = InventoryLot.query.one()
+        assert lot.allocated_expense_total == Decimal("0.00")
+        assert lot.landed_cost_total == Decimal("1000.00")
+        assert estimate.paid_at is None
