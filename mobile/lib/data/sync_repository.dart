@@ -578,7 +578,30 @@ class SyncRepository {
   }
 
   Future<SyncResult> _syncOnceUnlocked() async {
-    final identity = await api.me();
+    late Map<String, dynamic> identity;
+    try {
+      identity = await api.me();
+    } on ApiException catch (error) {
+      if (SyncPolicy.isAuthenticationError(error)) {
+        final savedAccountId = AppSession.userId ??
+            int.tryParse(await local.getMeta('sync_account_id') ?? '');
+        if (savedAccountId != null) {
+          final db = await local.db;
+          await db.update(
+            'sync_queue',
+            {
+              'status': 'auth_required',
+              'last_error': error.toString(),
+              'next_attempt_at': null,
+              'updated_at': DateTime.now().toUtc().toIso8601String(),
+            },
+            where: "status IN ('pending','retry') AND account_id = ?",
+            whereArgs: [savedAccountId],
+          );
+        }
+      }
+      rethrow;
+    }
     final accountId = int.tryParse('${identity['id'] ?? ''}');
     if (accountId == null || accountId <= 0) {
       throw StateError('The authenticated staff account could not be identified.');
