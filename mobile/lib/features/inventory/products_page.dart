@@ -90,7 +90,7 @@ class _WebProductsPageState extends State<WebProductsPage> {
       text: '${old?['cost'] ?? ''}',
     );
     final markup = TextEditingController(
-      text: '${old?['markup_percent'] ?? 0}',
+      text: '${old?['target_margin_percent'] ?? 30}',
     );
     final sellingPrice = TextEditingController(
       text: '${old?['selling_price'] ?? ''}',
@@ -128,7 +128,7 @@ class _WebProductsPageState extends State<WebProductsPage> {
                     widthCm: width.text,
                     heightCm: height.text,
                     actualWeightKg: weight.text,
-                    markupPercent: markup.text,
+                    targetMarginPercent: markup.text,
                     mode: shippingMode,
                   );
                   landedCost.text = '${result['landed_cost'] ?? 0}';
@@ -208,7 +208,7 @@ class _WebProductsPageState extends State<WebProductsPage> {
                         TextField(
                           controller: markup,
                           keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                          decoration: const InputDecoration(labelText: 'Markup %'),
+                          decoration: const InputDecoration(labelText: 'Target margin %'),
                         ),
                         const SizedBox(height: 10),
                         DropdownButtonFormField<String>(
@@ -284,7 +284,7 @@ class _WebProductsPageState extends State<WebProductsPage> {
                                   const Divider(),
                                   row('True landed cost', costResult!['landed_cost'], bold: true),
                                   row('Break-even price', costResult!['break_even_price'], bold: true),
-                                  row('Markup', '${costResult!['markup_percent'] ?? 0}%'),
+                                  row('Target margin', '${costResult!['target_margin_percent'] ?? 0}%'),
                                   row('Selling price', costResult!['selling_price'], bold: true),
                                   row('Gross profit / unit', costResult!['gross_profit'], bold: true),
                                   row('Gross margin', '${(costResult!['gross_margin_percent'] ?? 0).toStringAsFixed(2)}%', bold: true),
@@ -353,7 +353,7 @@ class _WebProductsPageState extends State<WebProductsPage> {
         'cost': double.tryParse(landedCost.text.trim()) ?? 0,
         'supplier_cost': double.tryParse(supplierCost.text.trim()),
         'inbound_shipping_cost': double.tryParse(shippingCost.text.trim()),
-        'markup_percent': double.tryParse(markup.text.trim()),
+        'target_margin_percent': double.tryParse(markup.text.trim()),
         'selling_price': double.tryParse(sellingPrice.text.trim()),
         'length_cm': double.tryParse(length.text.trim()),
         'width_cm': double.tryParse(width.text.trim()),
@@ -829,7 +829,7 @@ class ProductDetailsPage extends StatelessWidget {
                   _value(context, 'Selling price', product['selling_price']),
                   _value(context, 'Supplier cost', product['supplier_cost']),
                   _value(context, 'Landed cost', product['landed_cost'] ?? product['cost']),
-                  _value(context, 'Markup', product['markup_percent']),
+                  _value(context, 'Target margin', product['target_margin_percent']),
                   _value(context, 'Gross profit', product['gross_profit']),
                   _value(context, 'Stock', product['stock']),
                   _value(context, 'Length', product['length_cm'] == null ? null : '${product['length_cm']} cm'),
