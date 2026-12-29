@@ -405,7 +405,8 @@ class _StockPurchaseDetailsState extends State<_StockPurchaseDetails> {
               DropdownMenuItem(value: 'clearing', child: Text('Clearing')),
               DropdownMenuItem(value: 'duty', child: Text('Duty')),
               DropdownMenuItem(value: 'handling', child: Text('Handling')),
-              DropdownMenuItem(value: 'storage', child: Text('Storage')),
+              if (p['storage_mode'] == 'actual')
+                DropdownMenuItem(value: 'storage', child: Text('Storage')),
               DropdownMenuItem(value: 'other', child: Text('Other')),
             ],
             onChanged: (v) => setDialog(() => category = v ?? category),
