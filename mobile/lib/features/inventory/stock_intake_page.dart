@@ -304,29 +304,6 @@ class _StockPurchaseDetailsState extends State<_StockPurchaseDetails> {
     await widget.onChanged();
   }
 
-  Future<List<String>?> _fields(String title, List<String> labels, {List<String>? defaults}) {
-    final ctrls = List.generate(labels.length, (i) => TextEditingController(
-      text: defaults != null && i < defaults.length ? defaults[i] : '',
-    ));
-    return showDialog<List<String>>(
-      context: context,
-      builder: (dialog) => AlertDialog(
-        title: Text(title),
-        content: SingleChildScrollView(child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: List.generate(labels.length, (i) => TextField(
-            controller: ctrls[i],
-            decoration: InputDecoration(labelText: labels[i]),
-          )),
-        )),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.pop(dialog, ctrls.map((c) => c.text.trim()).toList()), child: const Text('Save')),
-        ],
-      ),
-    );
-  }
-
   Future<void> _payment(Map<String, dynamic> p) async {
     final amount = TextEditingController();
     final exchange = TextEditingController(text: p['exchange_rate'].toString());
