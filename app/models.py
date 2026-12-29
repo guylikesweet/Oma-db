@@ -1312,6 +1312,8 @@ class StockPurchaseExpense(db.Model):
     amount_ngn = db.Column(db.Numeric(14, 2), nullable=False)
     funding_source = db.Column(db.String(16), nullable=False, default="business", server_default="business")
     paid_at = db.Column(db.DateTime, nullable=False)
+    service_from = db.Column(db.Date, nullable=True)
+    service_to = db.Column(db.Date, nullable=True)
     created_by_user_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="SET NULL"))
     created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
 

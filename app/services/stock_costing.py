@@ -170,6 +170,10 @@ def record_stock_expense(purchase, data, actor_id):
         raise StockCostingError("Choose a valid expense category.")
     if category == "storage" and purchase.storage_mode != "actual":
         raise StockCostingError("This purchase uses rate-based storage; do not add a second storage invoice.")
+    service_from = _date(data.get("service_from"), "storage start") if category == "storage" else None
+    service_to = _date(data.get("service_to"), "storage end") if category == "storage" else None
+    if category == "storage" and (service_from is None or service_to is None or service_to < service_from):
+        raise StockCostingError("Storage invoices need a valid service start and end date.")
     if category != "storage" and purchase.storage_mode == "rate" and category == "other" and "storage" in str(data.get("description") or "").lower():
         raise StockCostingError("Storage is already calculated from the configured daily rate.")
     original = _decimal(data.get("amount"), "expense amount", minimum=ZERO, allow_zero=False)
@@ -183,6 +187,7 @@ def record_stock_expense(purchase, data, actor_id):
         amount_original=original, currency=str(data.get("currency") or purchase.currency).upper(),
         exchange_rate=rate, amount_ngn=_ngn(original, rate), funding_source=source,
         paid_at=_datetime(data.get("paid_at"), "expense", datetime.utcnow()),
+        service_from=service_from, service_to=service_to,
         created_by_user_id=actor_id,
     )
     purchase.expenses.append(expense)
@@ -252,7 +257,18 @@ def _refresh_purchase_costs(purchase):
             storage = cbm * lot.received_quantity * item.storage_rate_per_cbm_day * days
         elif purchase.storage_mode == "actual":
             storage_expenses = [e for e in expenses if e.category == "storage"]
-            storage = sum((Decimal(e.amount_ngn) * share * Decimal(lot.received_quantity) / Decimal(item.quantity_ordered) for e in storage_expenses), ZERO)
+            for expense in storage_expenses:
+                invoice_days = max(1, (expense.service_to - expense.service_from).days + 1)
+                overlap_start = max(expense.service_from, lot.received_at.date())
+                # Storage stops on the sale-ready date; that date itself is not charged.
+                overlap_end = min(expense.service_to, lot.sale_ready_at.date() - __import__("datetime").timedelta(days=1))
+                overlap_days = max(0, (overlap_end - overlap_start).days + 1)
+                if overlap_days:
+                    storage += (
+                        Decimal(expense.amount_ngn) * share
+                        * Decimal(lot.received_quantity) / Decimal(item.quantity_ordered)
+                        * Decimal(overlap_days) / Decimal(invoice_days)
+                    )
         lot.storage_cost_total = storage.quantize(CENT)
         lot.landed_cost_total = (
             lot.supplier_cost_total + lot.allocated_expense_total
@@ -322,6 +338,8 @@ def stock_purchase_json(purchase):
             "amount_original": float(e.amount_original), "currency": e.currency,
             "amount_ngn": float(e.amount_ngn), "funding_source": e.funding_source,
             "paid_at": e.paid_at.isoformat(),
+            "service_from": e.service_from.isoformat() if e.service_from else None,
+            "service_to": e.service_to.isoformat() if e.service_to else None,
         } for e in purchase.expenses],
         "receipts": [{
             "id": r.id, "purchase_item_id": r.purchase_item_id,

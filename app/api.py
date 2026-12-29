@@ -1676,7 +1676,7 @@ def mobile_create_product():
         if existing: return _mobile_replay(existing)
         name = str(data.get("name") or "").strip()
         if not name: raise ValueError("Product name is required.")
-        if not g.api_user.is_admin and any(key in data for key in ("cost", "landed_cost", "supplier_cost", "inbound_shipping_cost")):
+        if not g.api_user.is_admin and any(key in data for key in ("cost", "landed_cost", "supplier_cost", "inbound_shipping_cost", "target_margin_percent")):
             raise ValueError("Only an admin can set internal product costs.")
         p = Product(name=name, sku=(str(data.get("sku") or "").strip() or None),
                     cost=Decimal(str(data.get("cost") or data.get("landed_cost") or "0")),
@@ -1688,6 +1688,8 @@ def mobile_create_product():
                     length_cm=data.get("length_cm"), width_cm=data.get("width_cm"),
                     height_cm=data.get("height_cm"), actual_weight_kg=data.get("actual_weight_kg"),
                     stock=int(data.get("stock") or 0))
+        if p.target_margin_percent is not None and (p.target_margin_percent < 0 or p.target_margin_percent >= 100):
+            raise ValueError("Target margin must be at least 0% and less than 100%.")
         if p.stock < 0: raise ValueError("Stock cannot be negative.")
         db.session.add(p); db.session.flush()
         record_audit("product.create", target_type="product", target_id=p.id,
@@ -1721,10 +1723,14 @@ def mobile_update_product(product_id):
             elif f in numeric_fields:
                 # Optional numeric fields may arrive as an empty string when
                 # the client is only changing product media/details.
-                if value is None or (isinstance(value, str) and not value.strip()):
+                if f == "target_margin_percent" and (value is None or (isinstance(value, str) and not value.strip())):
+                    value = None
+                elif value is None or (isinstance(value, str) and not value.strip()):
                     value = Decimal("0")
                 else:
                     value = Decimal(str(value))
+                if f == "target_margin_percent" and value is not None and (value < 0 or value >= 100):
+                    raise ValueError("Target margin must be at least 0% and less than 100%.")
             setattr(p, f, value)
         record_audit("product.update", target_type="product", target_id=p.id,
                      details={"source": "api"}, user=g.api_user)
