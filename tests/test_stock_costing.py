@@ -274,3 +274,53 @@ def test_estimated_expense_does_not_change_landed_cost(app):
         assert lot.allocated_expense_total == Decimal("0.00")
         assert lot.landed_cost_total == Decimal("1000.00")
         assert estimate.paid_at is None
+
+
+
+def test_capital_locking_stops_at_sale_ready_and_uses_each_lot_cutoff(app):
+    with app.app_context():
+        user = User(username="capital-cutoff", password_hash="x", role="admin")
+        product = Product(name="Capital cutoff product", stock=0)
+        db.session.add_all([user, product])
+        db.session.commit()
+        purchase = create_stock_purchase({
+            "supplier_name": "Supplier", "currency": "NGN", "exchange_rate": 1,
+            "capital_rate_percent": 36,
+            "items": [{"product_id": product.id, "quantity_ordered": 2, "supplier_unit_cost": 1000}],
+        }, user.id)
+        record_stock_payment(purchase, {
+            "amount": 1000, "currency": "NGN", "exchange_rate": 1,
+            "funding_source": "business", "paid_at": "2026-01-01T09:00:00",
+        }, user.id)
+        receipt = receive_stock(purchase, {
+            "purchase_item_id": purchase.items[0].id, "quantity_received": 2,
+            "arrived_at": "2026-01-02T09:00:00",
+        }, user.id)
+        mark_stock_sale_ready(purchase, receipt.id, {
+            "quantity": 1, "sale_ready_at": "2026-01-11T09:00:00",
+        }, user.id)
+        db.session.commit()
+
+        first_lot = InventoryLot.query.one()
+        # One unit carries half of the business-funded payment. Ten days at
+        # 36% annual capital rate = 5.00 NGN for this unit.
+        assert first_lot.capital_cost_total == Decimal("5.00")
+
+        # A later-funded outflow cannot restart capital locking for stock that
+        # was already sale-ready.
+        record_stock_payment(purchase, {
+            "amount": 500, "currency": "NGN", "exchange_rate": 1,
+            "funding_source": "business", "paid_at": "2026-01-20T09:00:00",
+        }, user.id)
+        db.session.commit()
+        assert first_lot.capital_cost_total == Decimal("5.00")
+
+        # The remaining unit becomes sale-ready later and therefore has its
+        # own later cutoff, based on the same earlier payment.
+        mark_stock_sale_ready(purchase, receipt.id, {
+            "quantity": 1, "sale_ready_at": "2026-01-21T09:00:00",
+        }, user.id)
+        db.session.commit()
+        lots = InventoryLot.query.order_by(InventoryLot.id).all()
+        assert lots[0].capital_cost_total == Decimal("5.00")
+        assert lots[1].capital_cost_total == Decimal("19.73")
