@@ -96,6 +96,7 @@ class _SaleLine {
 }
 
 class _NewSalePageState extends ConsumerState<NewSalePage> {
+  late bool _stocked;
   final name = TextEditingController();
   final phone = TextEditingController();
   final address = TextEditingController();
@@ -113,7 +114,35 @@ class _NewSalePageState extends ConsumerState<NewSalePage> {
   @override
   void initState() {
     super.initState();
+    _stocked = widget.stocked;
     loading = false;
+  }
+
+  Future<void> _changeSaleMode(bool stocked) async {
+    if (stocked == _stocked) return;
+    if (lines.isNotEmpty) {
+      final discard = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Change sale type?'),
+          content: const Text(
+            'Changing between stock sale and preorder clears the current item lines because the two sale types have different stock and shipping rules. Customer details will be kept.'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Keep current sale')),
+            FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('Change sale type')),
+          ],
+        ),
+      );
+      if (discard != true || !mounted) return;
+    }
+    for (final line in lines) {
+      line.dispose();
+    }
+    setState(() {
+      lines.clear();
+      _stocked = stocked;
+      payment = 'Paid';
+    });
   }
 
   @override
@@ -149,14 +178,14 @@ class _NewSalePageState extends ConsumerState<NewSalePage> {
       isScrollControlled: true,
       builder: (_) => _ProductPickerSheet(
         products: availableProducts,
-        stocked: widget.stocked,
+        stocked: _stocked,
         api: ref.read(apiClientProvider),
       ),
     );
 
     if (picked == null || !mounted) return;
 
-    setState(() => lines.add(_SaleLine(picked, stocked: widget.stocked)));
+    setState(() => lines.add(_SaleLine(picked, stocked: _stocked)));
   }
 
   Future<void> addCustomPreorderItem() async {
@@ -236,7 +265,7 @@ class _NewSalePageState extends ConsumerState<NewSalePage> {
     final next = line.quantity + delta;
     if (next < 1) return;
 
-    if (widget.stocked) {
+    if (_stocked) {
       final stock = line.product['stock'] as int? ?? 0;
       if (usedQty(line.id, except: line) + next > stock) return;
     }
@@ -272,7 +301,7 @@ class _NewSalePageState extends ConsumerState<NewSalePage> {
         return;
       }
 
-      if (widget.stocked) {
+      if (_stocked) {
         final stock = line.product['stock'] as int? ?? 0;
         if (usedQty(line.id) > stock) {
           toast('Not enough stock for $label (have $stock).');
@@ -296,7 +325,7 @@ class _NewSalePageState extends ConsumerState<NewSalePage> {
         'qty': line.quantity,
         'unit_price': price.toStringAsFixed(2),
         if (variant.isNotEmpty) 'variant_note': variant,
-        if (!widget.stocked && line.sharedSpaceEligible) 'shared_space_eligible': true,
+        if (!_stocked && line.sharedSpaceEligible) 'shared_space_eligible': true,
       });
     }
 
@@ -316,7 +345,7 @@ class _NewSalePageState extends ConsumerState<NewSalePage> {
           paymentStatus: payment,
           notes: notes.text,
           items: items,
-          saleType: widget.stocked ? 'stock' : 'preorder',
+          saleType: _stocked ? 'stock' : 'preorder',
         );
         message = 'Sale created.';
       } else {
@@ -329,7 +358,7 @@ class _NewSalePageState extends ConsumerState<NewSalePage> {
           paymentStatus: payment,
           notes: notes.text,
           items: items,
-          saleType: widget.stocked ? 'stock' : 'preorder',
+          saleType: _stocked ? 'stock' : 'preorder',
         );
 
         // The sale is always written locally first (that's what makes the
@@ -402,7 +431,7 @@ class _NewSalePageState extends ConsumerState<NewSalePage> {
               icon: Icon(Icons.delete_outline_rounded, color: scheme.error),
             ),
           ]),
-          if (widget.stocked)
+          if (_stocked)
             Padding(
               padding: const EdgeInsets.only(left: 40, bottom: 8),
               child: Text('Available stock: $stock',
@@ -417,7 +446,7 @@ class _NewSalePageState extends ConsumerState<NewSalePage> {
               prefixIcon: Icon(Icons.tune_rounded),
             ),
           ),
-          if (!widget.stocked)
+          if (!_stocked)
             SwitchListTile.adaptive(
               contentPadding: EdgeInsets.zero,
               value: line.sharedSpaceEligible,
@@ -468,7 +497,7 @@ class _NewSalePageState extends ConsumerState<NewSalePage> {
 
   @override
   Widget build(BuildContext context) {
-    final productState = ref.watch(productsProvider(widget.stocked));
+    final productState = ref.watch(productsProvider(_stocked));
     final availableProducts =
         productState.valueOrNull ?? const <Map<String, dynamic>>[];
     final scheme = Theme.of(context).colorScheme;
@@ -494,7 +523,7 @@ class _NewSalePageState extends ConsumerState<NewSalePage> {
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(widget.stocked ? 'New stock sale' : 'New preorder'),
+        title: Text(_stocked ? 'New stock sale' : 'New preorder'),
       ),
       body: loading
         ? const Center(child: BrandLoader())
@@ -502,6 +531,44 @@ class _NewSalePageState extends ConsumerState<NewSalePage> {
           Expanded(child: ListView(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 22),
             children: [
+              Card(
+                margin: const EdgeInsets.only(bottom: 12),
+                child: Padding(
+                  padding: const EdgeInsets.all(10),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Padding(
+                        padding: EdgeInsets.fromLTRB(4, 2, 4, 9),
+                        child: Text('SALE TYPE', style: TextStyle(
+                          fontSize: 10, fontWeight: FontWeight.w900,
+                          letterSpacing: .8)),
+                      ),
+                      SizedBox(
+                        width: double.infinity,
+                        child: SegmentedButton<bool>(
+                          showSelectedIcon: false,
+                          segments: const [
+                            ButtonSegment<bool>(
+                              value: false,
+                              icon: Icon(Icons.shopping_bag_outlined),
+                              label: Text('Preorder'),
+                            ),
+                            ButtonSegment<bool>(
+                              value: true,
+                              icon: Icon(Icons.inventory_2_outlined),
+                              label: Text('Stock sale'),
+                            ),
+                          ],
+                          selected: {_stocked},
+                          onSelectionChanged: (selection) =>
+                              _changeSaleMode(selection.first),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
               Container(
                 padding: const EdgeInsets.fromLTRB(18, 18, 18, 19),
                 decoration: BoxDecoration(
@@ -525,12 +592,12 @@ class _NewSalePageState extends ConsumerState<NewSalePage> {
                       style: TextStyle(color: Color(0xFFBCE8D5), fontSize: 9,
                         fontWeight: FontWeight.w900, letterSpacing: 1.3)),
                     const SizedBox(height: 8),
-                    Text(widget.stocked ? 'Stock sale' : 'New preorder',
+                    Text(_stocked ? 'Stock sale' : 'New preorder',
                       style: const TextStyle(color: Colors.white, fontSize: 23,
                         fontWeight: FontWeight.w900, letterSpacing: -.7)),
                     const SizedBox(height: 5),
                     Text(
-                      widget.stocked
+                      _stocked
                         ? 'Available stock is checked and deducted. Delivery is settled separately.'
                         : 'Build the customer order, one detail at a time.',
                       style: TextStyle(fontSize: 11, height: 1.4,
@@ -546,7 +613,7 @@ class _NewSalePageState extends ConsumerState<NewSalePage> {
                       border: Border.all(color: const Color(0xFFFC4300).withValues(alpha: .32)),
                     ),
                     child: Icon(
-                      widget.stocked ? Icons.inventory_2_rounded : Icons.shopping_bag_rounded,
+                      _stocked ? Icons.inventory_2_rounded : Icons.shopping_bag_rounded,
                       color: const Color(0xFFFFA17B), size: 27,
                     ),
                   ),
@@ -585,9 +652,9 @@ class _NewSalePageState extends ConsumerState<NewSalePage> {
                     DropdownButtonFormField<String>(
                       initialValue: payment,
                       decoration: InputDecoration(
-                        labelText: widget.stocked ? 'Payment status' : 'Payment type',
+                        labelText: _stocked ? 'Payment status' : 'Payment type',
                         prefixIcon: const Icon(Icons.payments_outlined)),
-                      items: widget.stocked
+                      items: _stocked
                           ? const [
                               DropdownMenuItem(value: 'Paid', child: Text('Paid')),
                               DropdownMenuItem(value: 'Pending', child: Text('Pending')),
@@ -599,7 +666,7 @@ class _NewSalePageState extends ConsumerState<NewSalePage> {
                             ],
                       onChanged: (v) { if (v != null) setState(() => payment = v); },
                     ),
-                    if (!widget.stocked && payment == 'Pay Small Small')
+                    if (!_stocked && payment == 'Pay Small Small')
                       Padding(
                         padding: const EdgeInsets.only(top: 10),
                         child: Container(
@@ -660,7 +727,7 @@ class _NewSalePageState extends ConsumerState<NewSalePage> {
                 icon: const Icon(Icons.add_rounded),
                 label: Text(lines.isEmpty ? 'Add a product' : 'Add another product'),
               ),
-              if (!widget.stocked) ...[
+              if (!_stocked) ...[
                 const SizedBox(height: 8),
                 OutlinedButton.icon(
                   style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48),
