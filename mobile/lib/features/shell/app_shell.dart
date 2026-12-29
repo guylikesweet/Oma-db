@@ -217,8 +217,8 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
         repo: repo,
         refreshKey: refreshKey,
       ),
-      FinanceHubPage(api: widget.api),
-      FulfilmentCentrePage(api: widget.api, repo: repo),
+      FinanceHubPage(api: widget.api, isAdmin: AppSession.isAdmin),
+      FulfilmentCentrePage(api: widget.api, repo: repo, isAdmin: AppSession.isAdmin),
       ProductsPage(
         api: widget.api,
         local: local,
