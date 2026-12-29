@@ -49,7 +49,7 @@ class LocalDatabase {
     return databaseFactory.openDatabase(
       path,
       options: OpenDatabaseOptions(
-        version: 15,
+        version: 16,
         onCreate: _create,
         onUpgrade: upgradeSchema,
       ),
@@ -187,6 +187,9 @@ class LocalDatabase {
         updated_at TEXT NOT NULL)''');
       await database.execute('CREATE INDEX IF NOT EXISTS idx_inventory_lots_cache_product ON inventory_lots_cache(product_id)');
     }
+    if (oldVersion < 16) {
+      await database.execute('ALTER TABLE sync_queue ADD COLUMN rollback_applied INTEGER NOT NULL DEFAULT 0');
+    }
     if (oldVersion < 10) {
       await database.execute(
         'ALTER TABLE sale_items ADD COLUMN shared_space_eligible INTEGER NOT NULL DEFAULT 0',
@@ -286,7 +289,8 @@ class LocalDatabase {
       operation_type TEXT NOT NULL, payload_json TEXT NOT NULL, local_sale_id INTEGER,
       status TEXT NOT NULL DEFAULT 'pending', attempts INTEGER NOT NULL DEFAULT 0,
       last_error TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
-      depends_on_operation_id TEXT, next_attempt_at TEXT, response_json TEXT)''');
+      depends_on_operation_id TEXT, next_attempt_at TEXT, response_json TEXT,
+      rollback_applied INTEGER NOT NULL DEFAULT 0)''');
     await database.execute('''CREATE TABLE sync_meta (key TEXT PRIMARY KEY, value TEXT)''');
     await database.execute('''CREATE TABLE stock_purchases_cache (
       id INTEGER PRIMARY KEY, raw_json TEXT NOT NULL, updated_at TEXT NOT NULL)''');
