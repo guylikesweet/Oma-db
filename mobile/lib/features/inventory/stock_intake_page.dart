@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:uuid/uuid.dart';
 
 import '../../brand_loader.dart';
 import '../../core/network_errors.dart';
@@ -13,6 +14,7 @@ class StockIntakePage extends StatefulWidget {
 }
 
 class _StockIntakePageState extends State<StockIntakePage> {
+  final _uuid = const Uuid();
   late Future<Map<String, dynamic>> _purchases;
   List<Map<String, dynamic>> _products = [];
 
@@ -116,6 +118,7 @@ class _StockIntakePageState extends State<StockIntakePage> {
     if (saved != true) return;
     try {
       await widget.api.createStockPurchase({
+        'operation_id': _uuid.v4(),
         'supplier_name': supplier.text.trim(),
         'currency': currency,
         'exchange_rate': exchange.text.trim(),
@@ -238,6 +241,7 @@ class _StockPurchaseDetails extends StatefulWidget {
 }
 
 class _StockPurchaseDetailsState extends State<_StockPurchaseDetails> {
+  final _uuid = const Uuid();
   late Future<Map<String, dynamic>> future;
   bool busy = false;
 
@@ -280,6 +284,7 @@ class _StockPurchaseDetailsState extends State<_StockPurchaseDetails> {
     final values = await _fields('Supplier payment', ['Amount', 'Exchange rate'], defaults: ['', p['exchange_rate'].toString()]);
     if (values == null) return;
     await _run(() => widget.api.recordStockPurchasePayment(widget.purchaseId, {
+      'operation_id': _uuid.v4(),
       'amount': values[0], 'exchange_rate': values[1], 'currency': p['currency'],
       'funding_source': 'business', 'payment_method': 'bank_transfer',
     }));
@@ -289,6 +294,7 @@ class _StockPurchaseDetailsState extends State<_StockPurchaseDetails> {
     final values = await _fields('Shipping expense', ['Amount', 'Exchange rate', 'Description'], defaults: ['', p['exchange_rate'].toString(), '']);
     if (values == null) return;
     await _run(() => widget.api.recordStockPurchaseExpense(widget.purchaseId, {
+      'operation_id': _uuid.v4(),
       'category': 'shipping', 'amount': values[0], 'exchange_rate': values[1],
       'currency': p['currency'], 'funding_source': 'business', 'description': values[2],
     }));
@@ -322,6 +328,7 @@ class _StockPurchaseDetailsState extends State<_StockPurchaseDetails> {
     );
     if (values == null) return;
     await _run(() => widget.api.receiveStock(widget.purchaseId, {
+      'operation_id': _uuid.v4(),
       'purchase_item_id': int.parse(values[0]),
       'quantity_received': int.parse(values[1]),
       'quantity_damaged': int.parse(values[2]),
@@ -359,7 +366,7 @@ class _StockPurchaseDetailsState extends State<_StockPurchaseDetails> {
       )),
     );
     if (values == null) return;
-    await _run(() => widget.api.markStockSaleReady(widget.purchaseId, int.parse(values[0]), {'quantity': int.parse(values[1])}));
+    await _run(() => widget.api.markStockSaleReady(widget.purchaseId, int.parse(values[0]), {'operation_id': _uuid.v4(), 'quantity': int.parse(values[1])}));
   }
 
   Future<void> _run(Future<Map<String, dynamic>> Function() action) async {
