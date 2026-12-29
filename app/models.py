@@ -1380,3 +1380,20 @@ class InventoryLotConsumption(db.Model):
     created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
     lot = db.relationship("InventoryLot")
     sale_item = db.relationship("SaleItem")
+
+
+class InventoryLotAdjustment(db.Model):
+    """Traceable quantity removed from a cost layer by a manual stock adjustment."""
+    __tablename__ = "inventory_lot_adjustments"
+    __table_args__ = (db.CheckConstraint("quantity_removed > 0", name="ck_inventory_lot_adjustment_quantity"),)
+
+    id = db.Column(db.Integer, primary_key=True)
+    inventory_lot_id = db.Column(db.Integer, db.ForeignKey("inventory_lots.id", ondelete="RESTRICT"), nullable=False, index=True)
+    product_id = db.Column(db.Integer, db.ForeignKey("products.id", ondelete="RESTRICT"), nullable=False, index=True)
+    quantity_removed = db.Column(db.Integer, nullable=False)
+    unit_cost_snapshot = db.Column(db.Numeric(14, 2), nullable=False)
+    reason = db.Column(db.String(500), nullable=False)
+    created_by_user_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="SET NULL"))
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+    lot = db.relationship("InventoryLot")
+    product = db.relationship("Product")

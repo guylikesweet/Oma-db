@@ -1569,6 +1569,31 @@ def mobile_stock_adjust():
         change = int(data["change_qty"])
         if change == 0 or product.stock + change < 0: raise ValueError("Invalid stock adjustment.")
         reason = str(data.get("reason") or "Manual adjustment")
+        if change < 0:
+            lots = (
+                InventoryLot.query.filter_by(product_id=product.id)
+                .filter(InventoryLot.remaining_quantity > 0)
+                .order_by(InventoryLot.sale_ready_at.asc(), InventoryLot.id.asc())
+                .with_for_update().all()
+            )
+            layered_qty = sum(lot.remaining_quantity for lot in lots)
+            legacy_qty = max(0, product.stock - layered_qty)
+            remaining_to_remove = max(0, -change - legacy_qty)
+            for lot in lots:
+                if remaining_to_remove <= 0:
+                    break
+                take = min(remaining_to_remove, lot.remaining_quantity)
+                if take <= 0:
+                    continue
+                lot.remaining_quantity -= take
+                db.session.add(InventoryLotAdjustment(
+                    inventory_lot_id=lot.id, product_id=product.id,
+                    quantity_removed=take, unit_cost_snapshot=lot.unit_cost,
+                    reason=reason, created_by_user_id=g.api_user.id,
+                ))
+                remaining_to_remove -= take
+            if remaining_to_remove:
+                raise ValueError("Stock layers do not reconcile with the available quantity. Reconcile inventory before adjusting.")
         product.stock += change
         db.session.add(StockLog(product_id=product.id, change_qty=change, reason=reason))
         # Same audit event the website records, so a mobile stock adjustment is
@@ -4737,7 +4762,7 @@ def mobile_annie_private_chat_send_to_team():
 # PHASE 1 — PROGRESSIVE STOCK PURCHASE AND INVENTORY COSTING API
 from app.models import (
     StockPurchase, StockPurchaseItem, StockPurchasePayment, StockPurchaseExpense,
-    StockReceipt, InventoryLot, InventoryLotConsumption,
+    StockReceipt, InventoryLot, InventoryLotConsumption, InventoryLotAdjustment,
 )
 from app.services.stock_costing import (
     create_stock_purchase, update_stock_purchase, record_stock_payment,
