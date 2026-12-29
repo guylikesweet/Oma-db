@@ -384,27 +384,16 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
                   Text('Create a preorder or sell from available stock.',
                     style: TextStyle(color: Colors.white.withValues(alpha: .82), fontSize: 12)),
                   const SizedBox(height: 16),
-                  Wrap(spacing: 9, runSpacing: 9, children: [
-                    FilledButton.icon(
-                      style: FilledButton.styleFrom(
-                        backgroundColor: Colors.white, foregroundColor: scheme.primary,
-                        minimumSize: const Size(0, 46),
-                      ),
-                      onPressed: () => open(const NewSalePage()),
-                      icon: const Icon(Icons.add_rounded),
-                      label: const Text('Preorder sale'),
+                  FilledButton.icon(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: Colors.white,
+                      foregroundColor: scheme.primary,
+                      minimumSize: const Size(0, 46),
                     ),
-                    FilledButton.tonalIcon(
-                      style: FilledButton.styleFrom(
-                        backgroundColor: Colors.white.withValues(alpha: .18),
-                        foregroundColor: Colors.white,
-                        minimumSize: const Size(0, 46),
-                      ),
-                      onPressed: () => open(const NewSalePage(stocked: true)),
-                      icon: const Icon(Icons.inventory_2_outlined),
-                      label: const Text('Stock sale'),
-                    ),
-                  ]),
+                    onPressed: () => open(const NewSalePage()),
+                    icon: const Icon(Icons.add_rounded),
+                    label: const Text('Create a sale'),
+                  ),
                 ]),
               ),
               if (!kIsWeb) ...[
