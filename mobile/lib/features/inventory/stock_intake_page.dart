@@ -50,6 +50,7 @@ class _StockIntakePageState extends State<StockIntakePage> {
     }
     final supplier = TextEditingController();
     final supplierPhone = TextEditingController();
+    final purchaseDate = TextEditingController(text: DateTime.now().toIso8601String().substring(0, 10));
     final exchange = TextEditingController(text: '1');
     final capital = TextEditingController(text: '0');
     final itemDrafts = <_StockItemDraft>[
@@ -70,6 +71,7 @@ class _StockIntakePageState extends State<StockIntakePage> {
                 children: [
                   TextField(controller: supplier, decoration: const InputDecoration(labelText: 'Supplier')),
                   TextField(controller: supplierPhone, decoration: const InputDecoration(labelText: 'Supplier phone')),
+                  TextField(controller: purchaseDate, decoration: const InputDecoration(labelText: 'Purchase date (YYYY-MM-DD)')),
                   DropdownButtonFormField<String>(
                     value: currency,
                     decoration: const InputDecoration(labelText: 'Currency'),
@@ -153,6 +155,7 @@ class _StockIntakePageState extends State<StockIntakePage> {
         'operation_id': _uuid.v4(),
         'supplier_name': supplier.text.trim(),
         'supplier_phone': supplierPhone.text.trim(),
+        'purchase_date': purchaseDate.text.trim(),
         'currency': currency,
         'exchange_rate': exchange.text.trim(),
         'capital_rate_percent': capital.text.trim(),
@@ -328,6 +331,7 @@ class _StockPurchaseDetailsState extends State<_StockPurchaseDetails> {
     final amount = TextEditingController();
     final exchange = TextEditingController(text: p['exchange_rate'].toString());
     final reference = TextEditingController();
+    final paidDate = TextEditingController(text: DateTime.now().toIso8601String().substring(0, 10));
     String method = 'bank_transfer';
     String funding = 'business';
     final values = await showDialog<bool>(
@@ -338,6 +342,7 @@ class _StockPurchaseDetailsState extends State<_StockPurchaseDetails> {
           TextField(controller: amount, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Amount')),
           TextField(controller: exchange, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Exchange rate')),
           TextField(controller: reference, decoration: const InputDecoration(labelText: 'Reference')),
+          TextField(controller: paidDate, decoration: const InputDecoration(labelText: 'Payment date (YYYY-MM-DD)')),
           DropdownButtonFormField<String>(
             value: method,
             decoration: const InputDecoration(labelText: 'Payment method'),
@@ -375,6 +380,7 @@ class _StockPurchaseDetailsState extends State<_StockPurchaseDetails> {
       'funding_source': funding,
       'payment_method': method,
       'transaction_reference': reference.text.trim(),
+      'paid_at': paidDate.text.trim(),
     }));
   }
 
@@ -382,6 +388,7 @@ class _StockPurchaseDetailsState extends State<_StockPurchaseDetails> {
     final amount = TextEditingController();
     final exchange = TextEditingController(text: p['exchange_rate'].toString());
     final description = TextEditingController();
+    final paidDate = TextEditingController(text: DateTime.now().toIso8601String().substring(0, 10));
     final from = TextEditingController();
     final to = TextEditingController();
     String category = 'shipping';
@@ -406,6 +413,7 @@ class _StockPurchaseDetailsState extends State<_StockPurchaseDetails> {
           TextField(controller: amount, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Amount')),
           TextField(controller: exchange, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Exchange rate')),
           TextField(controller: description, decoration: const InputDecoration(labelText: 'Description')),
+          TextField(controller: paidDate, decoration: const InputDecoration(labelText: 'Paid date (YYYY-MM-DD)')),
           if (category == 'storage') ...[
             TextField(controller: from, decoration: const InputDecoration(labelText: 'Service from (YYYY-MM-DD)')),
             TextField(controller: to, decoration: const InputDecoration(labelText: 'Service to (YYYY-MM-DD)')),
@@ -426,6 +434,7 @@ class _StockPurchaseDetailsState extends State<_StockPurchaseDetails> {
       'currency': p['currency'],
       'funding_source': 'business',
       'description': description.text.trim(),
+      'paid_at': paidDate.text.trim(),
       if (category == 'storage') 'service_from': from.text.trim(),
       if (category == 'storage') 'service_to': to.text.trim(),
     }));
@@ -437,6 +446,7 @@ class _StockPurchaseDetailsState extends State<_StockPurchaseDetails> {
     int selected = items.first['id'] as int;
     final quantity = TextEditingController();
     final damaged = TextEditingController(text: '0');
+    final arrivedDate = TextEditingController(text: DateTime.now().toIso8601String().substring(0, 10));
     final values = await showDialog<List<String>>(
       context: context,
       builder: (dialog) => StatefulBuilder(builder: (context, setDialog) => AlertDialog(
@@ -450,10 +460,11 @@ class _StockPurchaseDetailsState extends State<_StockPurchaseDetails> {
           ),
           TextField(controller: quantity, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Quantity received')),
           TextField(controller: damaged, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Damaged quantity')),
+          TextField(controller: arrivedDate, decoration: const InputDecoration(labelText: 'Arrival date (YYYY-MM-DD)')),
         ]),
         actions: [
           TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.pop(dialog, [selected.toString(), quantity.text, damaged.text]), child: const Text('Save')),
+          FilledButton(onPressed: () => Navigator.pop(dialog, [selected.toString(), quantity.text, damaged.text, arrivedDate.text]), child: const Text('Save')),
         ],
       )),
     );
@@ -463,6 +474,7 @@ class _StockPurchaseDetailsState extends State<_StockPurchaseDetails> {
       'purchase_item_id': int.parse(values[0]),
       'quantity_received': int.parse(values[1]),
       'quantity_damaged': int.parse(values[2]),
+      'arrived_at': values[3],
     }));
   }
 
@@ -477,6 +489,7 @@ class _StockPurchaseDetailsState extends State<_StockPurchaseDetails> {
     }
     int selected = pending.first['id'] as int;
     final quantity = TextEditingController();
+    final readyDate = TextEditingController(text: DateTime.now().toIso8601String().substring(0, 10));
     final values = await showDialog<List<String>>(
       context: context,
       builder: (dialog) => StatefulBuilder(builder: (context, setDialog) => AlertDialog(
@@ -489,15 +502,16 @@ class _StockPurchaseDetailsState extends State<_StockPurchaseDetails> {
             onChanged: (v) => setDialog(() => selected = v ?? selected),
           ),
           TextField(controller: quantity, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Quantity ready')),
+          TextField(controller: readyDate, decoration: const InputDecoration(labelText: 'Sale-ready date (YYYY-MM-DD)')),
         ]),
         actions: [
           TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.pop(dialog, [selected.toString(), quantity.text]), child: const Text('Save')),
+          FilledButton(onPressed: () => Navigator.pop(dialog, [selected.toString(), quantity.text, readyDate.text]), child: const Text('Save')),
         ],
       )),
     );
     if (values == null) return;
-    await _run(() => widget.api.markStockSaleReady(widget.purchaseId, int.parse(values[0]), {'operation_id': _uuid.v4(), 'quantity': int.parse(values[1])}));
+    await _run(() => widget.api.markStockSaleReady(widget.purchaseId, int.parse(values[0]), {'operation_id': _uuid.v4(), 'quantity': int.parse(values[1]), 'sale_ready_at': values[2]}));
   }
 
   Future<void> _run(Future<Map<String, dynamic>> Function() action) async {
