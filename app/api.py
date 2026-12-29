@@ -4703,7 +4703,6 @@ def mobile_annie_private_chat_send_to_team():
 
 # ---------------------------------------------------------------------------
 # PHASE 1 — PROGRESSIVE STOCK PURCHASE AND INVENTORY COSTING API
-# ---------------------------------------------------------------------------
 from app.models import (
     StockPurchase, StockPurchaseItem, StockPurchasePayment, StockPurchaseExpense,
     StockReceipt, InventoryLot, InventoryLotConsumption,
@@ -4713,6 +4712,16 @@ from app.services.stock_costing import (
     record_stock_expense, receive_stock, mark_stock_sale_ready,
     stock_purchase_json, inventory_lots_json, StockCostingError,
 )
+
+
+def _stock_operation(data):
+    operation_id = str((data or {}).get("operation_id") or "").strip()
+    if not operation_id:
+        raise StockCostingError("operation_id is required for safe stock-record updates.")
+    try:
+        return _mobile_operation(data)
+    except ValueError as exc:
+        raise StockCostingError(str(exc))
 
 
 @api_bp.route("/v1/stock-purchases", methods=("GET", "POST"))
@@ -4726,12 +4735,14 @@ def mobile_stock_purchases():
         return jsonify({"purchases": [stock_purchase_json(p) for p in query.limit(100).all()]})
     data = request.get_json(silent=True) or {}
     try:
+        op, existing = _stock_operation(data)
+        if existing:
+            return _mobile_replay(existing)
         purchase = create_stock_purchase(data, g.api_user.id)
-        db.session.commit()
         record_audit("stock_purchase.create", target_type="stock_purchase", target_id=purchase.id,
                      details={"reference": purchase.reference}, user=g.api_user)
-        db.session.commit()
-        return jsonify(stock_purchase_json(purchase)), 201
+        db.session.flush()
+        return _mobile_finish(op, "stock_purchase_create", 201, stock_purchase_json(purchase))
     except StockCostingError as exc:
         db.session.rollback()
         return jsonify({"error": str(exc)}), 400
@@ -4743,12 +4754,16 @@ def mobile_stock_purchase(purchase_id):
     purchase = StockPurchase.query.get_or_404(purchase_id)
     if request.method == "GET":
         return jsonify(stock_purchase_json(purchase))
+    data = request.get_json(silent=True) or {}
     try:
-        update_stock_purchase(purchase, request.get_json(silent=True) or {})
+        op, existing = _stock_operation(data)
+        if existing:
+            return _mobile_replay(existing)
+        update_stock_purchase(purchase, data)
         record_audit("stock_purchase.update", target_type="stock_purchase", target_id=purchase.id,
                      details={"reference": purchase.reference}, user=g.api_user)
-        db.session.commit()
-        return jsonify(stock_purchase_json(purchase))
+        db.session.flush()
+        return _mobile_finish(op, "stock_purchase_update", 200, stock_purchase_json(purchase))
     except StockCostingError as exc:
         db.session.rollback()
         return jsonify({"error": str(exc)}), 400
@@ -4757,13 +4772,19 @@ def mobile_stock_purchase(purchase_id):
 @api_bp.route("/v1/stock-purchases/<int:purchase_id>/payments", methods=("POST",))
 @require_api_token
 def mobile_stock_purchase_payment(purchase_id):
-    purchase = StockPurchase.query.with_for_update().get_or_404(purchase_id)
+    data = request.get_json(silent=True) or {}
     try:
-        payment = record_stock_payment(purchase, request.get_json(silent=True) or {}, g.api_user.id)
+        op, existing = _stock_operation(data)
+        if existing:
+            return _mobile_replay(existing)
+        purchase = StockPurchase.query.filter_by(id=purchase_id).with_for_update().first_or_404()
+        payment = record_stock_payment(purchase, data, g.api_user.id)
         record_audit("stock_purchase.payment", target_type="stock_purchase", target_id=purchase.id,
                      details={"payment_id": payment.id, "amount_ngn": str(payment.amount_ngn)}, user=g.api_user)
-        db.session.commit()
-        return jsonify({"payment_id": payment.id, "purchase": stock_purchase_json(purchase)}), 201
+        db.session.flush()
+        return _mobile_finish(op, "stock_purchase_payment", 201, {
+            "payment_id": payment.id, "purchase": stock_purchase_json(purchase),
+        })
     except StockCostingError as exc:
         db.session.rollback()
         return jsonify({"error": str(exc)}), 400
@@ -4772,14 +4793,20 @@ def mobile_stock_purchase_payment(purchase_id):
 @api_bp.route("/v1/stock-purchases/<int:purchase_id>/expenses", methods=("POST",))
 @require_api_token
 def mobile_stock_purchase_expense(purchase_id):
-    purchase = StockPurchase.query.with_for_update().get_or_404(purchase_id)
+    data = request.get_json(silent=True) or {}
     try:
-        expense = record_stock_expense(purchase, request.get_json(silent=True) or {}, g.api_user.id)
+        op, existing = _stock_operation(data)
+        if existing:
+            return _mobile_replay(existing)
+        purchase = StockPurchase.query.filter_by(id=purchase_id).with_for_update().first_or_404()
+        expense = record_stock_expense(purchase, data, g.api_user.id)
         record_audit("stock_purchase.expense", target_type="stock_purchase", target_id=purchase.id,
                      details={"expense_id": expense.id, "category": expense.category,
                               "amount_ngn": str(expense.amount_ngn)}, user=g.api_user)
-        db.session.commit()
-        return jsonify({"expense_id": expense.id, "purchase": stock_purchase_json(purchase)}), 201
+        db.session.flush()
+        return _mobile_finish(op, "stock_purchase_expense", 201, {
+            "expense_id": expense.id, "purchase": stock_purchase_json(purchase),
+        })
     except StockCostingError as exc:
         db.session.rollback()
         return jsonify({"error": str(exc)}), 400
@@ -4788,13 +4815,19 @@ def mobile_stock_purchase_expense(purchase_id):
 @api_bp.route("/v1/stock-purchases/<int:purchase_id>/receipts", methods=("POST",))
 @require_api_token
 def mobile_stock_purchase_receipt(purchase_id):
-    purchase = StockPurchase.query.with_for_update().get_or_404(purchase_id)
+    data = request.get_json(silent=True) or {}
     try:
-        receipt = receive_stock(purchase, request.get_json(silent=True) or {}, g.api_user.id)
+        op, existing = _stock_operation(data)
+        if existing:
+            return _mobile_replay(existing)
+        purchase = StockPurchase.query.filter_by(id=purchase_id).with_for_update().first_or_404()
+        receipt = receive_stock(purchase, data, g.api_user.id)
         record_audit("stock_purchase.received", target_type="stock_purchase", target_id=purchase.id,
                      details={"receipt_id": receipt.id, "quantity_received": receipt.quantity_received}, user=g.api_user)
-        db.session.commit()
-        return jsonify({"receipt_id": receipt.id, "purchase": stock_purchase_json(purchase)}), 201
+        db.session.flush()
+        return _mobile_finish(op, "stock_purchase_receipt", 201, {
+            "receipt_id": receipt.id, "purchase": stock_purchase_json(purchase),
+        })
     except StockCostingError as exc:
         db.session.rollback()
         return jsonify({"error": str(exc)}), 400
@@ -4803,13 +4836,19 @@ def mobile_stock_purchase_receipt(purchase_id):
 @api_bp.route("/v1/stock-purchases/<int:purchase_id>/receipts/<int:receipt_id>/sale-ready", methods=("POST",))
 @require_api_token
 def mobile_stock_sale_ready(purchase_id, receipt_id):
-    purchase = StockPurchase.query.with_for_update().get_or_404(purchase_id)
+    data = request.get_json(silent=True) or {}
     try:
-        lots = mark_stock_sale_ready(purchase, receipt_id, request.get_json(silent=True) or {}, g.api_user.id)
+        op, existing = _stock_operation(data)
+        if existing:
+            return _mobile_replay(existing)
+        purchase = StockPurchase.query.filter_by(id=purchase_id).with_for_update().first_or_404()
+        lots = mark_stock_sale_ready(purchase, receipt_id, data, g.api_user.id)
         record_audit("stock_purchase.sale_ready", target_type="stock_purchase", target_id=purchase.id,
                      details={"receipt_id": receipt_id, "lot_ids": [lot.id for lot in lots]}, user=g.api_user)
-        db.session.commit()
-        return jsonify({"lots": inventory_lots_json(lots), "purchase": stock_purchase_json(purchase)}), 201
+        db.session.flush()
+        return _mobile_finish(op, "stock_purchase_sale_ready", 201, {
+            "lots": inventory_lots_json(lots), "purchase": stock_purchase_json(purchase),
+        })
     except StockCostingError as exc:
         db.session.rollback()
         return jsonify({"error": str(exc)}), 400
