@@ -313,12 +313,23 @@ def mark_stock_sale_ready(purchase, receipt_id, data, actor_id):
 
 
 def stock_purchase_json(purchase):
+    lots = InventoryLot.query.filter_by(purchase_id=purchase.id).order_by(InventoryLot.sale_ready_at.asc(), InventoryLot.id.asc()).all()
+    summary = {
+        "supplier_cost": sum((Decimal(l.supplier_cost_total or 0) for l in lots), ZERO),
+        "other_expenses": sum((Decimal(l.allocated_expense_total or 0) for l in lots), ZERO),
+        "capital_locking": sum((Decimal(l.capital_cost_total or 0) for l in lots), ZERO),
+        "storage": sum((Decimal(l.storage_cost_total or 0) for l in lots), ZERO),
+        "landed_cost": sum((Decimal(l.landed_cost_total or 0) for l in lots), ZERO),
+        "sale_ready_units": sum(l.received_quantity for l in lots),
+        "available_units": sum(l.remaining_quantity for l in lots),
+    }
     return {
         "id": purchase.id, "reference": purchase.reference, "supplier_name": purchase.supplier_name,
         "supplier_phone": purchase.supplier_phone, "purchase_date": purchase.purchase_date.isoformat(),
         "currency": purchase.currency, "exchange_rate": float(purchase.exchange_rate),
         "capital_rate_percent": float(purchase.capital_rate_percent), "storage_mode": purchase.storage_mode,
         "status": purchase.status, "notes": purchase.notes,
+        "cost_summary": {key: float(value) if isinstance(value, Decimal) else value for key, value in summary.items()},
         "items": [{
             "id": i.id, "product_id": i.product_id, "product_name": i.product_name_snapshot,
             "quantity_ordered": i.quantity_ordered, "supplier_unit_cost": float(i.supplier_unit_cost),
@@ -347,9 +358,15 @@ def stock_purchase_json(purchase):
             "quantity_sale_ready": r.quantity_sale_ready, "arrived_at": r.arrived_at.isoformat(),
             "warehouse_reference": r.warehouse_reference,
         } for r in purchase.receipts],
+        "lots": [{
+            "id": lot.id, "product_id": lot.product_id, "product_name": lot.product.name,
+            "received_quantity": lot.received_quantity, "remaining_quantity": lot.remaining_quantity,
+            "sale_ready_at": lot.sale_ready_at.isoformat(), "unit_cost": float(lot.unit_cost),
+            "capital_cost": float(lot.capital_cost_total), "storage_cost": float(lot.storage_cost_total),
+            "landed_cost": float(lot.landed_cost_total),
+        } for lot in lots],
         "created_at": purchase.created_at.isoformat(), "updated_at": purchase.updated_at.isoformat(),
     }
-
 
 def inventory_lots_json(lots):
     return [{
