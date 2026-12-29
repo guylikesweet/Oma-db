@@ -5,18 +5,11 @@ import '../../data/api_client.dart';
 import '../../data/app_session.dart';
 import '../../data/local_database.dart';
 import '../../data/sync_repository.dart';
-import '../shipping/shipping_cost_calculator_page.dart';
 import 'download_resources_page.dart';
-import '../../journey_widgets.dart';
 import '../../chat_page.dart';
 import '../../profile_page.dart';
-import '../../profit_allocations_page.dart';
-import '../sales/sales_management_page.dart';
-import '../inventory/products_page.dart';
 import '../catalog/catalog_page.dart';
-import '../reports/reports_pages.dart';
 import '../admin/admin_pages.dart';
-import '../shipping/shipping_pages.dart';
 import '../shipping/shipping_rates_page.dart';
 import '../shipping/logistics_companies_page.dart';
 
@@ -140,69 +133,17 @@ class _WebsiteFeaturesPageState extends State<WebsiteFeaturesPage> {
               ),
             ),
 
-          _sectionLabel(Icons.bolt, 'Daily operations',
-              'Products, sales and stock management'),
-          _tile(
-            Icons.receipt_long,
-            'Manage sales',
-            'View and manage customer orders and sales records',
-            () => open(WebSalesPage(api: widget.api, repo: widget.repo)),
-          ),
-          _tile(
-            Icons.inventory_2,
-            'Manage products',
-            'Product details, prices, stock and product photos',
-            () => open(WebProductsPage(api: widget.api, repo: widget.repo)),
-          ),
+          _sectionLabel(Icons.auto_awesome_mosaic_outlined, 'Business resources',
+              'Independent marketing and product resources'),
           _tile(
             Icons.auto_awesome_mosaic_outlined,
             'Product Catalog',
             'Build and maintain the independent Oma marketing catalog',
             () => open(CatalogPage(api: widget.api)),
           ),
-          _tile(
-            Icons.inventory,
-            'Stock log',
-            'Review inventory movement and stock records',
-            () => open(
-              ReportPage(
-                title: 'Inventory Report',
-                type: 'inventory',
-                load: widget.api.inventoryReport,
-              ),
-            ),
-          ),
 
-          _sectionLabel(Icons.local_shipping_outlined, 'Shipping & fulfilment',
-              'Move orders from preparation through delivery'),
-          _tile(
-            Icons.hub_outlined,
-            'Fulfilment Centre',
-            'One view of shipment batches, order progress and last-mile deliveries',
-            () => open(FulfilmentCentrePage(
-              api: widget.api,
-              repo: widget.repo,
-              isAdmin: isAdmin,
-            )),
-          ),
-          _tile(
-            Icons.inventory_2_outlined,
-            'Shipment batches',
-            'Create and manage batches; arrival changes require biometric verification',
-            () => open(BatchesPage(api: widget.api, repo: widget.repo, isAdmin: isAdmin)),
-          ),
-          _tile(
-            Icons.timeline,
-            'Order journey',
-            'Update order progress through fulfilment, transit and consolidation',
-            () => open(JourneyPage(api: widget.api, local: widget.repo.local)),
-          ),
-          _tile(
-            Icons.delivery_dining,
-            'Deliveries',
-            'Manage ready orders, delivery status and parcel labels',
-            () => open(DeliveriesPage(api: widget.api, repo: widget.repo)),
-          ),
+          _sectionLabel(Icons.local_shipping_outlined, 'Provider configuration',
+              'Manage delivery partners and the rates used by operations'),
           _tile(
             Icons.local_shipping_rounded,
             'Logistics companies',
@@ -215,26 +156,6 @@ class _WebsiteFeaturesPageState extends State<WebsiteFeaturesPage> {
             'Courier and monthly shipping rates; edits require biometric verification',
             () => open(RatesPage(api: widget.api, isAdmin: isAdmin)),
           ),
-
-          _sectionLabel(Icons.insights, 'Reports & insights',
-              'Understand sales, shipping and inventory performance'),
-          _tile(
-            Icons.bar_chart,
-            'Reports',
-            'Sales, shipping and inventory reports',
-            () => open(ReportsPage(api: widget.api)),
-          ),
-
-          if (!kIsWeb) ...[
-            _sectionLabel(Icons.calculate_outlined, 'Offline business tools',
-                'Calculations that work without signing in or connecting to the server'),
-            _tile(
-              Icons.scale_outlined,
-              'Shipping cost calculator',
-              'Calculate RMB exchange rate, supplier cost, air freight, box weight, repacking and courier costs offline',
-              () => open(const ShippingCostCalculatorPage()),
-            ),
-          ],
 
           _sectionLabel(Icons.download_for_offline_outlined, 'Downloads & resources',
               'Manage offline AI and other optional resources'),
@@ -284,13 +205,6 @@ class _WebsiteFeaturesPageState extends State<WebsiteFeaturesPage> {
                 : _adminOnlySnack,
             locked: !isAdmin,
           ),
-          if (isAdmin)
-            _tile(
-              Icons.account_balance_wallet_rounded,
-              'Profit allocation',
-              'Review fully paid profit and record monthly 50/30/20 disbursements',
-              () => open(ProfitAllocationsPage(api: widget.api)),
-            ),
           if (isAdmin)
             _tile(
               Icons.history,
