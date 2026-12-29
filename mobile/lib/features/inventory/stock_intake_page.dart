@@ -621,6 +621,7 @@ class _StockPurchaseDetailsState extends State<_StockPurchaseDetails> {
         final expenses = (p['expenses'] as List? ?? []);
         final receipts = (p['receipts'] as List? ?? []);
         final lots = (p['lots'] as List? ?? []);
+        final events = (p['events'] as List? ?? []);
         final summary = Map<String, dynamic>.from(p['cost_summary'] as Map? ?? {});
         return SizedBox(
           height: MediaQuery.sizeOf(context).height * .88,
@@ -644,6 +645,7 @@ class _StockPurchaseDetailsState extends State<_StockPurchaseDetails> {
             _costLine('Supplier invoice', summary['supplier_invoice']),
             _costLine('Supplier paid', summary['supplier_paid']),
             _costLine('Supplier balance', summary['supplier_balance']),
+            if ((double.tryParse(summary['supplier_credit']?.toString() ?? '0') ?? 0) > 0) _costLine('Supplier credit', summary['supplier_credit']),
             _costLine('Cost of received stock', summary['supplier_cost']),
             _costLine('Other expenses', summary['other_expenses']),
             _costLine('Capital locking', summary['capital_locking']),
@@ -659,7 +661,23 @@ class _StockPurchaseDetailsState extends State<_StockPurchaseDetails> {
                 contentPadding: EdgeInsets.zero,
                 title: Text(lot['product_name'].toString() + ' • ' + lot['remaining_quantity'].toString() + ' available'),
                 subtitle: Text('Ready ' + lot['sale_ready_at'].toString()),
-                trailing: Text('₦' + lot['unit_cost'].toString() + '/unit'),
+                trailing: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.end, children: [
+                  Text('₦' + lot['unit_cost'].toString() + '/unit'),
+                  if (lot['suggested_selling_price'] != null)
+                    Text('Sell ₦' + lot['suggested_selling_price'].toString(), style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800)),
+                ]),
+              )),
+            ],
+            if (events.isNotEmpty) ...[
+              const Divider(),
+              const Text('Activity', style: TextStyle(fontWeight: FontWeight.w900)),
+              ...events.map((event) => ListTile(
+                dense: true,
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.history_rounded, size: 18),
+                title: Text(event['event_type'].toString().replaceAll('_', ' ')),
+                subtitle: Text((event['details'] ?? '').toString() + ' • ' + event['event_at'].toString()),
+                trailing: event['actor'] == null ? null : Text(event['actor'].toString(), style: const TextStyle(fontSize: 11)),
               )),
             ],
             const Divider(),
