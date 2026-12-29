@@ -4,6 +4,7 @@ import 'package:uuid/uuid.dart';
 import '../../brand_loader.dart';
 import '../../core/network_errors.dart';
 import '../../data/api_client.dart';
+import '../../data/local_database.dart';
 
 class StockIntakePage extends StatefulWidget {
   const StockIntakePage({super.key, required this.api});
@@ -21,8 +22,21 @@ class _StockIntakePageState extends State<StockIntakePage> {
   @override
   void initState() {
     super.initState();
-    _purchases = widget.api.stockPurchases();
+    _purchases = _loadPurchases();
     _loadProducts();
+  }
+
+  Future<Map<String, dynamic>> _loadPurchases() async {
+    try {
+      final result = await widget.api.stockPurchases();
+      final purchases = (result['purchases'] as List? ?? []);
+      await LocalDatabase.instance.cacheStockPurchases(purchases);
+      return result;
+    } catch (_) {
+      final cached = await LocalDatabase.instance.cachedStockPurchases();
+      if (cached.isEmpty) rethrow;
+      return {'purchases': cached, 'offline_cache': true};
+    }
   }
 
   Future<void> _loadProducts() async {
@@ -34,7 +48,7 @@ class _StockIntakePageState extends State<StockIntakePage> {
   }
 
   Future<void> _reload() async {
-    final next = widget.api.stockPurchases();
+    final next = _loadPurchases();
     setState(() => _purchases = next);
     await next;
   }
