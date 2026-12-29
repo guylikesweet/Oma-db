@@ -393,50 +393,56 @@ class _OmaBottomNavigation extends StatelessWidget {
           scrollDirection: Axis.horizontal,
           child: Row(
             children: List.generate(destinations.length, (index) {
-            final selected = selectedIndex == index;
-            final (icon, label) = destinations[index];
-            return SizedBox(
-              width: 68,
-              child: Semantics(
-                button: true,
-                selected: selected,
-                label: label,
-                child: InkWell(
-                  onTap: () => onSelected(index),
-                  borderRadius: BorderRadius.circular(12),
-                  child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 180),
-                    curve: Curves.easeOut,
-                    padding: const EdgeInsets.symmetric(vertical: 7, horizontal: 1),
-                    decoration: BoxDecoration(
-                      color: selected
-                          ? scheme.primary.withValues(alpha: .10)
-                          : Colors.transparent,
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(icon, size: 19,
-                          color: selected ? scheme.primary : scheme.onSurfaceVariant),
-                        const SizedBox(height: 3),
-                        FittedBox(
-                          fit: BoxFit.scaleDown,
-                          child: Text(label,
-                            maxLines: 1,
-                            style: TextStyle(
-                              fontSize: 9,
-                              fontWeight: selected ? FontWeight.w900 : FontWeight.w600,
-                              color: selected ? scheme.primary : scheme.onSurfaceVariant,
-                            )),
-                        ),
-                      ],
+              final selected = selectedIndex == index;
+              final (icon, label) = destinations[index];
+              return SizedBox(
+                width: 68,
+                child: Semantics(
+                  button: true,
+                  selected: selected,
+                  label: label,
+                  child: InkWell(
+                    onTap: () => onSelected(index),
+                    borderRadius: BorderRadius.circular(12),
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 180),
+                      curve: Curves.easeOut,
+                      padding: const EdgeInsets.symmetric(vertical: 7, horizontal: 1),
+                      decoration: BoxDecoration(
+                        color: selected
+                            ? scheme.primary.withValues(alpha: .10)
+                            : Colors.transparent,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            icon,
+                            size: 19,
+                            color: selected ? scheme.primary : scheme.onSurfaceVariant,
+                          ),
+                          const SizedBox(height: 3),
+                          FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              label,
+                              maxLines: 1,
+                              style: TextStyle(
+                                fontSize: 9,
+                                fontWeight: selected ? FontWeight.w900 : FontWeight.w600,
+                                color: selected ? scheme.primary : scheme.onSurfaceVariant,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ),
-              ),
-            );
-          }),
+              );
+            }),
+          ),
         ),
       ),
     );
