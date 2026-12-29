@@ -596,6 +596,44 @@ class ApiClient {
   }
 
   // ============================================================
+  // STOCK INTAKE — progressive purchase and inventory costing
+  // ============================================================
+
+  Future<Map<String, dynamic>> stockPurchases({String? status}) {
+    return _map('GET', '/v1/stock-purchases',
+      query: status == null ? null : {'status': status});
+  }
+
+  Future<Map<String, dynamic>> stockPurchase(int id) {
+    return _map('GET', '/v1/stock-purchases/$id');
+  }
+
+  Future<Map<String, dynamic>> createStockPurchase(Map<String, dynamic> payload) {
+    return _map('POST', '/v1/stock-purchases', body: payload);
+  }
+
+  Future<Map<String, dynamic>> recordStockPurchasePayment(int id, Map<String, dynamic> payload) {
+    return _map('POST', '/v1/stock-purchases/$id/payments', body: payload);
+  }
+
+  Future<Map<String, dynamic>> recordStockPurchaseExpense(int id, Map<String, dynamic> payload) {
+    return _map('POST', '/v1/stock-purchases/$id/expenses', body: payload);
+  }
+
+  Future<Map<String, dynamic>> receiveStock(int id, Map<String, dynamic> payload) {
+    return _map('POST', '/v1/stock-purchases/$id/receipts', body: payload);
+  }
+
+  Future<Map<String, dynamic>> markStockSaleReady(int purchaseId, int receiptId, Map<String, dynamic> payload) {
+    return _map('POST', '/v1/stock-purchases/$purchaseId/receipts/$receiptId/sale-ready', body: payload);
+  }
+
+  Future<Map<String, dynamic>> inventoryLots({int? productId}) {
+    return _map('GET', '/v1/inventory/lots',
+      query: productId == null ? null : {'product_id': '$productId'});
+  }
+
+  // ============================================================
   // SALES
   // ============================================================
 

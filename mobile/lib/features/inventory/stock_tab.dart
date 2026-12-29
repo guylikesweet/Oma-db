@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'stock_intake_page.dart';
+
 import '../../brand_loader.dart';
 import '../../core/network_errors.dart';
 import '../../data/api_client.dart';
@@ -60,6 +62,13 @@ class _StockPageState extends State<StockPage> {
       appBar: AppBar(
         title: const Text('Stock'),
         actions: [
+          IconButton(
+            tooltip: 'Stock intake',
+            onPressed: () => Navigator.of(context).push(MaterialPageRoute(
+              builder: (_) => StockIntakePage(api: widget.api),
+            )),
+            icon: const Icon(Icons.add_shopping_cart_rounded),
+          ),
           IconButton(
             tooltip: 'Stock history',
             onPressed: () => _history(context),
