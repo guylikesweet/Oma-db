@@ -52,6 +52,35 @@ def _ngn(amount, rate):
     return (amount * rate).quantize(CENT, rounding=ROUND_HALF_UP)
 
 
+def _refresh_purchase_status(purchase):
+    items = list(purchase.items)
+    if not items:
+        purchase.status = "in_progress"
+        return
+    any_received = False
+    any_ready = False
+    all_received = True
+    all_processed = True
+    for item in items:
+        receipts = [r for r in purchase.receipts if r.purchase_item_id == item.id]
+        received = sum(r.quantity_received for r in receipts)
+        ready_or_damaged = sum(r.quantity_sale_ready + r.quantity_damaged for r in receipts)
+        any_received = any_received or received > 0
+        any_ready = any_ready or any(r.quantity_sale_ready > 0 for r in receipts)
+        all_received = all_received and received >= item.quantity_ordered
+        all_processed = all_processed and ready_or_damaged >= item.quantity_ordered
+    if all_processed:
+        purchase.status = "sale_ready"
+    elif any_ready:
+        purchase.status = "partially_sale_ready"
+    elif all_received:
+        purchase.status = "received"
+    elif any_received:
+        purchase.status = "partially_received"
+    else:
+        purchase.status = "in_progress"
+
+
 def _record_event(purchase, event_type, event_at=None, details=None, actor_id=None):
     db.session.add(StockPurchaseEvent(
         purchase_id=purchase.id,
@@ -92,6 +121,7 @@ def add_stock_purchase_item(purchase, data, actor_id):
     )
     db.session.add(item)
     purchase.updated_at = datetime.utcnow()
+    _refresh_purchase_status(purchase)
     _record_event(purchase, "item_added", details=f"{product.name}: {quantity} ordered", actor_id=actor_id)
     db.session.flush()
     _refresh_purchase_costs(purchase)
@@ -162,7 +192,7 @@ def create_stock_purchase(data, actor_id):
     return purchase
 
 
-def update_stock_purchase(purchase, data):
+def update_stock_purchase(purchase, data, actor_id=None):
     if purchase.status == "cancelled":
         raise StockCostingError("Cancelled purchases cannot be edited.")
     if "supplier_name" in data:
@@ -186,7 +216,7 @@ def update_stock_purchase(purchase, data):
             raise StockCostingError("Storage mode must be actual or rate.")
         purchase.storage_mode = mode
     purchase.updated_at = datetime.utcnow()
-    _record_event(purchase, "purchase_updated", details="Purchase details updated")
+    _record_event(purchase, "purchase_updated", details="Purchase details updated", actor_id=actor_id)
     _refresh_purchase_costs(purchase)
 
 
@@ -241,7 +271,10 @@ def record_stock_expense(purchase, data, actor_id):
         estimate = StockPurchaseExpense.query.filter_by(
             id=int(actualizes_id), purchase_id=purchase.id, is_estimate=True
         ).first()
-        if not estimate or estimate.actualizes_expense_id is not None:
+        already_actualized = StockPurchaseExpense.query.filter_by(
+            purchase_id=purchase.id, actualizes_expense_id=estimate.id, is_estimate=False
+        ).first() if estimate else None
+        if not estimate or already_actualized:
             raise StockCostingError("Choose an open estimate from this purchase.")
     if is_estimate and actualizes_id:
         raise StockCostingError("An estimate cannot replace another estimate.")
@@ -258,8 +291,6 @@ def record_stock_expense(purchase, data, actor_id):
     )
     purchase.expenses.append(expense)
     db.session.flush()
-    if actualizes_id:
-        estimate.actualizes_expense_id = expense.id
     _record_event(purchase, "expense_estimated" if is_estimate else "expense_recorded",
                   paid_at or datetime.utcnow(), f"{category}: {expense.amount_ngn} NGN", actor_id)
     db.session.flush()
@@ -291,10 +322,7 @@ def receive_stock(purchase, data, actor_id):
     db.session.flush()
     _record_event(purchase, "goods_received", arrived, f"{quantity} received; {damaged} damaged", actor_id)
     db.session.flush()
-    purchase.status = "received" if all(
-        sum(r.quantity_received for r in purchase.receipts if r.purchase_item_id == i.id) + (quantity if i.id == item.id else 0) >= i.quantity_ordered
-        for i in purchase.items
-    ) else "partially_received"
+    _refresh_purchase_status(purchase)
     purchase.updated_at = datetime.utcnow()
     db.session.flush()
     return receipt
@@ -378,18 +406,7 @@ def mark_stock_sale_ready(purchase, receipt_id, data, actor_id):
         product_id=item.product_id, change_qty=quantity,
         reason=f"Stock purchase {purchase.reference} sale-ready",
     ))
-    fully_processed = all(
-        sum(r.quantity_sale_ready + r.quantity_damaged for r in purchase.receipts if r.purchase_item_id == i.id) >= i.quantity_ordered
-        for i in purchase.items
-    )
-    any_ready = any(r.quantity_sale_ready > 0 for r in purchase.receipts)
-    all_received = all(
-        sum(r.quantity_received for r in purchase.receipts if r.purchase_item_id == i.id) >= i.quantity_ordered
-        for i in purchase.items
-    )
-    purchase.status = "sale_ready" if fully_processed else (
-        "partially_sale_ready" if any_ready else ("received" if all_received else "partially_received")
-    )
+    _refresh_purchase_status(purchase)
     db.session.flush()
     _refresh_purchase_costs(purchase)
     db.session.flush()

@@ -69,6 +69,7 @@ def test_progressive_stock_purchase_and_costing(app):
         mark_stock_sale_ready(purchase, receipt.id, {"quantity": 6}, user.id)
         db.session.commit()
         assert product.stock == 6
+        assert purchase.status == "partially_sale_ready"
         lot = InventoryLot.query.one()
         assert lot.received_quantity == 6
         assert lot.storage_cost_total == Decimal("1.20")
@@ -78,6 +79,7 @@ def test_progressive_stock_purchase_and_costing(app):
         mark_stock_sale_ready(purchase, receipt.id, {"quantity": 4}, user.id)
         db.session.commit()
         assert product.stock == 10
+        assert purchase.status == "sale_ready"
         assert InventoryLot.query.count() == 2
 
 
@@ -231,7 +233,7 @@ def test_stock_purchase_can_be_extended_and_estimates_can_be_actualized(app):
             "actualizes_expense_id": estimate.id, "description": "Freight invoice",
         }, user.id)
         assert actual.actualizes_expense_id == estimate.id
-        assert estimate.actualizes_expense_id == actual.id
+        assert estimate.actualizes_expense_id is None
         receipt = receive_stock(purchase, {
             "purchase_item_id": added.id, "quantity_received": 3,
             "arrived_at": (datetime.utcnow() - timedelta(days=2)).isoformat(),

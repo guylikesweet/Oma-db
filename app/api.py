@@ -4816,7 +4816,7 @@ def mobile_stock_purchase(purchase_id):
         op, existing = _stock_operation(data)
         if existing:
             return _mobile_replay(existing)
-        update_stock_purchase(purchase, data)
+        update_stock_purchase(purchase, data, g.api_user.id)
         record_audit("stock_purchase.update", target_type="stock_purchase", target_id=purchase.id,
                      details={"reference": purchase.reference}, user=g.api_user)
         db.session.flush()
