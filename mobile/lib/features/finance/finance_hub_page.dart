@@ -114,7 +114,7 @@ class FinanceHubPage extends StatelessWidget {
               title: 'Profit allocation',
               description: 'Review eligible fully paid sales and manage monthly 50/30/20 allocation and disbursement records.',
               onTap: () => _open(context, ProfitAllocationsPage(api: api)),
-            ),,
+            ),
           financeTool(
             icon: Icons.insights_rounded,
             title: 'Financial and business reports',
