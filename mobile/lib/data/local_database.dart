@@ -341,8 +341,17 @@ class LocalDatabase {
         columns: ['value'], where: 'key = ?', whereArgs: ['sync_account_id'], limit: 1);
       final stored = scopeRows.isEmpty ? null : int.tryParse('${scopeRows.first['value']}');
       if (stored == null) {
-        // Older queue rows predate account scoping. Bind them to the first
-        // authenticated account after this upgrade rather than discarding work.
+        // Older queue rows predate account scoping. Bind only unowned legacy
+        // rows; never adopt an already-owned pending operation from another
+        // account if the scope metadata was lost or reset.
+        final foreignPending = await txn.query(
+          'sync_queue',
+          columns: ['local_id'],
+          where: "status != 'synced' AND account_id IS NOT NULL AND account_id != ?",
+          whereArgs: [accountId],
+          limit: 1,
+        );
+        if (foreignPending.isNotEmpty) return false;
         await txn.update('sync_queue', {'account_id': accountId}, where: 'account_id IS NULL');
         await txn.insert('sync_meta', {'key': 'sync_account_id', 'value': '$accountId'},
           conflictAlgorithm: ConflictAlgorithm.replace);
