@@ -16,7 +16,7 @@ import random
 import string
 
 from app import db
-from app.models import Sale, SaleItem, Product, StockLog, ShipmentBatch
+from app.models import Sale, SaleItem, Product, StockLog, ShipmentBatch, InventoryLot, InventoryLotConsumption
 from app.services.rates import get_rate_for_month, get_air_rate_for_month, get_rate_per_kg
 from app.services.audit import record_audit
 
@@ -71,18 +71,26 @@ def refresh_sale_profit(sale, shipping_cost=None):
     shipping cost.
     """
     cogs = sale_cogs(sale)
-    gross_profit = (sale.subtotal_amount or Decimal("0")) - cogs
-
     if sale.is_stock_sale:
-        shipping = Decimal("0")
-    elif shipping_cost is not None:
-        shipping = Decimal(str(shipping_cost))
-    elif sale.actual_shipping_cost is not None:
-        shipping = sale.actual_shipping_cost or Decimal("0")
+        shipping_income = Decimal("0")
+        carrier_expense = Decimal("0")
     else:
-        shipping = sale.estimated_shipping_cost or Decimal("0")
+        # Customer pays the discounted amount; carrier expense remains the
+        # undiscounted amount. Oma bears the difference.
+        shipping_income = (
+            sale.actual_shipping_cost if sale.actual_shipping_cost is not None
+            else (sale.estimated_shipping_cost or Decimal("0"))
+        )
+        if shipping_cost is not None:
+            carrier_expense = Decimal(str(shipping_cost))
+        elif sale.shipping_cost_before_discount is not None:
+            carrier_expense = sale.shipping_cost_before_discount or Decimal("0")
+        elif sale.actual_shipping_cost is not None:
+            carrier_expense = sale.actual_shipping_cost or Decimal("0")
+        else:
+            carrier_expense = sale.estimated_shipping_cost or Decimal("0")
 
-    sale.profit = gross_profit - shipping
+    sale.profit = (sale.subtotal_amount or Decimal("0")) + shipping_income - cogs - carrier_expense
     return sale.profit
 
 
@@ -298,7 +306,7 @@ def create_sale(customer_name, customer_phone, customer_address, customer_state,
                 )
                 line_estimate_air = line_air_volume + line_air_weight
 
-        db.session.add(SaleItem(
+        sale_item = SaleItem(
             sale_id=sale.id,
             product_id=product.id if product is not None else None,
             qty=qty,
@@ -321,12 +329,49 @@ def create_sale(customer_name, customer_phone, customer_address, customer_state,
             line_shipping_weight_estimate=line_sea_weight,
             shared_space_eligible=bool(line.get("shared_space_eligible")) if not is_stock else False,
             variant_note=line.get("variant_note") or None,
-        ))
+        )
+        db.session.add(sale_item)
 
-        # Only stocked sales draw down inventory (+ audit trail)
+        # Legacy opening stock has no purchase layer. Consume it first, then
+        # consume recorded stock-purchase lots in FIFO order.
         if is_stock:
+            lots = (
+                InventoryLot.query.filter_by(product_id=product.id)
+                .filter(InventoryLot.remaining_quantity > 0)
+                .order_by(InventoryLot.sale_ready_at.asc(), InventoryLot.id.asc())
+                .with_for_update().all()
+            )
+            layered_qty = sum(lot.remaining_quantity for lot in lots)
+            legacy_qty = max(0, (product.stock or 0) - layered_qty)
+            legacy_used = min(qty, legacy_qty)
+            cost_total = Decimal(legacy_used) * Decimal(str(product.cost or 0))
+            remaining_to_allocate = qty - legacy_used
+            if remaining_to_allocate:
+                db.session.flush()
+                for lot in lots:
+                    if remaining_to_allocate <= 0:
+                        break
+                    take = min(remaining_to_allocate, lot.remaining_quantity)
+                    if take <= 0:
+                        continue
+                    lot.remaining_quantity -= take
+                    cost_total += Decimal(take) * Decimal(str(lot.unit_cost or 0))
+                    db.session.add(InventoryLotConsumption(
+                        sale_item_id=sale_item.id,
+                        inventory_lot_id=lot.id,
+                        quantity=take,
+                        unit_cost_snapshot=lot.unit_cost,
+                    ))
+                    remaining_to_allocate -= take
+                if remaining_to_allocate:
+                    raise SaleValidationError(
+                        "Inventory lot quantities do not reconcile with available stock. Reconcile stock before selling."
+                    )
+            sale_item.unit_cost = (cost_total / Decimal(qty)).quantize(Decimal("0.01"))
             product.stock -= qty
-            db.session.add(StockLog(product_id=product.id, change_qty=-qty, reason=f"Sale {sale.order_id}"))
+            db.session.add(StockLog(
+                product_id=product.id, change_qty=-qty, reason=f"Sale {sale.order_id}"
+            ))
 
         subtotal += unit_price * qty
         if line_estimate is not None:
@@ -402,6 +447,11 @@ def update_sale_status(sale_id, new_status):
                 .first()
             )
             if product:
+                consumptions = InventoryLotConsumption.query.filter_by(sale_item_id=item.id).all()
+                for consumption in consumptions:
+                    lot = InventoryLot.query.filter_by(id=consumption.inventory_lot_id).with_for_update().first()
+                    if lot:
+                        lot.remaining_quantity += consumption.quantity
                 product.stock += item.qty
                 db.session.add(StockLog(
                     product_id=product.id, change_qty=item.qty, reason=f"Sale #{sale.id} Cancelled"
