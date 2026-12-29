@@ -4,6 +4,7 @@ import '../../brand_loader.dart';
 import '../../core/network_errors.dart';
 import '../../data/api_client.dart';
 import '../../data/local_database.dart';
+import 'customer_identity.dart';
 
 class CustomerDirectoryPage extends StatefulWidget {
   const CustomerDirectoryPage({
@@ -37,8 +38,6 @@ class _CustomerDirectoryPageState extends State<CustomerDirectoryPage> {
     super.dispose();
   }
 
-  String _phoneKey(String value) => value.replaceAll(RegExp(r'[^0-9]'), '');
-
   Future<void> load() async {
     if (mounted) setState(() { busy = true; error = null; });
     List<dynamic> sales;
@@ -59,7 +58,7 @@ class _CustomerDirectoryPageState extends State<CustomerDirectoryPage> {
       if (raw is! Map) continue;
       final sale = Map<String, dynamic>.from(raw);
       final phone = (sale['customer_phone'] ?? '').toString().trim();
-      final key = _phoneKey(phone);
+      final key = normalizeCustomerPhone(phone);
       final name = (sale['customer_name'] ?? '').toString().trim();
       if (key.isEmpty || name.isEmpty) continue;
 
