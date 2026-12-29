@@ -401,14 +401,14 @@ class _StockPurchaseDetailsState extends State<_StockPurchaseDetails> {
           DropdownButtonFormField<String>(
             value: category,
             decoration: const InputDecoration(labelText: 'Expense type'),
-            items: const [
-              DropdownMenuItem(value: 'shipping', child: Text('Shipping')),
-              DropdownMenuItem(value: 'clearing', child: Text('Clearing')),
-              DropdownMenuItem(value: 'duty', child: Text('Duty')),
-              DropdownMenuItem(value: 'handling', child: Text('Handling')),
+            items: [
+              const DropdownMenuItem(value: 'shipping', child: Text('Shipping')),
+              const DropdownMenuItem(value: 'clearing', child: Text('Clearing')),
+              const DropdownMenuItem(value: 'duty', child: Text('Duty')),
+              const DropdownMenuItem(value: 'handling', child: Text('Handling')),
               if (p['storage_mode'] == 'actual')
-                DropdownMenuItem(value: 'storage', child: Text('Storage')),
-              DropdownMenuItem(value: 'other', child: Text('Other')),
+                const DropdownMenuItem(value: 'storage', child: Text('Storage')),
+              const DropdownMenuItem(value: 'other', child: Text('Other')),
             ],
             onChanged: (v) => setDialog(() => category = v ?? category),
           ),
