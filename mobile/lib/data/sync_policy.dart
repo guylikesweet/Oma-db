@@ -23,6 +23,12 @@ class SyncPolicy {
   static bool canReapplyStockChange(int currentStock, int changeQty) =>
       currentStock + changeQty >= 0;
 
+  /// A paginated sync must advance its cursor whenever the server says more
+  /// changes remain; otherwise a malformed response could trap the client in
+  /// an infinite download loop.
+  static bool hasValidCursorProgress(int current, int next, bool hasMore) =>
+      !hasMore || next > current;
+
   static Duration retryDelay(int attempts) {
     if (attempts <= 1) return const Duration(seconds: 15);
     if (attempts <= 3) return const Duration(minutes: 1);
