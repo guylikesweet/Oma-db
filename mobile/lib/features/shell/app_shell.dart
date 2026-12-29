@@ -42,6 +42,8 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   // Phase 2 uses one consistent seven-area workspace on mobile and web.
   int tab = 0;
   bool syncing = false;
+  bool _accountScopeReady = false;
+  bool _accountScopeBlocked = false;
   String syncText = 'Ready';
   int refreshKey = 0;
   Timer? inactivityTimer;
@@ -77,6 +79,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     AppSession.refresh(widget.api).then((_) {
       if (mounted) setState(() {});
     });
+    _prepareAccountScope();
 
     connectivity = Connectivity()
         .onConnectivityChanged
@@ -87,6 +90,36 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
         });
 
     sync(silent: true);
+  }
+
+  Future<void> _prepareAccountScope() async {
+    var accountId = AppSession.userId;
+    if (accountId == null) {
+      try {
+        final identity = await widget.api.me();
+        accountId = int.tryParse('${identity['id'] ?? ''}');
+        if (accountId != null) {
+          AppSession.userId = accountId;
+          AppSession.username = '${identity['username'] ?? ''}';
+          AppSession.role = '${identity['role'] ?? 'staff'}';
+          AppSession.isPrimaryAdmin = identity['is_primary_admin'] == true;
+        }
+      } catch (_) {
+        // Keep the locally cached workspace available during a temporary
+        // outage. Sync will remain paused until the account can be verified.
+      }
+    }
+    if (accountId == null) {
+      if (mounted) setState(() => _accountScopeReady = true);
+      return;
+    }
+    final ready = await local.ensureAccountScope(accountId);
+    if (mounted) {
+      setState(() {
+        _accountScopeReady = true;
+        _accountScopeBlocked = !ready;
+      });
+    }
   }
 
   Future<void> _validateServerSession() async {
@@ -212,6 +245,42 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
+    if (!_accountScopeReady) {
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    }
+    if (_accountScopeBlocked) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('Offline data protection')),
+        body: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(28),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(Icons.lock_clock_rounded, size: 48),
+                const SizedBox(height: 14),
+                const Text(
+                  'This device has unsynced work from another staff account.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 17, fontWeight: FontWeight.w900),
+                ),
+                const SizedBox(height: 8),
+                const Text(
+                  'To protect staff records, sign back in with the account that created those offline changes and sync them before switching users.',
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 18),
+                FilledButton.icon(
+                  onPressed: logout,
+                  icon: const Icon(Icons.logout_rounded),
+                  label: const Text('Return to sign in'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
     // One destination per operational area. Existing feature pages remain
     // the source of truth; the shell only consolidates access and navigation.
     final pages = [
