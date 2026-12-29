@@ -815,7 +815,7 @@ class SyncRepository {
         // rejects it, undo that optimistic change; otherwise local stock can
         // remain wrong until a later full bootstrap.
         if (permanent && type == 'stock_adjust') {
-          await rollbackFailedStockAdjustment(payload);
+          await rollbackFailedStockAdjustment(payload, operationId: op);
         }
 
         if (!permanent || authenticationRequired) {
@@ -968,34 +968,99 @@ class SyncRepository {
     return false;
   }
 
-  Future<void> rollbackFailedStockAdjustment(Map<String, dynamic> payload) async {
+  Future<void> rollbackFailedStockAdjustment(
+    Map<String, dynamic> payload, {
+    required String operationId,
+  }) async {
     final productId = int.tryParse('${payload['product_id']}');
     final changeQty = int.tryParse('${payload['change_qty']}');
     if (productId == null || changeQty == null || changeQty == 0) return;
 
     final db = await local.db;
-    await db.rawUpdate(
-      'UPDATE products SET stock = stock - ? WHERE id = ?',
-      [changeQty, productId],
-    );
+    await db.transaction((txn) async {
+      final queued = await txn.query(
+        'sync_queue',
+        columns: ['rollback_applied'],
+        where: 'operation_id = ?',
+        whereArgs: [operationId],
+        limit: 1,
+      );
+      if (queued.isEmpty || (queued.first['rollback_applied'] as int? ?? 0) == 1) {
+        return;
+      }
+
+      // Undo the optimistic stock delta once. Persist the marker in the same
+      // transaction so a crash or manual retry cannot apply the reversal twice.
+      await txn.rawUpdate(
+        'UPDATE products SET stock = stock - ? WHERE id = ?',
+        [changeQty, productId],
+      );
+      await txn.update(
+        'sync_queue',
+        {'rollback_applied': 1, 'updated_at': DateTime.now().toUtc().toIso8601String()},
+        where: 'operation_id = ?',
+        whereArgs: [operationId],
+      );
+    });
   }
 
   Future<void> retryFailed() async {
     final db = await local.db;
+    await db.transaction((txn) async {
+      final failed = await txn.query(
+        'sync_queue',
+        where: "status = 'failed'",
+        orderBy: 'local_id ASC',
+      );
+      for (final row in failed) {
+        final operationId = row['operation_id'].toString();
+        final type = row['operation_type']?.toString();
+        var rollbackApplied = row['rollback_applied'] as int? ?? 0;
 
-    await db.update(
-      'sync_queue',
-      {
-        'status': 'pending',
-        'next_attempt_at': null,
-        'updated_at':
-            DateTime.now()
-                .toUtc()
-                .toIso8601String(),
-      },
-      where: "status = 'failed'",
-    );
+        if (type == 'stock_adjust' && rollbackApplied == 1) {
+          final payload = Map<String, dynamic>.from(
+            jsonDecode(row['payload_json'] as String) as Map,
+          );
+          final productId = int.tryParse('${payload['product_id']}');
+          final changeQty = int.tryParse('${payload['change_qty']}');
+          if (productId == null || changeQty == null || changeQty == 0) continue;
+
+          final products = await txn.query(
+            'products',
+            columns: ['stock'],
+            where: 'id = ?',
+            whereArgs: [productId],
+            limit: 1,
+          );
+          if (products.isEmpty) continue;
+          final currentStock = products.first['stock'] as int? ?? 0;
+          // Reapply the optimistic delta before retrying. If it is no longer
+          // valid against current cached stock, leave the operation failed.
+          if (currentStock + changeQty < 0) continue;
+          await txn.rawUpdate(
+            'UPDATE products SET stock = stock + ? WHERE id = ?',
+            [changeQty, productId],
+          );
+          rollbackApplied = 0;
+        }
+
+        await txn.update(
+          'sync_queue',
+          {
+            'status': 'pending',
+            'attempts': 0,
+            'last_error': null,
+            'next_attempt_at': null,
+            'rollback_applied': rollbackApplied,
+            'updated_at': DateTime.now().toUtc().toIso8601String(),
+          },
+          where: 'operation_id = ?',
+          whereArgs: [operationId],
+        );
+      }
+    });
   }
+
 }
 
 class _SyncLease {
