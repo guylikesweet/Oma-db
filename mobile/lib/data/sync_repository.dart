@@ -230,6 +230,7 @@ class SyncRepository {
         'sync_queue',
         {
           'operation_id': op,
+          'account_id': accountId,
           'operation_type': 'stock_adjust',
           'payload_json': jsonEncode(payload),
           'status': 'pending',
@@ -597,7 +598,8 @@ class SyncRepository {
     final authBlocked = await db.query(
       'sync_queue',
       columns: ['local_id'],
-      where: "status = 'auth_required'",
+      where: "status = 'auth_required' AND account_id = ?",
+      whereArgs: [accountId],
       limit: 1,
     );
     if (authBlocked.isNotEmpty) {
@@ -610,7 +612,8 @@ class SyncRepository {
           'next_attempt_at': null,
           'updated_at': DateTime.now().toUtc().toIso8601String(),
         },
-        where: "status = 'auth_required'",
+        where: "status = 'auth_required' AND account_id = ?",
+        whereArgs: [accountId],
       );
     }
 
