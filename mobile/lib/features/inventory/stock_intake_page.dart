@@ -304,6 +304,48 @@ class _StockPurchaseDetailsState extends State<_StockPurchaseDetails> {
     await widget.onChanged();
   }
 
+  Future<void> _addItem(Map<String, dynamic> p) async {
+    final products = await widget.api.products(limit: 500);
+    if (!mounted) return;
+    if (products.isEmpty) return;
+    int productId = products.first['id'] as int;
+    final quantity = TextEditingController(text: '1');
+    final unitCost = TextEditingController();
+    final storageRate = TextEditingController(text: '0');
+    final result = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => StatefulBuilder(builder: (context, setDialog) => AlertDialog(
+        title: const Text('Add purchase item'),
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          DropdownButtonFormField<int>(
+            initialValue: productId,
+            isExpanded: true,
+            decoration: const InputDecoration(labelText: 'Product'),
+            items: products.map((x) => DropdownMenuItem<int>(
+              value: x['id'] as int, child: Text(x['name'].toString()),
+            )).toList(),
+            onChanged: (v) => setDialog(() => productId = v ?? productId),
+          ),
+          TextField(controller: quantity, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Quantity')),
+          TextField(controller: unitCost, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Unit cost')),
+          if (p['storage_mode'] == 'rate')
+            TextField(controller: storageRate, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Storage / CBM / day')),
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialog, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(dialog, true), child: const Text('Add')),
+        ],
+      )),
+    );
+    if (result != true) return;
+    await _run(() => widget.api.addStockPurchaseItem(widget.purchaseId, {
+      'operation_id': _uuid.v4(), 'product_id': productId,
+      'quantity_ordered': int.parse(quantity.text),
+      'supplier_unit_cost': unitCost.text.trim(),
+      'storage_rate_per_cbm_day': storageRate.text.trim(),
+    }));
+  }
+
   Future<void> _payment(Map<String, dynamic> p) async {
     final amount = TextEditingController();
     final exchange = TextEditingController(text: p['exchange_rate'].toString());
@@ -585,6 +627,7 @@ class _StockPurchaseDetailsState extends State<_StockPurchaseDetails> {
               subtitle: Text(x['quantity_damaged'].toString() + ' damaged • ' + x['quantity_sale_ready'].toString() + ' sale-ready'))),
             const SizedBox(height: 12),
             Wrap(spacing: 8, runSpacing: 8, children: [
+              OutlinedButton.icon(onPressed: busy ? null : () => _addItem(p), icon: const Icon(Icons.add_box_outlined), label: const Text('Add product')),
               OutlinedButton.icon(onPressed: busy ? null : () => _payment(p), icon: const Icon(Icons.payments_outlined), label: const Text('Payment')),
               OutlinedButton.icon(onPressed: busy ? null : () => _expense(p), icon: const Icon(Icons.receipt_long_outlined), label: const Text('Expense')),
               OutlinedButton.icon(onPressed: busy ? null : () => _receive(p), icon: const Icon(Icons.inventory_2_outlined), label: const Text('Receive')),
