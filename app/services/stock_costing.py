@@ -119,7 +119,7 @@ def add_stock_purchase_item(purchase, data, actor_id):
         supplier_unit_cost=unit_cost, storage_rate_per_cbm_day=storage_rate,
         storage_grace_days=grace,
     )
-    db.session.add(item)
+    purchase.items.append(item)
     purchase.updated_at = datetime.utcnow()
     _refresh_purchase_status(purchase)
     _record_event(purchase, "item_added", details=f"{product.name}: {quantity} ordered", actor_id=actor_id)

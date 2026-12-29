@@ -373,6 +373,7 @@ class _StockPurchaseDetailsState extends State<_StockPurchaseDetails> {
     final exchange = TextEditingController(text: p['exchange_rate'].toString());
     final reference = TextEditingController();
     final paidDate = TextEditingController(text: DateTime.now().toIso8601String().substring(0, 10));
+    String currency = p['currency']?.toString() ?? 'CNY';
     String method = 'bank_transfer';
     String funding = 'business';
     final values = await showDialog<bool>(
@@ -380,6 +381,19 @@ class _StockPurchaseDetailsState extends State<_StockPurchaseDetails> {
       builder: (dialog) => StatefulBuilder(builder: (context, setDialog) => AlertDialog(
         title: const Text('Supplier payment'),
         content: Column(mainAxisSize: MainAxisSize.min, children: [
+          DropdownButtonFormField<String>(
+            initialValue: currency,
+            decoration: const InputDecoration(labelText: 'Currency'),
+            items: const [
+              DropdownMenuItem(value: 'CNY', child: Text('CNY')),
+              DropdownMenuItem(value: 'NGN', child: Text('NGN')),
+              DropdownMenuItem(value: 'USD', child: Text('USD')),
+            ],
+            onChanged: (v) => setDialog(() {
+              currency = v ?? currency;
+              if (currency == 'NGN') exchange.text = '1';
+            }),
+          ),
           TextField(controller: amount, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Amount')),
           TextField(controller: exchange, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Exchange rate')),
           TextField(controller: reference, decoration: const InputDecoration(labelText: 'Reference')),
@@ -417,7 +431,7 @@ class _StockPurchaseDetailsState extends State<_StockPurchaseDetails> {
       'operation_id': _uuid.v4(),
       'amount': amount.text.trim(),
       'exchange_rate': exchange.text.trim(),
-      'currency': p['currency'],
+      'currency': currency,
       'funding_source': funding,
       'payment_method': method,
       'transaction_reference': reference.text.trim(),
@@ -436,6 +450,7 @@ class _StockPurchaseDetailsState extends State<_StockPurchaseDetails> {
         .where((x) => x['is_estimate'] == true && x['actual_expense_id'] == null)
         .map((x) => Map<String, dynamic>.from(x as Map)).toList();
     String category = 'shipping';
+    String currency = p['currency']?.toString() ?? 'CNY';
     String fundingSource = 'business';
     bool isEstimate = false;
     int? actualizesId;
@@ -457,6 +472,19 @@ class _StockPurchaseDetailsState extends State<_StockPurchaseDetails> {
               const DropdownMenuItem(value: 'other', child: Text('Other')),
             ],
             onChanged: (v) => setDialog(() => category = v ?? category),
+          ),
+          DropdownButtonFormField<String>(
+            initialValue: currency,
+            decoration: const InputDecoration(labelText: 'Currency'),
+            items: const [
+              DropdownMenuItem(value: 'CNY', child: Text('CNY')),
+              DropdownMenuItem(value: 'NGN', child: Text('NGN')),
+              DropdownMenuItem(value: 'USD', child: Text('USD')),
+            ],
+            onChanged: (v) => setDialog(() {
+              currency = v ?? currency;
+              if (currency == 'NGN') exchange.text = '1';
+            }),
           ),
           CheckboxListTile(
             contentPadding: EdgeInsets.zero,
@@ -509,7 +537,7 @@ class _StockPurchaseDetailsState extends State<_StockPurchaseDetails> {
       'category': category,
       'amount': amount.text.trim(),
       'exchange_rate': exchange.text.trim(),
-      'currency': p['currency'],
+      'currency': currency,
       'funding_source': isEstimate ? 'other' : fundingSource,
       'description': description.text.trim(),
       'is_estimate': isEstimate,
