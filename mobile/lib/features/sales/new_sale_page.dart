@@ -13,6 +13,32 @@ import '../../presentation/providers/app_providers.dart';
 import '../../core/network_errors.dart';
 import '../inventory/barcode_scanner_page.dart';
 
+/// Reuses the newest available sale contact for each normalized phone
+/// number, so staff do not have to re-enter a returning customer's details.
+List<Map<String, dynamic>> buildRecentCustomerSuggestions(List<dynamic> sales) {
+  final seen = <String>{};
+  final suggestions = <Map<String, dynamic>>[];
+  for (final raw in sales) {
+    if (raw is! Map) continue;
+    final sale = Map<String, dynamic>.from(raw);
+    final customerName = (sale['customer_name'] ?? '').toString().trim();
+    final phoneNumber = (sale['customer_phone'] ?? '').toString().trim();
+    final phoneKey = phoneNumber.replaceAll(RegExp(r'[^0-9]'), '');
+    if (customerName.isEmpty || phoneKey.isEmpty || !seen.add(phoneKey)) {
+      continue;
+    }
+    suggestions.add({
+      'customer_name': customerName,
+      'customer_phone': phoneNumber,
+      'customer_address': sale['customer_address'] ?? '',
+      'customer_city': sale['customer_city'] ?? '',
+      'customer_state': sale['customer_state'] ?? '',
+    });
+    if (suggestions.length >= 100) break;
+  }
+  return suggestions;
+}
+
 class NewSalePage extends ConsumerStatefulWidget {
   const NewSalePage({
     super.key,
@@ -134,26 +160,7 @@ class _NewSalePageState extends ConsumerState<NewSalePage> {
       }
     }
 
-    final seen = <String>{};
-    final suggestions = <Map<String, dynamic>>[];
-    for (final raw in sales) {
-      if (raw is! Map) continue;
-      final sale = Map<String, dynamic>.from(raw);
-      final customerName = (sale['customer_name'] ?? '').toString().trim();
-      final phoneNumber = (sale['customer_phone'] ?? '').toString().trim();
-      final phoneKey = phoneNumber.replaceAll(RegExp(r'[^0-9]'), '');
-      if (customerName.isEmpty || phoneKey.isEmpty || !seen.add(phoneKey)) {
-        continue;
-      }
-      suggestions.add({
-        'customer_name': customerName,
-        'customer_phone': phoneNumber,
-        'customer_address': sale['customer_address'] ?? '',
-        'customer_city': sale['customer_city'] ?? '',
-        'customer_state': sale['customer_state'] ?? '',
-      });
-      if (suggestions.length >= 100) break;
-    }
+    final suggestions = buildRecentCustomerSuggestions(sales);
 
     if (mounted) {
       setState(() {
