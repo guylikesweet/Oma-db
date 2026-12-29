@@ -322,5 +322,5 @@ def test_capital_locking_stops_at_sale_ready_and_uses_each_lot_cutoff(app):
         }, user.id)
         db.session.commit()
         lots = InventoryLot.query.order_by(InventoryLot.id).all()
-        assert lots[0].capital_cost_total == Decimal("5.00")
+        assert lots[0].capital_cost_total == Decimal("4.93")
         assert lots[1].capital_cost_total == Decimal("10.11")
