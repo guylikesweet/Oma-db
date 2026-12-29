@@ -273,6 +273,17 @@ class _StockPurchaseDetails extends StatefulWidget {
   State<_StockPurchaseDetails> createState() => _StockPurchaseDetailsState();
 }
 
+Widget _costLine(String label, dynamic value, {bool bold = false}) {
+  final amount = (double.tryParse(value?.toString() ?? '') ?? 0).toStringAsFixed(2);
+  return Padding(
+    padding: const EdgeInsets.symmetric(vertical: 3),
+    child: Row(children: [
+      Expanded(child: Text(label, style: TextStyle(fontWeight: bold ? FontWeight.w900 : FontWeight.w500))),
+      Text('₦' + amount, style: TextStyle(fontWeight: bold ? FontWeight.w900 : FontWeight.w600)),
+    ]),
+  );
+}
+
 class _StockPurchaseDetailsState extends State<_StockPurchaseDetails> {
   final _uuid = const Uuid();
   late Future<Map<String, dynamic>> future;
@@ -515,6 +526,8 @@ class _StockPurchaseDetailsState extends State<_StockPurchaseDetails> {
         final payments = (p['payments'] as List? ?? []);
         final expenses = (p['expenses'] as List? ?? []);
         final receipts = (p['receipts'] as List? ?? []);
+        final lots = (p['lots'] as List? ?? []);
+        final summary = Map<String, dynamic>.from(p['cost_summary'] as Map? ?? {});
         return SizedBox(
           height: MediaQuery.sizeOf(context).height * .88,
           child: ListView(padding: const EdgeInsets.all(18), children: [
@@ -532,6 +545,26 @@ class _StockPurchaseDetailsState extends State<_StockPurchaseDetails> {
               subtitle: Text(i['quantity_ordered'].toString() + ' ordered • ' + i['quantity_received'].toString() + ' received • ' + i['quantity_sale_ready'].toString() + ' sale-ready'),
               trailing: Text('₦' + ((double.tryParse(i['supplier_unit_cost'].toString()) ?? 0) * (double.tryParse(p['exchange_rate'].toString()) ?? 1)).toStringAsFixed(2)),
             )),
+            const Divider(),
+            const Text('Cost breakdown', style: TextStyle(fontWeight: FontWeight.w900)),
+            _costLine('Supplier cost', summary['supplier_cost']),
+            _costLine('Other expenses', summary['other_expenses']),
+            _costLine('Capital locking', summary['capital_locking']),
+            _costLine('Storage', summary['storage']),
+            _costLine('Landed cost', summary['landed_cost'], bold: true),
+            Text('Sale-ready units: ' + (summary['sale_ready_units'] ?? 0).toString() +
+              ' • Available: ' + (summary['available_units'] ?? 0).toString()),
+            if (lots.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              const Text('Inventory lots (FIFO)', style: TextStyle(fontWeight: FontWeight.w900)),
+              ...lots.map((lot) => ListTile(
+                dense: true,
+                contentPadding: EdgeInsets.zero,
+                title: Text(lot['product_name'].toString() + ' • ' + lot['remaining_quantity'].toString() + ' available'),
+                subtitle: Text('Ready ' + lot['sale_ready_at'].toString()),
+                trailing: Text('₦' + lot['unit_cost'].toString() + '/unit'),
+              )),
+            ],
             const Divider(),
             Text('Payments (' + payments.length.toString() + ')', style: const TextStyle(fontWeight: FontWeight.w900)),
             ...payments.map((x) => ListTile(dense: true, contentPadding: EdgeInsets.zero,
