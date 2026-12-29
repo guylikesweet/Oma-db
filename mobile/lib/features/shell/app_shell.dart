@@ -13,7 +13,7 @@ import '../../data/sync_repository.dart';
 import '../chat/global_chat_launcher.dart';
 import '../auth/login_page.dart';
 import '../home/dashboard_page.dart';
-import '../reports/reports_home_page.dart';
+import '../finance/finance_hub_page.dart';
 import '../shipping/fulfilment_centre_page.dart';
 import '../tools/tools_hub_page.dart';
 import '../inventory/products_tab.dart';
@@ -217,7 +217,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
         repo: repo,
         refreshKey: refreshKey,
       ),
-      ReportsPage(api: widget.api),
+      FinanceHubPage(api: widget.api),
       FulfilmentCentrePage(api: widget.api, repo: repo),
       ProductsPage(
         api: widget.api,
