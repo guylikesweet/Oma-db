@@ -1,6 +1,8 @@
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 
+import '../customers/customer_directory_page.dart';
+
 import '../../brand_loader.dart';
 import '../../core/network_errors.dart';
 import '../../core/brand_theme.dart';
@@ -120,6 +122,15 @@ class _SalesPageState extends State<SalesPage> {
         appBar: AppBar(
           title: const Text('Sales'),
           actions: [
+            IconButton(
+              tooltip: 'Customers',
+              onPressed: () => Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => CustomerDirectoryPage(
+                  api: widget.api, local: widget.local)),
+              ),
+              icon: const Icon(Icons.people_alt_outlined),
+            ),
             Padding(
               padding: const EdgeInsets.only(right: 8),
               child: FilledButton.icon(
