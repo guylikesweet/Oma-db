@@ -49,7 +49,7 @@ class LocalDatabase {
     return databaseFactory.openDatabase(
       path,
       options: OpenDatabaseOptions(
-        version: 13,
+        version: 14,
         onCreate: _create,
         onUpgrade: upgradeSchema,
       ),
@@ -94,7 +94,7 @@ class LocalDatabase {
     final database = await sqlcipher.openDatabase(
       path,
       password: key,
-      version: 13,
+      version: 14,
       onCreate: _create,
       onUpgrade: upgradeSchema,
     );
@@ -174,6 +174,11 @@ class LocalDatabase {
         'ALTER TABLE products ADD COLUMN selling_price TEXT',
       );
     }
+    if (oldVersion < 14) {
+      await database.execute(
+        'ALTER TABLE products ADD COLUMN target_margin_percent TEXT',
+      );
+    }
     if (oldVersion < 10) {
       await database.execute(
         'ALTER TABLE sale_items ADD COLUMN shared_space_eligible INTEGER NOT NULL DEFAULT 0',
@@ -249,7 +254,7 @@ class LocalDatabase {
   Future<void> _create(Database database, int version) async {
     await database.execute('''CREATE TABLE products (
       id INTEGER PRIMARY KEY, name TEXT NOT NULL, sku TEXT, cost TEXT,
-      supplier_cost TEXT, inbound_shipping_cost TEXT, markup_percent TEXT, selling_price TEXT,
+      supplier_cost TEXT, inbound_shipping_cost TEXT, markup_percent TEXT, target_margin_percent TEXT, selling_price TEXT,
       length_cm REAL, width_cm REAL, height_cm REAL, cbm REAL,
       volumetric_kg REAL, actual_weight_kg REAL, stock INTEGER NOT NULL DEFAULT 0,
       created_at TEXT, updated_at TEXT, has_image INTEGER NOT NULL DEFAULT 0)''');
