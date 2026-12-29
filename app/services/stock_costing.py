@@ -1,5 +1,5 @@
 """Progressive stock procurement, cost allocation and sale-ready inventory."""
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 import secrets
 
@@ -261,7 +261,7 @@ def _refresh_purchase_costs(purchase):
                 invoice_days = max(1, (expense.service_to - expense.service_from).days + 1)
                 overlap_start = max(expense.service_from, lot.received_at.date())
                 # Storage stops on the sale-ready date; that date itself is not charged.
-                overlap_end = min(expense.service_to, lot.sale_ready_at.date() - __import__("datetime").timedelta(days=1))
+                overlap_end = min(expense.service_to, lot.sale_ready_at.date() - timedelta(days=1))
                 overlap_days = max(0, (overlap_end - overlap_start).days + 1)
                 if overlap_days:
                     storage += (

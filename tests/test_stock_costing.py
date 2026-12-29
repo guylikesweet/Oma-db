@@ -169,3 +169,35 @@ def test_preorder_profit_reconciles_customer_shipping_and_carrier_expense(app):
         sale.items = [SaleItem(qty=1, unit_cost=Decimal("50000"), unit_price=Decimal("100000"))]
         refresh_sale_profit(sale, Decimal("20000"))
         assert sale.profit == Decimal("47000")
+
+
+def test_actual_storage_invoice_is_prorated_and_stops_at_sale_ready(app):
+    with app.app_context():
+        user = User(username="storage-user", password_hash="x", role="admin")
+        product = Product(name="Storage product", stock=0,
+                          length_cm=Decimal("10"), width_cm=Decimal("10"), height_cm=Decimal("10"))
+        db.session.add_all([user, product])
+        db.session.commit()
+        purchase = create_stock_purchase({
+            "supplier_name": "Supplier", "currency": "NGN", "exchange_rate": 1,
+            "storage_mode": "actual",
+            "items": [{"product_id": product.id, "quantity_ordered": 10, "supplier_unit_cost": 1000}],
+        }, user.id)
+        record_stock_expense(purchase, {
+            "category": "storage", "amount": 1000, "currency": "NGN",
+            "exchange_rate": 1, "funding_source": "business",
+            "service_from": "2026-01-01", "service_to": "2026-01-10",
+            "paid_at": "2026-01-10T12:00:00",
+        }, user.id)
+        receipt = receive_stock(purchase, {
+            "purchase_item_id": purchase.items[0].id, "quantity_received": 10,
+            "arrived_at": "2026-01-01T09:00:00",
+        }, user.id)
+        mark_stock_sale_ready(purchase, receipt.id, {
+            "quantity": 10, "sale_ready_at": "2026-01-06T09:00:00",
+        }, user.id)
+        db.session.commit()
+        lot = InventoryLot.query.one()
+        # Invoice covers ten calendar days; only the five days before sale-ready
+        # are allocated. Storage after readiness is never charged.
+        assert lot.storage_cost_total == Decimal("500.00")
