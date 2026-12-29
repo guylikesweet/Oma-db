@@ -1,0 +1,257 @@
+import 'package:flutter/material.dart';
+
+import '../../brand_loader.dart';
+import '../../core/network_errors.dart';
+import '../../data/api_client.dart';
+import '../../data/local_database.dart';
+
+class CustomerDirectoryPage extends StatefulWidget {
+  const CustomerDirectoryPage({
+    super.key,
+    required this.api,
+    required this.local,
+  });
+
+  final ApiClient api;
+  final LocalDatabase local;
+
+  @override
+  State<CustomerDirectoryPage> createState() => _CustomerDirectoryPageState();
+}
+
+class _CustomerDirectoryPageState extends State<CustomerDirectoryPage> {
+  final search = TextEditingController();
+  List<Map<String, dynamic>> customers = [];
+  bool busy = true;
+  String? error;
+
+  @override
+  void initState() {
+    super.initState();
+    load();
+  }
+
+  @override
+  void dispose() {
+    search.dispose();
+    super.dispose();
+  }
+
+  String _phoneKey(String value) => value.replaceAll(RegExp(r'[^0-9]'), '');
+
+  Future<void> load() async {
+    if (mounted) setState(() { busy = true; error = null; });
+    List<dynamic> sales;
+    try {
+      sales = await widget.api.sales();
+    } catch (e) {
+      try {
+        sales = await widget.local.cachedSales();
+        error = 'Offline view — showing customers from the last saved sales records.';
+      } catch (_) {
+        if (mounted) setState(() { busy = false; error = userFacingError(e); });
+        return;
+      }
+    }
+
+    final grouped = <String, Map<String, dynamic>>{};
+    for (final raw in sales) {
+      if (raw is! Map) continue;
+      final sale = Map<String, dynamic>.from(raw);
+      final phone = (sale['customer_phone'] ?? '').toString().trim();
+      final key = _phoneKey(phone);
+      final name = (sale['customer_name'] ?? '').toString().trim();
+      if (key.isEmpty || name.isEmpty) continue;
+
+      final customer = grouped.putIfAbsent(key, () => {
+        'key': key,
+        'name': name,
+        'phone': phone,
+        'address': sale['customer_address'] ?? '',
+        'city': sale['customer_city'] ?? '',
+        'state': sale['customer_state'] ?? '',
+        'orders': <Map<String, dynamic>>[],
+      });
+      (customer['orders'] as List<Map<String, dynamic>>).add(sale);
+      // API sales are newest-first; keep the first non-empty profile details.
+      for (final pair in {
+        'name': name,
+        'phone': phone,
+        'address': sale['customer_address'] ?? '',
+        'city': sale['customer_city'] ?? '',
+        'state': sale['customer_state'] ?? '',
+      }.entries) {
+        if ('${customer[pair.key]}'.trim().isEmpty && '${pair.value}'.trim().isNotEmpty) {
+          customer[pair.key] = pair.value;
+        }
+      }
+    }
+
+    final result = grouped.values.toList()
+      ..sort((a, b) => (a['name'] as String).toLowerCase()
+          .compareTo((b['name'] as String).toLowerCase()));
+    if (mounted) setState(() { customers = result; busy = false; });
+  }
+
+  List<Map<String, dynamic>> get filtered {
+    final q = search.text.trim().toLowerCase();
+    if (q.isEmpty) return customers;
+    return customers.where((customer) {
+      return [
+        customer['name'], customer['phone'], customer['city'],
+        customer['state'], customer['address'],
+      ].any((value) => '${value ?? ''}'.toLowerCase().contains(q));
+    }).toList();
+  }
+
+  String _latestOrder(Map<String, dynamic> customer) {
+    final orders = customer['orders'] as List<Map<String, dynamic>>;
+    if (orders.isEmpty) return 'No order history';
+    final latest = orders.first;
+    return 'Latest order: ${latest['order_number'] ?? latest['sale_number'] ?? '#${latest['id'] ?? ''}'}';
+  }
+
+  void _showHistory(Map<String, dynamic> customer) {
+    final orders = customer['orders'] as List<Map<String, dynamic>>;
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (sheetContext) => SafeArea(
+        child: SizedBox(
+          height: MediaQuery.sizeOf(sheetContext).height * .68,
+          child: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(18, 8, 18, 14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(customer['name'] as String,
+                      style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900)),
+                    const SizedBox(height: 4),
+                    Text(customer['phone'] as String),
+                    Text('${orders.length} recorded orders',
+                      style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        fontSize: 11)),
+                  ],
+                ),
+              ),
+              const Divider(height: 1),
+              Expanded(
+                child: ListView.separated(
+                  itemCount: orders.length,
+                  separatorBuilder: (_, __) => const Divider(height: 1),
+                  itemBuilder: (context, index) {
+                    final order = orders[index];
+                    final id = order['order_number'] ?? order['sale_number'] ?? '#${order['id'] ?? ''}';
+                    final kind = order['sale_type'] == 'stock' ? 'Stock sale' : 'Preorder';
+                    final status = order['order_status'] ?? order['payment_status'] ?? 'Recorded';
+                    return ListTile(
+                      leading: const Icon(Icons.receipt_long_rounded),
+                      title: Text('$id', style: const TextStyle(fontWeight: FontWeight.w800)),
+                      subtitle: Text('$kind • $status'),
+                    );
+                  },
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Customers'),
+        actions: [
+          IconButton(onPressed: load, tooltip: 'Refresh customers',
+            icon: const Icon(Icons.refresh_rounded)),
+        ],
+      ),
+      body: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+            child: TextField(
+              controller: search,
+              onChanged: (_) => setState(() {}),
+              decoration: InputDecoration(
+                prefixIcon: const Icon(Icons.search_rounded),
+                hintText: 'Search name, phone or location',
+                filled: true,
+                fillColor: scheme.surfaceContainerLowest,
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+              ),
+            ),
+          ),
+          if (error != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+              child: Text(error!, style: TextStyle(color: scheme.onSurfaceVariant,
+                fontSize: 11)),
+            ),
+          Expanded(
+            child: busy
+                ? const Center(child: BrandLoader())
+                : filtered.isEmpty
+                    ? Center(child: Text(customers.isEmpty
+                        ? 'Customers will appear as sales are recorded.'
+                        : 'No customers match this search.'))
+                    : RefreshIndicator(
+                        onRefresh: load,
+                        child: ListView.separated(
+                          padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+                          itemCount: filtered.length,
+                          separatorBuilder: (_, __) => const SizedBox(height: 8),
+                          itemBuilder: (context, index) {
+                            final customer = filtered[index];
+                            final orders = customer['orders'] as List<Map<String, dynamic>>;
+                            final location = [
+                              customer['city'], customer['state'],
+                            ].where((value) => value != null && '$value'.trim().isNotEmpty)
+                              .join(', ');
+                            return Card(
+                              margin: EdgeInsets.zero,
+                              child: ListTile(
+                                contentPadding: const EdgeInsets.symmetric(
+                                  horizontal: 14, vertical: 7),
+                                leading: CircleAvatar(
+                                  backgroundColor: scheme.primaryContainer,
+                                  foregroundColor: scheme.onPrimaryContainer,
+                                  child: Text((customer['name'] as String)[0].toUpperCase()),
+                                ),
+                                title: Text(customer['name'] as String,
+                                  style: const TextStyle(fontWeight: FontWeight.w800)),
+                                subtitle: Text([
+                                  customer['phone'],
+                                  if (location.isNotEmpty) location,
+                                  _latestOrder(customer),
+                                ].join(' • ')),
+                                trailing: Column(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    Text('${orders.length}',
+                                      style: const TextStyle(fontWeight: FontWeight.w900,
+                                        fontSize: 17)),
+                                    Text('ORDERS', style: TextStyle(fontSize: 8,
+                                      color: scheme.onSurfaceVariant,
+                                      fontWeight: FontWeight.w800)),
+                                  ],
+                                ),
+                                onTap: () => _showHistory(customer),
+                              ),
+                            );
+                          },
+                        ),
+                      ),
+          ),
+        ],
+      ),
+    );
+  }
+}
