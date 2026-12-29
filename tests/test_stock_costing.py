@@ -324,3 +324,32 @@ def test_capital_locking_stops_at_sale_ready_and_uses_each_lot_cutoff(app):
         lots = InventoryLot.query.order_by(InventoryLot.id).all()
         assert lots[0].capital_cost_total == Decimal("4.93")
         assert lots[1].capital_cost_total == Decimal("10.11")
+
+
+def test_estimated_expense_is_not_a_capital_outflow(app):
+    with app.app_context():
+        user = User(username="estimate-capital", password_hash="x", role="admin")
+        product = Product(name="Estimate capital product", stock=0)
+        db.session.add_all([user, product])
+        db.session.commit()
+        purchase = create_stock_purchase({
+            "supplier_name": "Supplier", "currency": "NGN", "exchange_rate": 1,
+            "capital_rate_percent": 36,
+            "items": [{"product_id": product.id, "quantity_ordered": 1, "supplier_unit_cost": 1000}],
+        }, user.id)
+        estimate = record_stock_expense(purchase, {
+            "category": "shipping", "amount": 500, "currency": "NGN",
+            "exchange_rate": 1, "funding_source": "business", "is_estimate": True,
+        }, user.id)
+        assert estimate.paid_at is None
+        receipt = receive_stock(purchase, {
+            "purchase_item_id": purchase.items[0].id, "quantity_received": 1,
+            "arrived_at": "2026-01-02T09:00:00",
+        }, user.id)
+        mark_stock_sale_ready(purchase, receipt.id, {
+            "quantity": 1, "sale_ready_at": "2026-01-11T09:00:00",
+        }, user.id)
+        db.session.commit()
+        lot = InventoryLot.query.one()
+        assert lot.capital_cost_total == Decimal("0.00")
+        assert lot.allocated_expense_total == Decimal("0.00")
