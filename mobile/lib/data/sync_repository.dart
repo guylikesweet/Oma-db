@@ -868,8 +868,13 @@ class SyncRepository {
 
     var downloaded = 0;
     var more = true;
+    var syncPages = 0;
 
     while (more) {
+      syncPages++;
+      if (syncPages > 100) {
+        throw StateError('The server returned too many sync pages without completing reconciliation.');
+      }
       final result = await api.sync(cursor);
 
       final changes = List<dynamic>.from(
@@ -881,18 +886,19 @@ class SyncRepository {
         downloaded += changes.length;
       }
 
-      cursor =
-          int.tryParse(
-                '${result['next_cursor'] ?? result['cursor'] ?? cursor}',
-              ) ??
-              cursor;
+      final nextCursor = int.tryParse(
+            '${result['next_cursor'] ?? result['cursor'] ?? cursor}',
+          ) ?? cursor;
+      more = result['has_more'] == true;
+      if (!SyncPolicy.hasValidCursorProgress(cursor, nextCursor, more)) {
+        throw StateError('The server sync cursor did not advance while more changes were reported.');
+      }
+      cursor = nextCursor;
 
       await local.setMeta(
         'sync_cursor',
         '$cursor',
       );
-
-      more = result['has_more'] == true;
     }
 
     return SyncResult(
