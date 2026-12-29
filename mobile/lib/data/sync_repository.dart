@@ -991,10 +991,22 @@ class SyncRepository {
 
       // Undo the optimistic stock delta once. Persist the marker in the same
       // transaction so a crash or manual retry cannot apply the reversal twice.
-      await txn.rawUpdate(
-        'UPDATE products SET stock = stock - ? WHERE id = ?',
-        [changeQty, productId],
+      final products = await txn.query(
+        'products',
+        columns: ['stock'],
+        where: 'id = ?',
+        whereArgs: [productId],
+        limit: 1,
       );
+      if (products.isNotEmpty) {
+        final currentStock = products.first['stock'] as int? ?? 0;
+        await txn.update(
+          'products',
+          {'stock': SyncPolicy.stockAfterRollback(currentStock, changeQty)},
+          where: 'id = ?',
+          whereArgs: [productId],
+        );
+      }
       await txn.update(
         'sync_queue',
         {'rollback_applied': 1, 'updated_at': DateTime.now().toUtc().toIso8601String()},
