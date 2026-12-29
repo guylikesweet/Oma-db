@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../brand_loader.dart';
 import '../../data/local_database.dart';
+import '../../data/app_session.dart';
 import '../../data/sync_repository.dart';
 
 class SyncQueuePage extends StatefulWidget {
@@ -24,6 +25,8 @@ class _SyncQueuePageState
   Future<List<Map<String, dynamic>>> load() async =>
       (await widget.local.db).query(
         'sync_queue',
+        where: 'account_id = ?',
+        whereArgs: [AppSession.userId ?? -1],
         orderBy: 'local_id DESC',
         limit: 100,
       );
