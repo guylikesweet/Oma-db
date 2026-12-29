@@ -14,6 +14,15 @@ class SyncPolicy {
     return false;
   }
 
+  /// Reverses a local optimistic stock delta after the server rejects it.
+  static int stockAfterRollback(int currentStock, int optimisticChange) =>
+      currentStock - optimisticChange;
+
+  /// A manual retry may reapply a previously rolled-back delta only when it
+  /// will not make the locally cached inventory negative.
+  static bool canReapplyStockChange(int currentStock, int changeQty) =>
+      currentStock + changeQty >= 0;
+
   static Duration retryDelay(int attempts) {
     if (attempts <= 1) return const Duration(seconds: 15);
     if (attempts <= 3) return const Duration(minutes: 1);
