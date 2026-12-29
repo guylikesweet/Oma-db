@@ -1606,10 +1606,14 @@ def mobile_product_cost_calculator():
         height = Decimal(str(data.get("height_cm") or "0"))
         actual_weight = Decimal(str(data.get("actual_weight_kg") or "0"))
         markup = Decimal(str(data.get("markup_percent") or "0"))
+        target_raw = data.get("target_margin_percent")
+        target_margin = Decimal(str(target_raw)) if target_raw not in (None, "") else None
         mode = str(data.get("mode") or "sea").lower()
 
         if supplier_cost < 0 or length < 0 or width < 0 or height < 0 or actual_weight < 0 or markup < 0:
             raise ValueError("Costs, dimensions, weight and markup cannot be negative.")
+        if target_margin is not None and (target_margin < 0 or target_margin >= 100):
+            raise ValueError("Target margin must be at least 0% and less than 100%.")
         if mode not in {"sea", "air", "air_express"}:
             raise ValueError("Shipping mode must be Sea, Normal Air, or Express Air.")
 
@@ -1628,7 +1632,12 @@ def mobile_product_cost_calculator():
         weight_charge = actual_weight * packing_rate
         shipping = volume_charge + weight_charge
         landed = supplier_cost + shipping
-        selling = landed * (Decimal("1") + markup / Decimal("100"))
+        if target_margin is not None:
+            selling = landed / (Decimal("1") - target_margin / Decimal("100"))
+            pricing_method = "target_margin"
+        else:
+            selling = landed * (Decimal("1") + markup / Decimal("100"))
+            pricing_method = "markup"
         gross_profit = selling - landed
         gross_margin = (gross_profit / selling * Decimal("100")) if selling else Decimal("0")
 
@@ -1645,7 +1654,9 @@ def mobile_product_cost_calculator():
             "weight_shipping_cost": float(weight_charge),
             "shipping_cost": float(shipping),
             "landed_cost": float(landed),
+            "pricing_method": pricing_method,
             "markup_percent": float(markup),
+            "target_margin_percent": float(target_margin) if target_margin is not None else None,
             "selling_price": float(selling),
             "gross_profit": float(gross_profit),
             "gross_margin_percent": float(gross_margin),
