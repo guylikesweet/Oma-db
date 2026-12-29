@@ -14,6 +14,9 @@ import '../../data/sync_repository.dart';
 import '../chat/global_chat_launcher.dart';
 import '../auth/login_page.dart';
 import '../home/dashboard_page.dart';
+import '../reports/reports_home_page.dart';
+import '../shipping/fulfilment_centre_page.dart';
+import '../tools/tools_hub_page.dart';
 import '../inventory/products_tab.dart';
 import '../inventory/stock_tab.dart';
 import '../more/more_page.dart';
@@ -38,8 +41,8 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
 
   StreamSubscription<List<ConnectivityResult>>? connectivity;
 
-  // Home is the center destination in the shared app/web navigation.
-  int tab = 2;
+  // Phase 2 uses one consistent seven-area workspace on mobile and web.
+  int tab = 0;
   bool syncing = false;
   String syncText = 'Ready';
   int refreshKey = 0;
@@ -198,21 +201,9 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
-    // Same destination order on Android, iOS and Flutter Web.
-    // Home is deliberately the physical center item.
+    // One destination per operational area. Existing feature pages remain
+    // the source of truth; the shell only consolidates access and navigation.
     final pages = [
-      SalesPage(
-        api: widget.api,
-        local: local,
-        repo: repo,
-        refreshKey: refreshKey,
-      ),
-      ProductsPage(
-        api: widget.api,
-        local: local,
-        repo: repo,
-        refreshKey: refreshKey,
-      ),
       DashboardPage(
         api: widget.api,
         local: local,
@@ -222,7 +213,21 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
         onSync: sync,
         refreshKey: refreshKey,
       ),
-      StockPage(
+      SalesPage(
+        api: widget.api,
+        local: local,
+        repo: repo,
+        refreshKey: refreshKey,
+      ),
+      ReportsPage(api: widget.api),
+      FulfilmentCentrePage(api: widget.api, repo: repo),
+      ProductsPage(
+        api: widget.api,
+        local: local,
+        repo: repo,
+        refreshKey: refreshKey,
+      ),
+      ToolsHubPage(
         api: widget.api,
         local: local,
         repo: repo,
@@ -280,7 +285,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                   leading: Padding(
                     padding: const EdgeInsets.only(top: 12, bottom: 18),
                     child: InkWell(
-                      onTap: () => setState(() => tab = 2),
+                      onTap: () => setState(() => tab = 0),
                       borderRadius: BorderRadius.circular(14),
                       child: Padding(
                         padding: const EdgeInsets.all(4),
@@ -290,24 +295,34 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                   ),
                   destinations: const [
                     NavigationRailDestination(
-                      icon: Icon(Icons.receipt_long_outlined),
-                      selectedIcon: Icon(Icons.receipt_long),
-                      label: Text('Sales'),
-                    ),
-                    NavigationRailDestination(
-                      icon: Icon(Icons.inventory_2_outlined),
-                      selectedIcon: Icon(Icons.inventory_2),
-                      label: Text('Products'),
-                    ),
-                    NavigationRailDestination(
-                      icon: Icon(Icons.dashboard_outlined),
-                      selectedIcon: Icon(Icons.dashboard),
+                      icon: Icon(Icons.home_outlined),
+                      selectedIcon: Icon(Icons.home_rounded),
                       label: Text('Home'),
                     ),
                     NavigationRailDestination(
-                      icon: Icon(Icons.warehouse_outlined),
-                      selectedIcon: Icon(Icons.warehouse),
-                      label: Text('Stock'),
+                      icon: Icon(Icons.point_of_sale_outlined),
+                      selectedIcon: Icon(Icons.point_of_sale_rounded),
+                      label: Text('Sales'),
+                    ),
+                    NavigationRailDestination(
+                      icon: Icon(Icons.account_balance_wallet_outlined),
+                      selectedIcon: Icon(Icons.account_balance_wallet_rounded),
+                      label: Text('Finance'),
+                    ),
+                    NavigationRailDestination(
+                      icon: Icon(Icons.local_shipping_outlined),
+                      selectedIcon: Icon(Icons.local_shipping_rounded),
+                      label: Text('Fulfilment'),
+                    ),
+                    NavigationRailDestination(
+                      icon: Icon(Icons.inventory_2_outlined),
+                      selectedIcon: Icon(Icons.inventory_2_rounded),
+                      label: Text('Products'),
+                    ),
+                    NavigationRailDestination(
+                      icon: Icon(Icons.build_outlined),
+                      selectedIcon: Icon(Icons.build_rounded),
+                      label: Text('Tools'),
                     ),
                     NavigationRailDestination(
                       icon: Icon(Icons.more_horiz),
@@ -348,93 +363,77 @@ class _OmaBottomNavigation extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    Widget destination(int index, IconData icon, String label) {
-      final selected = selectedIndex == index;
-      return Expanded(
-        child: Semantics(
-          button: true,
-          selected: selected,
-          label: label,
-          child: InkWell(
-            borderRadius: BorderRadius.circular(18),
-            onTap: () => onSelected(index),
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 240),
-              curve: Curves.easeOutCubic,
-              padding: const EdgeInsets.symmetric(vertical: 8),
-              decoration: BoxDecoration(
-                color: selected
-                    ? scheme.primary.withValues(alpha: .10)
-                    : Colors.transparent,
-                borderRadius: BorderRadius.circular(17),
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  AnimatedScale(
-                    scale: selected ? 1.12 : 1,
-                    duration: const Duration(milliseconds: 220),
-                    curve: Curves.easeOutBack,
-                    child: Icon(icon,
-                      size: 22,
-                      color: selected ? scheme.primary : scheme.onSurfaceVariant),
-                  ),
-                  const SizedBox(height: 4),
-                  AnimatedDefaultTextStyle(
-                    duration: const Duration(milliseconds: 180),
-                    style: TextStyle(
-                      color: selected ? scheme.primary : scheme.onSurfaceVariant,
-                      fontSize: 10,
-                      fontWeight: selected ? FontWeight.w900 : FontWeight.w600,
-                      letterSpacing: selected ? .1 : 0,
-                    ),
-                    child: Text(label),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      );
-    }
+    const destinations = <(IconData, String)>[
+      (Icons.home_rounded, 'Home'),
+      (Icons.point_of_sale_rounded, 'Sales'),
+      (Icons.account_balance_wallet_rounded, 'Finance'),
+      (Icons.local_shipping_rounded, 'Fulfilment'),
+      (Icons.inventory_2_rounded, 'Products'),
+      (Icons.build_rounded, 'Tools'),
+      (Icons.more_horiz_rounded, 'More'),
+    ];
 
     return SafeArea(
       top: false,
-      minimum: const EdgeInsets.fromLTRB(13, 5, 13, 8),
+      minimum: const EdgeInsets.fromLTRB(5, 4, 5, 6),
       child: Container(
-        padding: const EdgeInsets.fromLTRB(7, 7, 7, 7),
+        padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 6),
         decoration: BoxDecoration(
           color: scheme.surfaceContainerLowest,
-          borderRadius: BorderRadius.circular(26),
-          border: Border.all(color: scheme.outlineVariant.withValues(alpha: .8)),
+          border: Border(top: BorderSide(color: scheme.outlineVariant)),
           boxShadow: [
             BoxShadow(
-              color: scheme.primary.withValues(alpha: .07),
-              blurRadius: 30,
-              spreadRadius: 1,
-              offset: const Offset(0, 9),
-            ),
-            BoxShadow(
-              color: Colors.black.withValues(alpha: .045),
-              blurRadius: 12,
-              offset: const Offset(0, 3),
+              color: scheme.primary.withValues(alpha: .06),
+              blurRadius: 18,
+              offset: const Offset(0, -4),
             ),
           ],
         ),
         child: Row(
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: [
-            destination(0, Icons.receipt_long_rounded, 'Sales'),
-            destination(1, Icons.inventory_2_rounded, 'Products'),
-            Expanded(
-              child: _OmaHomeNavButton(
-                selected: selectedIndex == 2,
-                onTap: () => onSelected(2),
+          children: List.generate(destinations.length, (index) {
+            final selected = selectedIndex == index;
+            final (icon, label) = destinations[index];
+            return Expanded(
+              child: Semantics(
+                button: true,
+                selected: selected,
+                label: label,
+                child: InkWell(
+                  onTap: () => onSelected(index),
+                  borderRadius: BorderRadius.circular(12),
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 180),
+                    curve: Curves.easeOut,
+                    padding: const EdgeInsets.symmetric(vertical: 7, horizontal: 1),
+                    decoration: BoxDecoration(
+                      color: selected
+                          ? scheme.primary.withValues(alpha: .10)
+                          : Colors.transparent,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(icon, size: 19,
+                          color: selected ? scheme.primary : scheme.onSurfaceVariant),
+                        const SizedBox(height: 3),
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(label,
+                            maxLines: 1,
+                            style: TextStyle(
+                              fontSize: 9,
+                              fontWeight: selected ? FontWeight.w900 : FontWeight.w600,
+                              color: selected ? scheme.primary : scheme.onSurfaceVariant,
+                            )),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
               ),
-            ),
-            destination(3, Icons.warehouse_rounded, 'Stock'),
-            destination(4, Icons.grid_view_rounded, 'More'),
-          ],
+            );
+          }),
         ),
       ),
     );
