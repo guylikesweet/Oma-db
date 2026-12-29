@@ -157,7 +157,8 @@ def record_stock_payment(purchase, data, actor_id):
         paid_at=paid_at, note=str(data.get("note") or "").strip() or None,
         created_by_user_id=actor_id,
     )
-    db.session.add(payment)
+    purchase.payments.append(payment)
+    db.session.flush()
     _refresh_purchase_costs(purchase)
     return payment
 
@@ -184,7 +185,8 @@ def record_stock_expense(purchase, data, actor_id):
         paid_at=_datetime(data.get("paid_at"), "expense", datetime.utcnow()),
         created_by_user_id=actor_id,
     )
-    db.session.add(expense)
+    purchase.expenses.append(expense)
+    db.session.flush()
     _refresh_purchase_costs(purchase)
     return expense
 
@@ -209,7 +211,8 @@ def receive_stock(purchase, data, actor_id):
         arrived_at=arrived, warehouse_reference=str(data.get("warehouse_reference") or "").strip() or None,
         note=str(data.get("note") or "").strip() or None, created_by_user_id=actor_id,
     )
-    db.session.add(receipt)
+    purchase.receipts.append(receipt)
+    db.session.flush()
     purchase.status = "received" if all(
         sum(r.quantity_received for r in purchase.receipts if r.purchase_item_id == i.id) + (quantity if i.id == item.id else 0) >= i.quantity_ordered
         for i in purchase.items
@@ -224,12 +227,13 @@ def _refresh_purchase_costs(purchase):
     total_supplier = sum((Decimal(i.supplier_unit_cost or 0) * Decimal(i.quantity_ordered) * purchase.exchange_rate for i in items), ZERO)
     weight_total = total_supplier if total_supplier > 0 else sum((Decimal(i.quantity_ordered) for i in items), ZERO)
     expenses = list(purchase.expenses)
+    cost_expenses = [e for e in expenses if not (purchase.storage_mode == "actual" and e.category == "storage")]
     all_funded = list(purchase.payments) + list(purchase.expenses)
     for lot in InventoryLot.query.filter_by(purchase_id=purchase.id).all():
         item = lot.purchase_item
         item_supplier = Decimal(item.supplier_unit_cost or 0) * purchase.exchange_rate * Decimal(item.quantity_ordered)
         share = (item_supplier / weight_total) if total_supplier > 0 else (Decimal(item.quantity_ordered) / weight_total)
-        allocated = sum((Decimal(e.amount_ngn) * share for e in expenses), ZERO)
+        allocated = sum((Decimal(e.amount_ngn) * share for e in cost_expenses), ZERO)
         lot.supplier_cost_total = (Decimal(item.supplier_unit_cost) * purchase.exchange_rate * lot.received_quantity).quantize(CENT)
         lot.allocated_expense_total = (allocated * Decimal(lot.received_quantity) / Decimal(item.quantity_ordered)).quantize(CENT)
         capital = ZERO
@@ -255,8 +259,6 @@ def _refresh_purchase_costs(purchase):
             + lot.capital_cost_total + lot.storage_cost_total
         ).quantize(CENT)
         lot.unit_cost = (lot.landed_cost_total / Decimal(lot.received_quantity)).quantize(CENT) if lot.received_quantity else ZERO
-        item.product.cost = lot.unit_cost
-        item.product.supplier_cost = (Decimal(item.supplier_unit_cost) * purchase.exchange_rate).quantize(CENT)
 
 
 def mark_stock_sale_ready(purchase, receipt_id, data, actor_id):
