@@ -6,9 +6,9 @@ import pytest
 from app import create_app, db
 from app.models import (
     User, Product, StockPurchase, StockPurchaseItem, StockPurchasePayment,
-    StockPurchaseExpense, StockReceipt, InventoryLot,
+    StockPurchaseExpense, StockReceipt, InventoryLot, InventoryLotConsumption, SaleItem, Sale,
 )
-from app.services.stock_costing import (
+from app.services.sales import create_sale, update_sale_status, refresh_sale_profit\nfrom app.services.stock_costing import (
     create_stock_purchase, record_stock_payment, record_stock_expense,
     receive_stock, mark_stock_sale_ready, StockCostingError,
 )
@@ -70,7 +70,7 @@ def test_progressive_stock_purchase_and_costing(app):
         assert product.stock == 6
         lot = InventoryLot.query.one()
         assert lot.received_quantity == 6
-        assert lot.storage_cost_total == Decimal("0.00")
+        assert lot.storage_cost_total == Decimal("1.20")
         assert lot.capital_cost_total > 0
         assert lot.unit_cost > Decimal("4000")
         assert receipt.quantity_sale_ready == 6
@@ -117,3 +117,53 @@ def test_received_stock_is_not_sellable_until_marked_ready(app):
         assert product.stock == 0
         with pytest.raises(StockCostingError):
             mark_stock_sale_ready(purchase, receipt.id, {"quantity":4}, user.id)
+
+
+def test_stock_sale_consumes_fifo_layers_and_cancellation_restores_them(app):
+    with app.app_context():
+        user = User(username="fifo-user", password_hash="x", role="admin")
+        product = Product(name="FIFO product", cost=Decimal("900"), supplier_cost=Decimal("900"), stock=0)
+        db.session.add_all([user, product])
+        db.session.commit()
+
+        for price in ("1000", "2000"):
+            purchase = create_stock_purchase({
+                "supplier_name": "Supplier", "currency": "NGN", "exchange_rate": 1,
+                "items": [{"product_id": product.id, "quantity_ordered": 10, "supplier_unit_cost": price}],
+            }, user.id)
+            receipt = receive_stock(purchase, {
+                "purchase_item_id": purchase.items[0].id, "quantity_received": 10,
+            }, user.id)
+            mark_stock_sale_ready(purchase, receipt.id, {"quantity": 10}, user.id)
+            db.session.commit()
+
+        sale = create_sale(
+            customer_name="Customer", customer_phone="08000000000",
+            customer_address="Lagos", customer_state="Lagos",
+            payment_status="Paid", notes="", sale_type="stock",
+            line_items=[{"product_id": product.id, "qty": 12, "unit_price": Decimal("5000")}],
+        )
+        item = sale.items[0]
+        assert item.unit_cost == Decimal("1166.67")
+        assert InventoryLotConsumption.query.filter_by(sale_item_id=item.id).count() == 2
+        assert product.stock == 8
+        lots = InventoryLot.query.order_by(InventoryLot.id).all()
+        assert [lot.remaining_quantity for lot in lots] == [0, 8]
+
+        update_sale_status(sale.id, "Cancelled")
+        assert product.stock == 20
+        lots = InventoryLot.query.order_by(InventoryLot.id).all()
+        assert [lot.remaining_quantity for lot in lots] == [10, 10]
+
+
+def test_preorder_profit_reconciles_customer_shipping_and_carrier_expense(app):
+    with app.app_context():
+        sale = Sale(
+            sale_type="preorder",
+            subtotal_amount=Decimal("100000"),
+            actual_shipping_cost=Decimal("17000"),
+            shipping_cost_before_discount=Decimal("20000"),
+        )
+        sale.items = [SaleItem(qty=1, unit_cost=Decimal("50000"), unit_price=Decimal("100000"))]
+        refresh_sale_profit(sale, Decimal("20000"))
+        assert sale.profit == Decimal("47000")
