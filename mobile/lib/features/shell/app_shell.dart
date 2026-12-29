@@ -6,7 +6,6 @@ import 'package:flutter/material.dart';
 import '../../core/push_notifications.dart';
 import '../../core/biometric_guard.dart';
 import '../../core/network_errors.dart';
-import '../../core/brand_theme.dart';
 import '../../data/api_client.dart';
 import '../../data/app_session.dart';
 import '../../data/local_database.dart';
@@ -18,7 +17,6 @@ import '../reports/reports_home_page.dart';
 import '../shipping/fulfilment_centre_page.dart';
 import '../tools/tools_hub_page.dart';
 import '../inventory/products_tab.dart';
-import '../inventory/stock_tab.dart';
 import '../more/more_page.dart';
 import '../sales/sales_tab.dart';
 
@@ -436,128 +434,6 @@ class _OmaBottomNavigation extends StatelessWidget {
           }),
         ),
       ),
-    );
-  }
-}
-
-class _OmaHomeNavButton extends StatefulWidget {
-  const _OmaHomeNavButton({required this.selected, required this.onTap});
-
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  State<_OmaHomeNavButton> createState() => _OmaHomeNavButtonState();
-}
-
-class _OmaHomeNavButtonState extends State<_OmaHomeNavButton>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _breath = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 1900),
-  )..repeat(reverse: true);
-
-  @override
-  void dispose() {
-    _breath.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return AnimatedBuilder(
-      animation: _breath,
-      builder: (context, child) {
-        final pulse = _breath.value;
-        return Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            GestureDetector(
-              onTap: widget.onTap,
-              behavior: HitTestBehavior.opaque,
-              child: AnimatedScale(
-                scale: widget.selected ? 1.06 : 1,
-                duration: const Duration(milliseconds: 260),
-                curve: Curves.easeOutBack,
-                child: Container(
-                  width: 58,
-                  height: 58,
-                  padding: const EdgeInsets.all(3),
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    gradient: LinearGradient(
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                      colors: [
-                        brandOrange.withValues(alpha: .92),
-                        scheme.primary.withValues(alpha: .96),
-                        scheme.primary,
-                      ],
-                    ),
-                    boxShadow: [
-                      BoxShadow(
-                        color: scheme.primary.withValues(
-                          alpha: widget.selected ? .25 + pulse * .10 : .12,
-                        ),
-                        blurRadius: widget.selected ? 17 + pulse * 5 : 12,
-                        spreadRadius: widget.selected ? 1 + pulse : 0,
-                        offset: const Offset(0, 5),
-                      ),
-                    ],
-                  ),
-                  child: Container(
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: scheme.surfaceContainerLowest,
-                    ),
-                    child: Container(
-                      margin: const EdgeInsets.all(3),
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        gradient: LinearGradient(
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
-                          colors: [
-                            scheme.primary,
-                            const Color(0xFF07563F),
-                          ],
-                        ),
-                      ),
-                      child: AnimatedSwitcher(
-                        duration: const Duration(milliseconds: 220),
-                        transitionBuilder: (child, animation) => ScaleTransition(
-                          scale: animation,
-                          child: FadeTransition(opacity: animation, child: child),
-                        ),
-                        child: Icon(
-                          widget.selected
-                              ? Icons.space_dashboard_rounded
-                              : Icons.home_rounded,
-                          key: ValueKey(widget.selected),
-                          color: Colors.white,
-                          size: 25,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(height: 2),
-            AnimatedDefaultTextStyle(
-              duration: const Duration(milliseconds: 180),
-              style: TextStyle(
-                color: widget.selected ? scheme.primary : scheme.onSurfaceVariant,
-                fontSize: 10,
-                fontWeight: FontWeight.w900,
-                letterSpacing: .35,
-              ),
-              child: const Text('HOME'),
-            ),
-          ],
-        );
-      },
     );
   }
 }
