@@ -392,6 +392,7 @@ class _StockPurchaseDetailsState extends State<_StockPurchaseDetails> {
     final from = TextEditingController();
     final to = TextEditingController();
     String category = 'shipping';
+    String fundingSource = 'business';
     final values = await showDialog<bool>(
       context: context,
       builder: (dialog) => StatefulBuilder(builder: (context, setDialog) => AlertDialog(
@@ -414,6 +415,15 @@ class _StockPurchaseDetailsState extends State<_StockPurchaseDetails> {
           TextField(controller: amount, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Amount')),
           TextField(controller: exchange, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Exchange rate')),
           TextField(controller: description, decoration: const InputDecoration(labelText: 'Description')),
+          DropdownButtonFormField<String>(
+            value: fundingSource,
+            decoration: const InputDecoration(labelText: 'Funding source'),
+            items: const [
+              DropdownMenuItem(value: 'business', child: Text('Oma funds')),
+              DropdownMenuItem(value: 'other', child: Text('Other funding')),
+            ],
+            onChanged: (v) => setDialog(() => fundingSource = v ?? fundingSource),
+          ),
           TextField(controller: paidDate, decoration: const InputDecoration(labelText: 'Paid date (YYYY-MM-DD)')),
           if (category == 'storage') ...[
             TextField(controller: from, decoration: const InputDecoration(labelText: 'Service from (YYYY-MM-DD)')),
@@ -433,7 +443,7 @@ class _StockPurchaseDetailsState extends State<_StockPurchaseDetails> {
       'amount': amount.text.trim(),
       'exchange_rate': exchange.text.trim(),
       'currency': p['currency'],
-      'funding_source': 'business',
+      'funding_source': fundingSource,
       'description': description.text.trim(),
       'paid_at': paidDate.text.trim(),
       if (category == 'storage') 'service_from': from.text.trim(),
@@ -562,7 +572,10 @@ class _StockPurchaseDetailsState extends State<_StockPurchaseDetails> {
             )),
             const Divider(),
             const Text('Cost breakdown', style: TextStyle(fontWeight: FontWeight.w900)),
-            _costLine('Supplier cost', summary['supplier_cost']),
+            _costLine('Supplier invoice', summary['supplier_invoice']),
+            _costLine('Supplier paid', summary['supplier_paid']),
+            _costLine('Supplier balance', summary['supplier_balance']),
+            _costLine('Cost of received stock', summary['supplier_cost']),
             _costLine('Other expenses', summary['other_expenses']),
             _costLine('Capital locking', summary['capital_locking']),
             _costLine('Storage', summary['storage']),

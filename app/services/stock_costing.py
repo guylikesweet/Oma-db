@@ -314,7 +314,12 @@ def mark_stock_sale_ready(purchase, receipt_id, data, actor_id):
 
 def stock_purchase_json(purchase):
     lots = InventoryLot.query.filter_by(purchase_id=purchase.id).order_by(InventoryLot.sale_ready_at.asc(), InventoryLot.id.asc()).all()
+    supplier_total = sum((Decimal(i.supplier_unit_cost or 0) * purchase.exchange_rate * Decimal(i.quantity_ordered) for i in purchase.items), ZERO)
+    supplier_paid = sum((Decimal(p.amount_ngn or 0) for p in purchase.payments), ZERO)
     summary = {
+        "supplier_invoice": supplier_total,
+        "supplier_paid": supplier_paid,
+        "supplier_balance": max(ZERO, supplier_total - supplier_paid),
         "supplier_cost": sum((Decimal(l.supplier_cost_total or 0) for l in lots), ZERO),
         "other_expenses": sum((Decimal(l.allocated_expense_total or 0) for l in lots), ZERO),
         "capital_locking": sum((Decimal(l.capital_cost_total or 0) for l in lots), ZERO),
