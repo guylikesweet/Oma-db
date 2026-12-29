@@ -123,8 +123,9 @@ def test_received_stock_is_not_sellable_until_marked_ready(app):
 def test_stock_sale_consumes_fifo_layers_and_cancellation_restores_them(app):
     with app.app_context():
         user = User(username="fifo-user", password_hash="x", role="admin")
+        annie = User(username="Annie", password_hash="x", is_system=True, is_active=False)
         product = Product(name="FIFO product", cost=Decimal("900"), supplier_cost=Decimal("900"), stock=0)
-        db.session.add_all([user, product])
+        db.session.add_all([user, annie, product])
         db.session.commit()
 
         for price in ("1000", "2000"):
