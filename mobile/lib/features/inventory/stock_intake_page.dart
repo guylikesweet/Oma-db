@@ -1,0 +1,433 @@
+import 'package:flutter/material.dart';
+
+import '../../brand_loader.dart';
+import '../../core/network_errors.dart';
+import '../../data/api_client.dart';
+
+class StockIntakePage extends StatefulWidget {
+  const StockIntakePage({super.key, required this.api});
+  final ApiClient api;
+
+  @override
+  State<StockIntakePage> createState() => _StockIntakePageState();
+}
+
+class _StockIntakePageState extends State<StockIntakePage> {
+  late Future<Map<String, dynamic>> _purchases;
+  List<Map<String, dynamic>> _products = [];
+
+  @override
+  void initState() {
+    super.initState();
+    _purchases = widget.api.stockPurchases();
+    _loadProducts();
+  }
+
+  Future<void> _loadProducts() async {
+    try {
+      final result = await widget.api.products(limit: 500);
+      _products = result.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+      if (mounted) setState(() {});
+    } catch (_) {}
+  }
+
+  Future<void> _reload() async {
+    final next = widget.api.stockPurchases();
+    setState(() => _purchases = next);
+    await next;
+  }
+
+  Future<void> _newPurchase() async {
+    if (_products.isEmpty) await _loadProducts();
+    if (!mounted) return;
+    if (_products.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Add a catalogue product first.')),
+      );
+      return;
+    }
+    final supplier = TextEditingController();
+    final quantity = TextEditingController(text: '1');
+    final cost = TextEditingController();
+    final exchange = TextEditingController(text: '1');
+    final capital = TextEditingController(text: '0');
+    final storageRate = TextEditingController(text: '0');
+    int productId = _products.first['id'] as int;
+    String currency = 'CNY';
+    String storageMode = 'actual';
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => StatefulBuilder(
+        builder: (context, setDialog) => AlertDialog(
+          title: const Text('New stock purchase'),
+          content: SizedBox(
+            width: 440,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  TextField(controller: supplier, decoration: const InputDecoration(labelText: 'Supplier')),
+                  DropdownButtonFormField<int>(
+                    value: productId,
+                    isExpanded: true,
+                    decoration: const InputDecoration(labelText: 'Product'),
+                    items: _products.map((p) => DropdownMenuItem<int>(
+                      value: p['id'] as int,
+                      child: Text(p['name'].toString(), overflow: TextOverflow.ellipsis),
+                    )).toList(),
+                    onChanged: (v) => setDialog(() => productId = v ?? productId),
+                  ),
+                  TextField(controller: quantity, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Quantity')),
+                  TextField(controller: cost, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Supplier unit cost')),
+                  DropdownButtonFormField<String>(
+                    value: currency,
+                    decoration: const InputDecoration(labelText: 'Currency'),
+                    items: const [
+                      DropdownMenuItem(value: 'CNY', child: Text('CNY')),
+                      DropdownMenuItem(value: 'NGN', child: Text('NGN')),
+                      DropdownMenuItem(value: 'USD', child: Text('USD')),
+                    ],
+                    onChanged: (v) => setDialog(() => currency = v ?? 'CNY'),
+                  ),
+                  TextField(controller: exchange, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Exchange rate (₦)')),
+                  TextField(controller: capital, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Annual capital rate (%)')),
+                  DropdownButtonFormField<String>(
+                    value: storageMode,
+                    decoration: const InputDecoration(labelText: 'Storage method'),
+                    items: const [
+                      DropdownMenuItem(value: 'actual', child: Text('Actual invoice')),
+                      DropdownMenuItem(value: 'rate', child: Text('CBM per day')),
+                    ],
+                    onChanged: (v) => setDialog(() => storageMode = v ?? 'actual'),
+                  ),
+                  if (storageMode == 'rate')
+                    TextField(controller: storageRate, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Storage rate / CBM / day')),
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(dialog, false), child: const Text('Cancel')),
+            FilledButton(onPressed: () => Navigator.pop(dialog, true), child: const Text('Create')),
+          ],
+        ),
+      ),
+    );
+    if (saved != true) return;
+    try {
+      await widget.api.createStockPurchase({
+        'supplier_name': supplier.text.trim(),
+        'currency': currency,
+        'exchange_rate': exchange.text.trim(),
+        'capital_rate_percent': capital.text.trim(),
+        'storage_mode': storageMode,
+        'items': [{
+          'product_id': productId,
+          'quantity_ordered': int.parse(quantity.text),
+          'supplier_unit_cost': cost.text.trim(),
+          'storage_rate_per_cbm_day': storageRate.text.trim(),
+        }],
+      });
+      await _reload();
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(userFacingError(e))),
+      );
+    }
+  }
+
+  Future<void> _open(Map<String, dynamic> purchase) async {
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (_) => _StockPurchaseDetails(
+        api: widget.api,
+        purchaseId: purchase['id'] as int,
+        onChanged: _reload,
+      ),
+    );
+    if (mounted) await _reload();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Stock intake'),
+        actions: [
+          IconButton(onPressed: _reload, icon: const Icon(Icons.refresh_rounded)),
+          IconButton(onPressed: _newPurchase, tooltip: 'New purchase', icon: const Icon(Icons.add_box_rounded)),
+        ],
+      ),
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: _newPurchase,
+        icon: const Icon(Icons.add),
+        label: const Text('New purchase'),
+      ),
+      body: FutureBuilder<Map<String, dynamic>>(
+        future: _purchases,
+        builder: (context, snapshot) {
+          if (snapshot.hasError) return Center(child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              const Icon(Icons.cloud_off_rounded, size: 40),
+              const SizedBox(height: 10),
+              const Text('Stock purchases unavailable', style: TextStyle(fontWeight: FontWeight.w800)),
+              Text(userFacingError(snapshot.error!)),
+              TextButton(onPressed: _reload, child: const Text('Retry')),
+            ]),
+          ));
+          if (!snapshot.hasData) return const Center(child: BrandLoader());
+          final rows = (snapshot.data!['purchases'] as List? ?? [])
+              .map((e) => Map<String, dynamic>.from(e as Map)).toList();
+          if (rows.isEmpty) return Center(child: Padding(
+            padding: const EdgeInsets.all(28),
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              Icon(Icons.inventory_2_outlined, size: 54, color: scheme.primary),
+              const SizedBox(height: 12),
+              const Text('No stock purchases yet', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 18)),
+              const Text('Create a purchase and update it as payments, costs and goods arrive.', textAlign: TextAlign.center),
+              const SizedBox(height: 16),
+              FilledButton.icon(onPressed: _newPurchase, icon: const Icon(Icons.add), label: const Text('New purchase')),
+            ]),
+          ));
+          return RefreshIndicator(
+            onRefresh: _reload,
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(14, 12, 14, 90),
+              children: rows.map((p) {
+                final items = (p['items'] as List? ?? []);
+                var ordered = 0;
+                var ready = 0;
+                for (final raw in items) {
+                  final item = raw as Map;
+                  ordered += (item['quantity_ordered'] as num? ?? 0).toInt();
+                  ready += (item['quantity_sale_ready'] as num? ?? 0).toInt();
+                }
+                return Card(
+                  margin: const EdgeInsets.only(bottom: 10),
+                  child: ListTile(
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 15, vertical: 8),
+                    leading: CircleAvatar(backgroundColor: scheme.primaryContainer, child: Icon(Icons.inventory_2_rounded, color: scheme.primary)),
+                    title: Text(p['reference'].toString() + ' • ' + p['supplier_name'].toString(), style: const TextStyle(fontWeight: FontWeight.w900)),
+                    subtitle: Text(ordered.toString() + ' ordered • ' + ready.toString() + ' sale-ready\n' + p['status'].toString()),
+                    isThreeLine: true,
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: () => _open(p),
+                  ),
+                );
+              }).toList(),
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _StockPurchaseDetails extends StatefulWidget {
+  const _StockPurchaseDetails({required this.api, required this.purchaseId, required this.onChanged});
+  final ApiClient api;
+  final int purchaseId;
+  final Future<void> Function() onChanged;
+
+  @override
+  State<_StockPurchaseDetails> createState() => _StockPurchaseDetailsState();
+}
+
+class _StockPurchaseDetailsState extends State<_StockPurchaseDetails> {
+  late Future<Map<String, dynamic>> future;
+  bool busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    future = widget.api.stockPurchase(widget.purchaseId);
+  }
+
+  Future<void> _refresh() async {
+    setState(() => future = widget.api.stockPurchase(widget.purchaseId));
+    await future;
+    await widget.onChanged();
+  }
+
+  Future<List<String>?> _fields(String title, List<String> labels, {List<String>? defaults}) {
+    final ctrls = List.generate(labels.length, (i) => TextEditingController(
+      text: defaults != null && i < defaults.length ? defaults[i] : '',
+    ));
+    return showDialog<List<String>>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: Text(title),
+        content: SingleChildScrollView(child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: List.generate(labels.length, (i) => TextField(
+            controller: ctrls[i],
+            decoration: InputDecoration(labelText: labels[i]),
+          )),
+        )),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(dialog, ctrls.map((c) => c.text.trim()).toList()), child: const Text('Save')),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _payment(Map<String, dynamic> p) async {
+    final values = await _fields('Supplier payment', ['Amount', 'Exchange rate'], defaults: ['', p['exchange_rate'].toString()]);
+    if (values == null) return;
+    await _run(() => widget.api.recordStockPurchasePayment(widget.purchaseId, {
+      'amount': values[0], 'exchange_rate': values[1], 'currency': p['currency'],
+      'funding_source': 'business', 'payment_method': 'bank_transfer',
+    }));
+  }
+
+  Future<void> _expense(Map<String, dynamic> p) async {
+    final values = await _fields('Shipping expense', ['Amount', 'Exchange rate', 'Description'], defaults: ['', p['exchange_rate'].toString(), '']);
+    if (values == null) return;
+    await _run(() => widget.api.recordStockPurchaseExpense(widget.purchaseId, {
+      'category': 'shipping', 'amount': values[0], 'exchange_rate': values[1],
+      'currency': p['currency'], 'funding_source': 'business', 'description': values[2],
+    }));
+  }
+
+  Future<void> _receive(Map<String, dynamic> p) async {
+    final items = (p['items'] as List? ?? []).map((e) => Map<String, dynamic>.from(e as Map)).toList();
+    if (items.isEmpty) return;
+    int selected = items.first['id'] as int;
+    final quantity = TextEditingController();
+    final damaged = TextEditingController(text: '0');
+    final values = await showDialog<List<String>>(
+      context: context,
+      builder: (dialog) => StatefulBuilder(builder: (context, setDialog) => AlertDialog(
+        title: const Text('Receive stock'),
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          DropdownButtonFormField<int>(
+            value: selected,
+            isExpanded: true,
+            items: items.map((i) => DropdownMenuItem<int>(value: i['id'] as int, child: Text(i['product_name'].toString()))).toList(),
+            onChanged: (v) => setDialog(() => selected = v ?? selected),
+          ),
+          TextField(controller: quantity, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Quantity received')),
+          TextField(controller: damaged, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Damaged quantity')),
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(dialog, [selected.toString(), quantity.text, damaged.text]), child: const Text('Save')),
+        ],
+      )),
+    );
+    if (values == null) return;
+    await _run(() => widget.api.receiveStock(widget.purchaseId, {
+      'purchase_item_id': int.parse(values[0]),
+      'quantity_received': int.parse(values[1]),
+      'quantity_damaged': int.parse(values[2]),
+    }));
+  }
+
+  Future<void> _saleReady(Map<String, dynamic> p) async {
+    final receipts = (p['receipts'] as List? ?? []).map((e) => Map<String, dynamic>.from(e as Map)).toList();
+    final pending = receipts.where((r) =>
+      (r['quantity_received'] as num).toInt() >
+      (r['quantity_damaged'] as num).toInt() + (r['quantity_sale_ready'] as num).toInt()).toList();
+    if (pending.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('No received quantity is awaiting preparation.')));
+      return;
+    }
+    int selected = pending.first['id'] as int;
+    final quantity = TextEditingController();
+    final values = await showDialog<List<String>>(
+      context: context,
+      builder: (dialog) => StatefulBuilder(builder: (context, setDialog) => AlertDialog(
+        title: const Text('Mark sale-ready'),
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          DropdownButtonFormField<int>(
+            value: selected,
+            isExpanded: true,
+            items: pending.map((r) => DropdownMenuItem<int>(value: r['id'] as int, child: Text('Receipt #' + r['id'].toString()))).toList(),
+            onChanged: (v) => setDialog(() => selected = v ?? selected),
+          ),
+          TextField(controller: quantity, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Quantity ready')),
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(dialog, [selected.toString(), quantity.text]), child: const Text('Save')),
+        ],
+      )),
+    );
+    if (values == null) return;
+    await _run(() => widget.api.markStockSaleReady(widget.purchaseId, int.parse(values[0]), {'quantity': int.parse(values[1])}));
+  }
+
+  Future<void> _run(Future<Map<String, dynamic>> Function() action) async {
+    setState(() => busy = true);
+    try {
+      await action();
+      await _refresh();
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Stock record updated.')));
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(userFacingError(e))));
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return FutureBuilder<Map<String, dynamic>>(
+      future: future,
+      builder: (context, snapshot) {
+        if (!snapshot.hasData) return SizedBox(height: 320, child: Center(
+          child: snapshot.hasError ? Text(userFacingError(snapshot.error!)) : const BrandLoader(),
+        ));
+        final p = snapshot.data!;
+        final items = (p['items'] as List? ?? []).map((e) => Map<String, dynamic>.from(e as Map)).toList();
+        final payments = (p['payments'] as List? ?? []);
+        final expenses = (p['expenses'] as List? ?? []);
+        final receipts = (p['receipts'] as List? ?? []);
+        return SizedBox(
+          height: MediaQuery.sizeOf(context).height * .88,
+          child: ListView(padding: const EdgeInsets.all(18), children: [
+            Row(children: [
+              Expanded(child: Text(p['reference'].toString() + ' • ' + p['supplier_name'].toString(),
+                style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w900))),
+              if (busy) const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)),
+            ]),
+            Text(p['status'].toString() + ' • ' + p['currency'].toString() + ' ' + p['exchange_rate'].toString()),
+            const SizedBox(height: 14),
+            const Text('Products', style: TextStyle(fontWeight: FontWeight.w900)),
+            ...items.map((i) => ListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text(i['product_name'].toString()),
+              subtitle: Text(i['quantity_ordered'].toString() + ' ordered • ' + i['quantity_received'].toString() + ' received • ' + i['quantity_sale_ready'].toString() + ' sale-ready'),
+              trailing: Text('₦' + ((double.tryParse(i['supplier_unit_cost'].toString()) ?? 0) * (double.tryParse(p['exchange_rate'].toString()) ?? 1)).toStringAsFixed(2)),
+            )),
+            const Divider(),
+            Text('Payments (' + payments.length.toString() + ')', style: const TextStyle(fontWeight: FontWeight.w900)),
+            ...payments.map((x) => ListTile(dense: true, contentPadding: EdgeInsets.zero,
+              title: Text('₦' + x['amount_ngn'].toString()),
+              subtitle: Text(x['funding_source'].toString() + ' • ' + x['paid_at'].toString()))),
+            Text('Expenses (' + expenses.length.toString() + ')', style: const TextStyle(fontWeight: FontWeight.w900)),
+            ...expenses.map((x) => ListTile(dense: true, contentPadding: EdgeInsets.zero,
+              title: Text(x['category'].toString() + ' • ₦' + x['amount_ngn'].toString()),
+              subtitle: Text((x['description'] ?? '').toString() + ' • ' + x['paid_at'].toString()))),
+            Text('Receipts (' + receipts.length.toString() + ')', style: const TextStyle(fontWeight: FontWeight.w900)),
+            ...receipts.map((x) => ListTile(dense: true, contentPadding: EdgeInsets.zero,
+              title: Text('Receipt #' + x['id'].toString() + ' • ' + x['quantity_received'].toString() + ' received'),
+              subtitle: Text(x['quantity_damaged'].toString() + ' damaged • ' + x['quantity_sale_ready'].toString() + ' sale-ready'))),
+            const SizedBox(height: 12),
+            Wrap(spacing: 8, runSpacing: 8, children: [
+              OutlinedButton.icon(onPressed: busy ? null : () => _payment(p), icon: const Icon(Icons.payments_outlined), label: const Text('Payment')),
+              OutlinedButton.icon(onPressed: busy ? null : () => _expense(p), icon: const Icon(Icons.receipt_long_outlined), label: const Text('Expense')),
+              OutlinedButton.icon(onPressed: busy ? null : () => _receive(p), icon: const Icon(Icons.inventory_2_outlined), label: const Text('Receive')),
+              FilledButton.icon(onPressed: busy ? null : () => _saleReady(p), icon: const Icon(Icons.check_circle_outline), label: const Text('Sale-ready')),
+            ]),
+          ]),
+        );
+      },
+    );
+  }
+}
