@@ -503,6 +503,7 @@ class LocalDatabase {
     List<Map<String, dynamic>> items, {
     Map<String, dynamic>? queuePayload,
     String? queueOperationType,
+    int? accountId,
   }) async {
     final database = await db;
     final localId = await nextLocalSaleId();
@@ -553,6 +554,9 @@ class LocalDatabase {
       }
       if (queuePayload != null && queueOperationType != null) {
         final op = queuePayload['operation_id']?.toString();
+        if (accountId == null || accountId <= 0) {
+          throw StateError('Queued local sales require a verified staff account.');
+        }
         if (op == null || op.isEmpty) {
           throw StateError('Queued local sales require an operation_id.');
         }
@@ -563,6 +567,7 @@ class LocalDatabase {
         };
         await txn.insert('sync_queue', {
           'operation_id': op,
+          'account_id': accountId,
           'operation_type': queueOperationType,
           'payload_json': jsonEncode(queuedPayload),
           'local_sale_id': localId,
