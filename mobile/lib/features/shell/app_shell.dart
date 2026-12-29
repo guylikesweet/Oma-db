@@ -73,7 +73,9 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     );
 
     _validateServerSession();
-    AppSession.refresh(widget.api);
+    AppSession.refresh(widget.api).then((_) {
+      if (mounted) setState(() {});
+    });
 
     connectivity = Connectivity()
         .onConnectivityChanged
