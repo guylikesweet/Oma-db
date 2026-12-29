@@ -359,6 +359,7 @@ class SyncRepository {
     // SQLite transaction. A process kill cannot leave a changed sale with no
     // corresponding server operation (or a queue entry with no local state).
     final op = _uuid.v4();
+    final accountId = await _accountIdForQueue();
     final queuedPayload = <String, dynamic>{
       ...payload,
       'operation_id': op,
@@ -387,6 +388,7 @@ class SyncRepository {
 
       await txn.insert('sync_queue', {
         'operation_id': op,
+        'account_id': accountId,
         'operation_type': 'sale_status',
         'payload_json': jsonEncode(queuedPayload),
         'local_sale_id': localSaleId,
