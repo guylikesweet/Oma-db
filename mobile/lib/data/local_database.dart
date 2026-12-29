@@ -661,6 +661,16 @@ class LocalDatabase {
     });
   }
 
+  Future<Map<String, dynamic>?> cachedStockPurchase(int id) async {
+    final purchases = await cachedStockPurchases();
+    for (final raw in purchases) {
+      if (raw is Map && int.tryParse('${raw['id']}') == id) {
+        return Map<String, dynamic>.from(raw);
+      }
+    }
+    return null;
+  }
+
   Future<List<dynamic>> cachedStockPurchases() async {
     final database = await db;
     final rows = await database.query('stock_purchases_cache', orderBy: 'updated_at DESC');

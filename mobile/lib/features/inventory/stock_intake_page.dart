@@ -317,11 +317,23 @@ class _StockPurchaseDetailsState extends State<_StockPurchaseDetails> {
   @override
   void initState() {
     super.initState();
-    future = widget.api.stockPurchase(widget.purchaseId);
+    future = _loadPurchase();
+  }
+
+  Future<Map<String, dynamic>> _loadPurchase() async {
+    try {
+      final purchase = await widget.api.stockPurchase(widget.purchaseId);
+      await LocalDatabase.instance.cacheStockPurchases([purchase]);
+      return purchase;
+    } catch (_) {
+      final cached = await LocalDatabase.instance.cachedStockPurchase(widget.purchaseId);
+      if (cached == null) rethrow;
+      return {...cached, 'offline_cache': true};
+    }
   }
 
   Future<void> _refresh() async {
-    setState(() => future = widget.api.stockPurchase(widget.purchaseId));
+    setState(() => future = _loadPurchase());
     await future;
     await widget.onChanged();
   }
@@ -644,6 +656,7 @@ class _StockPurchaseDetailsState extends State<_StockPurchaseDetails> {
           child: snapshot.hasError ? Text(userFacingError(snapshot.error!)) : const BrandLoader(),
         ));
         final p = snapshot.data!;
+        final offline = p['offline_cache'] == true;
         final items = (p['items'] as List? ?? []).map((e) => Map<String, dynamic>.from(e as Map)).toList();
         final payments = (p['payments'] as List? ?? []);
         final expenses = (p['expenses'] as List? ?? []);
@@ -657,6 +670,7 @@ class _StockPurchaseDetailsState extends State<_StockPurchaseDetails> {
             Row(children: [
               Expanded(child: Text(p['reference'].toString() + ' • ' + p['supplier_name'].toString(),
                 style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w900))),
+              if (offline) const Chip(label: Text('Offline copy')),
               if (busy) const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)),
             ]),
             Text(p['status'].toString() + ' • ' + p['currency'].toString() + ' ' + p['exchange_rate'].toString()),
@@ -723,11 +737,11 @@ class _StockPurchaseDetailsState extends State<_StockPurchaseDetails> {
               subtitle: Text(x['quantity_damaged'].toString() + ' damaged • ' + x['quantity_sale_ready'].toString() + ' sale-ready'))),
             const SizedBox(height: 12),
             Wrap(spacing: 8, runSpacing: 8, children: [
-              OutlinedButton.icon(onPressed: busy ? null : () => _addItem(p), icon: const Icon(Icons.add_box_outlined), label: const Text('Add product')),
-              OutlinedButton.icon(onPressed: busy ? null : () => _payment(p), icon: const Icon(Icons.payments_outlined), label: const Text('Payment')),
-              OutlinedButton.icon(onPressed: busy ? null : () => _expense(p), icon: const Icon(Icons.receipt_long_outlined), label: const Text('Expense')),
-              OutlinedButton.icon(onPressed: busy ? null : () => _receive(p), icon: const Icon(Icons.inventory_2_outlined), label: const Text('Receive')),
-              FilledButton.icon(onPressed: busy ? null : () => _saleReady(p), icon: const Icon(Icons.check_circle_outline), label: const Text('Sale-ready')),
+              OutlinedButton.icon(onPressed: busy || offline ? null : () => _addItem(p), icon: const Icon(Icons.add_box_outlined), label: const Text('Add product')),
+              OutlinedButton.icon(onPressed: busy || offline ? null : () => _payment(p), icon: const Icon(Icons.payments_outlined), label: const Text('Payment')),
+              OutlinedButton.icon(onPressed: busy || offline ? null : () => _expense(p), icon: const Icon(Icons.receipt_long_outlined), label: const Text('Expense')),
+              OutlinedButton.icon(onPressed: busy || offline ? null : () => _receive(p), icon: const Icon(Icons.inventory_2_outlined), label: const Text('Receive')),
+              FilledButton.icon(onPressed: busy || offline ? null : () => _saleReady(p), icon: const Icon(Icons.check_circle_outline), label: const Text('Sale-ready')),
             ]),
           ]),
         );
