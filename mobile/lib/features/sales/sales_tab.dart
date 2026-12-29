@@ -120,28 +120,16 @@ class _SalesPageState extends State<SalesPage> {
         appBar: AppBar(
           title: const Text('Sales'),
           actions: [
-            IconButton(
-              tooltip: 'New stock sale (OMBSTK-)',
-              onPressed: () => Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => NewSalePage(
-                    stocked: true,
-                  ),
-                ),
-              ).then((_) => _refreshSales()),
-              icon: const Icon(Icons.inventory_2_outlined),
-            ),
-            IconButton(
-              tooltip: 'New preorder sale',
-              onPressed: () => Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => NewSalePage(
-                  ),
-                ),
-              ).then((_) => _refreshSales()),
-              icon: const Icon(Icons.add_shopping_cart),
+            Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: FilledButton.icon(
+                onPressed: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => const NewSalePage()),
+                ).then((_) => _refreshSales()),
+                icon: const Icon(Icons.add_rounded, size: 18),
+                label: const Text('New sale'),
+              ),
             ),
           ],
         ),
