@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:uuid/uuid.dart';
 
 import 'api_client.dart';
+import 'app_session.dart';
 import 'local_database.dart';
 import 'sync_policy.dart';
 import 'package:sqflite_common/sqflite.dart';
@@ -13,6 +14,15 @@ class SyncRepository {
   final ApiClient api;
   final LocalDatabase local;
   final _uuid = const Uuid();
+
+  Future<int> _accountIdForQueue() async {
+    final id = AppSession.userId ??
+        int.tryParse(await local.getMeta('sync_account_id') ?? '');
+    if (id == null || id <= 0) {
+      throw StateError('Your staff account has not been verified on this device.');
+    }
+    return id;
+  }
 
   Future<String> enqueue(
     String type,
@@ -33,11 +43,13 @@ class SyncRepository {
       'offline_origin': true,
     };
 
+    final accountId = await _accountIdForQueue();
     final db = await local.db;
     final now = DateTime.now().toUtc().toIso8601String();
 
     await db.insert('sync_queue', {
       'operation_id': op,
+      'account_id': accountId,
       'operation_type': type,
       'payload_json': jsonEncode(payload),
       'local_sale_id':
@@ -61,10 +73,12 @@ class SyncRepository {
     // while offline work is queued: doing so can erase local sales/stock
     // state before those operations reach the server.
     final db = await local.db;
+    final accountId = int.tryParse(await local.getMeta('sync_account_id') ?? '');
     final pending = await db.query(
       'sync_queue',
       columns: ['local_id'],
-      where: "status IN ('pending', 'retry', 'failed', 'auth_required')",
+      where: "status IN ('pending', 'retry', 'failed', 'auth_required') AND account_id = ?",
+      whereArgs: [accountId ?? -1],
       limit: 1,
     );
     if (pending.isNotEmpty) {
@@ -91,6 +105,7 @@ class SyncRepository {
     String saleType = 'preorder',
   }) async {
     final op = _uuid.v4();
+    final accountId = await _accountIdForQueue();
 
     var subtotal = 0.0;
 
@@ -122,6 +137,7 @@ class SyncRepository {
       items,
       queuePayload: payload,
       queueOperationType: 'create_sale',
+      accountId: accountId,
     );
 
     return localId;
@@ -169,6 +185,7 @@ class SyncRepository {
     required String reason,
   }) async {
     final op = _uuid.v4();
+    final accountId = await _accountIdForQueue();
 
     final payload = {
       'operation_id': op,
@@ -558,6 +575,18 @@ class SyncRepository {
   }
 
   Future<SyncResult> _syncOnceUnlocked() async {
+    final identity = await api.me();
+    final accountId = int.tryParse('${identity['id'] ?? ''}');
+    if (accountId == null || accountId <= 0) {
+      throw StateError('The authenticated staff account could not be identified.');
+    }
+    final accountReady = await local.ensureAccountScope(accountId);
+    if (!accountReady) {
+      throw StateError(
+        'This device still has unsynced work from another staff account. '
+        'Sign back in with that account to sync it before switching users.',
+      );
+    }
     await bootstrapIfNeeded();
 
     final db = await local.db;
@@ -591,8 +620,10 @@ class SyncRepository {
       'sync_queue',
       where:
           "status IN ('pending','retry') "
+          "AND account_id = ? "
           "AND (next_attempt_at IS NULL OR next_attempt_at <= ?)",
       whereArgs: [
+        accountId,
         now.toIso8601String(),
       ],
       orderBy: 'local_id ASC',
@@ -930,24 +961,21 @@ class SyncRepository {
   }
 
   Future<int> pendingCount() async {
-    return _count(
-      "status IN ('pending','retry','auth_required')",
-    );
+    final accountId = await _accountIdForQueue();
+    return _count("status IN ('pending','retry','auth_required')", accountId);
   }
 
   Future<int> failedCount() async {
-    return _count(
-      "status = 'failed'",
-    );
+    final accountId = await _accountIdForQueue();
+    return _count("status = 'failed'", accountId);
   }
 
-  Future<int> _count(String where) async {
+  Future<int> _count(String where, int accountId) async {
     final db = await local.db;
 
     final result = await db.rawQuery(
-      'SELECT COUNT(*) c '
-      'FROM sync_queue '
-      'WHERE $where',
+      'SELECT COUNT(*) c FROM sync_queue WHERE $where AND account_id = ?',
+      [accountId],
     );
 
     return (result.first['c'] as int?) ?? 0;
@@ -1017,11 +1045,13 @@ class SyncRepository {
   }
 
   Future<void> retryFailed() async {
+    final accountId = await _accountIdForQueue();
     final db = await local.db;
     await db.transaction((txn) async {
       final failed = await txn.query(
         'sync_queue',
-        where: "status = 'failed'",
+        where: "status = 'failed' AND account_id = ?",
+        whereArgs: [accountId],
         orderBy: 'local_id ASC',
       );
       for (final row in failed) {
