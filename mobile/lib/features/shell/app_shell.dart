@@ -50,6 +50,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
 
     // LoginPage enters AppShell directly, so the SessionGate verifier must
     // also be installed here for biometric-protected settings and actions.
@@ -190,7 +191,17 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      // A device may regain connectivity while OmaSales is suspended; always
+      // reconcile the durable queue when the user returns to the app.
+      sync(silent: true);
+    }
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     connectivity?.cancel();
     inactivityTimer?.cancel();
     if (BiometricGuard.passwordVerifier != null) {
