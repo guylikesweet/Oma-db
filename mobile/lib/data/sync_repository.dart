@@ -1036,7 +1036,7 @@ class SyncRepository {
           final currentStock = products.first['stock'] as int? ?? 0;
           // Reapply the optimistic delta before retrying. If it is no longer
           // valid against current cached stock, leave the operation failed.
-          if (currentStock + changeQty < 0) continue;
+          if (!SyncPolicy.canReapplyStockChange(currentStock, changeQty)) continue;
           await txn.rawUpdate(
             'UPDATE products SET stock = stock + ? WHERE id = ?',
             [changeQty, productId],
