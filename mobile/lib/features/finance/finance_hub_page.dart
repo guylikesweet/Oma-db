@@ -6,9 +6,14 @@ import '../reports/reports_home_page.dart';
 
 /// Finance entry point for financial close and business-performance reporting.
 class FinanceHubPage extends StatelessWidget {
-  const FinanceHubPage({super.key, required this.api});
+  const FinanceHubPage({
+    super.key,
+    required this.api,
+    required this.isAdmin,
+  });
 
   final ApiClient api;
+  final bool isAdmin;
 
   void _open(BuildContext context, Widget page) {
     Navigator.of(context).push(MaterialPageRoute(builder: (_) => page));
@@ -103,12 +108,13 @@ class FinanceHubPage extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 18),
-          financeTool(
-            icon: Icons.pie_chart_rounded,
-            title: 'Profit allocation',
-            description: 'Review eligible fully paid sales and manage monthly 50/30/20 allocation and disbursement records.',
-            onTap: () => _open(context, ProfitAllocationsPage(api: api)),
-          ),
+          if (isAdmin)
+            financeTool(
+              icon: Icons.pie_chart_rounded,
+              title: 'Profit allocation',
+              description: 'Review eligible fully paid sales and manage monthly 50/30/20 allocation and disbursement records.',
+              onTap: () => _open(context, ProfitAllocationsPage(api: api)),
+            ),,
           financeTool(
             icon: Icons.insights_rounded,
             title: 'Financial and business reports',
