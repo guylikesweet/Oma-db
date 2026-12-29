@@ -170,6 +170,10 @@ class ApiClient {
       throw ApiException(0, 'Network request timed out.', cause: e);
     } on SocketException catch (e) {
       throw ApiException(0, 'Network connection failed.', cause: e);
+    } on IOException catch (e) {
+      // Includes TLS handshakes and other I/O failures that are neither a
+      // SocketException nor an http.ClientException on every Android build.
+      throw ApiException(0, 'Secure network connection failed.', cause: e);
     } on http.ClientException catch (e) {
       throw ApiException(0, 'Network connection failed.', cause: e);
     }
