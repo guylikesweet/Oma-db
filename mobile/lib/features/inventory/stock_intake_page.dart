@@ -281,22 +281,109 @@ class _StockPurchaseDetailsState extends State<_StockPurchaseDetails> {
   }
 
   Future<void> _payment(Map<String, dynamic> p) async {
-    final values = await _fields('Supplier payment', ['Amount', 'Exchange rate'], defaults: ['', p['exchange_rate'].toString()]);
-    if (values == null) return;
+    final amount = TextEditingController();
+    final exchange = TextEditingController(text: p['exchange_rate'].toString());
+    final reference = TextEditingController();
+    String method = 'bank_transfer';
+    String funding = 'business';
+    final values = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => StatefulBuilder(builder: (context, setDialog) => AlertDialog(
+        title: const Text('Supplier payment'),
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          TextField(controller: amount, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Amount')),
+          TextField(controller: exchange, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Exchange rate')),
+          TextField(controller: reference, decoration: const InputDecoration(labelText: 'Reference')),
+          DropdownButtonFormField<String>(
+            value: method,
+            decoration: const InputDecoration(labelText: 'Payment method'),
+            items: const [
+              DropdownMenuItem(value: 'bank_transfer', child: Text('Bank transfer')),
+              DropdownMenuItem(value: 'pos', child: Text('POS')),
+              DropdownMenuItem(value: 'cash', child: Text('Cash')),
+              DropdownMenuItem(value: 'ussd', child: Text('USSD')),
+              DropdownMenuItem(value: 'other', child: Text('Other')),
+            ],
+            onChanged: (v) => setDialog(() => method = v ?? method),
+          ),
+          DropdownButtonFormField<String>(
+            value: funding,
+            decoration: const InputDecoration(labelText: 'Funding source'),
+            items: const [
+              DropdownMenuItem(value: 'business', child: Text('Oma funds')),
+              DropdownMenuItem(value: 'other', child: Text('Other funding')),
+            ],
+            onChanged: (v) => setDialog(() => funding = v ?? funding),
+          ),
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialog, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(dialog, true), child: const Text('Save')),
+        ],
+      )),
+    );
+    if (values != true) return;
     await _run(() => widget.api.recordStockPurchasePayment(widget.purchaseId, {
       'operation_id': _uuid.v4(),
-      'amount': values[0], 'exchange_rate': values[1], 'currency': p['currency'],
-      'funding_source': 'business', 'payment_method': 'bank_transfer',
+      'amount': amount.text.trim(),
+      'exchange_rate': exchange.text.trim(),
+      'currency': p['currency'],
+      'funding_source': funding,
+      'payment_method': method,
+      'transaction_reference': reference.text.trim(),
     }));
   }
 
   Future<void> _expense(Map<String, dynamic> p) async {
-    final values = await _fields('Shipping expense', ['Amount', 'Exchange rate', 'Description'], defaults: ['', p['exchange_rate'].toString(), '']);
-    if (values == null) return;
+    final amount = TextEditingController();
+    final exchange = TextEditingController(text: p['exchange_rate'].toString());
+    final description = TextEditingController();
+    final from = TextEditingController();
+    final to = TextEditingController();
+    String category = 'shipping';
+    final values = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => StatefulBuilder(builder: (context, setDialog) => AlertDialog(
+        title: const Text('Purchase expense'),
+        content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
+          DropdownButtonFormField<String>(
+            value: category,
+            decoration: const InputDecoration(labelText: 'Expense type'),
+            items: const [
+              DropdownMenuItem(value: 'shipping', child: Text('Shipping')),
+              DropdownMenuItem(value: 'clearing', child: Text('Clearing')),
+              DropdownMenuItem(value: 'duty', child: Text('Duty')),
+              DropdownMenuItem(value: 'handling', child: Text('Handling')),
+              DropdownMenuItem(value: 'storage', child: Text('Storage')),
+              DropdownMenuItem(value: 'other', child: Text('Other')),
+            ],
+            onChanged: (v) => setDialog(() => category = v ?? category),
+          ),
+          TextField(controller: amount, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Amount')),
+          TextField(controller: exchange, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Exchange rate')),
+          TextField(controller: description, decoration: const InputDecoration(labelText: 'Description')),
+          if (category == 'storage') ...[
+            TextField(controller: from, decoration: const InputDecoration(labelText: 'Service from (YYYY-MM-DD)')),
+            TextField(controller: to, decoration: const InputDecoration(labelText: 'Service to (YYYY-MM-DD)')),
+          ],
+        ])),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialog, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(dialog, true), child: const Text('Save')),
+        ],
+      )),
+    );
+    if (values != true) return;
     await _run(() => widget.api.recordStockPurchaseExpense(widget.purchaseId, {
       'operation_id': _uuid.v4(),
-      'category': 'shipping', 'amount': values[0], 'exchange_rate': values[1],
-      'currency': p['currency'], 'funding_source': 'business', 'description': values[2],
+      'category': category,
+      'amount': amount.text.trim(),
+      'exchange_rate': exchange.text.trim(),
+      'currency': p['currency'],
+      'funding_source': 'business',
+      'description': description.text.trim(),
+      if (category == 'storage') 'service_from': from.text.trim(),
+      if (category == 'storage') 'service_to': to.text.trim(),
     }));
   }
 
