@@ -49,7 +49,7 @@ class LocalDatabase {
     return databaseFactory.openDatabase(
       path,
       options: OpenDatabaseOptions(
-        version: 14,
+        version: 15,
         onCreate: _create,
         onUpgrade: upgradeSchema,
       ),
@@ -94,7 +94,7 @@ class LocalDatabase {
     final database = await sqlcipher.openDatabase(
       path,
       password: key,
-      version: 14,
+      version: 15,
       onCreate: _create,
       onUpgrade: upgradeSchema,
     );
@@ -178,6 +178,14 @@ class LocalDatabase {
       await database.execute(
         'ALTER TABLE products ADD COLUMN target_margin_percent TEXT',
       );
+    }
+    if (oldVersion < 15) {
+      await database.execute('''CREATE TABLE IF NOT EXISTS stock_purchases_cache (
+        id INTEGER PRIMARY KEY, raw_json TEXT NOT NULL, updated_at TEXT NOT NULL)''');
+      await database.execute('''CREATE TABLE IF NOT EXISTS inventory_lots_cache (
+        id INTEGER PRIMARY KEY, product_id INTEGER NOT NULL, raw_json TEXT NOT NULL,
+        updated_at TEXT NOT NULL)''');
+      await database.execute('CREATE INDEX IF NOT EXISTS idx_inventory_lots_cache_product ON inventory_lots_cache(product_id)');
     }
     if (oldVersion < 10) {
       await database.execute(
@@ -280,6 +288,12 @@ class LocalDatabase {
       last_error TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
       depends_on_operation_id TEXT, next_attempt_at TEXT, response_json TEXT)''');
     await database.execute('''CREATE TABLE sync_meta (key TEXT PRIMARY KEY, value TEXT)''');
+    await database.execute('''CREATE TABLE stock_purchases_cache (
+      id INTEGER PRIMARY KEY, raw_json TEXT NOT NULL, updated_at TEXT NOT NULL)''');
+    await database.execute('''CREATE TABLE inventory_lots_cache (
+      id INTEGER PRIMARY KEY, product_id INTEGER NOT NULL, raw_json TEXT NOT NULL,
+      updated_at TEXT NOT NULL)''');
+    await database.execute('CREATE INDEX IF NOT EXISTS idx_inventory_lots_cache_product ON inventory_lots_cache(product_id)');
     await database.execute('''CREATE TABLE batches (id INTEGER PRIMARY KEY, name TEXT, status TEXT, transport_mode TEXT, departed_at TEXT, arrived_at TEXT, payment_settled_at TEXT, notes TEXT, created_at TEXT, sale_ids_json TEXT, raw_json TEXT)''');
     await database.execute('''CREATE TABLE deliveries (id INTEGER PRIMARY KEY, method TEXT, status TEXT, is_consolidated INTEGER DEFAULT 0, consolidation_type TEXT, delivery_address TEXT, notes TEXT, created_at TEXT, shipped_at TEXT, delivered_at TEXT, returned_at TEXT, courier_name TEXT, courier_phone TEXT, recipient_name TEXT, proof_reference TEXT, failure_reason TEXT, package_weight_kg TEXT, package_dimensions TEXT, remarks TEXT, sale_ids_json TEXT, raw_json TEXT)''');
     await database.execute('''CREATE TABLE shipping (id INTEGER PRIMARY KEY, sale_id INTEGER, courier TEXT, tracking_number TEXT, chargeable_weight_kg TEXT, total_cbm TEXT, shipping_status TEXT, shipped_at TEXT, delivered_at TEXT, notes TEXT)''');
@@ -621,12 +635,45 @@ class LocalDatabase {
     });
   }
 
+  Future<void> cacheStockPurchases(List<dynamic> purchases) async {
+    final database = await db;
+    final now = DateTime.now().toUtc().toIso8601String();
+    await database.transaction((txn) async {
+      for (final raw in purchases) {
+        if (raw is! Map) continue;
+        final purchase = Map<String, dynamic>.from(raw);
+        final id = int.tryParse('${purchase['id']}');
+        if (id == null || id <= 0) continue;
+        await txn.insert('stock_purchases_cache', {
+          'id': id, 'raw_json': jsonEncode(purchase), 'updated_at': now,
+        }, conflictAlgorithm: ConflictAlgorithm.replace);
+        for (final rawLot in (purchase['lots'] as List? ?? const [])) {
+          if (rawLot is! Map) continue;
+          final lot = Map<String, dynamic>.from(rawLot);
+          final lotId = int.tryParse('${lot['id']}');
+          if (lotId == null || lotId <= 0) continue;
+          await txn.insert('inventory_lots_cache', {
+            'id': lotId, 'product_id': lot['product_id'] ?? 0,
+            'raw_json': jsonEncode(lot), 'updated_at': now,
+          }, conflictAlgorithm: ConflictAlgorithm.replace);
+        }
+      }
+    });
+  }
+
+  Future<List<dynamic>> cachedStockPurchases() async {
+    final database = await db;
+    final rows = await database.query('stock_purchases_cache', orderBy: 'updated_at DESC');
+    return rows.map((row) => jsonDecode(row['raw_json'] as String)).toList();
+  }
+
   Future<void> _upsertProduct(Transaction txn, Map<String, dynamic> p) async {
     await txn.insert('products', {
       'id': p['id'], 'name': p['name'] ?? '', 'sku': p['sku'], 'cost': p['cost']?.toString(),
       'supplier_cost': p['supplier_cost']?.toString() ?? p['cost']?.toString(),
       'inbound_shipping_cost': p['inbound_shipping_cost']?.toString() ?? '0',
       'markup_percent': p['markup_percent']?.toString() ?? '0',
+      'target_margin_percent': p['target_margin_percent']?.toString(),
       'selling_price': p['selling_price']?.toString() ?? '0',
       'length_cm': _num(p['length_cm']), 'width_cm': _num(p['width_cm']), 'height_cm': _num(p['height_cm']),
       'cbm': _num(p['cbm']), 'volumetric_kg': _num(p['volumetric_kg']), 'actual_weight_kg': _num(p['actual_weight_kg']),
