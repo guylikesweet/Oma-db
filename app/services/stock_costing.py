@@ -6,7 +6,7 @@ import secrets
 from app import db
 from app.models import (
     Product, StockPurchase, StockPurchaseItem, StockPurchasePayment,
-    StockPurchaseExpense, StockReceipt, InventoryLot,
+    StockPurchaseExpense, StockPurchaseEvent, StockReceipt, InventoryLot,
 )
 
 CENT = Decimal("0.01")
@@ -50,6 +50,50 @@ def _datetime(value, label, default=None):
 
 def _ngn(amount, rate):
     return (amount * rate).quantize(CENT, rounding=ROUND_HALF_UP)
+
+
+def _record_event(purchase, event_type, event_at=None, details=None, actor_id=None):
+    db.session.add(StockPurchaseEvent(
+        purchase_id=purchase.id,
+        event_type=event_type,
+        event_at=event_at or datetime.utcnow(),
+        details=str(details or "")[:1000] or None,
+        actor_user_id=actor_id,
+    ))
+
+
+def add_stock_purchase_item(purchase, data, actor_id):
+    if purchase.status == "cancelled":
+        raise StockCostingError("Cancelled purchases cannot be changed.")
+    try:
+        product_id = int(data.get("product_id"))
+        quantity = int(data.get("quantity_ordered"))
+    except (TypeError, ValueError):
+        raise StockCostingError("Choose a product and enter its ordered quantity.")
+    product = Product.query.filter_by(id=product_id).with_for_update().first()
+    if not product:
+        raise StockCostingError("The selected product no longer exists.")
+    if quantity <= 0:
+        raise StockCostingError("Quantity must be greater than zero.")
+    unit_cost = _decimal(data.get("supplier_unit_cost"), "supplier unit cost", minimum=ZERO)
+    storage_rate = _decimal(data.get("storage_rate_per_cbm_day", 0), "storage rate", minimum=ZERO)
+    grace = int(data.get("storage_grace_days", 0) or 0)
+    if grace < 0:
+        raise StockCostingError("Storage grace days cannot be negative.")
+    if purchase.storage_mode == "rate" and storage_rate > 0 and not product.cbm:
+        raise StockCostingError(f"Add dimensions to {product.name} before using CBM-based storage.")
+    item = StockPurchaseItem(
+        purchase_id=purchase.id, product_id=product.id,
+        product_name_snapshot=product.name, quantity_ordered=quantity,
+        supplier_unit_cost=unit_cost, storage_rate_per_cbm_day=storage_rate,
+        storage_grace_days=grace,
+    )
+    db.session.add(item)
+    purchase.updated_at = datetime.utcnow()
+    _record_event(purchase, "item_added", details=f"{product.name}: {quantity} ordered", actor_id=actor_id)
+    db.session.flush()
+    _refresh_purchase_costs(purchase)
+    return item
 
 
 def create_stock_purchase(data, actor_id):
@@ -111,6 +155,8 @@ def create_stock_purchase(data, actor_id):
         ))
     purchase.status = "in_progress"
     db.session.flush()
+    _record_event(purchase, "purchase_created", purchase.created_at, f"{len(items_data)} product line(s)", actor_id)
+    db.session.flush()
     return purchase
 
 
@@ -138,6 +184,7 @@ def update_stock_purchase(purchase, data):
             raise StockCostingError("Storage mode must be actual or rate.")
         purchase.storage_mode = mode
     purchase.updated_at = datetime.utcnow()
+    _record_event(purchase, "purchase_updated", details="Purchase details updated")
     _refresh_purchase_costs(purchase)
 
 
@@ -159,6 +206,8 @@ def record_stock_payment(purchase, data, actor_id):
     )
     purchase.payments.append(payment)
     db.session.flush()
+    _record_event(purchase, "payment_recorded", paid_at, f"{payment.amount_ngn} NGN • {source}", actor_id)
+    db.session.flush()
     _refresh_purchase_costs(purchase)
     return payment
 
@@ -170,9 +219,10 @@ def record_stock_expense(purchase, data, actor_id):
         raise StockCostingError("Choose a valid expense category.")
     if category == "storage" and purchase.storage_mode != "actual":
         raise StockCostingError("This purchase uses rate-based storage; do not add a second storage invoice.")
+    is_estimate = bool(data.get("is_estimate", False))
     service_from = _date(data.get("service_from"), "storage start") if category == "storage" else None
     service_to = _date(data.get("service_to"), "storage end") if category == "storage" else None
-    if category == "storage" and (service_from is None or service_to is None or service_to < service_from):
+    if category == "storage" and not is_estimate and (service_from is None or service_to is None or service_to < service_from):
         raise StockCostingError("Storage invoices need a valid service start and end date.")
     if category != "storage" and purchase.storage_mode == "rate" and category == "other" and "storage" in str(data.get("description") or "").lower():
         raise StockCostingError("Storage is already calculated from the configured daily rate.")
@@ -181,16 +231,32 @@ def record_stock_expense(purchase, data, actor_id):
     source = str(data.get("funding_source") or "business").lower()
     if source not in ("business", "other"):
         raise StockCostingError("Funding source must be business or other.")
+    actualizes_id = data.get("actualizes_expense_id")
+    if actualizes_id not in (None, ""):
+        estimate = StockPurchaseExpense.query.filter_by(
+            id=int(actualizes_id), purchase_id=purchase.id, is_estimate=True
+        ).first()
+        if not estimate or estimate.actualizes_expense_id is not None:
+            raise StockCostingError("Choose an open estimate from this purchase.")
+    if is_estimate and actualizes_id:
+        raise StockCostingError("An estimate cannot replace another estimate.")
+    paid_at = None if is_estimate else _datetime(data.get("paid_at"), "expense", datetime.utcnow())
     expense = StockPurchaseExpense(
         purchase_id=purchase.id, category=category,
         description=str(data.get("description") or "").strip() or None,
         amount_original=original, currency=str(data.get("currency") or purchase.currency).upper(),
         exchange_rate=rate, amount_ngn=_ngn(original, rate), funding_source=source,
-        paid_at=_datetime(data.get("paid_at"), "expense", datetime.utcnow()),
+        paid_at=paid_at,
         service_from=service_from, service_to=service_to,
+        is_estimate=is_estimate, actualizes_expense_id=int(actualizes_id) if actualizes_id not in (None, "") else None,
         created_by_user_id=actor_id,
     )
     purchase.expenses.append(expense)
+    db.session.flush()
+    if actualizes_id:
+        estimate.actualizes_expense_id = expense.id
+    _record_event(purchase, "expense_estimated" if is_estimate else "expense_recorded",
+                  paid_at or datetime.utcnow(), f"{category}: {expense.amount_ngn} NGN", actor_id)
     db.session.flush()
     _refresh_purchase_costs(purchase)
     return expense
@@ -218,6 +284,8 @@ def receive_stock(purchase, data, actor_id):
     )
     purchase.receipts.append(receipt)
     db.session.flush()
+    _record_event(purchase, "goods_received", arrived, f"{quantity} received; {damaged} damaged", actor_id)
+    db.session.flush()
     purchase.status = "received" if all(
         sum(r.quantity_received for r in purchase.receipts if r.purchase_item_id == i.id) + (quantity if i.id == item.id else 0) >= i.quantity_ordered
         for i in purchase.items
@@ -231,9 +299,9 @@ def _refresh_purchase_costs(purchase):
     items = list(purchase.items)
     total_supplier = sum((Decimal(i.supplier_unit_cost or 0) * Decimal(i.quantity_ordered) * purchase.exchange_rate for i in items), ZERO)
     weight_total = total_supplier if total_supplier > 0 else sum((Decimal(i.quantity_ordered) for i in items), ZERO)
-    expenses = list(purchase.expenses)
+    expenses = [e for e in purchase.expenses if not e.is_estimate]
     cost_expenses = [e for e in expenses if not (purchase.storage_mode == "actual" and e.category == "storage")]
-    all_funded = list(purchase.payments) + list(purchase.expenses)
+    all_funded = list(purchase.payments) + expenses
     for lot in InventoryLot.query.filter_by(purchase_id=purchase.id).all():
         item = lot.purchase_item
         item_supplier = Decimal(item.supplier_unit_cost or 0) * purchase.exchange_rate * Decimal(item.quantity_ordered)
@@ -297,6 +365,7 @@ def mark_stock_sale_ready(purchase, receipt_id, data, actor_id):
     )
     receipt.quantity_sale_ready += quantity
     db.session.add(lot)
+    _record_event(purchase, "sale_ready", ready_at, f"{quantity} units of {item.product_name_snapshot} sale-ready", actor_id)
     item.product.stock = (item.product.stock or 0) + quantity
     db.session.add(__import__("app.models", fromlist=["StockLog"]).StockLog(
         product_id=item.product_id, change_qty=quantity,
@@ -356,7 +425,14 @@ def stock_purchase_json(purchase):
             "paid_at": e.paid_at.isoformat(),
             "service_from": e.service_from.isoformat() if e.service_from else None,
             "service_to": e.service_to.isoformat() if e.service_to else None,
+            "is_estimate": bool(e.is_estimate), "actualizes_expense_id": e.actualizes_expense_id,
+            "actual_expense_id": next((a.id for a in purchase.expenses if a.actualizes_expense_id == e.id), None),
         } for e in purchase.expenses],
+        "events": [{
+            "id": event.id, "event_type": event.event_type,
+            "event_at": event.event_at.isoformat(), "details": event.details,
+            "actor": event.actor_user.username if event.actor_user else None,
+        } for event in sorted(purchase.events, key=lambda x: (x.event_at, x.id))],
         "receipts": [{
             "id": r.id, "purchase_item_id": r.purchase_item_id,
             "quantity_received": r.quantity_received, "quantity_damaged": r.quantity_damaged,

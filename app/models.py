@@ -1311,11 +1311,26 @@ class StockPurchaseExpense(db.Model):
     exchange_rate = db.Column(db.Numeric(14, 6), nullable=False)
     amount_ngn = db.Column(db.Numeric(14, 2), nullable=False)
     funding_source = db.Column(db.String(16), nullable=False, default="business", server_default="business")
-    paid_at = db.Column(db.DateTime, nullable=False)
+    paid_at = db.Column(db.DateTime, nullable=True)
     service_from = db.Column(db.Date, nullable=True)
     service_to = db.Column(db.Date, nullable=True)
+    is_estimate = db.Column(db.Boolean, nullable=False, default=False, server_default="false")
+    actualizes_expense_id = db.Column(db.Integer, db.ForeignKey("stock_purchase_expenses.id", ondelete="SET NULL"))
     created_by_user_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="SET NULL"))
     created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+    actualizes = db.relationship("StockPurchaseExpense", remote_side="StockPurchaseExpense.id", uselist=False)
+
+
+class StockPurchaseEvent(db.Model):
+    __tablename__ = "stock_purchase_events"
+    id = db.Column(db.Integer, primary_key=True)
+    purchase_id = db.Column(db.Integer, db.ForeignKey("stock_purchases.id", ondelete="CASCADE"), nullable=False, index=True)
+    event_type = db.Column(db.String(40), nullable=False, index=True)
+    event_at = db.Column(db.DateTime, nullable=False)
+    details = db.Column(db.String(1000))
+    actor_user_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="SET NULL"))
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+    purchase = db.relationship("StockPurchase", backref=db.backref("events", lazy="selectin", cascade="all, delete-orphan"))
 
 
 class StockReceipt(db.Model):
