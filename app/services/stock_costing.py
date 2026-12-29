@@ -334,7 +334,9 @@ def _refresh_purchase_costs(purchase):
     weight_total = total_supplier if total_supplier > 0 else sum((Decimal(i.quantity_ordered) for i in items), ZERO)
     expenses = [e for e in purchase.expenses if not e.is_estimate]
     cost_expenses = [e for e in expenses if not (purchase.storage_mode == "actual" and e.category == "storage")]
-    all_funded = list(purchase.payments) + expenses
+    # Estimates are planning figures, not cash outflows. Only payments and
+    # actually-paid expenses can accrue capital-locking charges.
+    all_funded = list(purchase.payments) + [e for e in expenses if not e.is_estimate and e.paid_at is not None]
     for lot in InventoryLot.query.filter_by(purchase_id=purchase.id).all():
         item = lot.purchase_item
         item_supplier = Decimal(item.supplier_unit_cost or 0) * purchase.exchange_rate * Decimal(item.quantity_ordered)
