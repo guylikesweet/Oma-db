@@ -235,6 +235,7 @@ class _StockIntakePageState extends State<StockIntakePage> {
           if (!snapshot.hasData) return const Center(child: BrandLoader());
           final rows = (snapshot.data!['purchases'] as List? ?? [])
               .map((e) => Map<String, dynamic>.from(e as Map)).toList();
+          final offline = snapshot.data!['offline_cache'] == true;
           if (rows.isEmpty) return Center(child: Padding(
             padding: const EdgeInsets.all(28),
             child: Column(mainAxisSize: MainAxisSize.min, children: [
@@ -250,7 +251,13 @@ class _StockIntakePageState extends State<StockIntakePage> {
             onRefresh: _reload,
             child: ListView(
               padding: const EdgeInsets.fromLTRB(14, 12, 14, 90),
-              children: rows.map((p) {
+              children: [
+                if (offline)
+                  const Padding(
+                    padding: EdgeInsets.only(bottom: 10),
+                    child: Chip(avatar: Icon(Icons.cloud_off_outlined, size: 17), label: Text('Offline copy • read only')),
+                  ),
+                ...rows.map((p) {
                 final items = (p['items'] as List? ?? []);
                 var ordered = 0;
                 var ready = 0;
@@ -272,6 +279,7 @@ class _StockIntakePageState extends State<StockIntakePage> {
                   ),
                 );
               }).toList(),
+              ],
             ),
           );
         },
