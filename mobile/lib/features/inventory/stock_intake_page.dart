@@ -410,15 +410,20 @@ class _StockPurchaseDetailsState extends State<_StockPurchaseDetails> {
     final paidDate = TextEditingController(text: DateTime.now().toIso8601String().substring(0, 10));
     final from = TextEditingController();
     final to = TextEditingController();
+    final estimates = (p['expenses'] as List? ?? [])
+        .where((x) => x['is_estimate'] == true && x['actual_expense_id'] == null)
+        .map((x) => Map<String, dynamic>.from(x as Map)).toList();
     String category = 'shipping';
     String fundingSource = 'business';
+    bool isEstimate = false;
+    int? actualizesId;
     final values = await showDialog<bool>(
       context: context,
       builder: (dialog) => StatefulBuilder(builder: (context, setDialog) => AlertDialog(
         title: const Text('Purchase expense'),
         content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
           DropdownButtonFormField<String>(
-            value: category,
+            initialValue: category,
             decoration: const InputDecoration(labelText: 'Expense type'),
             items: [
               const DropdownMenuItem(value: 'shipping', child: Text('Shipping')),
@@ -431,19 +436,40 @@ class _StockPurchaseDetailsState extends State<_StockPurchaseDetails> {
             ],
             onChanged: (v) => setDialog(() => category = v ?? category),
           ),
+          CheckboxListTile(
+            contentPadding: EdgeInsets.zero,
+            value: isEstimate,
+            title: const Text('Estimate only'),
+            onChanged: (v) => setDialog(() { isEstimate = v ?? false; actualizesId = null; }),
+          ),
           TextField(controller: amount, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Amount')),
           TextField(controller: exchange, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Exchange rate')),
           TextField(controller: description, decoration: const InputDecoration(labelText: 'Description')),
-          DropdownButtonFormField<String>(
-            value: fundingSource,
-            decoration: const InputDecoration(labelText: 'Funding source'),
-            items: const [
-              DropdownMenuItem(value: 'business', child: Text('Oma funds')),
-              DropdownMenuItem(value: 'other', child: Text('Other funding')),
-            ],
-            onChanged: (v) => setDialog(() => fundingSource = v ?? fundingSource),
-          ),
-          TextField(controller: paidDate, decoration: const InputDecoration(labelText: 'Paid date (YYYY-MM-DD)')),
+          if (!isEstimate) ...[
+            DropdownButtonFormField<String>(
+              initialValue: fundingSource,
+              decoration: const InputDecoration(labelText: 'Funding source'),
+              items: const [
+                DropdownMenuItem(value: 'business', child: Text('Oma funds')),
+                DropdownMenuItem(value: 'other', child: Text('Other funding')),
+              ],
+              onChanged: (v) => setDialog(() => fundingSource = v ?? fundingSource),
+            ),
+            TextField(controller: paidDate, decoration: const InputDecoration(labelText: 'Paid date (YYYY-MM-DD)')),
+            if (estimates.isNotEmpty)
+              DropdownButtonFormField<int?>(
+                initialValue: actualizesId,
+                decoration: const InputDecoration(labelText: 'Replaces estimate'),
+                items: [
+                  const DropdownMenuItem<int?>(value: null, child: Text('No linked estimate')),
+                  ...estimates.map((e) => DropdownMenuItem<int?>(
+                    value: e['id'] as int,
+                    child: Text(e['category'].toString() + ' • ₦' + e['amount_ngn'].toString()),
+                  )),
+                ],
+                onChanged: (v) => setDialog(() => actualizesId = v),
+              ),
+          ],
           if (category == 'storage') ...[
             TextField(controller: from, decoration: const InputDecoration(labelText: 'Service from (YYYY-MM-DD)')),
             TextField(controller: to, decoration: const InputDecoration(labelText: 'Service to (YYYY-MM-DD)')),
@@ -462,11 +488,13 @@ class _StockPurchaseDetailsState extends State<_StockPurchaseDetails> {
       'amount': amount.text.trim(),
       'exchange_rate': exchange.text.trim(),
       'currency': p['currency'],
-      'funding_source': fundingSource,
+      'funding_source': isEstimate ? 'other' : fundingSource,
       'description': description.text.trim(),
-      'paid_at': paidDate.text.trim(),
-      if (category == 'storage') 'service_from': from.text.trim(),
-      if (category == 'storage') 'service_to': to.text.trim(),
+      'is_estimate': isEstimate,
+      if (!isEstimate) 'paid_at': paidDate.text.trim(),
+      if (!isEstimate && actualizesId != null) 'actualizes_expense_id': actualizesId,
+      if (category == 'storage' && from.text.trim().isNotEmpty) 'service_from': from.text.trim(),
+      if (category == 'storage' && to.text.trim().isNotEmpty) 'service_to': to.text.trim(),
     }));
   }
 
@@ -619,8 +647,8 @@ class _StockPurchaseDetailsState extends State<_StockPurchaseDetails> {
               subtitle: Text(x['funding_source'].toString() + ' • ' + x['paid_at'].toString()))),
             Text('Expenses (' + expenses.length.toString() + ')', style: const TextStyle(fontWeight: FontWeight.w900)),
             ...expenses.map((x) => ListTile(dense: true, contentPadding: EdgeInsets.zero,
-              title: Text(x['category'].toString() + ' • ₦' + x['amount_ngn'].toString()),
-              subtitle: Text((x['description'] ?? '').toString() + ' • ' + x['paid_at'].toString()))),
+              title: Text(x['category'].toString() + (x['is_estimate'] == true ? ' estimate' : ' actual') + ' • ₦' + x['amount_ngn'].toString()),
+              subtitle: Text((x['description'] ?? '').toString() + (x['paid_at'] == null ? '' : ' • ' + x['paid_at'].toString())))),
             Text('Receipts (' + receipts.length.toString() + ')', style: const TextStyle(fontWeight: FontWeight.w900)),
             ...receipts.map((x) => ListTile(dense: true, contentPadding: EdgeInsets.zero,
               title: Text('Receipt #' + x['id'].toString() + ' • ' + x['quantity_received'].toString() + ' received'),
