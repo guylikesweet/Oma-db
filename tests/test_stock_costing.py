@@ -38,7 +38,7 @@ def test_progressive_stock_purchase_and_costing(app):
     with app.app_context():
         user = User(username="stockadmin", password_hash="x", role="admin")
         product = Product(name="Test product", cost=0, supplier_cost=0, stock=0,
-                          length_cm=Decimal("10"), width_cm=Decimal("10"), height_cm=Decimal("10"))
+                          length_cm=Decimal("100"), width_cm=Decimal("100"), height_cm=Decimal("100"))
         db.session.add_all([user, product])
         db.session.commit()
         purchase = create_stock_purchase({

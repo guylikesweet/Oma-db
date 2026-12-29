@@ -82,6 +82,8 @@ def add_stock_purchase_item(purchase, data, actor_id):
         raise StockCostingError("Storage grace days cannot be negative.")
     if purchase.storage_mode == "rate" and storage_rate > 0 and not product.cbm:
         raise StockCostingError(f"Add dimensions to {product.name} before using CBM-based storage.")
+    if StockPurchaseItem.query.filter_by(purchase_id=purchase.id, product_id=product.id).first():
+        raise StockCostingError("This product is already on the purchase. Update the existing line instead.")
     item = StockPurchaseItem(
         purchase_id=purchase.id, product_id=product.id,
         product_name_snapshot=product.name, quantity_ordered=quantity,
@@ -196,10 +198,13 @@ def record_stock_payment(purchase, data, actor_id):
     if source not in ("business", "other"):
         raise StockCostingError("Funding source must be business or other.")
     paid_at = _datetime(data.get("paid_at"), "payment", datetime.utcnow())
+    method = str(data.get("payment_method") or "bank_transfer").lower().strip()
+    if method not in {"bank_transfer", "pos", "cash", "ussd", "other"}:
+        raise StockCostingError("Choose a valid payment method.")
     payment = StockPurchasePayment(
         purchase_id=purchase.id, amount_original=original, currency=currency,
         exchange_rate=rate, amount_ngn=_ngn(original, rate),
-        funding_source=source, payment_method=str(data.get("payment_method") or "bank_transfer"),
+        funding_source=source, payment_method=method,
         transaction_reference=str(data.get("transaction_reference") or "").strip() or None,
         paid_at=paid_at, note=str(data.get("note") or "").strip() or None,
         created_by_user_id=actor_id,
@@ -357,6 +362,8 @@ def mark_stock_sale_ready(purchase, receipt_id, data, actor_id):
     if quantity <= 0 or quantity > available:
         raise StockCostingError("Sale-ready quantity exceeds the received, undamaged quantity.")
     ready_at = _datetime(data.get("sale_ready_at"), "sale-ready", datetime.utcnow())
+    if ready_at < receipt.arrived_at:
+        raise StockCostingError("Sale-ready date cannot be before the arrival date.")
     item = receipt.purchase_item
     lot = InventoryLot(
         purchase_id=purchase.id, purchase_item_id=item.id, receipt_id=receipt.id,
@@ -371,10 +378,18 @@ def mark_stock_sale_ready(purchase, receipt_id, data, actor_id):
         product_id=item.product_id, change_qty=quantity,
         reason=f"Stock purchase {purchase.reference} sale-ready",
     ))
-    purchase.status = "sale_ready" if all(
+    fully_processed = all(
         sum(r.quantity_sale_ready + r.quantity_damaged for r in purchase.receipts if r.purchase_item_id == i.id) >= i.quantity_ordered
         for i in purchase.items
-    ) else "partially_received"
+    )
+    any_ready = any(r.quantity_sale_ready > 0 for r in purchase.receipts)
+    all_received = all(
+        sum(r.quantity_received for r in purchase.receipts if r.purchase_item_id == i.id) >= i.quantity_ordered
+        for i in purchase.items
+    )
+    purchase.status = "sale_ready" if fully_processed else (
+        "partially_sale_ready" if any_ready else ("received" if all_received else "partially_received")
+    )
     db.session.flush()
     _refresh_purchase_costs(purchase)
     db.session.flush()
@@ -389,6 +404,7 @@ def stock_purchase_json(purchase):
         "supplier_invoice": supplier_total,
         "supplier_paid": supplier_paid,
         "supplier_balance": max(ZERO, supplier_total - supplier_paid),
+        "supplier_credit": max(ZERO, supplier_paid - supplier_total),
         "supplier_cost": sum((Decimal(l.supplier_cost_total or 0) for l in lots), ZERO),
         "other_expenses": sum((Decimal(l.allocated_expense_total or 0) for l in lots), ZERO),
         "capital_locking": sum((Decimal(l.capital_cost_total or 0) for l in lots), ZERO),
@@ -445,6 +461,10 @@ def stock_purchase_json(purchase):
             "sale_ready_at": lot.sale_ready_at.isoformat(), "unit_cost": float(lot.unit_cost),
             "capital_cost": float(lot.capital_cost_total), "storage_cost": float(lot.storage_cost_total),
             "landed_cost": float(lot.landed_cost_total),
+            "target_margin_percent": float(lot.product.target_margin_percent) if lot.product.target_margin_percent is not None else None,
+            "suggested_selling_price": float(
+                (lot.unit_cost / (Decimal("1") - Decimal(lot.product.target_margin_percent) / Decimal("100"))).quantize(CENT)
+            ) if lot.product.target_margin_percent is not None and Decimal(lot.product.target_margin_percent) < Decimal("100") else None,
         } for lot in lots],
         "created_at": purchase.created_at.isoformat(), "updated_at": purchase.updated_at.isoformat(),
     }
@@ -460,4 +480,8 @@ def inventory_lots_json(lots):
         "capital_cost_total": float(lot.capital_cost_total),
         "storage_cost_total": float(lot.storage_cost_total),
         "landed_cost_total": float(lot.landed_cost_total), "unit_cost": float(lot.unit_cost),
+        "target_margin_percent": float(lot.product.target_margin_percent) if lot.product.target_margin_percent is not None else None,
+        "suggested_selling_price": float(
+            (lot.unit_cost / (Decimal("1") - Decimal(lot.product.target_margin_percent) / Decimal("100"))).quantize(CENT)
+        ) if lot.product.target_margin_percent is not None and Decimal(lot.product.target_margin_percent) < Decimal("100") else None,
     } for lot in lots]
