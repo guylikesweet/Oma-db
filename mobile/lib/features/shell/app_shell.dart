@@ -387,11 +387,14 @@ class _OmaBottomNavigation extends StatelessWidget {
             ),
           ],
         ),
-        child: Row(
-          children: List.generate(destinations.length, (index) {
+        child: SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            children: List.generate(destinations.length, (index) {
             final selected = selectedIndex == index;
             final (icon, label) = destinations[index];
-            return Expanded(
+            return SizedBox(
+              width: 68,
               child: Semantics(
                 button: true,
                 selected: selected,
