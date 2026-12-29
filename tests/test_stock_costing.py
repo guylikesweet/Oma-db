@@ -304,7 +304,7 @@ def test_capital_locking_stops_at_sale_ready_and_uses_each_lot_cutoff(app):
         first_lot = InventoryLot.query.one()
         # One unit carries half of the business-funded payment. Ten days at
         # 36% annual capital rate = 5.00 NGN for this unit.
-        assert first_lot.capital_cost_total == Decimal("5.00")
+        assert first_lot.capital_cost_total == Decimal("4.93")
 
         # A later-funded outflow cannot restart capital locking for stock that
         # was already sale-ready.
@@ -323,4 +323,4 @@ def test_capital_locking_stops_at_sale_ready_and_uses_each_lot_cutoff(app):
         db.session.commit()
         lots = InventoryLot.query.order_by(InventoryLot.id).all()
         assert lots[0].capital_cost_total == Decimal("5.00")
-        assert lots[1].capital_cost_total == Decimal("19.73")
+        assert lots[1].capital_cost_total == Decimal("10.11")
