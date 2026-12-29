@@ -4765,7 +4765,7 @@ from app.models import (
     StockReceipt, InventoryLot, InventoryLotConsumption, InventoryLotAdjustment,
 )
 from app.services.stock_costing import (
-    create_stock_purchase, update_stock_purchase, record_stock_payment,
+    create_stock_purchase, add_stock_purchase_item, update_stock_purchase, record_stock_payment,
     record_stock_expense, receive_stock, mark_stock_sale_ready,
     stock_purchase_json, inventory_lots_json, StockCostingError,
 )
@@ -4821,6 +4821,25 @@ def mobile_stock_purchase(purchase_id):
                      details={"reference": purchase.reference}, user=g.api_user)
         db.session.flush()
         return _mobile_finish(op, "stock_purchase_update", 200, stock_purchase_json(purchase))
+    except StockCostingError as exc:
+        db.session.rollback()
+        return jsonify({"error": str(exc)}), 400
+
+
+@api_bp.route("/v1/stock-purchases/<int:purchase_id>/items", methods=("POST",))
+@require_api_token
+def mobile_stock_purchase_add_item(purchase_id):
+    data = request.get_json(silent=True) or {}
+    try:
+        op, existing = _stock_operation(data)
+        if existing:
+            return _mobile_replay(existing)
+        purchase = StockPurchase.query.filter_by(id=purchase_id).with_for_update().first_or_404()
+        item = add_stock_purchase_item(purchase, data, g.api_user.id)
+        record_audit("stock_purchase.item_added", target_type="stock_purchase",
+                     target_id=purchase.id, details={"item_id": item.id}, user=g.api_user)
+        db.session.flush()
+        return _mobile_finish(op, "stock_purchase_add_item", 201, stock_purchase_json(purchase))
     except StockCostingError as exc:
         db.session.rollback()
         return jsonify({"error": str(exc)}), 400

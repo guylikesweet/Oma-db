@@ -1330,6 +1330,7 @@ class StockPurchaseEvent(db.Model):
     details = db.Column(db.String(1000))
     actor_user_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="SET NULL"))
     created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+    actor_user = db.relationship("User")
     purchase = db.relationship("StockPurchase", backref=db.backref("events", lazy="selectin", cascade="all, delete-orphan"))
 
 
