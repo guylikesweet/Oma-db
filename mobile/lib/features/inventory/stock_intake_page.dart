@@ -49,12 +49,12 @@ class _StockIntakePageState extends State<StockIntakePage> {
       return;
     }
     final supplier = TextEditingController();
-    final quantity = TextEditingController(text: '1');
-    final cost = TextEditingController();
+    final supplierPhone = TextEditingController();
     final exchange = TextEditingController(text: '1');
     final capital = TextEditingController(text: '0');
-    final storageRate = TextEditingController(text: '0');
-    int productId = _products.first['id'] as int;
+    final itemDrafts = <_StockItemDraft>[
+      _StockItemDraft(_products.first['id'] as int),
+    ];
     String currency = 'CNY';
     String storageMode = 'actual';
     final saved = await showDialog<bool>(
@@ -63,24 +63,13 @@ class _StockIntakePageState extends State<StockIntakePage> {
         builder: (context, setDialog) => AlertDialog(
           title: const Text('New stock purchase'),
           content: SizedBox(
-            width: 440,
+            width: 480,
             child: SingleChildScrollView(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   TextField(controller: supplier, decoration: const InputDecoration(labelText: 'Supplier')),
-                  DropdownButtonFormField<int>(
-                    value: productId,
-                    isExpanded: true,
-                    decoration: const InputDecoration(labelText: 'Product'),
-                    items: _products.map((p) => DropdownMenuItem<int>(
-                      value: p['id'] as int,
-                      child: Text(p['name'].toString(), overflow: TextOverflow.ellipsis),
-                    )).toList(),
-                    onChanged: (v) => setDialog(() => productId = v ?? productId),
-                  ),
-                  TextField(controller: quantity, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Quantity')),
-                  TextField(controller: cost, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Supplier unit cost')),
+                  TextField(controller: supplierPhone, decoration: const InputDecoration(labelText: 'Supplier phone')),
                   DropdownButtonFormField<String>(
                     value: currency,
                     decoration: const InputDecoration(labelText: 'Currency'),
@@ -102,8 +91,51 @@ class _StockIntakePageState extends State<StockIntakePage> {
                     ],
                     onChanged: (v) => setDialog(() => storageMode = v ?? 'actual'),
                   ),
-                  if (storageMode == 'rate')
-                    TextField(controller: storageRate, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Storage rate / CBM / day')),
+                  const SizedBox(height: 14),
+                  Row(children: [
+                    const Expanded(child: Text('Products', style: TextStyle(fontWeight: FontWeight.w900))),
+                    TextButton.icon(
+                      onPressed: () => setDialog(() => itemDrafts.add(_StockItemDraft(_products.first['id'] as int))),
+                      icon: const Icon(Icons.add, size: 17),
+                      label: const Text('Add product'),
+                    ),
+                  ]),
+                  ...itemDrafts.asMap().entries.map((entry) {
+                    final index = entry.key;
+                    final draft = entry.value;
+                    return Card(
+                      margin: const EdgeInsets.only(bottom: 8),
+                      child: Padding(
+                        padding: const EdgeInsets.all(10),
+                        child: Column(children: [
+                          Row(children: [
+                            Expanded(child: DropdownButtonFormField<int>(
+                              value: draft.productId,
+                              isExpanded: true,
+                              decoration: InputDecoration(labelText: 'Product ' + (index + 1).toString()),
+                              items: _products.map((p) => DropdownMenuItem<int>(
+                                value: p['id'] as int,
+                                child: Text(p['name'].toString(), overflow: TextOverflow.ellipsis),
+                              )).toList(),
+                              onChanged: (v) => setDialog(() => draft.productId = v ?? draft.productId),
+                            )),
+                            if (itemDrafts.length > 1)
+                              IconButton(
+                                onPressed: () => setDialog(() => itemDrafts.removeAt(index)),
+                                icon: const Icon(Icons.delete_outline_rounded),
+                              ),
+                          ]),
+                          Row(children: [
+                            Expanded(child: TextField(controller: draft.quantity, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Quantity'))),
+                            const SizedBox(width: 8),
+                            Expanded(child: TextField(controller: draft.unitCost, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Unit cost'))),
+                          ]),
+                          if (storageMode == 'rate')
+                            TextField(controller: draft.storageRate, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Storage / CBM / day')),
+                        ]),
+                      ),
+                    );
+                  }),
                 ],
               ),
             ),
@@ -120,16 +152,17 @@ class _StockIntakePageState extends State<StockIntakePage> {
       await widget.api.createStockPurchase({
         'operation_id': _uuid.v4(),
         'supplier_name': supplier.text.trim(),
+        'supplier_phone': supplierPhone.text.trim(),
         'currency': currency,
         'exchange_rate': exchange.text.trim(),
         'capital_rate_percent': capital.text.trim(),
         'storage_mode': storageMode,
-        'items': [{
-          'product_id': productId,
-          'quantity_ordered': int.parse(quantity.text),
-          'supplier_unit_cost': cost.text.trim(),
-          'storage_rate_per_cbm_day': storageRate.text.trim(),
-        }],
+        'items': itemDrafts.map((draft) => {
+          'product_id': draft.productId,
+          'quantity_ordered': int.parse(draft.quantity.text),
+          'supplier_unit_cost': draft.unitCost.text.trim(),
+          'storage_rate_per_cbm_day': draft.storageRate.text.trim(),
+        }).toList(),
       });
       await _reload();
     } catch (e) {
@@ -524,4 +557,13 @@ class _StockPurchaseDetailsState extends State<_StockPurchaseDetails> {
       },
     );
   }
+}
+
+
+class _StockItemDraft {
+  _StockItemDraft(this.productId);
+  int productId;
+  final quantity = TextEditingController(text: '1');
+  final unitCost = TextEditingController();
+  final storageRate = TextEditingController(text: '0');
 }
