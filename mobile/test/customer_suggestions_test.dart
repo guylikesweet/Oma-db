@@ -1,0 +1,43 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:oma_sales/features/sales/new_sale_page.dart';
+
+void main() {
+  group('buildRecentCustomerSuggestions', () {
+    test('deduplicates normalized phone numbers and keeps the newest record', () {
+      final suggestions = buildRecentCustomerSuggestions([
+        {
+          'customer_name': 'Ada Okafor',
+          'customer_phone': '+234 803 111 2222',
+          'customer_address': '12 Market Road',
+          'customer_city': 'Lagos',
+          'customer_state': 'Lagos',
+        },
+        {
+          'customer_name': 'Ada O.',
+          'customer_phone': '08031112222',
+          'customer_address': 'Old address',
+        },
+        {
+          'customer_name': 'Bola Ade',
+          'customer_phone': '0804-555-0000',
+        },
+        {
+          'customer_name': 'Missing phone',
+          'customer_phone': '',
+        },
+      ]);
+
+      expect(suggestions, hasLength(2));
+      expect(suggestions.first['customer_name'], 'Ada Okafor');
+      expect(suggestions.first['customer_address'], '12 Market Road');
+      expect(suggestions.last['customer_name'], 'Bola Ade');
+    });
+
+    test('ignores records without a usable name or phone', () {
+      expect(buildRecentCustomerSuggestions([
+        {'customer_name': '', 'customer_phone': '08030000000'},
+        {'customer_name': 'No phone', 'customer_phone': null},
+      ]), isEmpty);
+    });
+  });
+}
