@@ -1227,3 +1227,153 @@ class DeliveryParcelStatusEvent(db.Model):
     changed_by_user_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="SET NULL"))
     created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
     parcel = db.relationship("DeliveryParcel", back_populates="status_events")
+
+
+# ---------------------------------------------------------------------------
+# PHASE 1 — STOCK PROCUREMENT, PROGRESSIVE RECEIVING AND INVENTORY COST LOTS
+# ---------------------------------------------------------------------------
+class StockPurchase(db.Model):
+    __tablename__ = "stock_purchases"
+    __table_args__ = (db.CheckConstraint("capital_rate_percent >= 0", name="ck_stock_purchase_capital_rate"),)
+
+    id = db.Column(db.Integer, primary_key=True)
+    reference = db.Column(db.String(32), unique=True, nullable=False, index=True)
+    supplier_name = db.Column(db.String(255), nullable=False)
+    supplier_phone = db.Column(db.String(80))
+    purchase_date = db.Column(db.Date, nullable=False, default=date.today)
+    currency = db.Column(db.String(8), nullable=False, default="CNY", server_default="CNY")
+    exchange_rate = db.Column(db.Numeric(14, 6), nullable=False, default=1, server_default="1")
+    capital_rate_percent = db.Column(db.Numeric(8, 4), nullable=False, default=0, server_default="0")
+    storage_mode = db.Column(db.String(16), nullable=False, default="actual", server_default="actual")
+    status = db.Column(db.String(24), nullable=False, default="draft", server_default="draft", index=True)
+    notes = db.Column(db.Text)
+    created_by_user_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="SET NULL"))
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+    updated_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow, onupdate=datetime.utcnow)
+    items = db.relationship("StockPurchaseItem", backref="purchase", lazy="selectin", cascade="all, delete-orphan")
+    payments = db.relationship("StockPurchasePayment", backref="purchase", lazy="selectin", cascade="all, delete-orphan")
+    expenses = db.relationship("StockPurchaseExpense", backref="purchase", lazy="selectin", cascade="all, delete-orphan")
+    receipts = db.relationship("StockReceipt", backref="purchase", lazy="selectin", cascade="all, delete-orphan")
+
+
+class StockPurchaseItem(db.Model):
+    __tablename__ = "stock_purchase_items"
+    __table_args__ = (
+        db.CheckConstraint("quantity_ordered > 0", name="ck_stock_item_ordered_positive"),
+        db.CheckConstraint("supplier_unit_cost >= 0", name="ck_stock_item_cost_nonnegative"),
+    )
+    id = db.Column(db.Integer, primary_key=True)
+    purchase_id = db.Column(db.Integer, db.ForeignKey("stock_purchases.id", ondelete="CASCADE"), nullable=False, index=True)
+    product_id = db.Column(db.Integer, db.ForeignKey("products.id", ondelete="RESTRICT"), nullable=False, index=True)
+    product_name_snapshot = db.Column(db.String(255), nullable=False)
+    quantity_ordered = db.Column(db.Integer, nullable=False)
+    supplier_unit_cost = db.Column(db.Numeric(14, 4), nullable=False)
+    storage_rate_per_cbm_day = db.Column(db.Numeric(14, 4), nullable=False, default=0, server_default="0")
+    storage_grace_days = db.Column(db.Integer, nullable=False, default=0, server_default="0")
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+    product = db.relationship("Product")
+
+
+class StockPurchasePayment(db.Model):
+    __tablename__ = "stock_purchase_payments"
+    __table_args__ = (
+        db.CheckConstraint("amount_ngn > 0", name="ck_stock_payment_amount_positive"),
+        db.CheckConstraint("funding_source IN ('business', 'other')", name="ck_stock_payment_funding_source"),
+    )
+    id = db.Column(db.Integer, primary_key=True)
+    purchase_id = db.Column(db.Integer, db.ForeignKey("stock_purchases.id", ondelete="CASCADE"), nullable=False, index=True)
+    amount_original = db.Column(db.Numeric(14, 2), nullable=False)
+    currency = db.Column(db.String(8), nullable=False)
+    exchange_rate = db.Column(db.Numeric(14, 6), nullable=False)
+    amount_ngn = db.Column(db.Numeric(14, 2), nullable=False)
+    funding_source = db.Column(db.String(16), nullable=False, default="business", server_default="business")
+    payment_method = db.Column(db.String(32), nullable=False, default="bank_transfer", server_default="bank_transfer")
+    transaction_reference = db.Column(db.String(160))
+    paid_at = db.Column(db.DateTime, nullable=False)
+    note = db.Column(db.String(500))
+    created_by_user_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="SET NULL"))
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+
+class StockPurchaseExpense(db.Model):
+    __tablename__ = "stock_purchase_expenses"
+    __table_args__ = (
+        db.CheckConstraint("amount_ngn > 0", name="ck_stock_expense_amount_positive"),
+        db.CheckConstraint("funding_source IN ('business', 'other')", name="ck_stock_expense_funding_source"),
+    )
+    id = db.Column(db.Integer, primary_key=True)
+    purchase_id = db.Column(db.Integer, db.ForeignKey("stock_purchases.id", ondelete="CASCADE"), nullable=False, index=True)
+    category = db.Column(db.String(32), nullable=False)
+    description = db.Column(db.String(255))
+    amount_original = db.Column(db.Numeric(14, 2), nullable=False)
+    currency = db.Column(db.String(8), nullable=False)
+    exchange_rate = db.Column(db.Numeric(14, 6), nullable=False)
+    amount_ngn = db.Column(db.Numeric(14, 2), nullable=False)
+    funding_source = db.Column(db.String(16), nullable=False, default="business", server_default="business")
+    paid_at = db.Column(db.DateTime, nullable=False)
+    created_by_user_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="SET NULL"))
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+
+class StockReceipt(db.Model):
+    __tablename__ = "stock_receipts"
+    __table_args__ = (
+        db.CheckConstraint("quantity_received > 0", name="ck_stock_receipt_received_positive"),
+        db.CheckConstraint("quantity_damaged >= 0 AND quantity_damaged <= quantity_received", name="ck_stock_receipt_damaged_range"),
+        db.CheckConstraint("quantity_sale_ready >= 0 AND quantity_sale_ready <= quantity_received - quantity_damaged", name="ck_stock_receipt_ready_range"),
+    )
+    id = db.Column(db.Integer, primary_key=True)
+    purchase_id = db.Column(db.Integer, db.ForeignKey("stock_purchases.id", ondelete="CASCADE"), nullable=False, index=True)
+    purchase_item_id = db.Column(db.Integer, db.ForeignKey("stock_purchase_items.id", ondelete="RESTRICT"), nullable=False, index=True)
+    quantity_received = db.Column(db.Integer, nullable=False)
+    quantity_damaged = db.Column(db.Integer, nullable=False, default=0, server_default="0")
+    quantity_sale_ready = db.Column(db.Integer, nullable=False, default=0, server_default="0")
+    arrived_at = db.Column(db.DateTime, nullable=False)
+    warehouse_reference = db.Column(db.String(160))
+    note = db.Column(db.String(500))
+    created_by_user_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="SET NULL"))
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+    purchase_item = db.relationship("StockPurchaseItem")
+
+
+class InventoryLot(db.Model):
+    __tablename__ = "inventory_lots"
+    __table_args__ = (
+        db.CheckConstraint("received_quantity > 0 AND remaining_quantity >= 0 AND remaining_quantity <= received_quantity", name="ck_inventory_lot_quantities"),
+        db.Index("ix_inventory_lots_fifo", "product_id", "sale_ready_at", "id"),
+    )
+    id = db.Column(db.Integer, primary_key=True)
+    purchase_id = db.Column(db.Integer, db.ForeignKey("stock_purchases.id", ondelete="RESTRICT"), nullable=False, index=True)
+    purchase_item_id = db.Column(db.Integer, db.ForeignKey("stock_purchase_items.id", ondelete="RESTRICT"), nullable=False, index=True)
+    receipt_id = db.Column(db.Integer, db.ForeignKey("stock_receipts.id", ondelete="RESTRICT"), nullable=False, index=True)
+    product_id = db.Column(db.Integer, db.ForeignKey("products.id", ondelete="RESTRICT"), nullable=False, index=True)
+    received_quantity = db.Column(db.Integer, nullable=False)
+    remaining_quantity = db.Column(db.Integer, nullable=False)
+    received_at = db.Column(db.DateTime, nullable=False)
+    sale_ready_at = db.Column(db.DateTime, nullable=False)
+    supplier_cost_total = db.Column(db.Numeric(14, 2), nullable=False, default=0, server_default="0")
+    allocated_expense_total = db.Column(db.Numeric(14, 2), nullable=False, default=0, server_default="0")
+    capital_cost_total = db.Column(db.Numeric(14, 2), nullable=False, default=0, server_default="0")
+    storage_cost_total = db.Column(db.Numeric(14, 2), nullable=False, default=0, server_default="0")
+    landed_cost_total = db.Column(db.Numeric(14, 2), nullable=False, default=0, server_default="0")
+    unit_cost = db.Column(db.Numeric(14, 2), nullable=False, default=0, server_default="0")
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+    purchase = db.relationship("StockPurchase")
+    purchase_item = db.relationship("StockPurchaseItem")
+    product = db.relationship("Product")
+
+
+class InventoryLotConsumption(db.Model):
+    __tablename__ = "inventory_lot_consumptions"
+    __table_args__ = (
+        db.CheckConstraint("quantity > 0", name="ck_inventory_consumption_quantity"),
+        db.UniqueConstraint("sale_item_id", "inventory_lot_id", name="uq_sale_item_inventory_lot"),
+    )
+    id = db.Column(db.Integer, primary_key=True)
+    sale_item_id = db.Column(db.Integer, db.ForeignKey("sale_items.id", ondelete="RESTRICT"), nullable=False, index=True)
+    inventory_lot_id = db.Column(db.Integer, db.ForeignKey("inventory_lots.id", ondelete="RESTRICT"), nullable=False, index=True)
+    quantity = db.Column(db.Integer, nullable=False)
+    unit_cost_snapshot = db.Column(db.Numeric(14, 2), nullable=False)
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+    lot = db.relationship("InventoryLot")
+    sale_item = db.relationship("SaleItem")

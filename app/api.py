@@ -4699,3 +4699,128 @@ def mobile_annie_private_chat_send_to_team():
         db.session.rollback()
         current_app.logger.exception("Primary admin Annie memo delivery failed")
         return jsonify({"error": "Annie could not send the memo. Your draft is still available; please try again."}), 503
+
+
+# ---------------------------------------------------------------------------
+# PHASE 1 — PROGRESSIVE STOCK PURCHASE AND INVENTORY COSTING API
+# ---------------------------------------------------------------------------
+from app.models import (
+    StockPurchase, StockPurchaseItem, StockPurchasePayment, StockPurchaseExpense,
+    StockReceipt, InventoryLot, InventoryLotConsumption,
+)
+from app.services.stock_costing import (
+    create_stock_purchase, update_stock_purchase, record_stock_payment,
+    record_stock_expense, receive_stock, mark_stock_sale_ready,
+    stock_purchase_json, inventory_lots_json, StockCostingError,
+)
+
+
+@api_bp.route("/v1/stock-purchases", methods=("GET", "POST"))
+@require_api_token
+def mobile_stock_purchases():
+    if request.method == "GET":
+        status = (request.args.get("status") or "").strip()
+        query = StockPurchase.query.order_by(StockPurchase.updated_at.desc())
+        if status:
+            query = query.filter_by(status=status)
+        return jsonify({"purchases": [stock_purchase_json(p) for p in query.limit(100).all()]})
+    data = request.get_json(silent=True) or {}
+    try:
+        purchase = create_stock_purchase(data, g.api_user.id)
+        db.session.commit()
+        record_audit("stock_purchase.create", target_type="stock_purchase", target_id=purchase.id,
+                     details={"reference": purchase.reference}, user=g.api_user)
+        db.session.commit()
+        return jsonify(stock_purchase_json(purchase)), 201
+    except StockCostingError as exc:
+        db.session.rollback()
+        return jsonify({"error": str(exc)}), 400
+
+
+@api_bp.route("/v1/stock-purchases/<int:purchase_id>", methods=("GET", "PATCH"))
+@require_api_token
+def mobile_stock_purchase(purchase_id):
+    purchase = StockPurchase.query.get_or_404(purchase_id)
+    if request.method == "GET":
+        return jsonify(stock_purchase_json(purchase))
+    try:
+        update_stock_purchase(purchase, request.get_json(silent=True) or {})
+        record_audit("stock_purchase.update", target_type="stock_purchase", target_id=purchase.id,
+                     details={"reference": purchase.reference}, user=g.api_user)
+        db.session.commit()
+        return jsonify(stock_purchase_json(purchase))
+    except StockCostingError as exc:
+        db.session.rollback()
+        return jsonify({"error": str(exc)}), 400
+
+
+@api_bp.route("/v1/stock-purchases/<int:purchase_id>/payments", methods=("POST",))
+@require_api_token
+def mobile_stock_purchase_payment(purchase_id):
+    purchase = StockPurchase.query.with_for_update().get_or_404(purchase_id)
+    try:
+        payment = record_stock_payment(purchase, request.get_json(silent=True) or {}, g.api_user.id)
+        record_audit("stock_purchase.payment", target_type="stock_purchase", target_id=purchase.id,
+                     details={"payment_id": payment.id, "amount_ngn": str(payment.amount_ngn)}, user=g.api_user)
+        db.session.commit()
+        return jsonify({"payment_id": payment.id, "purchase": stock_purchase_json(purchase)}), 201
+    except StockCostingError as exc:
+        db.session.rollback()
+        return jsonify({"error": str(exc)}), 400
+
+
+@api_bp.route("/v1/stock-purchases/<int:purchase_id>/expenses", methods=("POST",))
+@require_api_token
+def mobile_stock_purchase_expense(purchase_id):
+    purchase = StockPurchase.query.with_for_update().get_or_404(purchase_id)
+    try:
+        expense = record_stock_expense(purchase, request.get_json(silent=True) or {}, g.api_user.id)
+        record_audit("stock_purchase.expense", target_type="stock_purchase", target_id=purchase.id,
+                     details={"expense_id": expense.id, "category": expense.category,
+                              "amount_ngn": str(expense.amount_ngn)}, user=g.api_user)
+        db.session.commit()
+        return jsonify({"expense_id": expense.id, "purchase": stock_purchase_json(purchase)}), 201
+    except StockCostingError as exc:
+        db.session.rollback()
+        return jsonify({"error": str(exc)}), 400
+
+
+@api_bp.route("/v1/stock-purchases/<int:purchase_id>/receipts", methods=("POST",))
+@require_api_token
+def mobile_stock_purchase_receipt(purchase_id):
+    purchase = StockPurchase.query.with_for_update().get_or_404(purchase_id)
+    try:
+        receipt = receive_stock(purchase, request.get_json(silent=True) or {}, g.api_user.id)
+        record_audit("stock_purchase.received", target_type="stock_purchase", target_id=purchase.id,
+                     details={"receipt_id": receipt.id, "quantity_received": receipt.quantity_received}, user=g.api_user)
+        db.session.commit()
+        return jsonify({"receipt_id": receipt.id, "purchase": stock_purchase_json(purchase)}), 201
+    except StockCostingError as exc:
+        db.session.rollback()
+        return jsonify({"error": str(exc)}), 400
+
+
+@api_bp.route("/v1/stock-purchases/<int:purchase_id>/receipts/<int:receipt_id>/sale-ready", methods=("POST",))
+@require_api_token
+def mobile_stock_sale_ready(purchase_id, receipt_id):
+    purchase = StockPurchase.query.with_for_update().get_or_404(purchase_id)
+    try:
+        lots = mark_stock_sale_ready(purchase, receipt_id, request.get_json(silent=True) or {}, g.api_user.id)
+        record_audit("stock_purchase.sale_ready", target_type="stock_purchase", target_id=purchase.id,
+                     details={"receipt_id": receipt_id, "lot_ids": [lot.id for lot in lots]}, user=g.api_user)
+        db.session.commit()
+        return jsonify({"lots": inventory_lots_json(lots), "purchase": stock_purchase_json(purchase)}), 201
+    except StockCostingError as exc:
+        db.session.rollback()
+        return jsonify({"error": str(exc)}), 400
+
+
+@api_bp.route("/v1/inventory/lots", methods=("GET",))
+@require_api_token
+def mobile_inventory_lots():
+    query = InventoryLot.query.filter(InventoryLot.remaining_quantity > 0)
+    product_id = request.args.get("product_id", type=int)
+    if product_id:
+        query = query.filter_by(product_id=product_id)
+    lots = query.order_by(InventoryLot.sale_ready_at.asc(), InventoryLot.id.asc()).limit(500).all()
+    return jsonify({"lots": inventory_lots_json(lots)})

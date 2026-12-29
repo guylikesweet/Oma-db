@@ -1,0 +1,345 @@
+"""Progressive stock procurement, cost allocation and sale-ready inventory."""
+from datetime import date, datetime
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
+import secrets
+
+from app import db
+from app.models import (
+    Product, StockPurchase, StockPurchaseItem, StockPurchasePayment,
+    StockPurchaseExpense, StockReceipt, InventoryLot,
+)
+
+CENT = Decimal("0.01")
+ZERO = Decimal("0")
+
+
+class StockCostingError(ValueError):
+    pass
+
+
+def _decimal(value, label, *, minimum=None, allow_zero=True):
+    try:
+        result = Decimal(str(value))
+    except (InvalidOperation, TypeError, ValueError):
+        raise StockCostingError(f"Enter a valid {label}.")
+    if not result.is_finite() or (minimum is not None and result < minimum):
+        raise StockCostingError(f"Enter a valid {label}.")
+    if not allow_zero and result <= 0:
+        raise StockCostingError(f"{label.capitalize()} must be greater than zero.")
+    return result
+
+
+def _date(value, label, default=None):
+    if value in (None, ""):
+        return default
+    try:
+        return date.fromisoformat(str(value)[:10])
+    except ValueError:
+        raise StockCostingError(f"Enter a valid {label} date.")
+
+
+def _datetime(value, label, default=None):
+    if value in (None, ""):
+        return default
+    try:
+        parsed = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+        return parsed.replace(tzinfo=None) if parsed.tzinfo else parsed
+    except ValueError:
+        raise StockCostingError(f"Enter a valid {label} date and time.")
+
+
+def _ngn(amount, rate):
+    return (amount * rate).quantize(CENT, rounding=ROUND_HALF_UP)
+
+
+def create_stock_purchase(data, actor_id):
+    supplier = str(data.get("supplier_name") or "").strip()
+    if not supplier:
+        raise StockCostingError("Supplier is required.")
+    currency = str(data.get("currency") or "CNY").upper().strip()
+    if len(currency) > 8:
+        raise StockCostingError("Invalid currency.")
+    rate = _decimal(data.get("exchange_rate", 1), "exchange rate", minimum=Decimal("0.000001"), allow_zero=False)
+    capital_rate = _decimal(data.get("capital_rate_percent", 0), "annual capital rate", minimum=ZERO)
+    storage_mode = str(data.get("storage_mode") or "actual").lower()
+    if storage_mode not in ("actual", "rate"):
+        raise StockCostingError("Storage mode must be actual or rate.")
+    items_data = data.get("items") or []
+    if not isinstance(items_data, list) or not items_data:
+        raise StockCostingError("Add at least one product.")
+    purchase = StockPurchase(
+        reference="STK-" + secrets.token_hex(4).upper(),
+        supplier_name=supplier,
+        supplier_phone=str(data.get("supplier_phone") or "").strip() or None,
+        purchase_date=_date(data.get("purchase_date"), "purchase", date.today()),
+        currency=currency,
+        exchange_rate=rate,
+        capital_rate_percent=capital_rate,
+        storage_mode=storage_mode,
+        notes=str(data.get("notes") or "").strip() or None,
+        created_by_user_id=actor_id,
+    )
+    db.session.add(purchase)
+    db.session.flush()
+    seen = set()
+    for row in items_data:
+        try:
+            product_id = int(row.get("product_id"))
+            qty = int(row.get("quantity_ordered"))
+        except (TypeError, ValueError):
+            raise StockCostingError("Each stock item needs a valid product and quantity.")
+        product = Product.query.filter_by(id=product_id).with_for_update().first()
+        if not product:
+            raise StockCostingError("A selected product no longer exists.")
+        if qty <= 0:
+            raise StockCostingError("Purchase quantity must be greater than zero.")
+        if product_id in seen:
+            raise StockCostingError("Add each product once per purchase; combine its quantity.")
+        seen.add(product_id)
+        unit_cost = _decimal(row.get("supplier_unit_cost"), "supplier unit cost", minimum=ZERO)
+        storage_rate = _decimal(row.get("storage_rate_per_cbm_day", 0), "storage rate", minimum=ZERO)
+        grace = int(row.get("storage_grace_days", 0) or 0)
+        if grace < 0:
+            raise StockCostingError("Storage grace days cannot be negative.")
+        if storage_mode == "rate" and storage_rate > 0 and not product.cbm:
+            raise StockCostingError(f"Add dimensions to {product.name} before using CBM-based storage.")
+        db.session.add(StockPurchaseItem(
+            purchase_id=purchase.id, product_id=product.id,
+            product_name_snapshot=product.name, quantity_ordered=qty,
+            supplier_unit_cost=unit_cost, storage_rate_per_cbm_day=storage_rate,
+            storage_grace_days=grace,
+        ))
+    purchase.status = "in_progress"
+    db.session.flush()
+    return purchase
+
+
+def update_stock_purchase(purchase, data):
+    if purchase.status == "cancelled":
+        raise StockCostingError("Cancelled purchases cannot be edited.")
+    if "supplier_name" in data:
+        value = str(data.get("supplier_name") or "").strip()
+        if not value:
+            raise StockCostingError("Supplier is required.")
+        purchase.supplier_name = value
+    if "supplier_phone" in data:
+        purchase.supplier_phone = str(data.get("supplier_phone") or "").strip() or None
+    if "notes" in data:
+        purchase.notes = str(data.get("notes") or "").strip() or None
+    if "purchase_date" in data:
+        purchase.purchase_date = _date(data["purchase_date"], "purchase", purchase.purchase_date)
+    if "exchange_rate" in data:
+        purchase.exchange_rate = _decimal(data["exchange_rate"], "exchange rate", minimum=Decimal("0.000001"), allow_zero=False)
+    if "capital_rate_percent" in data:
+        purchase.capital_rate_percent = _decimal(data["capital_rate_percent"], "annual capital rate", minimum=ZERO)
+    if "storage_mode" in data:
+        mode = str(data["storage_mode"]).lower()
+        if mode not in ("actual", "rate"):
+            raise StockCostingError("Storage mode must be actual or rate.")
+        purchase.storage_mode = mode
+    purchase.updated_at = datetime.utcnow()
+    _refresh_purchase_costs(purchase)
+
+
+def record_stock_payment(purchase, data, actor_id):
+    original = _decimal(data.get("amount"), "payment amount", minimum=ZERO, allow_zero=False)
+    rate = _decimal(data.get("exchange_rate", purchase.exchange_rate), "exchange rate", minimum=Decimal("0.000001"), allow_zero=False)
+    currency = str(data.get("currency") or purchase.currency).upper()
+    source = str(data.get("funding_source") or "business").lower()
+    if source not in ("business", "other"):
+        raise StockCostingError("Funding source must be business or other.")
+    paid_at = _datetime(data.get("paid_at"), "payment", datetime.utcnow())
+    payment = StockPurchasePayment(
+        purchase_id=purchase.id, amount_original=original, currency=currency,
+        exchange_rate=rate, amount_ngn=_ngn(original, rate),
+        funding_source=source, payment_method=str(data.get("payment_method") or "bank_transfer"),
+        transaction_reference=str(data.get("transaction_reference") or "").strip() or None,
+        paid_at=paid_at, note=str(data.get("note") or "").strip() or None,
+        created_by_user_id=actor_id,
+    )
+    db.session.add(payment)
+    _refresh_purchase_costs(purchase)
+    return payment
+
+
+def record_stock_expense(purchase, data, actor_id):
+    category = str(data.get("category") or "").lower().strip()
+    allowed = {"shipping", "clearing", "duty", "handling", "storage", "other"}
+    if category not in allowed:
+        raise StockCostingError("Choose a valid expense category.")
+    if category == "storage" and purchase.storage_mode != "actual":
+        raise StockCostingError("This purchase uses rate-based storage; do not add a second storage invoice.")
+    if category != "storage" and purchase.storage_mode == "rate" and category == "other" and "storage" in str(data.get("description") or "").lower():
+        raise StockCostingError("Storage is already calculated from the configured daily rate.")
+    original = _decimal(data.get("amount"), "expense amount", minimum=ZERO, allow_zero=False)
+    rate = _decimal(data.get("exchange_rate", purchase.exchange_rate), "exchange rate", minimum=Decimal("0.000001"), allow_zero=False)
+    source = str(data.get("funding_source") or "business").lower()
+    if source not in ("business", "other"):
+        raise StockCostingError("Funding source must be business or other.")
+    expense = StockPurchaseExpense(
+        purchase_id=purchase.id, category=category,
+        description=str(data.get("description") or "").strip() or None,
+        amount_original=original, currency=str(data.get("currency") or purchase.currency).upper(),
+        exchange_rate=rate, amount_ngn=_ngn(original, rate), funding_source=source,
+        paid_at=_datetime(data.get("paid_at"), "expense", datetime.utcnow()),
+        created_by_user_id=actor_id,
+    )
+    db.session.add(expense)
+    _refresh_purchase_costs(purchase)
+    return expense
+
+
+def receive_stock(purchase, data, actor_id):
+    try:
+        item_id = int(data.get("purchase_item_id"))
+        quantity = int(data.get("quantity_received"))
+        damaged = int(data.get("quantity_damaged", 0) or 0)
+    except (TypeError, ValueError):
+        raise StockCostingError("Choose a purchase item and enter received quantities.")
+    item = StockPurchaseItem.query.filter_by(id=item_id, purchase_id=purchase.id).with_for_update().first()
+    if not item:
+        raise StockCostingError("This product is not part of the selected purchase.")
+    already = sum(r.quantity_received for r in purchase.receipts if r.purchase_item_id == item.id)
+    if quantity <= 0 or damaged < 0 or damaged > quantity or already + quantity > item.quantity_ordered:
+        raise StockCostingError("Received and damaged quantities exceed the outstanding purchase quantity.")
+    arrived = _datetime(data.get("arrived_at"), "arrival", datetime.utcnow())
+    receipt = StockReceipt(
+        purchase_id=purchase.id, purchase_item_id=item.id,
+        quantity_received=quantity, quantity_damaged=damaged,
+        arrived_at=arrived, warehouse_reference=str(data.get("warehouse_reference") or "").strip() or None,
+        note=str(data.get("note") or "").strip() or None, created_by_user_id=actor_id,
+    )
+    db.session.add(receipt)
+    purchase.status = "received" if all(
+        sum(r.quantity_received for r in purchase.receipts if r.purchase_item_id == i.id) + (quantity if i.id == item.id else 0) >= i.quantity_ordered
+        for i in purchase.items
+    ) else "partially_received"
+    purchase.updated_at = datetime.utcnow()
+    db.session.flush()
+    return receipt
+
+
+def _refresh_purchase_costs(purchase):
+    items = list(purchase.items)
+    total_supplier = sum((Decimal(i.supplier_unit_cost or 0) * Decimal(i.quantity_ordered) * purchase.exchange_rate for i in items), ZERO)
+    weight_total = total_supplier if total_supplier > 0 else sum((Decimal(i.quantity_ordered) for i in items), ZERO)
+    expenses = list(purchase.expenses)
+    all_funded = list(purchase.payments) + list(purchase.expenses)
+    for lot in InventoryLot.query.filter_by(purchase_id=purchase.id).all():
+        item = lot.purchase_item
+        item_supplier = Decimal(item.supplier_unit_cost or 0) * purchase.exchange_rate * Decimal(item.quantity_ordered)
+        share = (item_supplier / weight_total) if total_supplier > 0 else (Decimal(item.quantity_ordered) / weight_total)
+        allocated = sum((Decimal(e.amount_ngn) * share for e in expenses), ZERO)
+        lot.supplier_cost_total = (Decimal(item.supplier_unit_cost) * purchase.exchange_rate * lot.received_quantity).quantize(CENT)
+        lot.allocated_expense_total = (allocated * Decimal(lot.received_quantity) / Decimal(item.quantity_ordered)).quantize(CENT)
+        capital = ZERO
+        if purchase.capital_rate_percent and purchase.capital_rate_percent > 0:
+            for outflow in all_funded:
+                if outflow.funding_source != "business":
+                    continue
+                days = max(0, (lot.sale_ready_at.date() - outflow.paid_at.date()).days)
+                allocated_outflow = Decimal(outflow.amount_ngn) * share * Decimal(lot.received_quantity) / Decimal(item.quantity_ordered)
+                capital += allocated_outflow * purchase.capital_rate_percent / Decimal("100") * Decimal(days) / Decimal("365")
+        lot.capital_cost_total = capital.quantize(CENT)
+        storage = ZERO
+        if purchase.storage_mode == "rate" and item.storage_rate_per_cbm_day and item.storage_rate_per_cbm_day > 0:
+            days = max(0, (lot.sale_ready_at.date() - lot.received_at.date()).days - item.storage_grace_days)
+            cbm = Decimal(item.product.cbm or 0)
+            storage = cbm * lot.received_quantity * item.storage_rate_per_cbm_day * days
+        elif purchase.storage_mode == "actual":
+            storage_expenses = [e for e in expenses if e.category == "storage"]
+            storage = sum((Decimal(e.amount_ngn) * share * Decimal(lot.received_quantity) / Decimal(item.quantity_ordered) for e in storage_expenses), ZERO)
+        lot.storage_cost_total = storage.quantize(CENT)
+        lot.landed_cost_total = (
+            lot.supplier_cost_total + lot.allocated_expense_total
+            + lot.capital_cost_total + lot.storage_cost_total
+        ).quantize(CENT)
+        lot.unit_cost = (lot.landed_cost_total / Decimal(lot.received_quantity)).quantize(CENT) if lot.received_quantity else ZERO
+        item.product.cost = lot.unit_cost
+        item.product.supplier_cost = (Decimal(item.supplier_unit_cost) * purchase.exchange_rate).quantize(CENT)
+
+
+def mark_stock_sale_ready(purchase, receipt_id, data, actor_id):
+    receipt = StockReceipt.query.filter_by(id=receipt_id, purchase_id=purchase.id).with_for_update().first()
+    if not receipt:
+        raise StockCostingError("Receipt not found.")
+    try:
+        quantity = int(data.get("quantity"))
+    except (TypeError, ValueError):
+        raise StockCostingError("Enter the quantity becoming sale-ready.")
+    available = receipt.quantity_received - receipt.quantity_damaged - receipt.quantity_sale_ready
+    if quantity <= 0 or quantity > available:
+        raise StockCostingError("Sale-ready quantity exceeds the received, undamaged quantity.")
+    ready_at = _datetime(data.get("sale_ready_at"), "sale-ready", datetime.utcnow())
+    item = receipt.purchase_item
+    lot = InventoryLot(
+        purchase_id=purchase.id, purchase_item_id=item.id, receipt_id=receipt.id,
+        product_id=item.product_id, received_quantity=quantity, remaining_quantity=quantity,
+        received_at=receipt.arrived_at, sale_ready_at=ready_at,
+    )
+    receipt.quantity_sale_ready += quantity
+    db.session.add(lot)
+    item.product.stock = (item.product.stock or 0) + quantity
+    db.session.add(__import__("app.models", fromlist=["StockLog"]).StockLog(
+        product_id=item.product_id, change_qty=quantity,
+        reason=f"Stock purchase {purchase.reference} sale-ready",
+    ))
+    purchase.status = "sale_ready" if all(
+        sum(r.quantity_sale_ready + r.quantity_damaged for r in purchase.receipts if r.purchase_item_id == i.id) >= i.quantity_ordered
+        for i in purchase.items
+    ) else "partially_received"
+    db.session.flush()
+    _refresh_purchase_costs(purchase)
+    db.session.flush()
+    return [lot]
+
+
+def stock_purchase_json(purchase):
+    return {
+        "id": purchase.id, "reference": purchase.reference, "supplier_name": purchase.supplier_name,
+        "supplier_phone": purchase.supplier_phone, "purchase_date": purchase.purchase_date.isoformat(),
+        "currency": purchase.currency, "exchange_rate": float(purchase.exchange_rate),
+        "capital_rate_percent": float(purchase.capital_rate_percent), "storage_mode": purchase.storage_mode,
+        "status": purchase.status, "notes": purchase.notes,
+        "items": [{
+            "id": i.id, "product_id": i.product_id, "product_name": i.product_name_snapshot,
+            "quantity_ordered": i.quantity_ordered, "supplier_unit_cost": float(i.supplier_unit_cost),
+            "quantity_received": sum(r.quantity_received for r in purchase.receipts if r.purchase_item_id == i.id),
+            "quantity_sale_ready": sum(r.quantity_sale_ready for r in purchase.receipts if r.purchase_item_id == i.id),
+            "storage_rate_per_cbm_day": float(i.storage_rate_per_cbm_day),
+            "storage_grace_days": i.storage_grace_days,
+        } for i in purchase.items],
+        "payments": [{
+            "id": p.id, "amount_original": float(p.amount_original), "currency": p.currency,
+            "amount_ngn": float(p.amount_ngn), "funding_source": p.funding_source,
+            "payment_method": p.payment_method, "transaction_reference": p.transaction_reference,
+            "paid_at": p.paid_at.isoformat(),
+        } for p in purchase.payments],
+        "expenses": [{
+            "id": e.id, "category": e.category, "description": e.description,
+            "amount_original": float(e.amount_original), "currency": e.currency,
+            "amount_ngn": float(e.amount_ngn), "funding_source": e.funding_source,
+            "paid_at": e.paid_at.isoformat(),
+        } for e in purchase.expenses],
+        "receipts": [{
+            "id": r.id, "purchase_item_id": r.purchase_item_id,
+            "quantity_received": r.quantity_received, "quantity_damaged": r.quantity_damaged,
+            "quantity_sale_ready": r.quantity_sale_ready, "arrived_at": r.arrived_at.isoformat(),
+            "warehouse_reference": r.warehouse_reference,
+        } for r in purchase.receipts],
+        "created_at": purchase.created_at.isoformat(), "updated_at": purchase.updated_at.isoformat(),
+    }
+
+
+def inventory_lots_json(lots):
+    return [{
+        "id": lot.id, "product_id": lot.product_id, "product_name": lot.product.name,
+        "purchase_id": lot.purchase_id, "purchase_reference": lot.purchase.reference,
+        "received_quantity": lot.received_quantity, "remaining_quantity": lot.remaining_quantity,
+        "received_at": lot.received_at.isoformat(), "sale_ready_at": lot.sale_ready_at.isoformat(),
+        "supplier_cost_total": float(lot.supplier_cost_total),
+        "allocated_expense_total": float(lot.allocated_expense_total),
+        "capital_cost_total": float(lot.capital_cost_total),
+        "storage_cost_total": float(lot.storage_cost_total),
+        "landed_cost_total": float(lot.landed_cost_total), "unit_cost": float(lot.unit_cost),
+    } for lot in lots]

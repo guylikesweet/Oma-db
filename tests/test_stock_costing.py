@@ -1,0 +1,119 @@
+from datetime import datetime, timedelta
+from decimal import Decimal
+
+import pytest
+
+from app import create_app, db
+from app.models import (
+    User, Product, StockPurchase, StockPurchaseItem, StockPurchasePayment,
+    StockPurchaseExpense, StockReceipt, InventoryLot,
+)
+from app.services.stock_costing import (
+    create_stock_purchase, record_stock_payment, record_stock_expense,
+    receive_stock, mark_stock_sale_ready, StockCostingError,
+)
+
+
+class StockCostingConfig:
+    TESTING = True
+    SECRET_KEY = "stock-costing-test"
+    SQLALCHEMY_DATABASE_URI = "sqlite://"
+    SQLALCHEMY_TRACK_MODIFICATIONS = False
+    WTF_CSRF_ENABLED = False
+    RATELIMIT_ENABLED = False
+
+
+@pytest.fixture()
+def app():
+    application = create_app(StockCostingConfig)
+    with application.app_context():
+        db.create_all()
+        yield application
+        db.session.remove()
+        db.drop_all()
+
+
+def test_progressive_stock_purchase_and_costing(app):
+    with app.app_context():
+        user = User(username="stockadmin", password_hash="x", role="admin")
+        product = Product(name="Test product", cost=0, supplier_cost=0, stock=0,
+                          length_cm=Decimal("10"), width_cm=Decimal("10"), height_cm=Decimal("10"))
+        db.session.add_all([user, product])
+        db.session.commit()
+        purchase = create_stock_purchase({
+            "supplier_name": "Supplier",
+            "currency": "CNY",
+            "exchange_rate": "200",
+            "capital_rate_percent": "18",
+            "storage_mode": "rate",
+            "items": [{"product_id": product.id, "quantity_ordered": 10,
+                       "supplier_unit_cost": "20", "storage_rate_per_cbm_day": "100",
+                       "storage_grace_days": 1}],
+        }, user.id)
+        db.session.commit()
+        assert purchase.status == "in_progress"
+        record_stock_payment(purchase, {"amount": "100", "currency": "CNY",
+            "exchange_rate": "200", "funding_source": "business",
+            "paid_at": (datetime.utcnow()-timedelta(days=10)).isoformat()}, user.id)
+        db.session.commit()
+        record_stock_expense(purchase, {"category": "shipping", "amount": "10",
+            "currency": "CNY", "exchange_rate": "200", "funding_source": "business",
+            "paid_at": (datetime.utcnow()-timedelta(days=5)).isoformat()}, user.id)
+        db.session.commit()
+        receipt = receive_stock(purchase, {"purchase_item_id": purchase.items[0].id,
+            "quantity_received": 10, "quantity_damaged": 0,
+            "arrived_at": (datetime.utcnow()-timedelta(days=3)).isoformat()}, user.id)
+        db.session.commit()
+        assert product.stock == 0
+        mark_stock_sale_ready(purchase, receipt.id, {"quantity": 6}, user.id)
+        db.session.commit()
+        assert product.stock == 6
+        lot = InventoryLot.query.one()
+        assert lot.received_quantity == 6
+        assert lot.storage_cost_total == Decimal("0.00")
+        assert lot.capital_cost_total > 0
+        assert lot.unit_cost > Decimal("4000")
+        assert receipt.quantity_sale_ready == 6
+        mark_stock_sale_ready(purchase, receipt.id, {"quantity": 4}, user.id)
+        db.session.commit()
+        assert product.stock == 10
+        assert InventoryLot.query.count() == 2
+
+
+def test_preorder_funding_is_not_part_of_stock_capital_locking(app):
+    with app.app_context():
+        user = User(username="stockadmin2", password_hash="x", role="admin")
+        product = Product(name="Test product", cost=0, supplier_cost=0, stock=0,
+                          length_cm=10, width_cm=10, height_cm=10)
+        db.session.add_all([user, product])
+        db.session.commit()
+        purchase = create_stock_purchase({
+            "supplier_name": "Supplier", "exchange_rate": 1,
+            "capital_rate_percent": 20, "items": [
+                {"product_id": product.id, "quantity_ordered": 1, "supplier_unit_cost": 100}
+            ],
+        }, user.id)
+        record_stock_payment(purchase, {"amount": 100, "funding_source": "other",
+            "paid_at": (datetime.utcnow()-timedelta(days=30)).isoformat()}, user.id)
+        receipt = receive_stock(purchase, {"purchase_item_id": purchase.items[0].id,
+            "quantity_received": 1, "arrived_at": (datetime.utcnow()-timedelta(days=10)).isoformat()}, user.id)
+        mark_stock_sale_ready(purchase, receipt.id, {"quantity": 1}, user.id)
+        db.session.commit()
+        assert InventoryLot.query.one().capital_cost_total == Decimal("0.00")
+
+
+def test_received_stock_is_not_sellable_until_marked_ready(app):
+    with app.app_context():
+        user = User(username="stockadmin3", password_hash="x", role="admin")
+        product = Product(name="Test product", stock=0)
+        db.session.add_all([user, product])
+        db.session.commit()
+        purchase = create_stock_purchase({"supplier_name":"Supplier","items":[
+            {"product_id":product.id,"quantity_ordered":3,"supplier_unit_cost":100}
+        ]}, user.id)
+        receipt = receive_stock(purchase, {"purchase_item_id":purchase.items[0].id,
+            "quantity_received":3}, user.id)
+        db.session.commit()
+        assert product.stock == 0
+        with pytest.raises(StockCostingError):
+            mark_stock_sale_ready(purchase, receipt.id, {"quantity":4}, user.id)
