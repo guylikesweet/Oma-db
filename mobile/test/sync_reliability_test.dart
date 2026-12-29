@@ -21,6 +21,14 @@ void main() {
       expect(SyncPolicy.isPermanentError(Exception('network')), isFalse);
     });
 
+    test('rolls back and safely reapplies optimistic stock changes', () {
+      expect(SyncPolicy.stockAfterRollback(8, -3), 11);
+      expect(SyncPolicy.stockAfterRollback(8, 3), 5);
+      expect(SyncPolicy.canReapplyStockChange(5, -3), isTrue);
+      expect(SyncPolicy.canReapplyStockChange(2, -3), isFalse);
+      expect(SyncPolicy.canReapplyStockChange(5, 3), isTrue);
+    });
+
     test('uses bounded exponential-style retry windows', () {
       expect(SyncPolicy.retryDelay(1), const Duration(seconds: 15));
       expect(SyncPolicy.retryDelay(2), const Duration(minutes: 1));
