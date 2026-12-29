@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../brand_loader.dart';
 import '../../data/api_client.dart';
+import '../../data/local_database.dart';
 import '../../product_photo.dart';
 import '../../presentation/controllers/product_controller.dart';
 import '../../presentation/controllers/sales_controller.dart';
@@ -97,6 +98,8 @@ class _SaleLine {
 
 class _NewSalePageState extends ConsumerState<NewSalePage> {
   late bool _stocked;
+  List<Map<String, dynamic>> _customerSuggestions = [];
+  bool _customersLoading = true;
   final name = TextEditingController();
   final phone = TextEditingController();
   final address = TextEditingController();
@@ -116,6 +119,111 @@ class _NewSalePageState extends ConsumerState<NewSalePage> {
     super.initState();
     _stocked = widget.stocked;
     loading = false;
+    _loadCustomerSuggestions();
+  }
+
+  Future<void> _loadCustomerSuggestions() async {
+    List<dynamic> sales;
+    try {
+      sales = await ref.read(apiClientProvider).sales();
+    } catch (_) {
+      try {
+        sales = await LocalDatabase.instance.cachedSales();
+      } catch (_) {
+        sales = const [];
+      }
+    }
+
+    final seen = <String>{};
+    final suggestions = <Map<String, dynamic>>[];
+    for (final raw in sales) {
+      if (raw is! Map) continue;
+      final sale = Map<String, dynamic>.from(raw);
+      final customerName = (sale['customer_name'] ?? '').toString().trim();
+      final phoneNumber = (sale['customer_phone'] ?? '').toString().trim();
+      final phoneKey = phoneNumber.replaceAll(RegExp(r'[^0-9]'), '');
+      if (customerName.isEmpty || phoneKey.isEmpty || !seen.add(phoneKey)) {
+        continue;
+      }
+      suggestions.add({
+        'customer_name': customerName,
+        'customer_phone': phoneNumber,
+        'customer_address': sale['customer_address'] ?? '',
+        'customer_city': sale['customer_city'] ?? '',
+        'customer_state': sale['customer_state'] ?? '',
+      });
+      if (suggestions.length >= 100) break;
+    }
+
+    if (mounted) {
+      setState(() {
+        _customerSuggestions = suggestions;
+        _customersLoading = false;
+      });
+    }
+  }
+
+  Future<void> _choosePreviousCustomer() async {
+    if (_customerSuggestions.isEmpty) return;
+    final selected = await showModalBottomSheet<Map<String, dynamic>>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (sheetContext) => SafeArea(
+        child: SizedBox(
+          height: MediaQuery.sizeOf(sheetContext).height * .65,
+          child: Column(
+            children: [
+              const Padding(
+                padding: EdgeInsets.fromLTRB(18, 8, 18, 14),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text('Choose a previous customer',
+                    style: TextStyle(fontSize: 17, fontWeight: FontWeight.w900)),
+                ),
+              ),
+              Expanded(
+                child: ListView.separated(
+                  itemCount: _customerSuggestions.length,
+                  separatorBuilder: (_, __) => const Divider(height: 1),
+                  itemBuilder: (context, index) {
+                    final customer = _customerSuggestions[index];
+                    final customerName = customer['customer_name'].toString();
+                    final customerPhone = customer['customer_phone'].toString();
+                    final cityName = [
+                      customer['customer_city'],
+                      customer['customer_state'],
+                    ].where((value) => value != null && value.toString().trim().isNotEmpty)
+                      .join(', ');
+                    return ListTile(
+                      leading: CircleAvatar(
+                        child: Text(customerName.isEmpty ? '?' : customerName[0].toUpperCase()),
+                      ),
+                      title: Text(customerName,
+                        style: const TextStyle(fontWeight: FontWeight.w800)),
+                      subtitle: Text([
+                        customerPhone,
+                        if (cityName.isNotEmpty) cityName,
+                      ].join(' • ')),
+                      onTap: () => Navigator.pop(sheetContext, customer),
+                    );
+                  },
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    if (selected == null || !mounted) return;
+    setState(() {
+      name.text = '${selected['customer_name'] ?? ''}';
+      phone.text = '${selected['customer_phone'] ?? ''}';
+      address.text = '${selected['customer_address'] ?? ''}';
+      city.text = '${selected['customer_city'] ?? ''}';
+      state.text = '${selected['customer_state'] ?? ''}';
+    });
   }
 
   Future<void> _changeSaleMode(bool stocked) async {
@@ -625,6 +733,22 @@ class _NewSalePageState extends ConsumerState<NewSalePage> {
                 child: Padding(
                   padding: const EdgeInsets.all(14),
                   child: Column(children: [
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: OutlinedButton.icon(
+                        onPressed: _customerSuggestions.isEmpty
+                            ? null
+                            : _choosePreviousCustomer,
+                        icon: _customersLoading
+                            ? const SizedBox(width: 15, height: 15,
+                                child: CircularProgressIndicator(strokeWidth: 2))
+                            : const Icon(Icons.history_rounded, size: 17),
+                        label: Text(_customersLoading
+                            ? 'Loading previous customers…'
+                            : 'Use previous customer (${_customerSuggestions.length})'),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
                     TextField(controller: name,
                       textCapitalization: TextCapitalization.words,
                       decoration: const InputDecoration(
