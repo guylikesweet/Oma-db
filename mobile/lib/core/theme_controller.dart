@@ -27,15 +27,31 @@ class OmaThemeController {
 
   static LocalDatabase? _local;
   static bool _initialized = false;
+  static Future<void>? _initializing;
 
   static Future<void> initialize(LocalDatabase local) async {
     if (_initialized) return;
-    _local = local;
-    _initialized = true;
+    final pending = _initializing;
+    if (pending != null) return pending;
 
-    final saved = await local.getMeta(_metaKey);
-    preference.value = _decode(saved);
-    await refresh();
+    // Share one initialization across concurrent callers, but mark the
+    // controller ready only after storage and theme resolution both succeed.
+    // A transient database read failure must remain retryable on app startup.
+    final initializing = () async {
+      _local = local;
+      final saved = await local.getMeta(_metaKey);
+      preference.value = _decode(saved);
+      await refresh();
+      _initialized = true;
+    }();
+    _initializing = initializing;
+    try {
+      await initializing;
+    } finally {
+      if (identical(_initializing, initializing)) {
+        _initializing = null;
+      }
+    }
   }
 
   static OmaThemePreference _decode(String? value) {
