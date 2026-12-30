@@ -38,6 +38,7 @@ class ApiClient {
 
   final http.Client _client;
   final FlutterSecureStorage _storage;
+  Future<Map<String, String>>? _deviceIdentityFuture;
 
   Future<String?> token() {
     return _storage.read(key: 'api_token');
@@ -278,15 +279,33 @@ class ApiClient {
   // AUTH
   // ============================================================
 
-  Future<Map<String, String>> _deviceIdentity() async {
-    final local = LocalDatabase.instance;
-    final deviceId = await local.getOrCreateMeta('api_device_id', () {
-      final bytes = List<int>.generate(
-        24,
-        (_) => Random.secure().nextInt(256),
-      );
-      return base64Url.encode(bytes).replaceAll('=', '');
-    });
+  Future<Map<String, String>> _deviceIdentity() {
+    return _deviceIdentityFuture ??= _loadDeviceIdentity();
+  }
+
+  Future<Map<String, String>> _loadDeviceIdentity() async {
+    // Device identity is not business data. Keep it in secure storage so
+    // login never depends on a read from the busy offline SQLite workspace.
+    var deviceId = await _storage.read(key: 'api_device_id');
+    if (deviceId == null || deviceId.length < 32) {
+      // One-time compatibility migration: preserve the existing device ID
+      // when the local database is available. A locked database must never
+      // prevent sign-in; in that case create a secure-storage identity.
+      try {
+        final legacy = await LocalDatabase.instance.getMeta('api_device_id');
+        if (legacy != null && legacy.length >= 32) deviceId = legacy;
+      } catch (_) {
+        // Login continues without waiting for or resetting the local database.
+      }
+      if (deviceId == null || deviceId.length < 32) {
+        final bytes = List<int>.generate(
+          24,
+          (_) => Random.secure().nextInt(256),
+        );
+        deviceId = base64Url.encode(bytes).replaceAll('=', '');
+      }
+      await _storage.write(key: 'api_device_id', value: deviceId);
+    }
 
     final deviceName = kIsWeb
         ? 'OmaSales Web'
