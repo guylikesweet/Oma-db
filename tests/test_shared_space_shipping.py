@@ -120,7 +120,8 @@ def test_shared_space_discount_requires_at_least_20_percent_usable_space_and_rea
     import pytest
     assert validate_shared_space_discount_percent("0") == Decimal("0")
     with pytest.raises(BatchValidationError):
-        validate_shared_space_usable_space_percent("19.99")
+        from app.services.shipment_batches import validate_shared_space_approval
+        validate_shared_space_approval("10", "19.99", "Approval reason is present.")
 
 
 def test_shared_space_approval_requires_usable_space_and_reason_only_for_positive_discount():
