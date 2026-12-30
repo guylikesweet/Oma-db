@@ -13,13 +13,17 @@ class _ShippingCostCalculatorPageState extends State<ShippingCostCalculatorPage>
   final _bill = TextEditingController(), _shipmentKg = TextEditingController();
   final _cartonKg = TextEditingController(), _parcelCount = TextEditingController();
   final _parcelKg = TextEditingController(), _parcelUnits = TextEditingController();
+  final _usdPerKg = TextEditingController(), _packingUsd = TextEditingController();
+  final _clearingPerKg = TextEditingController(), _usdNaira = TextEditingController();
+  final _productWeight = TextEditingController();
   double? _rate, _orderNaira, _unitYuan, _unitNaira;
   double? _freightRate, _cartonShare, _chargeableKg, _parcelCost, _unitFreight;
-  String? _priceError, _freightError;
+  double? _productUsd, _packingNaira, _clearingNaira, _importTotalNaira;
+  String? _priceError, _freightError, _importError;
 
   @override
   void dispose() {
-    for (final c in [_naira,_yuanPaid,_orderYuan,_units,_bill,_shipmentKg,_cartonKg,_parcelCount,_parcelKg,_parcelUnits]) { c.dispose(); }
+    for (final c in [_naira,_yuanPaid,_orderYuan,_units,_bill,_shipmentKg,_cartonKg,_parcelCount,_parcelKg,_parcelUnits,_usdPerKg,_packingUsd,_clearingPerKg,_usdNaira,_productWeight]) { c.dispose(); }
     super.dispose();
   }
 
@@ -75,6 +79,55 @@ class _ShippingCostCalculatorPageState extends State<ShippingCostCalculatorPage>
       });
     } on FormatException catch(e) { setState(()=>_freightError=e.message); }
   }
+  void _calculateImportCost() {
+    FocusScope.of(context).unfocus();
+    try {
+      final ratePerKg = _num(_usdPerKg, 'rate per kg in dollars');
+      final packingFee = _num(_packingUsd, 'fixed packing fee in dollars');
+      final clearingPerKg = _num(_clearingPerKg, 'clearing fee per kg in naira');
+      final exchangeRate = _num(_usdNaira, 'dollar-to-naira exchange rate');
+      final weight = _num(_productWeight, 'product weight in kg');
+      if (ratePerKg < 0 || packingFee < 0 || clearingPerKg < 0 ||
+          exchangeRate <= 0 || weight <= 0) {
+        throw const FormatException(
+          'Fees and rate per kg cannot be negative; exchange rate and product weight must be greater than zero.',
+        );
+      }
+      final productUsd = ratePerKg * weight;
+      final packingNaira = packingFee * exchangeRate;
+      final clearingNaira = clearingPerKg * weight;
+      final total = ((productUsd + packingFee) * exchangeRate) + clearingNaira;
+      setState(() {
+        _productUsd = productUsd;
+        _packingNaira = packingNaira;
+        _clearingNaira = clearingNaira;
+        _importTotalNaira = total;
+        _importError = null;
+      });
+    } on FormatException catch (e) {
+      setState(() {
+        _productUsd = null;
+        _packingNaira = null;
+        _clearingNaira = null;
+        _importTotalNaira = null;
+        _importError = e.message;
+      });
+    }
+  }
+
+  void _resetImportCost() {
+    setState(() {
+      for (final c in [_usdPerKg, _packingUsd, _clearingPerKg, _usdNaira, _productWeight]) {
+        c.clear();
+      }
+      _productUsd = null;
+      _packingNaira = null;
+      _clearingNaira = null;
+      _importTotalNaira = null;
+      _importError = null;
+    });
+  }
+
   void _resetParcel() {
     setState(() {
       _parcelKg.clear(); _parcelUnits.clear(); _freightRate=null; _cartonShare=null;
@@ -152,7 +205,176 @@ class _ShippingCostCalculatorPageState extends State<ShippingCostCalculatorPage>
         ]),
         OutlinedButton.icon(onPressed:_clearOrder,icon:const Icon(Icons.backspace_outlined),label:const Text('Clear order and calculate another')),
         const Divider(height:36),
-        _heading('2. Shipment cost','Enter shipment details once, then calculate one parcel at a time.',Icons.local_shipping_outlined),
+        _heading('2. Product import cost',
+          'Calculate product price, one fixed packing fee and per-kg clearing in naira.',
+          Icons.inventory_2_outlined),
+        _field(_usdPerKg, 'Rate per kg in dollars', prefix: r','Enter shipment details once, then calculate one parcel at a time.',Icons.local_shipping_outlined),
+        _field(_bill,'Total amount billed for the shipment',prefix:'₦'),const SizedBox(height:10),
+        _field(_shipmentKg,'Total weight of the shipment',suffix:'kg'),const SizedBox(height:10),
+        _field(_cartonKg,'Weight of the outer packaging carton',suffix:'kg'),const SizedBox(height:10),
+        _field(_parcelCount,'Number of parcels inside that carton',keyboard:TextInputType.number),
+        Builder(builder:(context){
+          final box=double.tryParse(_cartonKg.text.replaceAll(',',''));
+          final count=int.tryParse(_parcelCount.text.replaceAll(',',''));
+          if(box==null||!box.isFinite||count==null||count<=0)return const SizedBox.shrink();
+          return Padding(padding:const EdgeInsets.only(top:8),child:Text(
+            'Theoretical carton allowance: ${(box/count).toStringAsFixed(3)} kg per parcel',
+            style:TextStyle(color:s.primary,fontWeight:FontWeight.w800)));
+        }),
+        const Divider(height:28),
+        const Text('Current parcel',style:TextStyle(fontSize:14,fontWeight:FontWeight.w900)),
+        const SizedBox(height:10),
+        _field(_parcelKg,'Actual weight of this parcel',suffix:'kg'),const SizedBox(height:10),
+        _field(_parcelUnits,'Number of units in this parcel (optional)',keyboard:TextInputType.number),
+        const SizedBox(height:10),
+        FilledButton.icon(onPressed:_calculateParcel,icon:const Icon(Icons.calculate_outlined),label:const Text('Calculate parcel shipping cost')),
+        _error(_freightError),
+        if(_parcelCost!=null)_results('Parcel shipping result',[
+          _row('Shipping rate per kg','${_money(_freightRate!)} / kg'),
+          _row('Shared carton weight','${_cartonShare!.toStringAsFixed(3)} kg'),
+          _row('Chargeable parcel weight','${_chargeableKg!.toStringAsFixed(3)} kg',strong:true),
+          _row('Shipping cost for this parcel',_money(_parcelCost!),strong:true),
+          if(_unitFreight!=null)_row('Shipping cost per unit',_money(_unitFreight!),strong:true),
+        ]),
+        OutlinedButton.icon(onPressed:_resetParcel,icon:const Icon(Icons.refresh_rounded),label:const Text('Reset parcel (keep shipment details)')),
+        Text('Reset clears only parcel weight, unit count and results. The shipment bill, total shipment weight, carton weight and parcel count remain.',
+          style:TextStyle(fontSize:11,color:s.onSurfaceVariant,height:1.4)),
+      ]));
+  }
+}
+),
+        const SizedBox(height:10),
+        _field(_packingUsd, 'Fixed packing fee for the whole product', prefix: r','Enter shipment details once, then calculate one parcel at a time.',Icons.local_shipping_outlined),
+        _field(_bill,'Total amount billed for the shipment',prefix:'₦'),const SizedBox(height:10),
+        _field(_shipmentKg,'Total weight of the shipment',suffix:'kg'),const SizedBox(height:10),
+        _field(_cartonKg,'Weight of the outer packaging carton',suffix:'kg'),const SizedBox(height:10),
+        _field(_parcelCount,'Number of parcels inside that carton',keyboard:TextInputType.number),
+        Builder(builder:(context){
+          final box=double.tryParse(_cartonKg.text.replaceAll(',',''));
+          final count=int.tryParse(_parcelCount.text.replaceAll(',',''));
+          if(box==null||!box.isFinite||count==null||count<=0)return const SizedBox.shrink();
+          return Padding(padding:const EdgeInsets.only(top:8),child:Text(
+            'Theoretical carton allowance: ${(box/count).toStringAsFixed(3)} kg per parcel',
+            style:TextStyle(color:s.primary,fontWeight:FontWeight.w800)));
+        }),
+        const Divider(height:28),
+        const Text('Current parcel',style:TextStyle(fontSize:14,fontWeight:FontWeight.w900)),
+        const SizedBox(height:10),
+        _field(_parcelKg,'Actual weight of this parcel',suffix:'kg'),const SizedBox(height:10),
+        _field(_parcelUnits,'Number of units in this parcel (optional)',keyboard:TextInputType.number),
+        const SizedBox(height:10),
+        FilledButton.icon(onPressed:_calculateParcel,icon:const Icon(Icons.calculate_outlined),label:const Text('Calculate parcel shipping cost')),
+        _error(_freightError),
+        if(_parcelCost!=null)_results('Parcel shipping result',[
+          _row('Shipping rate per kg','${_money(_freightRate!)} / kg'),
+          _row('Shared carton weight','${_cartonShare!.toStringAsFixed(3)} kg'),
+          _row('Chargeable parcel weight','${_chargeableKg!.toStringAsFixed(3)} kg',strong:true),
+          _row('Shipping cost for this parcel',_money(_parcelCost!),strong:true),
+          if(_unitFreight!=null)_row('Shipping cost per unit',_money(_unitFreight!),strong:true),
+        ]),
+        OutlinedButton.icon(onPressed:_resetParcel,icon:const Icon(Icons.refresh_rounded),label:const Text('Reset parcel (keep shipment details)')),
+        Text('Reset clears only parcel weight, unit count and results. The shipment bill, total shipment weight, carton weight and parcel count remain.',
+          style:TextStyle(fontSize:11,color:s.onSurfaceVariant,height:1.4)),
+      ]));
+  }
+}
+),
+        const SizedBox(height:10),
+        _field(_clearingPerKg, 'Clearing fee per kg in naira', prefix: '₦'),
+        const SizedBox(height:10),
+        _field(_usdNaira, 'Dollar-to-naira exchange rate', prefix: '₦ / ,'Enter shipment details once, then calculate one parcel at a time.',Icons.local_shipping_outlined),
+        _field(_bill,'Total amount billed for the shipment',prefix:'₦'),const SizedBox(height:10),
+        _field(_shipmentKg,'Total weight of the shipment',suffix:'kg'),const SizedBox(height:10),
+        _field(_cartonKg,'Weight of the outer packaging carton',suffix:'kg'),const SizedBox(height:10),
+        _field(_parcelCount,'Number of parcels inside that carton',keyboard:TextInputType.number),
+        Builder(builder:(context){
+          final box=double.tryParse(_cartonKg.text.replaceAll(',',''));
+          final count=int.tryParse(_parcelCount.text.replaceAll(',',''));
+          if(box==null||!box.isFinite||count==null||count<=0)return const SizedBox.shrink();
+          return Padding(padding:const EdgeInsets.only(top:8),child:Text(
+            'Theoretical carton allowance: ${(box/count).toStringAsFixed(3)} kg per parcel',
+            style:TextStyle(color:s.primary,fontWeight:FontWeight.w800)));
+        }),
+        const Divider(height:28),
+        const Text('Current parcel',style:TextStyle(fontSize:14,fontWeight:FontWeight.w900)),
+        const SizedBox(height:10),
+        _field(_parcelKg,'Actual weight of this parcel',suffix:'kg'),const SizedBox(height:10),
+        _field(_parcelUnits,'Number of units in this parcel (optional)',keyboard:TextInputType.number),
+        const SizedBox(height:10),
+        FilledButton.icon(onPressed:_calculateParcel,icon:const Icon(Icons.calculate_outlined),label:const Text('Calculate parcel shipping cost')),
+        _error(_freightError),
+        if(_parcelCost!=null)_results('Parcel shipping result',[
+          _row('Shipping rate per kg','${_money(_freightRate!)} / kg'),
+          _row('Shared carton weight','${_cartonShare!.toStringAsFixed(3)} kg'),
+          _row('Chargeable parcel weight','${_chargeableKg!.toStringAsFixed(3)} kg',strong:true),
+          _row('Shipping cost for this parcel',_money(_parcelCost!),strong:true),
+          if(_unitFreight!=null)_row('Shipping cost per unit',_money(_unitFreight!),strong:true),
+        ]),
+        OutlinedButton.icon(onPressed:_resetParcel,icon:const Icon(Icons.refresh_rounded),label:const Text('Reset parcel (keep shipment details)')),
+        Text('Reset clears only parcel weight, unit count and results. The shipment bill, total shipment weight, carton weight and parcel count remain.',
+          style:TextStyle(fontSize:11,color:s.onSurfaceVariant,height:1.4)),
+      ]));
+  }
+}
+),
+        const SizedBox(height:10),
+        _field(_productWeight, 'Product weight', suffix: 'kg'),
+        const SizedBox(height:10),
+        FilledButton.icon(
+          onPressed: _calculateImportCost,
+          icon: const Icon(Icons.calculate_outlined),
+          label: const Text('Calculate product import cost'),
+        ),
+        _error(_importError),
+        if (_importTotalNaira != null)
+          _results('Product import cost result', [
+            _row('Product cost in dollars',
+              r','Enter shipment details once, then calculate one parcel at a time.',Icons.local_shipping_outlined),
+        _field(_bill,'Total amount billed for the shipment',prefix:'₦'),const SizedBox(height:10),
+        _field(_shipmentKg,'Total weight of the shipment',suffix:'kg'),const SizedBox(height:10),
+        _field(_cartonKg,'Weight of the outer packaging carton',suffix:'kg'),const SizedBox(height:10),
+        _field(_parcelCount,'Number of parcels inside that carton',keyboard:TextInputType.number),
+        Builder(builder:(context){
+          final box=double.tryParse(_cartonKg.text.replaceAll(',',''));
+          final count=int.tryParse(_parcelCount.text.replaceAll(',',''));
+          if(box==null||!box.isFinite||count==null||count<=0)return const SizedBox.shrink();
+          return Padding(padding:const EdgeInsets.only(top:8),child:Text(
+            'Theoretical carton allowance: ${(box/count).toStringAsFixed(3)} kg per parcel',
+            style:TextStyle(color:s.primary,fontWeight:FontWeight.w800)));
+        }),
+        const Divider(height:28),
+        const Text('Current parcel',style:TextStyle(fontSize:14,fontWeight:FontWeight.w900)),
+        const SizedBox(height:10),
+        _field(_parcelKg,'Actual weight of this parcel',suffix:'kg'),const SizedBox(height:10),
+        _field(_parcelUnits,'Number of units in this parcel (optional)',keyboard:TextInputType.number),
+        const SizedBox(height:10),
+        FilledButton.icon(onPressed:_calculateParcel,icon:const Icon(Icons.calculate_outlined),label:const Text('Calculate parcel shipping cost')),
+        _error(_freightError),
+        if(_parcelCost!=null)_results('Parcel shipping result',[
+          _row('Shipping rate per kg','${_money(_freightRate!)} / kg'),
+          _row('Shared carton weight','${_cartonShare!.toStringAsFixed(3)} kg'),
+          _row('Chargeable parcel weight','${_chargeableKg!.toStringAsFixed(3)} kg',strong:true),
+          _row('Shipping cost for this parcel',_money(_parcelCost!),strong:true),
+          if(_unitFreight!=null)_row('Shipping cost per unit',_money(_unitFreight!),strong:true),
+        ]),
+        OutlinedButton.icon(onPressed:_resetParcel,icon:const Icon(Icons.refresh_rounded),label:const Text('Reset parcel (keep shipment details)')),
+        Text('Reset clears only parcel weight, unit count and results. The shipment bill, total shipment weight, carton weight and parcel count remain.',
+          style:TextStyle(fontSize:11,color:s.onSurfaceVariant,height:1.4)),
+      ]));
+  }
+}
+ + _productUsd!.toStringAsFixed(2)),
+            _row('Fixed packing fee converted to naira', _money(_packingNaira!)),
+            _row('Clearing cost in naira', _money(_clearingNaira!)),
+            _row('Final total cost in naira', _money(_importTotalNaira!), strong: true),
+          ]),
+        OutlinedButton.icon(
+          onPressed: _resetImportCost,
+          icon: const Icon(Icons.refresh_rounded),
+          label: const Text('Clear product import calculation'),
+        ),
+        const Divider(height:36),
+        _heading('3. Shipment cost','Enter shipment details once, then calculate one parcel at a time.',Icons.local_shipping_outlined),
         _field(_bill,'Total amount billed for the shipment',prefix:'₦'),const SizedBox(height:10),
         _field(_shipmentKg,'Total weight of the shipment',suffix:'kg'),const SizedBox(height:10),
         _field(_cartonKg,'Weight of the outer packaging carton',suffix:'kg'),const SizedBox(height:10),
