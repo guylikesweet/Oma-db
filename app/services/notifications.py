@@ -87,6 +87,22 @@ def _product_summary(sale):
     return ", ".join(parts)
 
 
+def _shared_space_approval_summary(sale):
+    """Customer-safe explanation for any shared-space freight reductions."""
+    approvals = []
+    for item in sale.items:
+        if (item.shipping_discount_amount or 0) <= 0:
+            continue
+        product_name = item.product_name_snapshot or (item.product.name if item.product else "Product")
+        usable = (
+            f"{Decimal(str(item.shared_space_usable_space_percent):.2f).normalize()}% usable packed space"
+            if item.shared_space_usable_space_percent is not None else "approved usable packed space"
+        )
+        reason = (item.shared_space_discount_reason or "shared-space approval recorded").strip()
+        approvals.append(f"{product_name}: {usable}; {reason}")
+    return "; ".join(approvals)
+
+
 def build_batch_arrival_notices(batch):
     """Build compact WhatsApp notices, merging every unsettled sale per phone."""
     if not batch or batch.status != ShipmentBatch.STATUS_ARRIVED:
@@ -139,7 +155,7 @@ def build_batch_arrival_notices(batch):
                 f"• {sale.order_id or f'#{sale.id}'} — {_product_summary(sale)} — "
                 f"Paid {format_ngn(paid)} — Shipping {format_ngn(shipping)}"
                 + (
-                    f" (original {format_ngn(sale.shipping_cost_before_discount)}; shared-space discount {format_ngn(sale.shipping_discount_amount)} applied because this line used shared space; weight charge unchanged)"
+                    f" (original {format_ngn(sale.shipping_cost_before_discount)}; shared-space discount {format_ngn(sale.shipping_discount_amount)} applied because this line used shared space: {_shared_space_approval_summary(sale)}; weight charge unchanged)"
                     if (sale.shipping_discount_amount or 0) > 0 else ""
                 )
             )
@@ -224,6 +240,7 @@ def build_arrival_notice(sale):
     }
     values["{{14}}"] = (
         f"{format_ngn(sale.shipping_discount_amount)} was deducted because your product line used shared space. "
+        f"Handler approval: {_shared_space_approval_summary(sale)}. "
         "The discount applies to volume freight only; actual-weight charges are unchanged."
         if (sale.shipping_discount_amount or 0) > 0
         else "No shared-space discount was applied to this order."
