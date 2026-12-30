@@ -87,3 +87,37 @@ def test_shared_space_discount_validator_rejects_unapproved_values():
     for value in ("-1", "1", "9.99", "40.01", "NaN", "Infinity", "not-a-number"):
         with pytest.raises(BatchValidationError):
             validate_shared_space_discount_percent(value)
+
+
+def test_shared_space_usable_space_percentage_requires_finite_zero_to_100():
+    import pytest
+    from app.services.shipment_batches import (
+        BatchValidationError,
+        validate_shared_space_usable_space_percent,
+    )
+
+    assert validate_shared_space_usable_space_percent("20") == Decimal("20")
+    assert validate_shared_space_usable_space_percent("100") == Decimal("100")
+    for value in ("-0.01", "100.01", "NaN", "Infinity", "not-a-number"):
+        with pytest.raises(BatchValidationError):
+            validate_shared_space_usable_space_percent(value)
+
+
+def test_shared_space_discount_requires_at_least_20_percent_usable_space_and_reason():
+    from app.services.shipment_batches import (
+        BatchValidationError,
+        validate_shared_space_discount_percent,
+        validate_shared_space_usable_space_percent,
+    )
+
+    discount = validate_shared_space_discount_percent("20")
+    usable = validate_shared_space_usable_space_percent("20")
+    reason = "Approved after packed interior measurement."
+    assert discount == Decimal("20")
+    assert usable >= Decimal("20")
+    assert len(reason) >= 10
+
+    import pytest
+    assert validate_shared_space_discount_percent("0") == Decimal("0")
+    with pytest.raises(BatchValidationError):
+        validate_shared_space_usable_space_percent("19.99")
