@@ -4,8 +4,8 @@ import 'package:oma_mobile/features/shipping/shipping_cost_calculator_page.dart'
 
 void main() {
   testWidgets('product import cost applies fixed packing once and clearing per kg', (tester) async {
-    await tester.view.setPhysicalSize(const Size(1080, 2400));
-    await tester.view.setDevicePixelRatio(1);
+    tester.view.physicalSize = const Size(1080, 2400);
+    tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     await tester.pumpWidget(const MaterialApp(home: ShippingCostCalculatorPage()));
