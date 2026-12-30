@@ -12,11 +12,27 @@ class CustomerLedgerConfig:
     TESTING = True
 
 
+def _install_annie_system_account():
+    # Unit-test schemas use db.create_all() rather than Alembic. Mirror the
+    # non-login identity installed by the production Annie migration.
+    if User.query.filter_by(username="__annie__").first() is None:
+        db.session.add(User(
+            username="__annie__",
+            password_hash="!system-account-disabled!",
+            role=User.ROLE_STAFF,
+            is_active=False,
+            is_primary_admin=False,
+            is_system=True,
+        ))
+        db.session.flush()
+
+
 def _customer_client():
     app = create_app(CustomerLedgerConfig)
     token = "customer-ledger-test-token"
     with app.app_context():
         db.create_all()
+        _install_annie_system_account()
         db.session.execute(User.__table__.insert().values(
             username="customer-ledger-user",
             password_hash="not-used",
@@ -101,6 +117,7 @@ def test_sale_overpayment_is_carried_to_customer_deposit_ledger():
     token = "customer-overpay-test-token"
     with app.app_context():
         db.create_all()
+        _install_annie_system_account()
         user_id = db.session.execute(User.__table__.insert().values(
             username="customer-overpay-user",
             password_hash="not-used",
