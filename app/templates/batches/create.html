@@ -34,8 +34,14 @@
           {% for item in sale.items if item.shared_space_eligible %}
           <div style="margin:7px 0 4px 0;padding:8px;background:#f5f7f6;border-radius:6px;">
             <strong>{{ item.product_name_snapshot or (item.product.name if item.product else 'Custom item') }}</strong> — shared-space eligible
-            <label style="display:block;margin-top:5px;font-weight:normal;">Discount percentage
-              <input type="number" name="shared_space_discount_{{ item.id }}" min="0" max="100" step="0.01" class="form-control" style="max-width:150px;" value="{{ request.form.get('shared_space_discount_' ~ item.id, '') }}" placeholder="e.g. 20">
+            <label style="display:block;margin-top:5px;font-weight:normal;">Approved discount percentage (0%, or 10–40%)
+              <input type="number" name="shared_space_discount_{{ item.id }}" min="0" max="40" step="0.01" class="form-control" style="max-width:150px;" value="{{ request.form.get('shared_space_discount_' ~ item.id, '0') }}" required>
+            </label>
+            <label style="display:block;margin-top:5px;font-weight:normal;">Verified usable interior/packed space (%; at least 20% when discounting)
+              <input type="number" name="shared_space_usable_space_{{ item.id }}" min="0" max="100" step="0.01" class="form-control" style="max-width:150px;" value="{{ request.form.get('shared_space_usable_space_' ~ item.id, '') }}">
+            </label>
+            <label style="display:block;margin-top:5px;font-weight:normal;">Approval reason (required when discount is above 0%)
+              <textarea name="shared_space_discount_reason_{{ item.id }}" minlength="10" maxlength="500" class="form-control" rows="2">{{ request.form.get('shared_space_discount_reason_' ~ item.id, '') }}</textarea>
             </label>
           </div>
           {% endfor %}
