@@ -95,7 +95,7 @@ def _shared_space_approval_summary(sale):
             continue
         product_name = item.product_name_snapshot or (item.product.name if item.product else "Product")
         usable = (
-            f"{Decimal(str(item.shared_space_usable_space_percent):.2f).normalize()}% usable packed space"
+            f"{Decimal(str(item.shared_space_usable_space_percent)).normalize()}% usable packed space"
             if item.shared_space_usable_space_percent is not None else "approved usable packed space"
         )
         reason = (item.shared_space_discount_reason or "shared-space approval recorded").strip()
