@@ -743,9 +743,19 @@ class _NewSalePageState extends ConsumerState<NewSalePage> {
                         if (query.isEmpty) {
                           return const Iterable<Map<String, dynamic>>.empty();
                         }
-                        return _customerSuggestions.where((customer) =>
-                          '${customer['customer_name'] ?? ''}'
-                            .toLowerCase().contains(query)).take(8);
+                        return _customerSuggestions.where((customer) {
+                          final customerName =
+                              '${customer['customer_name'] ?? ''}'.toLowerCase();
+                          final customerPhone =
+                              '${customer['customer_phone'] ?? ''}'
+                                  .replaceAll(RegExp(r'[^0-9+]'), '')
+                                  .toLowerCase();
+                          final phoneQuery =
+                              query.replaceAll(RegExp(r'[^0-9+]'), '');
+                          return customerName.contains(query) ||
+                              (phoneQuery.isNotEmpty &&
+                                  customerPhone.contains(phoneQuery));
+                        }).take(8);
                       },
                       onSelected: (customer) {
                         setState(() {
