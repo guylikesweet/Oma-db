@@ -152,3 +152,35 @@ def test_sale_overpayment_is_carried_to_customer_deposit_ledger():
     assert customers.status_code == 200
     account = customers.get_json()[0]
     assert account["available_deposit"] == 200.0
+
+
+def test_customer_account_can_be_created_without_a_sale():
+    app = create_app(CustomerLedgerConfig)
+    token = "standalone-customer-test-token"
+    with app.app_context():
+        db.create_all()
+        db.session.execute(User.__table__.insert().values(
+            username="standalone-customer-user",
+            password_hash="not-used",
+            api_token=hashlib.sha256(token.encode()).hexdigest(),
+            role=User.ROLE_STAFF,
+            is_active=True,
+        ))
+        db.session.commit()
+
+    client = app.test_client()
+    response = client.post(
+        "/api/v1/customers",
+        headers={"Authorization": "Bearer " + token},
+        json={
+            "name": "Chika Nwosu",
+            "phone": "08050000000",
+            "city": "Ado-Ekiti",
+            "state": "Ekiti",
+        },
+    )
+    assert response.status_code == 201
+    body = response.get_json()
+    assert body["name"] == "Chika Nwosu"
+    assert body["ledger"] == []
+    assert body["amount_owed"] == 0.0
