@@ -25,6 +25,25 @@ void main() {
         hasUnownedPending: false, hasForeignPending: true,
       ), isFalse);
     });
+    test('allows a scope switch only when every unresolved operation belongs to the verified account', () {
+      // No unresolved rows, or rows already stamped with the target account,
+      // are safe to retain while replacing the old server-owned cache.
+      expect(SyncPolicy.canAdoptUnownedQueue(
+        hasUnownedPending: false,
+        hasForeignPending: false,
+      ), isTrue);
+      // Missing ownership and another staff account's queue must never be
+      // silently reassigned during sign-in.
+      expect(SyncPolicy.canAdoptUnownedQueue(
+        hasUnownedPending: true,
+        hasForeignPending: false,
+      ), isFalse);
+      expect(SyncPolicy.canAdoptUnownedQueue(
+        hasUnownedPending: false,
+        hasForeignPending: true,
+      ), isFalse);
+    });
+
     test('classifies client errors as permanent', () {
       expect(SyncPolicy.isPermanentError(ApiException(400, 'bad request')), isTrue);
       expect(SyncPolicy.isPermanentError(ApiException(401, 'unauthorized')), isFalse);
