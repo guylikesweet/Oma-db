@@ -393,56 +393,85 @@ class LocalDatabase {
   /// queued local work. A device can switch accounts only after the previous
   /// account has no unsynced operations; then its server-owned cache is reset.
   Future<bool> ensureAccountScope(int accountId) async {
+    if (accountId <= 0) return false;
     final database = await db;
     return database.transaction((txn) async {
-      final scopeRows = await txn.query('sync_meta',
-        columns: ['value'], where: 'key = ?', whereArgs: ['sync_account_id'], limit: 1);
-      final stored = scopeRows.isEmpty ? null : int.tryParse('${scopeRows.first['value']}');
-      if (stored == null) {
-        // Older queue rows may predate account scoping. If the account
-        // metadata is missing, never guess the owner of pending operations.
-        // Only already-synced legacy history may be attached to a new scope.
-        final unsafePending = await txn.query(
-          'sync_queue',
-          columns: ['local_id', 'account_id'],
-          where: "status != 'synced' AND (account_id IS NULL OR account_id != ?)",
-          whereArgs: [accountId],
-          limit: 1,
+      final scopeRows = await txn.query(
+        'sync_meta',
+        columns: ['value'],
+        where: 'key = ?',
+        whereArgs: ['sync_account_id'],
+        limit: 1,
+      );
+      final stored = scopeRows.isEmpty
+          ? null
+          : int.tryParse('${scopeRows.first['value']}');
+
+      // A queue row is unresolved until the sync worker marks it synced.
+      // Ownership, not the old workspace marker alone, decides whether the
+      // authenticated account may continue that work. In particular, pending
+      // rows already stamped with this account must not be stranded merely
+      // because sync_account_id still contains an older value.
+      final unresolved = await txn.query(
+        'sync_queue',
+        columns: ['local_id', 'account_id'],
+        where: "status != 'synced'",
+      );
+      final hasUnownedPending =
+          unresolved.any((row) => row['account_id'] == null);
+      final hasForeignPending = unresolved.any(
+        (row) => row['account_id'] != null && row['account_id'] != accountId,
+      );
+      if (!SyncQueuePolicy.canAdoptUnownedQueue(
+        hasUnownedPending: hasUnownedPending,
+        hasForeignPending: hasForeignPending,
+      )) {
+        return false;
+      }
+
+      if (stored != null && stored != accountId) {
+        // The old cache belongs to a different account. Only switch after
+        // proving every unresolved operation is already scoped to the newly
+        // authenticated account. Keep those queue rows; clear only snapshots.
+        for (final table in [
+          'sale_items',
+          'sales',
+          'products',
+          'batches',
+          'deliveries',
+          'shipping',
+          'stock_purchases_cache',
+          'inventory_lots_cache',
+        ]) {
+          await txn.delete(table);
+        }
+        await txn.delete(
+          'sync_meta',
+          where: 'key IN (?, ?)',
+          whereArgs: ['bootstrapped', 'sync_cursor'],
         );
-        final hasUnownedPending = unsafePending.any((row) => row['account_id'] == null);
-        final hasForeignPending = unsafePending.any((row) => row['account_id'] != null);
-        if (!SyncQueuePolicy.canAdoptUnownedQueue(
-          hasUnownedPending: hasUnownedPending,
-          hasForeignPending: hasForeignPending,
-        )) return false;
-        // Only synced legacy history may be attached to a new scope. Pending
-        // rows without a provable owner remain untouched for manual recovery.
-        await txn.update(
-          'sync_queue',
-          {'account_id': accountId},
-          where: "account_id IS NULL AND status = 'synced'",
+      }
+
+      // Never attach an unresolved, ownerless operation to whichever account
+      // happens to sign in. Legacy rows may be adopted only when already
+      // confirmed synced; current-account pending rows retain their owner.
+      await txn.update(
+        'sync_queue',
+        {'account_id': accountId},
+        where: "account_id IS NULL AND status = 'synced'",
+      );
+
+      if (stored != accountId) {
+        await txn.insert(
+          'sync_meta',
+          {'key': 'sync_account_id', 'value': '$accountId'},
+          conflictAlgorithm: ConflictAlgorithm.replace,
         );
-        await txn.insert('sync_meta', {'key': 'sync_account_id', 'value': '$accountId'},
-          conflictAlgorithm: ConflictAlgorithm.replace);
-        return true;
       }
-      if (stored == accountId) {
-        await txn.update('sync_queue', {'account_id': accountId}, where: 'account_id IS NULL');
-        return true;
-      }
-      final pending = await txn.query('sync_queue', columns: ['local_id'],
-        where: "status != 'synced'", limit: 1);
-      if (pending.isNotEmpty) return false;
-      for (final table in ['sale_items', 'sales', 'products', 'batches', 'deliveries',
-        'shipping', 'stock_purchases_cache', 'inventory_lots_cache']) {
-        await txn.delete(table);
-      }
-      await txn.delete('sync_meta', where: 'key IN (?, ?)', whereArgs: ['bootstrapped', 'sync_cursor']);
-      await txn.insert('sync_meta', {'key': 'sync_account_id', 'value': '$accountId'},
-        conflictAlgorithm: ConflictAlgorithm.replace);
       return true;
     });
   }
+
   Future<void> cacheFulfilmentSnapshots({
     List<dynamic> batches = const [],
     List<dynamic> deliveries = const [],
