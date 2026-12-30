@@ -36,6 +36,8 @@ def create_batch_route():
                 transport_mode=request.form.get("transport_mode", "sea"),
                 sale_ids=request.form.getlist("sale_ids"),
                 shared_space_discounts={key.replace("shared_space_discount_", ""): value for key, value in request.form.items() if key.startswith("shared_space_discount_")},
+                shared_space_usable_space={key.replace("shared_space_usable_space_", ""): value for key, value in request.form.items() if key.startswith("shared_space_usable_space_")},
+                shared_space_discount_reasons={key.replace("shared_space_discount_reason_", ""): value for key, value in request.form.items() if key.startswith("shared_space_discount_reason_")},
                 user=current_user,
             )
             flash(
