@@ -8,7 +8,7 @@ void main() {
     sqfliteFfiInit();
   });
 
-  test('upgrades a version 1 database to version 17 without losing rows', () async {
+  test('upgrades a version 1 database to version 18 without losing rows', () async {
     final database = await databaseFactoryFfi.openDatabase(inMemoryDatabasePath);
     try {
       await database.execute('''
@@ -111,7 +111,7 @@ void main() {
         'updated_at': '2026-01-01T00:00:00Z',
       });
 
-      await LocalDatabase.instance.upgradeSchema(database, 1, 17);
+      await LocalDatabase.instance.upgradeSchema(database, 1, 18);
 
       Future<Set<String>> columns(String table) async {
         final rows = await database.rawQuery('PRAGMA table_info($table)');
@@ -142,6 +142,8 @@ void main() {
         containsAll([
           'shared_space_eligible',
           'shared_space_discount_percent',
+          'shared_space_usable_space_percent',
+          'shared_space_discount_reason',
           'shipping_cost_before_discount',
           'shipping_discount_amount',
           'actual_shipping_cost',
