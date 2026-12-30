@@ -121,3 +121,22 @@ def test_shared_space_discount_requires_at_least_20_percent_usable_space_and_rea
     assert validate_shared_space_discount_percent("0") == Decimal("0")
     with pytest.raises(BatchValidationError):
         validate_shared_space_usable_space_percent("19.99")
+
+
+def test_shared_space_approval_requires_usable_space_and_reason_only_for_positive_discount():
+    import pytest
+    from app.services.shipment_batches import (
+        BatchValidationError,
+        validate_shared_space_approval,
+    )
+
+    assert validate_shared_space_approval("0", "0", "") == (Decimal("0"), None, None)
+    assert validate_shared_space_approval(
+        "10", "20", "Measured packed usable space approved."
+    ) == (Decimal("10"), Decimal("20"), "Measured packed usable space approved.")
+    with pytest.raises(BatchValidationError, match="at least 20%"):
+        validate_shared_space_approval("10", "19.99", "Approval reason is present.")
+    with pytest.raises(BatchValidationError, match="at least 10 characters"):
+        validate_shared_space_approval("10", "20", "short")
+    with pytest.raises(BatchValidationError, match="500 characters"):
+        validate_shared_space_approval("10", "20", "x" * 501)
