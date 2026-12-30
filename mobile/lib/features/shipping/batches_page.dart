@@ -262,7 +262,7 @@ class _BatchesPageState extends State<BatchesPage> {
       ),
     );
     if (ok != true) {
-      for (final controller in discountControllers.values) {
+      for (final controller in [...discountControllers.values, ...usableSpaceControllers.values, ...discountReasonControllers.values]) {
         controller.dispose();
       }
       return;
