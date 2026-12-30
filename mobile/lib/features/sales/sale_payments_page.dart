@@ -45,7 +45,7 @@ class _SalePaymentsPageState extends State<SalePaymentsPage> {
       builder: (dialogContext) => StatefulBuilder(builder: (context, setDialogState) => AlertDialog(
         title: const Text('Record verified bank transfer'),
         content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
-          Text('First payment minimum: NGN ${minimum.toStringAsFixed(0)}. Later payments can be any amount up to the outstanding product balance.'),
+          Text('First payment minimum: NGN ${minimum.toStringAsFixed(0)}. Any amount above the remaining balance is saved as a deposit on the customer account.'),
           TextField(controller: amount, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Amount received (NGN)')),
           TextField(controller: reference, decoration: const InputDecoration(labelText: 'Bank transaction reference')),
           TextField(controller: session, decoration: const InputDecoration(labelText: 'Session ID (optional)')),
@@ -70,9 +70,14 @@ class _SalePaymentsPageState extends State<SalePaymentsPage> {
       return;
     }
     try {
-      await widget.api.recordSalePayment(widget.saleId, amount: parsed, transactionReference: reference.text.trim(), sessionId: session.text.trim(), verificationConfirmed: verified);
+      final result = await widget.api.recordSalePayment(widget.saleId, amount: parsed, transactionReference: reference.text.trim(), sessionId: session.text.trim(), verificationConfirmed: verified);
       await load();
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Verified payment recorded.')));
+      final deposit = (result['customer_deposit_added'] as num?)?.toDouble() ?? 0;
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(deposit > 0
+          ? 'Payment recorded. ₦${deposit.toStringAsFixed(2)} saved as customer deposit.'
+          : 'Verified payment recorded.'),
+      ));
     } catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(userFacingError(e))));
     }
