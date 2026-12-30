@@ -29,6 +29,9 @@ void main() {
     expect(cipher, isNotEmpty);
     expect(cipher.first.values.first.toString().trim(), isNotEmpty);
 
+    final journal = await database.rawQuery('PRAGMA journal_mode');
+    expect(journal.first.values.first.toString().toLowerCase(), 'wal');
+
     final integrity = await database.rawQuery('PRAGMA integrity_check');
     expect(integrity, isNotEmpty);
     expect(integrity.first.values.first.toString().toLowerCase(), 'ok');
