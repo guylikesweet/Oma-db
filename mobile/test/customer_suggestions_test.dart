@@ -27,10 +27,11 @@ void main() {
         },
       ]);
 
-      expect(suggestions, hasLength(2));
+      expect(suggestions, hasLength(3));
       expect(suggestions.first['customer_name'], 'Ada Okafor');
       expect(suggestions.first['customer_address'], '12 Market Road');
-      expect(suggestions.last['customer_name'], 'Bola Ade');
+      expect(suggestions[1]['customer_name'], 'Bola Ade');
+      expect(suggestions.last['customer_name'], 'Missing phone');
     });
 
     test('ignores records without a usable name but allows missing phone', () {
