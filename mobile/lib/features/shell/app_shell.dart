@@ -111,12 +111,17 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
       AppSession.role = '${identity['role'] ?? 'staff'}';
       AppSession.isPrimaryAdmin = identity['is_primary_admin'] == true;
     } catch (_) {
-      // Do not change local account ownership while the server identity cannot
-      // be verified. Session validation handles expired credentials separately.
+      // Preserve same-account offline access, but never switch or adopt queue
+      // ownership without a fresh server-verified identity.
+      final cachedAccountId = AppSession.userId ??
+          int.tryParse(await local.getMeta('sync_account_id') ?? '');
+      final storedAccountId =
+          int.tryParse(await local.getMeta('sync_account_id') ?? '');
       if (mounted) {
         setState(() {
           _accountScopeReady = true;
-          _accountScopeBlocked = true;
+          _accountScopeBlocked = cachedAccountId != null &&
+              storedAccountId != cachedAccountId;
         });
       }
       return;
