@@ -102,6 +102,7 @@ class _NewSalePageState extends ConsumerState<NewSalePage> {
   List<Map<String, dynamic>> _customerSuggestions = [];
   bool _customersLoading = true;
   final name = TextEditingController();
+  final FocusNode customerNameFocus = FocusNode();
   final phone = TextEditingController();
   final address = TextEditingController();
   final city = TextEditingController();
@@ -244,6 +245,7 @@ class _NewSalePageState extends ConsumerState<NewSalePage> {
     for (final c in [name, phone, address, city, state, notes]) {
       c.dispose();
     }
+    customerNameFocus.dispose();
 
     super.dispose();
   }
@@ -731,11 +733,72 @@ class _NewSalePageState extends ConsumerState<NewSalePage> {
                       ),
                     ),
                     const SizedBox(height: 8),
-                    TextField(controller: name,
-                      textCapitalization: TextCapitalization.words,
-                      decoration: const InputDecoration(
-                        labelText: 'Customer name',
-                        prefixIcon: Icon(Icons.person_outline_rounded))),
+                    RawAutocomplete<Map<String, dynamic>>(
+                      textEditingController: name,
+                      focusNode: customerNameFocus,
+                      displayStringForOption: (customer) =>
+                          '\${customer['customer_name'] ?? ''}',
+                      optionsBuilder: (value) {
+                        final query = value.text.trim().toLowerCase();
+                        if (query.isEmpty) {
+                          return const Iterable<Map<String, dynamic>>.empty();
+                        }
+                        return _customerSuggestions.where((customer) =>
+                          '\${customer['customer_name'] ?? ''}'
+                            .toLowerCase().contains(query)).take(8);
+                      },
+                      onSelected: (customer) {
+                        setState(() {
+                          name.text = '\${customer['customer_name'] ?? ''}';
+                          phone.text = '\${customer['customer_phone'] ?? ''}';
+                          address.text = '\${customer['customer_address'] ?? ''}';
+                          city.text = '\${customer['customer_city'] ?? ''}';
+                          state.text = '\${customer['customer_state'] ?? ''}';
+                        });
+                      },
+                      fieldViewBuilder: (context, controller, focusNode, onSubmitted) =>
+                        TextField(
+                          controller: controller,
+                          focusNode: focusNode,
+                          textCapitalization: TextCapitalization.words,
+                          decoration: const InputDecoration(
+                            labelText: 'Customer name',
+                            hintText: 'Start typing a previous customer name',
+                            prefixIcon: Icon(Icons.person_outline_rounded)),
+                        ),
+                      optionsViewBuilder: (context, onSelected, options) =>
+                        Align(
+                          alignment: Alignment.topLeft,
+                          child: Material(
+                            elevation: 8,
+                            borderRadius: BorderRadius.circular(14),
+                            clipBehavior: Clip.antiAlias,
+                            child: ConstrainedBox(
+                              constraints: const BoxConstraints(
+                                maxHeight: 280, maxWidth: 520),
+                              child: ListView(
+                                padding: EdgeInsets.zero,
+                                shrinkWrap: true,
+                                children: options.map((customer) =>
+                                  ListTile(
+                                    dense: true,
+                                    leading: const Icon(Icons.history_rounded),
+                                    title: Text(
+                                      '\${customer['customer_name'] ?? ''}',
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.w800)),
+                                    subtitle: Text([
+                                      '\${customer['customer_phone'] ?? ''}',
+                                      '\${customer['customer_city'] ?? ''}',
+                                      '\${customer['customer_state'] ?? ''}',
+                                    ].where((v) => v.trim().isNotEmpty).join(' • ')),
+                                    onTap: () => onSelected(customer),
+                                  )).toList(),
+                              ),
+                            ),
+                          ),
+                        ),
+                    ),
                     const SizedBox(height: 10),
                     TextField(controller: phone, keyboardType: TextInputType.phone,
                       decoration: const InputDecoration(
