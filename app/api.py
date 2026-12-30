@@ -1176,6 +1176,37 @@ def mobile_customers():
     return jsonify([_customer_account_json(row) for row in rows])
 
 
+@api_bp.route("/v1/customers", methods=("POST",))
+@require_api_token
+def mobile_create_customer():
+    data = request.get_json(silent=True) or {}
+    name = str(data.get("name") or "").strip()
+    normalized = _normalize_customer_name(name)
+    if not normalized:
+        return jsonify({"error": "Customer name is required."}), 400
+    if len(name) > 255:
+        return jsonify({"error": "Customer name is too long."}), 400
+    existing = CustomerAccount.query.filter_by(normalized_name=normalized).first()
+    if existing:
+        return jsonify(_customer_account_json(existing)), 200
+    customer = CustomerAccount(
+        name=name,
+        normalized_name=normalized,
+        phone=str(data.get("phone") or "").strip() or None,
+        address=str(data.get("address") or "").strip() or None,
+        city=str(data.get("city") or "").strip() or None,
+        state=str(data.get("state") or "").strip() or None,
+    )
+    db.session.add(customer)
+    db.session.flush()
+    record_audit(
+        "customer.created", target_type="customer", target_id=customer.id,
+        details={"name": customer.name}, user=g.api_user,
+    )
+    db.session.commit()
+    return jsonify(_customer_account_json(customer)), 201
+
+
 @api_bp.route("/v1/customers/<int:customer_id>/ledger", methods=("POST",))
 @require_api_token
 def mobile_add_customer_ledger_entry(customer_id):
