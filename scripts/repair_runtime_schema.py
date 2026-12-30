@@ -103,6 +103,8 @@ REQUIRED_COLUMNS = {
         "packing_cost": "NUMERIC(12, 2)",
         "shared_space_eligible": "BOOLEAN NOT NULL DEFAULT FALSE",
         "shared_space_discount_percent": "NUMERIC(5, 2)",
+        "shared_space_usable_space_percent": "NUMERIC(5, 2)",
+        "shared_space_discount_reason": "VARCHAR(500)",
         "shipping_cost_before_discount": "NUMERIC(12, 2)",
         "shipping_discount_amount": "NUMERIC(12, 2) NOT NULL DEFAULT 0",
         "actual_shipping_cost": "NUMERIC(12, 2)",
