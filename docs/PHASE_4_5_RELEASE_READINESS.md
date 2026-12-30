@@ -31,10 +31,12 @@ Run the following on every candidate release:
 
 ## Required manual acceptance (not simulated by CI)
 
+These checks remain release blockers until evidence is recorded. Automated CI cannot substitute for physical hardware or a production-like database restore.
+
 - Install the candidate APK on a Samsung S22 Ultra running Android 16 and verify upgrade/install, login, sale creation, receipt, inventory, shipping, delivery, chat, notifications, and printing.
 - Test airplane mode, app force-close/reopen, connectivity loss during writes, retry, duplicate prevention, and staff account switching with queued work.
 - Test camera/photo permissions, file sharing, printer integration, and notification behavior on a physical device.
-- Test iPhone/iPad and Safari on actual Apple hardware before claiming iOS support. A successful Flutter Web or Android build is not an iOS device test.
+- iOS/iPhone compatibility is outside the current OmaSales release scope; do not add an iOS release gate or claim iOS support. Revisit only if the product owner changes scope.
 - Test supported desktop browsers and tablet breakpoints with real devices where available.
 - Verify production PostgreSQL backup restoration and migration rehearsal using a sanitized copy.
 
