@@ -67,7 +67,7 @@ def test_batch_creation_persists_shared_space_approval_snapshot_per_sale_item():
     from decimal import Decimal
 
     from app import create_app, db
-    from app.models import Sale, SaleItem
+    from app.models import Sale, SaleItem, User
 
     class TestConfig:
         SECRET_KEY = "shipment-approval-test-secret"
@@ -78,6 +78,18 @@ def test_batch_creation_persists_shared_space_approval_snapshot_per_sale_item():
     app = create_app(TestConfig)
     with app.app_context():
         db.create_all()
+        # This isolated schema does not run Alembic migrations, so install the
+        # same non-login system identity that the production migration creates.
+        if User.query.filter_by(username="__annie__").first() is None:
+            db.session.add(User(
+                username="__annie__",
+                password_hash="!system-account-disabled!",
+                is_active=False,
+                role=User.ROLE_STAFF,
+                is_primary_admin=False,
+                is_system=True,
+            ))
+            db.session.flush()
         # Avoid invoking the unrelated PostgreSQL-only sync sequence listener.
         db.session.info["_recording_sync_changes"] = True
         sale = Sale(

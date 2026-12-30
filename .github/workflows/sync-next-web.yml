@@ -1,12 +1,10 @@
 name: Sync Next.js static export
 
 on:
+  # The Next.js platform application belongs to the separate future-upgrade
+  # branch. Keep this manual-only on main so Flutter changes never trigger a
+  # generated Next.js commit into the Flutter app branch.
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - "web-next/**"
-      - ".github/workflows/sync-next-web.yml"
 
 permissions:
   contents: write

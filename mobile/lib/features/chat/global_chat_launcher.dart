@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart' show kIsWeb, ValueListenable;
 import 'package:flutter/material.dart';
 
 import '../../core/push_notifications.dart';
@@ -345,7 +345,6 @@ class _GlobalChatLauncherState extends State<GlobalChatLauncher>
     }
   }
 
-  @override
   Widget _chatIcon(ColorScheme scheme) => Stack(
         clipBehavior: Clip.none,
         children: [
