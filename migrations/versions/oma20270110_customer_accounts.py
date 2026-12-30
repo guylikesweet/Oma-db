@@ -48,6 +48,30 @@ def upgrade():
         ["customer_id"], ["id"], ondelete="SET NULL",
     )
     op.create_index("ix_sales_customer_id", "sales", ["customer_id"])
+    # Backfill accounts from historical sales so existing customers can use
+    # the independent ledger immediately after deployment.
+    op.execute("""
+        INSERT INTO customer_accounts
+            (name, normalized_name, phone, address, city, state, created_at, updated_at)
+        SELECT DISTINCT ON (lower(regexp_replace(trim(customer_name), '\\s+', ' ', 'g')))
+            trim(customer_name),
+            lower(regexp_replace(trim(customer_name), '\\s+', ' ', 'g')),
+            NULLIF(trim(customer_phone), ''),
+            NULLIF(trim(customer_address), ''),
+            NULLIF(trim(customer_city), ''),
+            NULLIF(trim(customer_state), ''),
+            CURRENT_TIMESTAMP,
+            CURRENT_TIMESTAMP
+        FROM sales
+        WHERE NULLIF(trim(customer_name), '') IS NOT NULL
+        ORDER BY lower(regexp_replace(trim(customer_name), '\\s+', ' ', 'g')), id DESC
+    """)
+    op.execute("""
+        UPDATE sales AS s
+        SET customer_id = c.id
+        FROM customer_accounts AS c
+        WHERE lower(regexp_replace(trim(s.customer_name), '\\s+', ' ', 'g')) = c.normalized_name
+    """)
 
 
 def downgrade():
