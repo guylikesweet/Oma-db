@@ -68,7 +68,8 @@ def normalize_mode(value):
 
 def create_batch(
     name, notes=None, transport_mode=ShipmentBatch.MODE_SEA, *,
-    sale_ids=None, shared_space_discounts=None, shared_space_usable_space=None,\n    shared_space_discount_reasons=None, user=None, commit=True,
+    sale_ids=None, shared_space_discounts=None, shared_space_usable_space=None,
+    shared_space_discount_reasons=None, user=None, commit=True,
 ):
     """Create a departed batch and lock its complete sale manifest atomically."""
     if not name or not str(name).strip():
