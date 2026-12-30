@@ -494,6 +494,10 @@ class SaleItem(db.Model):
     line_shipping_weight_estimate = db.Column(db.Numeric(12, 2))
     shared_space_eligible = db.Column(db.Boolean, nullable=False, default=False, server_default="false")
     shared_space_discount_percent = db.Column(db.Numeric(5, 2), nullable=True)
+    # Handler's batch-time approval snapshot. A discount is only valid when
+    # the packed interior/usable-space assessment is at least 20%.
+    shared_space_usable_space_percent = db.Column(db.Numeric(5, 2), nullable=True)
+    shared_space_discount_reason = db.Column(db.String(500), nullable=True)
     shipping_cost_before_discount = db.Column(db.Numeric(12, 2), nullable=True)
     shipping_discount_amount = db.Column(db.Numeric(12, 2), nullable=False, default=0, server_default="0")
     actual_shipping_cost = db.Column(db.Numeric(12, 2), nullable=True)
