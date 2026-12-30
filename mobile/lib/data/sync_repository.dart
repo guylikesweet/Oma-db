@@ -565,7 +565,7 @@ class SyncRepository {
     return result;
   }
 
-  Future<void> _recoverServerConfirmedUnownedOperations(int accountId) async {
+  Future<void> recoverServerConfirmedUnownedOperations(int accountId) async {
     final db = await local.db;
     final rows = await db.query(
       'sync_queue',
@@ -644,7 +644,7 @@ class SyncRepository {
     // ownerless legacy queue rows as unsynced. Only server-confirmed operations
     // are assigned to this account; they are retried normally so the existing
     // idempotent replay path can reconcile local IDs and cached records.
-    await _recoverServerConfirmedUnownedOperations(accountId);
+    await recoverServerConfirmedUnownedOperations(accountId);
 
     final accountReady = await local.ensureAccountScope(accountId);
     if (!accountReady) {
