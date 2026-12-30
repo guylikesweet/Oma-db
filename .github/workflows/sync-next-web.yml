@@ -3,7 +3,7 @@ name: Sync Next.js static export
 on:
   workflow_dispatch:
   push:
-    branches: [milestone-3-platform]
+    branches: [main]
     paths:
       - "web-next/**"
       - ".github/workflows/sync-next-web.yml"
