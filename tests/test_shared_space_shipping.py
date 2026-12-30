@@ -140,3 +140,29 @@ def test_shared_space_approval_requires_usable_space_and_reason_only_for_positiv
         validate_shared_space_approval("10", "20", "short")
     with pytest.raises(BatchValidationError, match="500 characters"):
         validate_shared_space_approval("10", "20", "x" * 501)
+
+
+def test_shared_space_approval_summary_explains_discount_reason_to_customer():
+    from app.services.notifications import _shared_space_approval_summary
+
+    sale = SimpleNamespace(items=[
+        SimpleNamespace(
+            shipping_discount_amount=Decimal("250"),
+            product_name_snapshot="Storage cabinet",
+            product=SimpleNamespace(name="Storage cabinet"),
+            shared_space_usable_space_percent=Decimal("25.00"),
+            shared_space_discount_reason="Approved after handler measured packed interior clearance.",
+        ),
+        SimpleNamespace(
+            shipping_discount_amount=Decimal("0"),
+            product_name_snapshot="Other item",
+            product=SimpleNamespace(name="Other item"),
+            shared_space_usable_space_percent=None,
+            shared_space_discount_reason=None,
+        ),
+    ])
+    summary = _shared_space_approval_summary(sale)
+    assert "Storage cabinet" in summary
+    assert "25%" in summary
+    assert "Approved after handler measured packed interior clearance." in summary
+    assert "Other item" not in summary
