@@ -29,6 +29,13 @@ class OmaThemeController {
   static bool _initialized = false;
   static Future<void>? _initializing;
 
+  // GPS is only needed to determine the solar location. Reuse the last
+  // successful coordinates instead of waking the location provider on every
+  // minute tick, app resume, or theme refresh.
+  static double? _cachedLatitude;
+  static double? _cachedLongitude;
+  static Future<void>? _locationLookup;
+
   static Future<void> initialize(LocalDatabase local) async {
     if (_initialized) return;
     final pending = _initializing;
@@ -128,26 +135,39 @@ class OmaThemeController {
 
   static Future<bool> _isDarkBySun() async {
     try {
-      final location = Location();
-
-      // Theme resolution must never unexpectedly prompt for GPS/service
-      // access every minute. If location has already been granted, use it;
-      // otherwise use the deterministic 06:00/18:00 fallback.
-      final serviceEnabled = await location.serviceEnabled();
-      if (!serviceEnabled) return _fallbackDarkness();
-
-      final permission = await location.hasPermission();
-      if (permission != PermissionStatus.granted) {
-        return _fallbackDarkness();
+      // Resolve coordinates once, then calculate sunrise/sunset locally.
+      // Repeated theme refreshes must not repeatedly wake GPS hardware.
+      if (_cachedLatitude == null || _cachedLongitude == null) {
+        final pending = _locationLookup;
+        if (pending != null) {
+          await pending;
+        } else {
+          final lookup = () async {
+            final location = Location();
+            final serviceEnabled = await location.serviceEnabled();
+            if (!serviceEnabled) return;
+            final permission = await location.hasPermission();
+            if (permission != PermissionStatus.granted) return;
+            final position = await location.getLocation();
+            final latitude = position.latitude;
+            final longitude = position.longitude;
+            if (latitude != null && longitude != null) {
+              _cachedLatitude = latitude;
+              _cachedLongitude = longitude;
+            }
+          }();
+          _locationLookup = lookup;
+          try {
+            await lookup;
+          } finally {
+            if (identical(_locationLookup, lookup)) _locationLookup = null;
+          }
+        }
       }
 
-      final position = await location.getLocation();
-
-      final latitude = position.latitude;
-      final longitude = position.longitude;
-      if (latitude == null || longitude == null) {
-        return _fallbackDarkness();
-      }
+      final latitude = _cachedLatitude;
+      final longitude = _cachedLongitude;
+      if (latitude == null || longitude == null) return _fallbackDarkness();
 
       final now = DateTime.now();
       final offset = now.timeZoneOffset.inMinutes / 60.0;
