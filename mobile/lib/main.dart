@@ -329,37 +329,6 @@ class _OmaMobileAppState extends State<OmaMobileApp> with WidgetsBindingObserver
                           textAlign: TextAlign.center,
                         ),
                         const SizedBox(height: 8),
-                        // Keep the friendly explanation, but expose the actual
-                        // SQLite/SQLCipher exception on-device. Without this,
-                        // a real-device database-open failure is indistinguishable
-                        // from a key, lock, migration, or filesystem problem.
-                        Container(
-                          width: double.infinity,
-                          padding: const EdgeInsets.all(12),
-                          decoration: BoxDecoration(
-                            color: Theme.of(context).colorScheme.surfaceContainerHighest,
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: SelectableText(
-                            snapshot.error.toString().length > 1200
-                                ? '${snapshot.error.toString().substring(0, 1200)}…'
-                                : snapshot.error.toString(),
-                            style: Theme.of(context).textTheme.bodySmall,
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        OutlinedButton.icon(
-                          onPressed: () {
-                            final details = StringBuffer()
-                              ..writeln('OmaSales startup diagnostic')
-                              ..writeln('Error: ${snapshot.error}')
-                              ..writeln('Stack trace: ${snapshot.stackTrace ?? 'unavailable'}');
-                            Clipboard.setData(ClipboardData(text: details.toString()));
-                          },
-                          icon: const Icon(Icons.copy_outlined),
-                          label: const Text('Copy error details'),
-                        ),
-                        const SizedBox(height: 8),
                         Text(
                           snapshot.error.toString().contains('encryption key is unavailable')
                               ? 'The encrypted local cache is present, but its Android Keystore key is unavailable. Your local file has not been deleted.'
