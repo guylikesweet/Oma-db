@@ -54,6 +54,30 @@ def validate_shared_space_usable_space_percent(value):
     return percent
 
 
+def validate_shared_space_approval(discount_value, usable_space_value, reason_value, *, item_id=None):
+    """Validate one handler's batch-time shared-space decision.
+
+    A zero discount is an explicit no-discount decision and needs no approval
+    evidence. Any positive discount requires 10–40%, at least 20% usable packed
+    interior space, and a concise reason retained on the sale item.
+    """
+    percent = validate_shared_space_discount_percent(discount_value)
+    usable_percent = validate_shared_space_usable_space_percent(usable_space_value)
+    reason = str(reason_value or "").strip()
+    prefix = f"Item #{item_id}: " if item_id is not None else ""
+    if percent > 0:
+        if usable_percent < Decimal("20"):
+            raise BatchValidationError(
+                prefix + "a shared-space discount requires at least 20% approved usable interior/packed space."
+            )
+        if len(reason) < 10:
+            raise BatchValidationError(prefix + "enter a clear approval reason of at least 10 characters.")
+        if len(reason) > 500:
+            raise BatchValidationError(prefix + "approval reason must be 500 characters or fewer.")
+        return percent, usable_percent, reason
+    return percent, None, None
+
+
 def normalize_mode(value):
     """'air' / 'sea' (any case) -> the stored value; anything else is an error."""
     mode = (value or "").strip().lower()
@@ -116,22 +140,12 @@ def create_batch(
     for item_id, raw_percent in discount_map.items():
         if item_id not in eligible_items:
             continue
-        percent = validate_shared_space_discount_percent(raw_percent)
-        raw_usable = usable_space_map.get(item_id, "0")
-        usable_percent = validate_shared_space_usable_space_percent(raw_usable)
-        reason = str(reason_map.get(item_id) or "").strip()
-        if percent > 0:
-            if usable_percent < Decimal("20"):
-                raise BatchValidationError(
-                    f"Item #{item_id}: a shared-space discount requires at least 20% approved usable interior/packed space."
-                )
-            if len(reason) < 10:
-                raise BatchValidationError(
-                    f"Item #{item_id}: enter a clear approval reason of at least 10 characters."
-                )
-            if len(reason) > 500:
-                raise BatchValidationError(f"Item #{item_id}: approval reason must be 500 characters or fewer.")
-        approvals[item_id] = (percent, usable_percent, reason or None)
+        approvals[item_id] = validate_shared_space_approval(
+            raw_percent,
+            usable_space_map.get(item_id, "0"),
+            reason_map.get(item_id),
+            item_id=item_id,
+        )
     for sale in sales:
         sale.batch_id = batch.id
         sale.batch_assigned_at = now
