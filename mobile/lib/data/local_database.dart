@@ -472,25 +472,28 @@ class LocalDatabase {
           ? null
           : int.tryParse('${scopeRows.first['value']}');
 
-      // A queue row is unresolved until the sync worker marks it synced.
-      // Ownership, not the old workspace marker alone, decides whether the
-      // authenticated account may continue that work. In particular, pending
-      // rows already stamped with this account must not be stranded merely
-      // because sync_account_id still contains an older value.
+      // Only statuses that actually require a sync attempt count as
+      // outstanding work. Historical/terminal queue rows must not lock staff
+      // out merely because they were not rewritten to the literal "synced".
       final unresolved = await txn.query(
         'sync_queue',
         columns: ['local_id', 'account_id'],
-        where: "status != 'synced'",
+        where: "status IN (${List.filled(SyncQueuePolicy.bootstrapBlockingStatuses.length, '?').join(',')})",
+        whereArgs: SyncQueuePolicy.bootstrapBlockingStatuses,
       );
       final hasUnownedPending =
           unresolved.any((row) => row['account_id'] == null);
       final hasForeignPending = unresolved.any(
         (row) => row['account_id'] != null && row['account_id'] != accountId,
       );
-      if (!SyncQueuePolicy.canAdoptUnownedQueue(
-        hasUnownedPending: hasUnownedPending,
-        hasForeignPending: hasForeignPending,
-      )) {
+
+      // Older app versions created queue rows before account_id existed.
+      // If this encrypted workspace was already verified for this exact
+      // account, those legacy ownerless rows belong to that established
+      // account. Adopt them rather than repeatedly blocking the same staff
+      // member. Never do this when the saved account differs or is absent.
+      final mayAdoptLegacyRows = stored == accountId;
+      if (hasForeignPending || (hasUnownedPending && !mayAdoptLegacyRows)) {
         return false;
       }
 
@@ -517,13 +520,15 @@ class LocalDatabase {
         );
       }
 
-      // Never attach an unresolved, ownerless operation to whichever account
-      // happens to sign in. Legacy rows may be adopted only when already
-      // confirmed synced; current-account pending rows retain their owner.
+      // Ownerless legacy rows are adopted only when the saved workspace
+      // identity proves this is the same previously verified staff account.
+      // On a genuine account switch, only already-synced legacy rows are safe.
       await txn.update(
         'sync_queue',
         {'account_id': accountId},
-        where: "account_id IS NULL AND status = 'synced'",
+        where: mayAdoptLegacyRows
+            ? 'account_id IS NULL'
+            : "account_id IS NULL AND status = 'synced'",
       );
 
       if (stored != accountId) {
