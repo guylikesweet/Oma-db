@@ -374,6 +374,14 @@ jobs:
           print("PostgreSQL migration head and shared-space schema verified.")
           PY
 
+      - name: Execute idempotent runtime schema repair on PostgreSQL
+        run: |
+          set -euo pipefail
+          python scripts/repair_runtime_schema.py
+          # Run it a second time to prove the defensive production guard is
+          # safe when every required column/table/index is already present.
+          python scripts/repair_runtime_schema.py
+
       - name: Exercise a disposable PostgreSQL backup and restore
         run: |
           set -euo pipefail
