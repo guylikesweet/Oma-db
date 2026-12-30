@@ -49,7 +49,7 @@ class LocalDatabase {
     return databaseFactory.openDatabase(
       path,
       options: OpenDatabaseOptions(
-        version: 17,
+        version: 18,
         onCreate: _create,
         onUpgrade: upgradeSchema,
       ),
@@ -193,6 +193,10 @@ class LocalDatabase {
     if (oldVersion < 17) {
       await database.execute('ALTER TABLE sync_queue ADD COLUMN account_id INTEGER');
     }
+    if (oldVersion < 18) {
+      await database.execute('ALTER TABLE sale_items ADD COLUMN shared_space_usable_space_percent TEXT');
+      await database.execute('ALTER TABLE sale_items ADD COLUMN shared_space_discount_reason TEXT');
+    }
     if (oldVersion < 10) {
       await database.execute(
         'ALTER TABLE sale_items ADD COLUMN shared_space_eligible INTEGER NOT NULL DEFAULT 0',
@@ -286,6 +290,7 @@ class LocalDatabase {
       product_name TEXT, qty INTEGER NOT NULL, unit_cost TEXT, unit_price TEXT,
       variant_note TEXT, line_cbm TEXT, line_volumetric_kg TEXT,
       shared_space_eligible INTEGER NOT NULL DEFAULT 0, shared_space_discount_percent TEXT,
+      shared_space_usable_space_percent TEXT, shared_space_discount_reason TEXT,
       shipping_cost_before_discount TEXT, shipping_discount_amount TEXT, actual_shipping_cost TEXT, raw_json TEXT)''');
     await database.execute('''CREATE TABLE sync_queue (
       local_id INTEGER PRIMARY KEY AUTOINCREMENT, operation_id TEXT NOT NULL UNIQUE,
