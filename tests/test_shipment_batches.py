@@ -49,14 +49,14 @@ def test_departed_batch_rejects_removing_an_assigned_sale():
         shipment_batches.remove_sale_from_batch(12)
 
 
-@pytest.mark.parametrize("value", ["10", "15.5", "40"])
+@pytest.mark.parametrize("value", ["0", "10", "15.5", "40"])
 def test_shared_space_discount_accepts_only_configured_range_endpoints_and_values(value):
     from decimal import Decimal
     assert shipment_batches.validate_shared_space_discount_percent(value) == Decimal(value)
 
 
-@pytest.mark.parametrize("value", ["0", "9.99", "40.01", "100", "NaN", "Infinity", "-Infinity", "not-a-number"])
+@pytest.mark.parametrize("value", ["-0.01", "0.01", "9.99", "40.01", "100", "NaN", "Infinity", "-Infinity", "not-a-number"])
 def test_shared_space_discount_rejects_values_outside_range_or_non_finite(value):
     import pytest
-    with pytest.raises(shipment_batches.BatchValidationError, match="between 10% and 40%"):
+    with pytest.raises(shipment_batches.BatchValidationError, match="0% or between 10% and 40%"):
         shipment_batches.validate_shared_space_discount_percent(value)
