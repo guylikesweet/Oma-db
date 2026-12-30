@@ -112,8 +112,8 @@ class LocalDatabase {
             // A foreground UI read must not be blocked by a background sync
             // writer (and vice versa). SQLCipher encrypts the WAL as well as
             // the main database; WAL allows readers and writers to coexist.
-            await db.execute('PRAGMA busy_timeout = 15000');
-            await db.execute('PRAGMA foreign_keys = ON');
+            await db.rawQuery('PRAGMA busy_timeout = 15000');
+            await db.rawQuery('PRAGMA foreign_keys = ON');
             final journal = await db.rawQuery('PRAGMA journal_mode = WAL');
             final mode = journal.isEmpty
                 ? ''
