@@ -11,7 +11,9 @@ String normalizeCustomerPhone(String value) {
   return digits;
 }
 
-/// Reuses the newest available sale contact for each normalized phone number.
+/// Reuses the newest sale contact for each normalized customer name.
+/// Phone is not required: staff can still select a previous named customer
+/// whose contact details were incomplete and fill or correct them on this sale.
 List<Map<String, dynamic>> buildRecentCustomerSuggestions(List<dynamic> sales) {
   final seen = <String>{};
   final suggestions = <Map<String, dynamic>>[];
@@ -19,11 +21,9 @@ List<Map<String, dynamic>> buildRecentCustomerSuggestions(List<dynamic> sales) {
     if (raw is! Map) continue;
     final sale = Map<String, dynamic>.from(raw);
     final customerName = (sale['customer_name'] ?? '').toString().trim();
+    final nameKey = customerName.toLowerCase().replaceAll(RegExp(r'\\s+'), ' ');
+    if (customerName.isEmpty || !seen.add(nameKey)) continue;
     final phoneNumber = (sale['customer_phone'] ?? '').toString().trim();
-    final phoneKey = normalizeCustomerPhone(phoneNumber);
-    if (customerName.isEmpty || phoneKey.isEmpty || !seen.add(phoneKey)) {
-      continue;
-    }
     suggestions.add({
       'customer_name': customerName,
       'customer_phone': phoneNumber,
