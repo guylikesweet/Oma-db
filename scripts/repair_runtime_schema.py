@@ -318,7 +318,7 @@ def repair() -> None:
                     ALTER COLUMN status SET DEFAULT 'sent_to_accounts'
                 """))
                 connection.execute(text("""
-                    DO $
+                    DO $$
                     BEGIN
                         IF NOT EXISTS (
                             SELECT 1 FROM pg_constraint
@@ -329,8 +329,8 @@ def repair() -> None:
                             ADD CONSTRAINT ck_profit_disbursement_status
                             CHECK (status IN ('sent_to_accounts', 'dispensed'));
                         END IF;
-                    END
-                    $;
+                    END;
+                    $$;
                 """))
                 connection.execute(text("""
                     CREATE INDEX IF NOT EXISTS ix_profit_allocation_disbursements_period_id
