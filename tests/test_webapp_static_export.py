@@ -42,3 +42,38 @@ def test_next_static_export_serves_wasm_with_required_mime(tmp_path, monkeypatch
         response = client.get("/webapp/sqlite3.wasm")
         assert response.status_code == 200
         assert response.headers["Content-Type"].startswith("application/wasm")
+
+def test_flutter_stable_bundle_files_are_revalidated_after_deploy(tmp_path, monkeypatch):
+    for filename in (
+        "flutter.js",
+        "flutter_bootstrap.js",
+        "flutter_service_worker.js",
+        "main.dart.js",
+        "version.json",
+        "manifest.json",
+    ):
+        (tmp_path / filename).write_text("test asset", encoding="utf-8")
+
+    (tmp_path / "assets").mkdir()
+    (tmp_path / "assets" / "logo.png").write_bytes(b"image")
+    monkeypatch.setattr(webapp_module, "_USE_NEXT_WEB", False)
+    monkeypatch.setattr(webapp_module, "WEBAPP_DIR", str(tmp_path))
+
+    app = create_app()
+    with app.test_client() as client:
+        for filename in (
+            "flutter.js",
+            "flutter_bootstrap.js",
+            "flutter_service_worker.js",
+            "main.dart.js",
+            "version.json",
+            "manifest.json",
+        ):
+            response = client.get(f"/webapp/{filename}")
+            assert response.status_code == 200
+            assert response.headers["Cache-Control"] == "no-cache"
+
+        image = client.get("/webapp/assets/logo.png")
+        assert image.status_code == 200
+        assert image.headers["Cache-Control"] == "public, max-age=86400"
+
