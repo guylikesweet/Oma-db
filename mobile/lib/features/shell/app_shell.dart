@@ -96,26 +96,41 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   }
 
   Future<void> _prepareAccountScope() async {
-    var accountId = AppSession.userId;
-    if (accountId == null) {
-      try {
-        final identity = await widget.api.me();
-        accountId = int.tryParse('${identity['id'] ?? ''}');
-        if (accountId != null) {
-          AppSession.userId = accountId;
-          AppSession.username = '${identity['username'] ?? ''}';
-          AppSession.role = '${identity['role'] ?? 'staff'}';
-          AppSession.isPrimaryAdmin = identity['is_primary_admin'] == true;
-        }
-      } catch (_) {
-        // Keep the locally cached workspace available during a temporary
-        // outage. Sync will remain paused until the account can be verified.
+    // Always obtain the account identity from the current bearer token. A
+    // cached AppSession id is not sufficient evidence for assigning queue
+    // ownership after an account change.
+    int? accountId;
+    try {
+      final identity = await widget.api.me();
+      accountId = int.tryParse('${identity['id'] ?? ''}');
+      if (accountId == null || accountId <= 0) {
+        throw StateError('The authenticated staff account could not be identified.');
       }
-    }
-    if (accountId == null) {
-      if (mounted) setState(() => _accountScopeReady = true);
+      AppSession.userId = accountId;
+      AppSession.username = '${identity['username'] ?? ''}';
+      AppSession.role = '${identity['role'] ?? 'staff'}';
+      AppSession.isPrimaryAdmin = identity['is_primary_admin'] == true;
+    } catch (_) {
+      // Do not change local account ownership while the server identity cannot
+      // be verified. Session validation handles expired credentials separately.
+      if (mounted) {
+        setState(() {
+          _accountScopeReady = true;
+          _accountScopeBlocked = true;
+        });
+      }
       return;
     }
+
+    // Recover only operations the server's idempotency ledger proves were
+    // committed by this exact account. Any remaining unowned work stays
+    // protected by ensureAccountScope.
+    try {
+      await repo.recoverServerConfirmedUnownedOperations(accountId);
+    } catch (_) {
+      // A temporary API failure must never cause local queue reassignment.
+    }
+
     final ready = await local.ensureAccountScope(accountId);
     if (ready) {
       await AppSession.persistCachedIdentity();
