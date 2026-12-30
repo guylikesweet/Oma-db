@@ -1,4 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:path/path.dart' as p;
+import 'package:sqflite_common/sqflite.dart' show getDatabasesPath;
+import 'package:sqflite_sqlcipher/sqflite.dart' as sqlcipher;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:oma_mobile/data/local_database.dart';
@@ -51,5 +55,50 @@ void main() {
       whereArgs: ['android_startup_smoke'],
     );
     expect(marker.single['value'], 'passed');
+
+    // A WorkManager callback runs in a separate isolate and therefore opens
+    // its own native connection to this same encrypted file. Exercise two
+    // independent SQLCipher connections concurrently, as a foreground app
+    // and background worker can do during startup/resume.
+    const keyName = 'oma_local_database_key_v2';
+    final key = await const FlutterSecureStorage().read(key: keyName);
+    expect(key, isNotNull);
+    expect(key, isNotEmpty);
+
+    final secondConnection = await sqlcipher.openDatabase(
+      p.join(await getDatabasesPath(), 'oma_mobile_v2.db'),
+      password: key!,
+      singleInstance: false,
+      onConfigure: (db) async {
+        await db.execute('PRAGMA busy_timeout = 15000');
+        await db.execute('PRAGMA foreign_keys = ON');
+      },
+    );
+
+    try {
+      await Future.wait(List.generate(30, (index) async {
+        final target = index.isEven ? database : secondConnection;
+        await target.insert(
+          'sync_meta',
+          {'key': 'concurrent_startup_$index', 'value': 'ok'},
+          conflictAlgorithm: ConflictAlgorithm.replace,
+        );
+      }));
+
+      final concurrentRows = await database.query(
+        'sync_meta',
+        columns: ['key'],
+        where: "key LIKE 'concurrent_startup_%'",
+      );
+      expect(concurrentRows, hasLength(30));
+      final secondIntegrity =
+          await secondConnection.rawQuery('PRAGMA integrity_check');
+      expect(
+        secondIntegrity.first.values.first.toString().toLowerCase(),
+        'ok',
+      );
+    } finally {
+      await secondConnection.close();
+    }
   });
 }
