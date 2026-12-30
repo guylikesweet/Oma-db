@@ -193,10 +193,6 @@ class LocalDatabase {
     if (oldVersion < 17) {
       await database.execute('ALTER TABLE sync_queue ADD COLUMN account_id INTEGER');
     }
-    if (oldVersion < 18) {
-      await database.execute('ALTER TABLE sale_items ADD COLUMN shared_space_usable_space_percent TEXT');
-      await database.execute('ALTER TABLE sale_items ADD COLUMN shared_space_discount_reason TEXT');
-    }
     if (oldVersion < 10) {
       await database.execute(
         'ALTER TABLE sale_items ADD COLUMN shared_space_eligible INTEGER NOT NULL DEFAULT 0',
@@ -266,6 +262,10 @@ class LocalDatabase {
       await database.execute('DROP TABLE sale_items');
       await database.execute('ALTER TABLE sale_items_v13 RENAME TO sale_items');
       await database.execute('CREATE INDEX IF NOT EXISTS idx_sale_items_sale_id ON sale_items(sale_id)');
+    }
+    if (oldVersion < 18) {
+      await database.execute('ALTER TABLE sale_items ADD COLUMN shared_space_usable_space_percent TEXT');
+      await database.execute('ALTER TABLE sale_items ADD COLUMN shared_space_discount_reason TEXT');
     }
   }
 
