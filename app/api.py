@@ -472,6 +472,44 @@ def api_me():
     })
 
 
+@api_bp.route("/v1/sync/operation-status", methods=("POST",))
+@require_api_token
+def sync_operation_status():
+    """Return completed idempotency keys owned by the authenticated staff user.
+
+    This lets a reinstalled/upgraded client recover queue ownership after a
+    lost response without guessing which staff account created an operation.
+    """
+    data = request.get_json(silent=True) or {}
+    operation_ids = data.get("operation_ids")
+    if not isinstance(operation_ids, list) or len(operation_ids) > 100:
+        return jsonify({"error": "operation_ids must be a list of at most 100 ids."}), 400
+
+    ids = []
+    for value in operation_ids:
+        operation_id = str(value or "").strip()
+        if not 8 <= len(operation_id) <= 64:
+            return jsonify({"error": "Each operation id must be between 8 and 64 characters."}), 400
+        if operation_id not in ids:
+            ids.append(operation_id)
+
+    if not ids:
+        return jsonify({"completed_operation_ids": []})
+
+    completed = (MobileOperation.query
+        .filter(
+            MobileOperation.user_id == g.api_user.id,
+            MobileOperation.operation_id.in_(ids),
+            MobileOperation.status == "completed",
+            MobileOperation.response_code < 400,
+        )
+        .with_entities(MobileOperation.operation_id)
+        .all())
+    return jsonify({
+        "completed_operation_ids": [row[0] for row in completed],
+    })
+
+
 # ---------------------------------------------------------------------------
 # JSON serializers
 # ---------------------------------------------------------------------------
