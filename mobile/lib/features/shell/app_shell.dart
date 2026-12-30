@@ -4,6 +4,7 @@ import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/push_notifications.dart';
+import '../../brand_loader.dart';
 import '../../core/biometric_guard.dart';
 import '../../core/network_errors.dart';
 import '../../data/api_client.dart';
@@ -246,7 +247,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     if (!_accountScopeReady) {
-      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+      return const Scaffold(body: Center(child: BrandLoader(label: 'Securing offline workspace')));
     }
     if (_accountScopeBlocked) {
       return Scaffold(
