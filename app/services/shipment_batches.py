@@ -28,13 +28,18 @@ class BatchValidationError(Exception):
 
 
 def validate_shared_space_discount_percent(value):
-    """Validate the handler-approved shared-space discount (10% through 40%)."""
+    """Validate an optional handler-approved shared-space discount (0% or 10–40%).
+
+    Zero explicitly means that this line receives no shared-space discount. The
+    web workspace defaults eligible lines to zero until a handler approves a
+    reduction, so the API must accept that safe no-discount state.
+    """
     try:
         percent = Decimal(str(value))
     except Exception as exc:
-        raise BatchValidationError("Shared-space discount must be a valid number between 10% and 40%.") from exc
-    if not percent.is_finite() or percent < Decimal("10") or percent > Decimal("40"):
-        raise BatchValidationError("Shared-space discount must be between 10% and 40%.")
+        raise BatchValidationError("Shared-space discount must be 0% or between 10% and 40%.") from exc
+    if not percent.is_finite() or (percent != Decimal("0") and not Decimal("10") <= percent <= Decimal("40")):
+        raise BatchValidationError("Shared-space discount must be 0% or between 10% and 40%.")
     return percent
 
 
