@@ -60,3 +60,80 @@ def test_shared_space_discount_rejects_values_outside_range_or_non_finite(value)
     import pytest
     with pytest.raises(shipment_batches.BatchValidationError, match="0% or between 10% and 40%"):
         shipment_batches.validate_shared_space_discount_percent(value)
+
+
+def test_batch_creation_persists_shared_space_approval_snapshot_per_sale_item():
+    from datetime import date
+    from decimal import Decimal
+
+    from app import create_app, db
+    from app.models import Sale, SaleItem
+
+    class TestConfig:
+        SECRET_KEY = "shipment-approval-test-secret"
+        SQLALCHEMY_DATABASE_URI = "sqlite:///:memory:"
+        SQLALCHEMY_TRACK_MODIFICATIONS = False
+        TESTING = True
+
+    app = create_app(TestConfig)
+    with app.app_context():
+        db.create_all()
+        # Avoid invoking the unrelated PostgreSQL-only sync sequence listener.
+        db.session.info["_recording_sync_changes"] = True
+        sale = Sale(
+            sale_date=date(2026, 12, 1),
+            customer_name="Approval snapshot customer",
+            order_status="New",
+            sale_type="preorder",
+            subtotal_amount=Decimal("1000.00"),
+            total_amount=Decimal("1000.00"),
+            payment_status="Pending",
+        )
+        eligible = SaleItem(
+            qty=1,
+            product_name_snapshot="Large storage cabinet",
+            shared_space_eligible=True,
+            line_cbm=Decimal("0.5"),
+            line_volumetric_kg=Decimal("10"),
+            line_weight_kg=Decimal("12"),
+        )
+        no_discount = SaleItem(
+            qty=1,
+            product_name_snapshot="Small inserted accessory",
+            shared_space_eligible=True,
+            line_cbm=Decimal("0.01"),
+            line_volumetric_kg=Decimal("0.2"),
+            line_weight_kg=Decimal("0.3"),
+        )
+        sale.items.extend([eligible, no_discount])
+        db.session.add(sale)
+        db.session.commit()
+
+        batch = shipment_batches.create_batch(
+            "Approval snapshot batch",
+            sale_ids=[sale.id],
+            shared_space_discounts={
+                str(eligible.id): "20",
+                str(no_discount.id): "0",
+            },
+            shared_space_usable_space={
+                str(eligible.id): "25",
+                str(no_discount.id): "0",
+            },
+            shared_space_discount_reasons={
+                str(eligible.id): "Approved after packed-space measurement.",
+                str(no_discount.id): "",
+            },
+            commit=False,
+        )
+        db.session.commit()
+
+        persisted = SaleItem.query.filter_by(id=eligible.id).one()
+        persisted_no_discount = SaleItem.query.filter_by(id=no_discount.id).one()
+        assert batch.id is not None
+        assert persisted.shared_space_discount_percent == Decimal("20.00")
+        assert persisted.shared_space_usable_space_percent == Decimal("25.00")
+        assert persisted.shared_space_discount_reason == "Approved after packed-space measurement."
+        assert persisted_no_discount.shared_space_discount_percent == Decimal("0.00")
+        assert persisted_no_discount.shared_space_usable_space_percent is None
+        assert persisted_no_discount.shared_space_discount_reason is None
