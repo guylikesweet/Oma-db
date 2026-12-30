@@ -34,12 +34,15 @@ class LocalDatabase {
 
   Future<Database> get db async {
     if (_db != null) return _db!;
-    _opening ??= _openDatabase();
+    // All callers share one opening future. Clear only the future this caller
+    // awaited; a late completion must never erase a newer open attempt.
+    final opening = _opening ??= _openDatabase();
     try {
-      _db = await _opening!;
+      final opened = await opening;
+      _db ??= opened;
       return _db!;
     } finally {
-      _opening = null;
+      if (identical(_opening, opening)) _opening = null;
     }
   }
 
@@ -101,6 +104,11 @@ class LocalDatabase {
       onUpgrade: upgradeSchema,
     );
     try {
+      // SQLite may briefly report SQLITE_BUSY when login, startup bootstrap,
+      // and background sync touch the same encrypted store concurrently.
+      // Give the native busy handler time to wait instead of failing quickly.
+      await database.execute('PRAGMA busy_timeout = 10000');
+      await database.execute('PRAGMA foreign_keys = ON');
       final cipher = await database.rawQuery('PRAGMA cipher_version');
       if (cipher.isEmpty ||
           cipher.first.values.first.toString().trim().isEmpty) {
@@ -377,12 +385,40 @@ class LocalDatabase {
   }
 
   Future<String?> getMeta(String key) async {
-    final rows = await (await db).query('sync_meta', where: 'key = ?', whereArgs: [key], limit: 1);
+    final database = await db;
+    final rows = await database.query(
+      'sync_meta', where: 'key = ?', whereArgs: [key], limit: 1,
+    );
     return rows.isEmpty ? null : rows.first['value']?.toString();
   }
 
+  /// Atomically reads or creates a metadata value. This is used for device
+  /// identity so simultaneous auth requests cannot both observe a missing key
+  /// and race to write different device IDs.
+  Future<String> getOrCreateMeta(String key, String Function() createValue) async {
+    final database = await db;
+    return database.transaction((txn) async {
+      final rows = await txn.query(
+        'sync_meta', columns: ['value'], where: 'key = ?',
+        whereArgs: [key], limit: 1,
+      );
+      final existing = rows.isEmpty ? null : rows.first['value']?.toString();
+      if (existing != null && existing.isNotEmpty) return existing;
+      final value = createValue();
+      await txn.insert(
+        'sync_meta', {'key': key, 'value': value},
+        conflictAlgorithm: ConflictAlgorithm.replace,
+      );
+      return value;
+    });
+  }
+
   Future<void> setMeta(String key, String value) async {
-    await (await db).insert('sync_meta', {'key': key, 'value': value}, conflictAlgorithm: ConflictAlgorithm.replace);
+    final database = await db;
+    await database.insert(
+      'sync_meta', {'key': key, 'value': value},
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
   }
 
   Future<void> removeMeta(String key) async {
