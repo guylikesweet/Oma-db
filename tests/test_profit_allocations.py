@@ -102,7 +102,7 @@ def test_profit_split_uses_50_30_20_and_preserves_every_kobo():
 def test_period_generation_is_idempotent_and_disbursement_is_one_time():
     from app import create_app, db
     from app.models import User, Sale, SalePayment, ProfitAllocation, ShipmentBatch
-    from app.services.profit_allocations import prepare_period, record_period_disbursement, period_summary, reverse_sale_allocation
+    from app.services.profit_allocations import prepare_period, record_period_disbursement, confirm_period_bucket_dispensed, period_summary, reverse_sale_allocation
 
     class TestConfig:
         SECRET_KEY = "profit-test-secret"
@@ -153,14 +153,27 @@ def test_period_generation_is_idempotent_and_disbursement_is_one_time():
         owner_details = {"account": "Owner account", "reference": "TRF-1", "amount": 100, "note": "Owner transfer sent"}
         period = record_period_disbursement("2026-12", "owner_salary", owner_details, admin)
         db.session.commit()
+        sent = period_summary(period)
+        assert sent["status"] == "sent_to_accounts"
+        assert sent["disbursements"]["owner_salary"]["status"] == "sent_to_accounts"
+        assert sent["awaiting_dispense"]["owner_salary"] == 100.0
+        assert sent["outstanding"]["business_growth"] == 60.0
+        assert sent["outstanding"]["tax_emergency"] == 40.0
+        assert sent["allocations"][0]["bucket_status"] == {
+            "owner_salary": "sent_to_accounts", "business_growth": "outstanding", "tax_emergency": "outstanding",
+        }
+        period = confirm_period_bucket_dispensed("2026-12", "owner_salary", admin)
+        db.session.commit()
         partial = period_summary(period)
         assert partial["status"] == "partially_dispensed"
-        assert partial["disbursements"]["owner_salary"]["reference"] == "TRF-1"
-        assert partial["outstanding"]["business_growth"] == 60.0
-        assert partial["outstanding"]["tax_emergency"] == 40.0
+        assert partial["disbursements"]["owner_salary"]["status"] == "dispensed"
+        assert partial["disbursements"]["owner_salary"]["dispensed_by"] == "owner"
         assert partial["allocations"][0]["bucket_status"] == {
             "owner_salary": "dispensed", "business_growth": "outstanding", "tax_emergency": "outstanding",
         }
+        with pytest.raises(ProfitAllocationError, match="already been confirmed as dispensed"):
+            confirm_period_bucket_dispensed("2026-12", "owner_salary", admin)
+        db.session.rollback()
         # Once any bucket is sent, the remaining balances stay tied to the same snapshot.
         sale.profit = Decimal("999")
         late_batch = ShipmentBatch(
@@ -189,7 +202,7 @@ def test_period_generation_is_idempotent_and_disbursement_is_one_time():
         assert carried[0]["customer_name"] == "Grace"
         assert carried[0]["carried_forward"] is True
 
-        with pytest.raises(ProfitAllocationError, match="already been dispensed"):
+        with pytest.raises(ProfitAllocationError, match="already been sent to accounts"):
             record_period_disbursement("2026-12", "owner_salary", owner_details, admin)
         db.session.rollback()
 
@@ -197,9 +210,13 @@ def test_period_generation_is_idempotent_and_disbursement_is_one_time():
             "account": "Growth account", "reference": "TRF-2", "amount": 60,
         }, admin)
         db.session.commit()
+        confirm_period_bucket_dispensed("2026-12", "business_growth", admin)
+        db.session.commit()
         record_period_disbursement("2026-12", "tax_emergency", {
             "account": "Tax reserve", "reference": "TRF-3", "amount": 40,
         }, admin)
+        db.session.commit()
+        confirm_period_bucket_dispensed("2026-12", "tax_emergency", admin)
         db.session.commit()
         assert period_summary(period)["status"] == "dispensed"
         assert all(value == "dispensed" for value in period_summary(period)["allocations"][0]["bucket_status"].values())
@@ -274,7 +291,7 @@ def test_period_generation_is_idempotent_and_disbursement_is_one_time():
         assert april_summary["totals"]["tax_emergency"] == -40.0
 
 
-        with pytest.raises(ProfitAllocationError, match="already been dispensed"):
+        with pytest.raises(ProfitAllocationError, match="already been sent to accounts"):
             record_period_disbursement("2026-12", "business_growth", {
                 "account": "Growth account", "reference": "TRF-2", "amount": 60,
             }, admin)

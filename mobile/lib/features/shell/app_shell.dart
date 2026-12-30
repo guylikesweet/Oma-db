@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 
 import '../../core/push_notifications.dart';
 import '../../brand_loader.dart';
@@ -32,6 +33,7 @@ class AppShell extends StatefulWidget {
 
 class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   final local = LocalDatabase.instance;
+  final ValueNotifier<bool> _chatFabCollapsed = ValueNotifier<bool>(false);
 
   late final repo = SyncRepository(
     widget.api,
@@ -115,6 +117,9 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
       return;
     }
     final ready = await local.ensureAccountScope(accountId);
+    if (ready) {
+      await AppSession.persistCachedIdentity();
+    }
     if (mounted) {
       setState(() {
         _accountScopeReady = true;
@@ -130,6 +135,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
       if (e.statusCode != 401 || !mounted) return;
       await widget.api.clearToken();
       AppSession.reset();
+      await AppSession.clearCachedIdentity();
       Navigator.of(context).pushAndRemoveUntil(
         MaterialPageRoute(builder: (_) => LoginPage(api: widget.api)),
         (_) => false,
@@ -187,6 +193,18 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     _lastActivity = DateTime.now();
   }
 
+  bool _onWorkspaceScroll(ScrollNotification notification) {
+    if (notification is UserScrollNotification &&
+        notification.metrics.axis == Axis.vertical) {
+      if (notification.direction == ScrollDirection.reverse) {
+        _chatFabCollapsed.value = true;
+      } else if (notification.direction == ScrollDirection.forward) {
+        _chatFabCollapsed.value = false;
+      }
+    }
+    return false;
+  }
+
   Future<void> _checkInactivity() async {
     if (DateTime.now().difference(_lastActivity) < const Duration(hours: 6)) {
       return;
@@ -194,6 +212,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
 
     await widget.api.clearToken();
     AppSession.reset();
+    await AppSession.clearCachedIdentity();
 
     if (!mounted) return;
 
@@ -213,6 +232,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     // this previously trusted device can use its OS biometric to sign in
     // again. The server-side credential is invalidated when the password changes.
     AppSession.reset();
+    await AppSession.clearCachedIdentity();
 
     if (!mounted) return;
 
@@ -238,6 +258,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     WidgetsBinding.instance.removeObserver(this);
     connectivity?.cancel();
     inactivityTimer?.cancel();
+    _chatFabCollapsed.dispose();
     if (BiometricGuard.passwordVerifier != null) {
       BiometricGuard.passwordVerifier = null;
     }
@@ -261,13 +282,13 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                 const Icon(Icons.lock_clock_rounded, size: 48),
                 const SizedBox(height: 14),
                 const Text(
-                  'This device has unsynced work from another staff account.',
+                  'This device has unsynced work that cannot be safely attributed to the signed-in staff account.',
                   textAlign: TextAlign.center,
                   style: TextStyle(fontSize: 17, fontWeight: FontWeight.w900),
                 ),
                 const SizedBox(height: 8),
                 const Text(
-                  'To protect staff records, sign back in with the account that created those offline changes and sync them before switching users.',
+                  'Sign in with the original account to sync it. If ownership is unknown, contact the administrator for recovery. Do not clear app data while this warning is present.',
                   textAlign: TextAlign.center,
                 ),
                 const SizedBox(height: 18),
@@ -346,11 +367,19 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                 child: Center(
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(maxWidth: 1480),
-                    child: content,
+                    child: NotificationListener<ScrollNotification>(
+                      onNotification: _onWorkspaceScroll,
+                      child: content,
+                    ),
                   ),
                 ),
               ),
-              GlobalChatLauncher(api: widget.api, repo: repo),
+              GlobalChatLauncher(
+                api: widget.api,
+                repo: repo,
+                collapsed: _chatFabCollapsed,
+                onReveal: () => _chatFabCollapsed.value = false,
+              ),
             ],
           );
         }

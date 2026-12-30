@@ -23,7 +23,8 @@ void main() {
       final light = brandTheme(Brightness.light);
       final dark = brandTheme(Brightness.dark);
       expect(light.filledButtonTheme.style!.minimumSize!.resolve({})!.height, greaterThanOrEqualTo(48));
-      expect(light.iconButtonTheme.style!.minimumSize!.resolve({})!.width, greaterThanOrEqualTo(44));
+      expect(light.iconButtonTheme.style!.minimumSize!.resolve({})!.width, greaterThanOrEqualTo(48));
+      expect(light.textButtonTheme.style!.minimumSize!.resolve({})!.height, greaterThanOrEqualTo(48));
       expect(dark.colorScheme.surface, isNot(light.colorScheme.surface));
       expect(dark.colorScheme.onSurface, isNot(light.colorScheme.onSurface));
     });

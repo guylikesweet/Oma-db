@@ -4539,7 +4539,9 @@ def mobile_profit_allocations(period_key):
             "period": period_key, "start_date": start.isoformat(), "end_date": end.isoformat(),
             "status": "not_generated", "is_disbursed": False,
             "totals": {"eligible_profit": 0, "owner_salary": 0, "business_growth": 0, "tax_emergency": 0},
-            "allocations": [], "disbursement": None, "disbursed_at": None, "disbursed_by": None,
+            "allocations": [], "adjustments": [], "disbursements": {},
+            "awaiting_dispense": {"owner_salary": 0, "business_growth": 0, "tax_emergency": 0},
+            "outstanding": {"owner_salary": 0, "business_growth": 0, "tax_emergency": 0},
         })
     return jsonify(_profit_period_payload(period))
 
@@ -4576,9 +4578,33 @@ def mobile_disburse_profit_allocations(period_key):
     try:
         period = record_period_disbursement(period_key, data.get("bucket"), data, g.api_user)
         record_audit(
-            "profit_allocations.disburse", target_type="profit_allocation_period",
+            "profit_allocations.sent_to_accounts", target_type="profit_allocation_period",
             target_id=period.period_key,
             details={"period": period.period_key, "bucket": data.get("bucket"), "amount": str(data.get("amount")), "reference": data.get("reference")},
+            user=g.api_user,
+        )
+        db.session.commit()
+        return jsonify(_profit_period_payload(period))
+    except ProfitAllocationError as exc:
+        db.session.rollback()
+        return jsonify({"error": str(exc)}), 400
+    except Exception:
+        db.session.rollback()
+        raise
+
+
+@api_bp.route("/v1/admin/profit-allocations/<period_key>/dispense", methods=("POST",))
+@require_api_token
+@require_admin_api
+def mobile_confirm_profit_allocation_dispensed(period_key):
+    from app.services.profit_allocations import ProfitAllocationError, confirm_period_bucket_dispensed
+    data = request.get_json(silent=True) or {}
+    try:
+        period = confirm_period_bucket_dispensed(period_key, data.get("bucket"), g.api_user)
+        record_audit(
+            "profit_allocations.dispense", target_type="profit_allocation_period",
+            target_id=period.period_key,
+            details={"period": period.period_key, "bucket": data.get("bucket")},
             user=g.api_user,
         )
         db.session.commit()

@@ -1,7 +1,22 @@
 import 'api_client.dart';
+import 'sync_queue_policy.dart';
 
 class SyncPolicy {
   const SyncPolicy._();
+
+  static const List<String> bootstrapBlockingStatuses =
+      SyncQueuePolicy.bootstrapBlockingStatuses;
+
+  static bool canReplaceServerSnapshot(Iterable<String> queueStatuses) =>
+      SyncQueuePolicy.canReplaceServerSnapshot(queueStatuses);
+
+  static bool canAdoptUnownedQueue({
+    required bool hasUnownedPending,
+    required bool hasForeignPending,
+  }) => SyncQueuePolicy.canAdoptUnownedQueue(
+        hasUnownedPending: hasUnownedPending,
+        hasForeignPending: hasForeignPending,
+      );
 
   static bool isAuthenticationError(Object error) {
     return error is ApiException && error.statusCode == 401;

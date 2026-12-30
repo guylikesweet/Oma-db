@@ -609,8 +609,9 @@ class SyncRepository {
     final accountReady = await local.ensureAccountScope(accountId);
     if (!accountReady) {
       throw StateError(
-        'This device still has unsynced work from another staff account. '
-        'Sign back in with that account to sync it before switching users.',
+        'This device has unsynced work that cannot be safely attributed to the signed-in staff account. '
+        'Sign in with the original account to sync it, or contact the administrator for recovery. '
+        'Do not clear app data while this warning is present.',
       );
     }
     await bootstrapIfNeeded();

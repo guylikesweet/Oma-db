@@ -53,6 +53,35 @@ void main() {
     expect(AppSession.isPrimaryAdmin, isFalse);
   });
 
+  test('a saved identity restores an authenticated offline session', () async {
+    AppSession.reset();
+    final cache = <String, String>{
+      'cached_user_id': '42',
+      'cached_username': 'omaAdmin',
+      'cached_role': 'admin',
+      'cached_primary_admin': 'true',
+    };
+
+    final restored = await AppSession.restoreCachedIdentity(
+      readMeta: (key) async => cache[key],
+    );
+
+    expect(restored, isTrue);
+    expect(AppSession.userId, 42);
+    expect(AppSession.displayUsername, 'OmaAdmin');
+    expect(AppSession.isAdmin, isTrue);
+    expect(AppSession.isPrimaryAdmin, isTrue);
+  });
+
+  test('an incomplete cached identity cannot authenticate offline', () async {
+    AppSession.reset();
+    final restored = await AppSession.restoreCachedIdentity(
+      readMeta: (key) async => key == 'cached_username' ? 'staff' : null,
+    );
+    expect(restored, isFalse);
+    expect(AppSession.userId, isNull);
+  });
+
   test('temporary server error preserves cached identity', () async {
     AppSession.userId = 7;
     AppSession.username = 'owner';

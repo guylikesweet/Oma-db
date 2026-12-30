@@ -11,6 +11,7 @@ import 'package:sqflite_sqlcipher/sqflite.dart' as sqlcipher show databaseFactor
 import 'package:sqflite_common_ffi_web/sqflite_ffi_web.dart';
 import 'brand_loader.dart';
 import 'data/api_client.dart';
+import 'data/app_session.dart';
 import 'data/background_sync.dart';
 import 'data/local_database.dart';
 import 'core/theme_controller.dart';
@@ -87,7 +88,7 @@ class OmaMobileAppRoot extends StatefulWidget {
 }
 
 class _OmaMobileAppRootState extends State<OmaMobileAppRoot> {
-  late final Future<void> _initialization;
+  late Future<void> _initialization;
 
   @override
   void initState() {
@@ -97,22 +98,107 @@ class _OmaMobileAppRootState extends State<OmaMobileAppRoot> {
     _initialization = _initializeOma();
   }
 
+  void _retryInitialization() {
+    setState(() => _initialization = _initializeOma());
+  }
+
   @override
   Widget build(BuildContext context) {
-    return OmaMobileApp(initialization: _initialization);
+    return OmaMobileApp(
+      initialization: _initialization,
+      onRetryInitialization: _retryInitialization,
+    );
   }
 }
 
 class OmaMobileApp extends StatefulWidget {
-  const OmaMobileApp({super.key, required this.initialization});
+  const OmaMobileApp({
+    super.key,
+    required this.initialization,
+    required this.onRetryInitialization,
+  });
 
   final Future<void> initialization;
+  final VoidCallback onRetryInitialization;
 
   @override State<OmaMobileApp> createState() => _OmaMobileAppState();
 }
 
 class _OmaMobileAppState extends State<OmaMobileApp> with WidgetsBindingObserver {
   Timer? _timer;
+  bool _recoveringLocalDatabase = false;
+
+  Future<void> _signInAndRecoverLocalDatabase() async {
+    final api = ApiClient();
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => LoginPage(
+          api: api,
+          onAuthenticated: () async {
+            final identity = await api.me();
+            if (!AppSession.applyVerifiedIdentity(identity)) {
+              throw StateError('The server did not return a valid staff account.');
+            }
+            await LocalDatabase.instance.recoverProtectedDatabaseAfterVerifiedSession(
+              verifiedAccountId: AppSession.userId!,
+            );
+            await AppSession.persistCachedIdentity();
+            if (!mounted) return;
+            widget.onRetryInitialization();
+          },
+        ),
+      ),
+    );
+  }
+
+  Future<void> _recoverLocalDatabase() async {
+    if (_recoveringLocalDatabase) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Rebuild the local workspace?'),
+        content: const Text(
+          'OmaSales will preserve the unreadable encrypted database as a recovery archive and create a fresh encrypted cache from the server. Offline actions that existed only inside the unreadable database cannot be recovered. Do not continue unless you have a stable internet connection.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Verify and rebuild'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    setState(() => _recoveringLocalDatabase = true);
+    try {
+      final api = ApiClient();
+      final identity = await api.me();
+      if (!AppSession.applyVerifiedIdentity(identity)) {
+        throw StateError('The server did not return a valid staff account.');
+      }
+      final accountId = AppSession.userId!;
+      await LocalDatabase.instance.recoverProtectedDatabaseAfterVerifiedSession(
+        verifiedAccountId: accountId,
+      );
+      // The new encrypted store is now scoped to the verified account, so it
+      // is safe to persist the identity for a possible offline cold start.
+      await AppSession.persistCachedIdentity();
+      if (!mounted) return;
+      widget.onRetryInitialization();
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Recovery was not completed: $error')),
+      );
+    } finally {
+      if (mounted) setState(() => _recoveringLocalDatabase = false);
+    }
+  }
 
   @override
   void initState() {
@@ -134,6 +220,21 @@ class _OmaMobileAppState extends State<OmaMobileApp> with WidgetsBindingObserver
       debugPrint('OmaStartup: core initialization failed: $error');
       debugPrint('$stackTrace');
     });
+  }
+
+  @override
+  void didUpdateWidget(covariant OmaMobileApp oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.initialization != widget.initialization) {
+      widget.initialization.then((_) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) unawaited(_initializeOptionalServices());
+        });
+      }).catchError((Object error, StackTrace stackTrace) {
+        debugPrint('OmaStartup: retried initialization failed: $error');
+        debugPrint('$stackTrace');
+      });
+    }
   }
 
   @override
@@ -167,7 +268,7 @@ class _OmaMobileAppState extends State<OmaMobileApp> with WidgetsBindingObserver
     return ValueListenableBuilder<ThemeMode>(
       valueListenable: OmaThemeController.resolvedMode,
       builder: (context, mode, _) => MaterialApp(
-        title: 'Oma Mobile',
+        title: 'OmaSales Mobile',
         debugShowCheckedModeBanner: false,
         themeMode: mode,
         theme: brandTheme(Brightness.light),
@@ -224,8 +325,31 @@ class _OmaMobileAppState extends State<OmaMobileApp> with WidgetsBindingObserver
                         ),
                         const SizedBox(height: 8),
                         Text(
-                          snapshot.error.toString(),
+                          snapshot.error.toString().contains('encryption key is unavailable')
+                              ? 'The encrypted local cache is present, but its Android Keystore key is unavailable. Your local file has not been deleted.'
+                              : 'The local database could not be opened. Your local files have not been deleted.',
                           textAlign: TextAlign.center,
+                        ),
+                        if (snapshot.error.toString().contains('encryption key is unavailable')) ...[
+                          const SizedBox(height: 18),
+                          FilledButton.icon(
+                            onPressed: _recoveringLocalDatabase ? null : _recoverLocalDatabase,
+                            icon: _recoveringLocalDatabase
+                                ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                                : const Icon(Icons.cloud_download_outlined),
+                            label: Text(_recoveringLocalDatabase ? 'Verifying and rebuilding…' : 'Recover from server'),
+                          ),
+                        ],
+                        if (snapshot.error.toString().contains('encryption key is unavailable'))
+                          TextButton.icon(
+                            onPressed: _recoveringLocalDatabase ? null : _signInAndRecoverLocalDatabase,
+                            icon: const Icon(Icons.login_rounded),
+                            label: const Text('Sign in to recover'),
+                          ),
+                        const SizedBox(height: 8),
+                        TextButton(
+                          onPressed: _recoveringLocalDatabase ? null : widget.onRetryInitialization,
+                          child: const Text('Retry startup'),
                         ),
                       ],
                     ),

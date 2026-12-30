@@ -575,7 +575,7 @@ class ProfitAllocation(db.Model):
 
 
 class ProfitAllocationAdjustment(db.Model):
-    """Auditable negative adjustment reversing a previously disbursed sale allocation."""
+    """Auditable negative adjustment reversing a previously transferred sale allocation."""
     __tablename__ = "profit_allocation_adjustments"
     __table_args__ = (db.UniqueConstraint("source_key", name="uq_profit_allocation_adjustment_source"),)
 
@@ -594,11 +594,15 @@ class ProfitAllocationAdjustment(db.Model):
 
 
 class ProfitAllocationDisbursement(db.Model):
-    """One transfer per accounting bucket; unique per period and bucket."""
+    """One bucket transfer, first sent to accounts and then explicitly dispensed."""
     __tablename__ = "profit_allocation_disbursements"
     __table_args__ = (
         db.UniqueConstraint("period_id", "bucket", name="uq_profit_disbursement_period_bucket"),
         db.UniqueConstraint("transaction_reference", name="uq_profit_disbursement_reference"),
+        db.CheckConstraint(
+            "status IN ('sent_to_accounts', 'dispensed')",
+            name="ck_profit_disbursement_status",
+        ),
     )
 
     id = db.Column(db.Integer, primary_key=True)
@@ -608,9 +612,17 @@ class ProfitAllocationDisbursement(db.Model):
     destination_account = db.Column(db.String(160), nullable=False)
     transaction_reference = db.Column(db.String(160), nullable=False)
     note = db.Column(db.String(500), nullable=True)
+    # Legacy fields remain as the immutable sent-to-accounts audit event.
     disbursed_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
     disbursed_by_user_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     disbursed_by = db.relationship("User", foreign_keys=[disbursed_by_user_id])
+    status = db.Column(db.String(24), nullable=False, default="sent_to_accounts", server_default="sent_to_accounts")
+    sent_to_accounts_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+    sent_to_accounts_by_user_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    sent_to_accounts_by = db.relationship("User", foreign_keys=[sent_to_accounts_by_user_id])
+    dispensed_at = db.Column(db.DateTime, nullable=True)
+    dispensed_by_user_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    dispensed_by = db.relationship("User", foreign_keys=[dispensed_by_user_id])
 
 # ---------------------------------------------------------------------------
 # AUDIT_LOG — Stage 3 immutable actor/action history.

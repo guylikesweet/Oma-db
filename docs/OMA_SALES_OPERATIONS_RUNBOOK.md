@@ -53,6 +53,19 @@ If Annie is not responding, first check **More → System diagnostics** for pend
 
 Do not clear local app data as a first-line fix: unsynced operations may exist only on the device.
 
+### Cold-start offline session restoration
+
+After a successful online sign-in and account-scope verification, OmaSales stores the staff identity in the encrypted local database alongside the saved bearer token. On a later cold start without network access, the app can restore that previously verified identity and open the local workspace. First-time sign-in still requires connectivity. A server-confirmed HTTP 401 clears both the saved token and cached identity; temporary network failures do not erase them. Signing out or the inactivity lock also clears the cached identity while preserving queued operations for the original account.
+
+### Local encrypted-cache recovery
+
+If Android reports that the encrypted local database exists but its Android Keystore key is unavailable, OmaSales offers **Recover from server** and **Sign in to recover** on the startup error screen. The first uses the saved session; the second allows the staff member to authenticate again if the saved token has expired. Both require a working network and a server-verified staff identity. The recovery action moves the unreadable encrypted database and its WAL/journal sidecars into a timestamped recovery archive, provisions a new SQLCipher key, and rebuilds the local workspace from the authenticated server snapshot.
+
+- If server identity verification fails, no local database files are changed.
+- The old encrypted file is archived, not deleted. Do not remove it manually; it may be useful for later forensic recovery if the original key becomes available.
+- Offline actions that existed only inside a database whose encryption key is irretrievably lost cannot be recovered from that database. The recovery screen explains this before the owner confirms.
+- If pending queue rows have no provable staff-account owner, sync fails closed. The app will not assign them to whichever staff member signs in first. Sign in with the original account or contact the administrator; do not clear app data.
+
 ## 5. Database backups and restoration
 
 Render PostgreSQL backup availability, retention, and restore points depend on the database plan and the live Render account configuration. Verify those settings in the Render dashboard rather than assuming a particular schedule.

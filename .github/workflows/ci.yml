@@ -368,8 +368,10 @@ jobs:
       run:
         working-directory: web-next
     steps:
-      - name: Checkout repository
+      - name: Checkout repository with history for export ordering
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
@@ -426,7 +428,31 @@ jobs:
           grep -q "onBackgroundMessage" out/firebase-messaging-sw.js
           grep -q "/webapp/_next/" out/index.html
 
+      - name: Detect whether the static export sync is still pending
+        id: export_sync
+        shell: bash
+        run: |
+          set -euo pipefail
+          changed=/tmp/oma-changed-files.txt
+          : > "$changed"
+          if [ "$GITHUB_EVENT_NAME" = "push" ]; then
+            base_sha="${{ github.event.before }}"
+            if git cat-file -e "$base_sha^{commit}" 2>/dev/null; then
+              git -C "$GITHUB_WORKSPACE" diff --name-only "$base_sha" "$GITHUB_SHA" > "$changed"
+            fi
+          elif [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
+            git -C "$GITHUB_WORKSPACE" fetch origin "$GITHUB_BASE_REF" --depth=1
+            git -C "$GITHUB_WORKSPACE" diff --name-only "origin/$GITHUB_BASE_REF...$GITHUB_SHA" > "$changed"
+          fi
+          if grep -q '^web-next/' "$changed"; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            echo "Next.js source changed; the export-sync workflow will commit the tested static export, then CI will verify exact parity on that commit."
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Verify committed Flask export matches the tested Next.js build
+        if: steps.export_sync.outputs.skip != 'true'
         run: |
           python - <<'PY'
           from pathlib import Path

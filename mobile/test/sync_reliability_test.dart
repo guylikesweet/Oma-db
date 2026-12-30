@@ -5,6 +5,26 @@ import '../lib/data/sync_policy.dart';
 
 void main() {
   group('SyncPolicy', () {
+    test('never replaces a snapshot while any unsynced queue state exists', () {
+      expect(SyncPolicy.canReplaceServerSnapshot(const []), isTrue);
+      for (final status in SyncPolicy.bootstrapBlockingStatuses) {
+        expect(SyncPolicy.canReplaceServerSnapshot([status]), isFalse,
+            reason: '$status operations must be preserved during bootstrap');
+      }
+      expect(SyncPolicy.canReplaceServerSnapshot(['synced']), isTrue);
+    });
+
+    test('does not adopt pending queue rows with missing or foreign ownership', () {
+      expect(SyncPolicy.canAdoptUnownedQueue(
+        hasUnownedPending: false, hasForeignPending: false,
+      ), isTrue);
+      expect(SyncPolicy.canAdoptUnownedQueue(
+        hasUnownedPending: true, hasForeignPending: false,
+      ), isFalse);
+      expect(SyncPolicy.canAdoptUnownedQueue(
+        hasUnownedPending: false, hasForeignPending: true,
+      ), isFalse);
+    });
     test('classifies client errors as permanent', () {
       expect(SyncPolicy.isPermanentError(ApiException(400, 'bad request')), isTrue);
       expect(SyncPolicy.isPermanentError(ApiException(401, 'unauthorized')), isFalse);

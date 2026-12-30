@@ -8,43 +8,43 @@ class SessionRepositoryImpl implements SessionRepository {
 
   final ApiClient api;
 
+  SessionState _currentState() => SessionState(
+        userId: AppSession.userId,
+        username: AppSession.username,
+        role: AppSession.role,
+        isPrimaryAdmin: AppSession.isPrimaryAdmin,
+        authenticated: AppSession.userId != null,
+      );
+
   @override
   Future<SessionState> restore() async {
     final token = await api.token();
     if (token == null || token.isEmpty) {
       AppSession.reset();
+      await AppSession.clearCachedIdentity();
       return const SessionState.signedOut();
     }
 
-    try {
-      return await refresh();
-    } catch (_) {
-      // Preserve the existing cached role during transient outages.
-      return SessionState(
-        userId: AppSession.userId,
-        username: AppSession.username,
-        role: AppSession.role,
-        isPrimaryAdmin: AppSession.isPrimaryAdmin,
-        authenticated: true,
-      );
+    final online = await AppSession.refresh(api);
+    if (!online && AppSession.userId == null) {
+      await AppSession.restoreCachedIdentity();
     }
+    return _currentState();
   }
 
   @override
   Future<SessionState> refresh() async {
-    await AppSession.refresh(api);
-    return SessionState(
-      userId: AppSession.userId,
-      username: AppSession.username,
-      role: AppSession.role,
-      isPrimaryAdmin: AppSession.isPrimaryAdmin,
-      authenticated: AppSession.userId != null,
-    );
+    final online = await AppSession.refresh(api);
+    if (!online && AppSession.userId == null) {
+      await AppSession.restoreCachedIdentity();
+    }
+    return _currentState();
   }
 
   @override
   Future<void> reset() async {
     AppSession.reset();
     await api.clearToken();
+    await AppSession.clearCachedIdentity();
   }
 }

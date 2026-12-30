@@ -10,9 +10,10 @@ import '../shell/app_shell.dart';
 import '../shipping/shipping_cost_calculator_page.dart';
 
 class LoginPage extends StatefulWidget {
-  const LoginPage({super.key, required this.api});
+  const LoginPage({super.key, required this.api, this.onAuthenticated});
 
   final ApiClient api;
+  final Future<void> Function()? onAuthenticated;
 
   @override
   State<LoginPage> createState() => _LoginPageState();
@@ -106,6 +107,11 @@ class _LoginPageState extends State<LoginPage> {
       }
       await AppSession.refresh(widget.api);
 
+      if (widget.onAuthenticated != null) {
+        await widget.onAuthenticated!();
+        if (mounted) Navigator.of(context).pop();
+        return;
+      }
       if (mounted) {
         Navigator.of(context).pushReplacement(
           MaterialPageRoute(builder: (_) => AppShell(api: widget.api)),
@@ -157,6 +163,11 @@ class _LoginPageState extends State<LoginPage> {
       }
       await AppSession.refresh(widget.api);
 
+      if (widget.onAuthenticated != null) {
+        await widget.onAuthenticated!();
+        if (mounted) Navigator.of(context).pop();
+        return;
+      }
       if (mounted) {
         Navigator.of(context).pushReplacement(
           MaterialPageRoute(

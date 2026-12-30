@@ -135,6 +135,14 @@ REQUIRED_COLUMNS = {
         "business_growth_disbursed_amount": "NUMERIC(12, 2) NOT NULL DEFAULT 0",
         "tax_emergency_disbursed_amount": "NUMERIC(12, 2) NOT NULL DEFAULT 0",
     },
+    "profit_allocation_disbursements": {
+        # Legacy rows are backfilled as dispensed after the one-step workflow.
+        "status": "VARCHAR(24) NOT NULL DEFAULT 'dispensed'",
+        "sent_to_accounts_at": "TIMESTAMP",
+        "sent_to_accounts_by_user_id": "INTEGER REFERENCES public.users(id) ON DELETE SET NULL",
+        "dispensed_at": "TIMESTAMP",
+        "dispensed_by_user_id": "INTEGER REFERENCES public.users(id) ON DELETE SET NULL",
+    },
     "chat_messages": {
         "audio_data": "BYTEA",
         "audio_mimetype": "VARCHAR(50)",
@@ -277,8 +285,52 @@ def repair() -> None:
                         note VARCHAR(500),
                         disbursed_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
                         disbursed_by_user_id INTEGER REFERENCES public.users(id) ON DELETE SET NULL,
-                        CONSTRAINT uq_profit_disbursement_period_bucket UNIQUE (period_id, bucket)
+                        status VARCHAR(24) NOT NULL DEFAULT 'sent_to_accounts',
+                        sent_to_accounts_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                        sent_to_accounts_by_user_id INTEGER REFERENCES public.users(id) ON DELETE SET NULL,
+                        dispensed_at TIMESTAMP,
+                        dispensed_by_user_id INTEGER REFERENCES public.users(id) ON DELETE SET NULL,
+                        CONSTRAINT uq_profit_disbursement_period_bucket UNIQUE (period_id, bucket),
+                        CONSTRAINT ck_profit_disbursement_status CHECK (status IN ('sent_to_accounts', 'dispensed'))
                     )
+                """))
+                # Preserve one-step historical records as already dispensed;
+                # new rows default to the first stage, sent_to_accounts.
+                connection.execute(text("""
+                    UPDATE public.profit_allocation_disbursements
+                    SET sent_to_accounts_at = COALESCE(sent_to_accounts_at, disbursed_at),
+                        sent_to_accounts_by_user_id = COALESCE(sent_to_accounts_by_user_id, disbursed_by_user_id),
+                        dispensed_at = CASE
+                            WHEN status = 'dispensed' THEN COALESCE(dispensed_at, disbursed_at)
+                            ELSE dispensed_at
+                        END,
+                        dispensed_by_user_id = CASE
+                            WHEN status = 'dispensed' THEN COALESCE(dispensed_by_user_id, disbursed_by_user_id)
+                            ELSE dispensed_by_user_id
+                        END
+                """))
+                connection.execute(text("""
+                    ALTER TABLE public.profit_allocation_disbursements
+                    ALTER COLUMN sent_to_accounts_at SET NOT NULL
+                """))
+                connection.execute(text("""
+                    ALTER TABLE public.profit_allocation_disbursements
+                    ALTER COLUMN status SET DEFAULT 'sent_to_accounts'
+                """))
+                connection.execute(text("""
+                    DO $
+                    BEGIN
+                        IF NOT EXISTS (
+                            SELECT 1 FROM pg_constraint
+                            WHERE conname = 'ck_profit_disbursement_status'
+                              AND conrelid = 'public.profit_allocation_disbursements'::regclass
+                        ) THEN
+                            ALTER TABLE public.profit_allocation_disbursements
+                            ADD CONSTRAINT ck_profit_disbursement_status
+                            CHECK (status IN ('sent_to_accounts', 'dispensed'));
+                        END IF;
+                    END
+                    $;
                 """))
                 connection.execute(text("""
                     CREATE INDEX IF NOT EXISTS ix_profit_allocation_disbursements_period_id

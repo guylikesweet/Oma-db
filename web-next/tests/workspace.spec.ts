@@ -40,10 +40,22 @@ async function mockApi(page: Page, user = staff, requests: string[] = []) {
         const bucket = request.postDataJSON()?.bucket;
         return route.fulfill({ json: {
           ...allocationSummary,
+          status: "sent_to_accounts",
+          disbursements: {
+            [bucket]: { amount: 500, account: "Oma Bank", reference: "TRF-01", status: "sent_to_accounts", sent_to_accounts_at: "2026-12-20T12:00:00", sent_to_accounts_by: "owner" },
+          },
+          awaiting_dispense: { [bucket]: 500 },
+        } });
+      }
+      if (request.method() === "POST" && path.endsWith("/dispense")) {
+        const bucket = request.postDataJSON()?.bucket;
+        return route.fulfill({ json: {
+          ...allocationSummary,
           status: "partially_dispensed",
           disbursements: {
-            [bucket]: { amount: 500, account: "Oma Bank", reference: "TRF-01", disbursed_at: "2026-12-20T12:00:00", disbursed_by: "owner" },
+            [bucket]: { amount: 500, account: "Oma Bank", reference: "TRF-01", status: "dispensed", sent_to_accounts_at: "2026-12-20T12:00:00", sent_to_accounts_by: "owner", dispensed_at: "2026-12-21T12:00:00", dispensed_by: "owner" },
           },
+          awaiting_dispense: { [bucket]: 0 },
         } });
       }
       return route.fulfill({ json: allocationSummary });
@@ -136,12 +148,16 @@ test("administrator can review and independently record a profit allocation tran
   await expect(page.locator(".allocation-card").first().getByText("Owner salary · 50%")).toBeVisible();
   await page.getByLabel("Destination account / recipient").first().fill("Oma Bank");
   await page.getByLabel("Transfer reference").first().fill("TRF-01");
-  await page.getByRole("button", { name: "Record this transfer" }).first().click();
-  await expect(page.getByText("Owner salary transfer recorded.")).toBeVisible();
+  await page.getByRole("button", { name: "Mark sent to accounts" }).first().click();
+  await expect(page.getByText("Owner salary marked sent to accounts.")).toBeVisible();
+  await expect(page.locator(".allocation-card").first().getByText("SENT TO ACCOUNTS")).toBeVisible();
+  page.once("dialog", dialog => dialog.accept());
+  await page.getByRole("button", { name: "Confirm dispensed" }).first().click();
   await expect(page.locator(".allocation-card").first().getByText("DISPENSED")).toBeVisible();
   const period = new Date();
   const key = `${period.getFullYear()}-${String(period.getMonth()+1).padStart(2,"0")}`;
   expect(requests).toContain(`POST /admin/profit-allocations/${key}/disburse`);
+  expect(requests).toContain(`POST /admin/profit-allocations/${key}/dispense`);
 });
 
 test("administrator sales reports show profit reconciliation totals", async ({ page }) => {

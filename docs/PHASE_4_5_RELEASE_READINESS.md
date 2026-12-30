@@ -29,6 +29,18 @@ Run the following on every candidate release:
 4. Data integrity: verify migrations against a disposable test database; reconcile sales, customer payments, inventory movements, stock cost layers, shipping, and profit allocations. Never run test migrations against production.
 5. Release: confirm backup/restore procedure, secrets, Firebase configuration, API health, rollback package, monitoring, and staff support process before a production release.
 
+### Offline session restoration and local recovery
+
+The encrypted Android workspace now stores the last server-verified staff identity only after the account-scope guard succeeds. A cold start can restore that identity when the network is unavailable, provided the saved bearer token remains present. First-time sign-in remains online-only; a server-confirmed 401, explicit sign-out, or inactivity lock clears the cached identity. Missing-key recovery is available from startup only after a fresh server identity check and preserves the unreadable database as a recovery archive.
+
+### Profit-allocation transfer stages
+
+Profit allocation now has two distinct, audited transitions per bucket: **sent to accounts** and **dispensed**. Recording the transfer requires the exact calculated amount, destination account, and a globally unique transaction reference. A separate confirmation action records the confirming administrator and timestamp only after the funds have actually been distributed. Duplicate sends and duplicate confirmations are rejected. Existing one-step historical transfer records are migrated as already dispensed so their accounting history is preserved.
+
+### Web export synchronization ordering
+
+When a commit changes `web-next/`, the web CI job still runs TypeScript, the Next.js production build, and browser regression checks, but defers the committed-export parity check while the static-export synchronization workflow is building the matching Flask-served assets. The sync workflow commits the generated export without `[skip ci]`; that generated-only commit triggers CI again, where exact file parity is required. This avoids racing two independent workflows and prevents an out-of-date static export from being mistaken for the tested web build.
+
 ## Required manual acceptance (not simulated by CI)
 
 These checks remain release blockers until evidence is recorded. Automated CI cannot substitute for physical hardware or a production-like database restore.

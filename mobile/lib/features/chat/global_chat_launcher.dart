@@ -18,9 +18,13 @@ class GlobalChatLauncher extends StatefulWidget {
     super.key,
     required this.api,
     required this.repo,
+    required this.collapsed,
+    required this.onReveal,
   });
   final ApiClient api;
   final SyncRepository repo;
+  final ValueListenable<bool> collapsed;
+  final VoidCallback onReveal;
 
   @override
   State<GlobalChatLauncher> createState() => _GlobalChatLauncherState();
@@ -262,6 +266,7 @@ class _GlobalChatLauncherState extends State<GlobalChatLauncher>
   }
 
   Future<void> _openChat() async {
+    widget.onReveal();
     _poller?.cancel();
     _poller = null;
     setState(() => open = true);
@@ -341,87 +346,111 @@ class _GlobalChatLauncherState extends State<GlobalChatLauncher>
   }
 
   @override
+  Widget _chatIcon(ColorScheme scheme) => Stack(
+        clipBehavior: Clip.none,
+        children: [
+          const Icon(Icons.forum_rounded),
+          if (unreadCount > 0)
+            Positioned(
+              right: -10,
+              top: -11,
+              child: Container(
+                constraints: const BoxConstraints(minWidth: 22),
+                height: 22,
+                padding: const EdgeInsets.symmetric(horizontal: 5),
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: scheme.secondary,
+                  shape: BoxShape.circle,
+                  border: Border.all(
+                    color: unreadCount > 0 ? scheme.primary : scheme.surface,
+                    width: 2,
+                  ),
+                  boxShadow: [
+                    BoxShadow(
+                      color: scheme.secondary.withValues(alpha: .35),
+                      blurRadius: 8,
+                    ),
+                  ],
+                ),
+                child: Text(
+                  unreadCount > 99 ? '99+' : '$unreadCount',
+                  style: TextStyle(
+                    color: scheme.onSecondary,
+                    fontSize: 10,
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+              ),
+            ),
+        ],
+      );
+
+  @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
 
-    return Positioned(
-      right: 18,
-      bottom: 94,
-      child: AnimatedBuilder(
-        animation: _pulseController,
-        builder: (context, child) {
-          final pulse = _pulseController.value;
-          return Transform.scale(
-            scale: unreadCount > 0 ? 1 + pulse * .055 : 1,
-            child: Container(
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(18),
-                boxShadow: unreadCount > 0
-                    ? [
-                        BoxShadow(
-                          color: scheme.primary.withValues(alpha: .28 + pulse * .30),
-                          blurRadius: 12 + pulse * 14,
-                          spreadRadius: 2 + pulse * 3,
-                        ),
-                      ]
-                    : const [],
+    return ValueListenableBuilder<bool>(
+      valueListenable: widget.collapsed,
+      builder: (context, isCollapsed, _) => AnimatedPositioned(
+        duration: const Duration(milliseconds: 240),
+        curve: Curves.easeOutCubic,
+        right: isCollapsed ? -14 : 18,
+        bottom: 94,
+        child: AnimatedBuilder(
+          animation: _pulseController,
+          builder: (context, child) {
+            final pulse = _pulseController.value;
+            return Transform.scale(
+              scale: unreadCount > 0 ? 1 + pulse * .055 : 1,
+              child: Container(
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(18),
+                  boxShadow: unreadCount > 0
+                      ? [
+                          BoxShadow(
+                            color: scheme.primary.withValues(alpha: .28 + pulse * .30),
+                            blurRadius: 12 + pulse * 14,
+                            spreadRadius: 2 + pulse * 3,
+                          ),
+                        ]
+                      : const [],
+                ),
+                child: child,
               ),
-              child: child,
+            );
+          },
+          child: AnimatedSwitcher(
+            duration: const Duration(milliseconds: 180),
+            switchInCurve: Curves.easeOutCubic,
+            switchOutCurve: Curves.easeInCubic,
+            transitionBuilder: (child, animation) => FadeTransition(
+              opacity: animation,
+              child: ScaleTransition(scale: animation, child: child),
             ),
-          );
-        },
-        child: FloatingActionButton.extended(
-          heroTag: 'global-team-chat',
-          onPressed: open ? null : _openChat,
-          backgroundColor:
-              unreadCount > 0 ? scheme.primary : scheme.primaryContainer,
-          foregroundColor:
-              unreadCount > 0 ? scheme.onPrimary : scheme.onPrimaryContainer,
-          icon: Stack(
-            clipBehavior: Clip.none,
-            children: [
-              const Icon(Icons.forum_rounded),
-              if (unreadCount > 0)
-                Positioned(
-                  right: -10,
-                  top: -11,
-                  child: Container(
-                    constraints: const BoxConstraints(minWidth: 22),
-                    height: 22,
-                    padding: const EdgeInsets.symmetric(horizontal: 5),
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      color: scheme.secondary,
-                      shape: BoxShape.circle,
-                      border: Border.all(
-                        color: unreadCount > 0
-                            ? scheme.primary
-                            : scheme.surface,
-                        width: 2,
-                      ),
-                      boxShadow: [
-                        BoxShadow(
-                          color: scheme.secondary.withValues(alpha: .35),
-                          blurRadius: 8,
-                        ),
-                      ],
-                    ),
-                    child: Text(
-                      unreadCount > 99 ? '99+' : '$unreadCount',
-                      style: TextStyle(
-                        color: scheme.onSecondary,
-                        fontSize: 10,
-                        fontWeight: FontWeight.w900,
-                      ),
+            child: isCollapsed
+                ? FloatingActionButton(
+                    key: const ValueKey('team-chat-compact'),
+                    heroTag: 'global-team-chat-compact',
+                    onPressed: open ? null : _openChat,
+                    backgroundColor: unreadCount > 0 ? scheme.primary : scheme.primaryContainer,
+                    foregroundColor: unreadCount > 0 ? scheme.onPrimary : scheme.onPrimaryContainer,
+                    tooltip: unreadCount > 0 ? '$unreadCount unread team chat messages' : 'Open team chat',
+                    child: _chatIcon(scheme),
+                  )
+                : FloatingActionButton.extended(
+                    key: const ValueKey('team-chat-expanded'),
+                    heroTag: 'global-team-chat-expanded',
+                    onPressed: open ? null : _openChat,
+                    backgroundColor: unreadCount > 0 ? scheme.primary : scheme.primaryContainer,
+                    foregroundColor: unreadCount > 0 ? scheme.onPrimary : scheme.onPrimaryContainer,
+                    icon: _chatIcon(scheme),
+                    label: Text(
+                      unreadCount > 0
+                          ? (unreadCount == 1 ? 'New chat' : 'New chats')
+                          : 'Team chat',
                     ),
                   ),
-                ),
-            ],
-          ),
-          label: Text(
-            unreadCount > 0
-                ? '${unreadCount == 1 ? 'New chat' : 'New chats'}'
-                : 'Team chat',
           ),
         ),
       ),

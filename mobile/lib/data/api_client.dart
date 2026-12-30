@@ -1781,6 +1781,15 @@ class ApiClient {
     if (note != null && note.trim().isNotEmpty) 'note': note.trim(),
   });
 
+  Future<Map<String, dynamic>> confirmProfitAllocationDispensed(
+    String period, {
+    required String bucket,
+  }) => _map(
+    'POST',
+    '/v1/admin/profit-allocations/$period/dispense',
+    body: {'bucket': bucket},
+  );
+
   Future<List<dynamic>> shippingReport() {
     return _list(
       'GET',

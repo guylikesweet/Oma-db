@@ -43,6 +43,12 @@ Non-negotiable: preserve existing APIs, business rules, permissions, offline que
 - [ ] Annie activation, model download/progress/resume, prompts, errors and response states
 - [ ] Push notification entry points and deep-link destinations
 
+## Implemented source-level refinements (2026-12-30)
+
+- The shared Material 3 theme now gives text and icon buttons a minimum 48 dp target, with padded tap-target behavior.
+- The global team-chat launcher now collapses while the active workspace scrolls down, leaves a fully visible icon target peeking from the screen edge, and expands again on upward scrolling or activation.
+- The app-wide theme, brand surfaces, identity badges, responsive workspace navigation, and screen-level feature heroes remain shared foundations. These are implementation notes, not a claim that every screen has passed visual or accessibility acceptance.
+
 ## Design quality gates
 
 1. One consistent Material 3 design system: typography scale, spacing, radii, elevation, iconography, buttons, fields, chips and cards.

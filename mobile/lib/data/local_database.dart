@@ -8,6 +8,8 @@ import 'package:path/path.dart' as p;
 import 'package:sqflite_common/sqflite.dart';
 import 'package:sqflite_sqlcipher/sqflite.dart' as sqlcipher;
 
+import 'sync_queue_policy.dart';
+
 import 'database_file_ops_stub.dart'
     if (dart.library.io) 'database_file_ops_io.dart' as database_files;
 
@@ -107,6 +109,53 @@ class LocalDatabase {
       return database;
     } catch (_) {
       await database.close();
+      rethrow;
+    }
+  }
+
+  /// Re-provisions a lost-key local cache only after the caller has
+  /// authenticated the staff identity with the server. The unreadable encrypted
+  /// database and its sidecars are archived, never deleted. Any offline writes
+  /// trapped inside a cache whose key is gone cannot be recovered from that
+  /// cache; the server snapshot is the source used to rebuild the workspace.
+  Future<void> recoverProtectedDatabaseAfterVerifiedSession({
+    required int verifiedAccountId,
+  }) async {
+    if (!_usesSqlCipher) {
+      throw StateError('Protected database recovery is available only on Android.');
+    }
+    if (verifiedAccountId <= 0) {
+      throw StateError('A server-verified staff account is required for recovery.');
+    }
+
+    final directory = await getDatabasesPath();
+    final path = p.join(directory, 'oma_mobile_v2.db');
+    const keyName = 'oma_local_database_key_v2';
+    final existingKey = await _secureStorage.read(key: keyName);
+    final exists = await database_files.databaseFileExists(path);
+    if (!exists || (existingKey != null && existingKey.isNotEmpty)) {
+      throw StateError(
+        'The local database is not in the missing-key recovery state. No files were changed.',
+      );
+    }
+
+    final archivePath = '$path.recovery-${DateTime.now().toUtc().millisecondsSinceEpoch}';
+    await database_files.renameDatabaseFile(path, archivePath);
+    final replacementKey = _newDatabaseKey();
+    try {
+      await _secureStorage.write(key: keyName, value: replacementKey);
+      _db = await _openEncrypted(path, replacementKey);
+      await setMeta('sync_account_id', '$verifiedAccountId');
+    } catch (_) {
+      try {
+        await _db?.close();
+      } catch (_) {}
+      _db = null;
+      try {
+        await database_files.deleteDatabaseFiles(path);
+      } catch (_) {}
+      await _secureStorage.delete(key: keyName);
+      await database_files.renameDatabaseFile(archivePath, path);
       rethrow;
     }
   }
@@ -336,6 +385,10 @@ class LocalDatabase {
     await (await db).insert('sync_meta', {'key': key, 'value': value}, conflictAlgorithm: ConflictAlgorithm.replace);
   }
 
+  Future<void> removeMeta(String key) async {
+    await (await db).delete('sync_meta', where: 'key = ?', whereArgs: [key]);
+  }
+
   /// Prevents one staff member from syncing or viewing another staff member's
   /// queued local work. A device can switch accounts only after the previous
   /// account has no unsynced operations; then its server-owned cache is reset.
@@ -346,18 +399,29 @@ class LocalDatabase {
         columns: ['value'], where: 'key = ?', whereArgs: ['sync_account_id'], limit: 1);
       final stored = scopeRows.isEmpty ? null : int.tryParse('${scopeRows.first['value']}');
       if (stored == null) {
-        // Older queue rows predate account scoping. Bind only unowned legacy
-        // rows; never adopt an already-owned pending operation from another
-        // account if the scope metadata was lost or reset.
-        final foreignPending = await txn.query(
+        // Older queue rows may predate account scoping. If the account
+        // metadata is missing, never guess the owner of pending operations.
+        // Only already-synced legacy history may be attached to a new scope.
+        final unsafePending = await txn.query(
           'sync_queue',
-          columns: ['local_id'],
-          where: "status != 'synced' AND account_id IS NOT NULL AND account_id != ?",
+          columns: ['local_id', 'account_id'],
+          where: "status != 'synced' AND (account_id IS NULL OR account_id != ?)",
           whereArgs: [accountId],
           limit: 1,
         );
-        if (foreignPending.isNotEmpty) return false;
-        await txn.update('sync_queue', {'account_id': accountId}, where: 'account_id IS NULL');
+        final hasUnownedPending = unsafePending.any((row) => row['account_id'] == null);
+        final hasForeignPending = unsafePending.any((row) => row['account_id'] != null);
+        if (!SyncQueuePolicy.canAdoptUnownedQueue(
+          hasUnownedPending: hasUnownedPending,
+          hasForeignPending: hasForeignPending,
+        )) return false;
+        // Only synced legacy history may be attached to a new scope. Pending
+        // rows without a provable owner remain untouched for manual recovery.
+        await txn.update(
+          'sync_queue',
+          {'account_id': accountId},
+          where: "account_id IS NULL AND status = 'synced'",
+        );
         await txn.insert('sync_meta', {'key': 'sync_account_id', 'value': '$accountId'},
           conflictAlgorithm: ConflictAlgorithm.replace);
         return true;
@@ -443,9 +507,22 @@ class LocalDatabase {
     }).toList();
   }
 
-  Future<void> clearAllData() async {
+  /// Clears the local cache only when no unsynced operation would be lost.
+  /// Destructive queue removal requires an explicit caller opt-in.
+  Future<void> clearAllData({bool discardPendingOperations = false}) async {
     final database = await db;
     await database.transaction((txn) async {
+      final pending = await txn.query(
+        'sync_queue',
+        columns: ['local_id'],
+        where: "status != 'synced'",
+        limit: 1,
+      );
+      if (pending.isNotEmpty && !discardPendingOperations) {
+        throw StateError(
+          'Cannot clear local data while offline operations are unsynced. Sync or explicitly discard them first.',
+        );
+      }
       for (final table in ['sale_items', 'sales', 'products', 'batches', 'deliveries', 'shipping']) await txn.delete(table);
       await txn.delete('sync_queue');
       await txn.delete('sync_meta');
@@ -476,12 +553,13 @@ class LocalDatabase {
       final pending = await txn.query(
         'sync_queue',
         columns: ['local_id'],
-        where: "status IN ('pending', 'retry', 'failed')",
+        where: 'status IN (${List.filled(SyncQueuePolicy.bootstrapBlockingStatuses.length, '?').join(',')})',
+        whereArgs: SyncQueuePolicy.bootstrapBlockingStatuses,
         limit: 1,
       );
       if (pending.isNotEmpty) {
         throw StateError(
-          'Cannot bootstrap while offline operations are pending.',
+          'Cannot replace the server snapshot while unsynced offline operations remain queued.',
         );
       }
 

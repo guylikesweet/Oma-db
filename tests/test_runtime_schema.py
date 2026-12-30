@@ -17,9 +17,19 @@ def test_runtime_schema_guard_repairs_notification_outbox_claim_columns():
 def test_runtime_schema_guard_repairs_profit_allocation_disbursements():
     from pathlib import Path
 
+    required = REQUIRED_COLUMNS["profit_allocation_disbursements"]
+    for column in (
+        "status", "sent_to_accounts_at", "sent_to_accounts_by_user_id",
+        "dispensed_at", "dispensed_by_user_id",
+    ):
+        assert column in required
+
     source = Path("scripts/repair_runtime_schema.py").read_text()
     assert "CREATE TABLE IF NOT EXISTS public.profit_allocation_disbursements" in source
     assert "uq_profit_disbursement_period_bucket" in source
+    assert "ck_profit_disbursement_status" in source
+    assert "sent_to_accounts_at = COALESCE(sent_to_accounts_at, disbursed_at)" in source
+    assert "dispensed_at = CASE" in source
     assert "uq_profit_disbursement_reference" not in source or "transaction_reference VARCHAR(160) NOT NULL UNIQUE" in source
 
 

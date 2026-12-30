@@ -94,7 +94,7 @@ class _ProfitAllocationsPageState extends State<ProfitAllocationsPage> {
       if (!mounted) return;
       setState(() { data = result; saving = false; });
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('This allocation has been recorded as dispensed.')),
+        const SnackBar(content: Text('This allocation is now marked sent to accounts. Confirm it as dispensed after the funds have been distributed.')),
       );
     } catch (e) {
       if (!mounted) return;
@@ -128,6 +128,34 @@ class _ProfitAllocationsPageState extends State<ProfitAllocationsPage> {
     );
   }
 
+  Future<void> confirmDispensed(String key) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Confirm dispensed?'),
+        content: const Text('Confirm only after the funds sent to accounts have actually been distributed from that account. This confirmation is recorded permanently.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Not yet')),
+          FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('Confirm dispensed')),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    setState(() => saving = true);
+    try {
+      final result = await widget.api.confirmProfitAllocationDispensed(period, bucket: key);
+      if (!mounted) return;
+      setState(() { data = result; saving = false; });
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('This allocation is now confirmed as dispensed.')),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => saving = false);
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(userFacingError(e))));
+    }
+  }
+
   Widget disbursementField(String key, String title) {
     final transfers = Map<String, dynamic>.from(data?['disbursements'] as Map? ?? const {});
     final transferRaw = transfers[key];
@@ -135,21 +163,54 @@ class _ProfitAllocationsPageState extends State<ProfitAllocationsPage> {
     final totals = Map<String, dynamic>.from(data?['totals'] as Map? ?? const {});
     final rawAmount = totals[key];
     final amount = rawAmount is num ? rawAmount.toDouble() : double.tryParse('$rawAmount') ?? 0;
+    final transferStatus = transfer?['status']?.toString() ?? (transfer == null ? '' : 'dispensed');
+    final sent = transferStatus == 'sent_to_accounts';
+    final dispensed = transferStatus == 'dispensed';
+    final statusLabel = dispensed
+        ? 'DISPENSED'
+        : sent
+            ? 'SENT TO ACCOUNTS'
+            : amount <= 0
+                ? 'OFFSET PENDING'
+                : 'OUTSTANDING';
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(14),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(children: [Expanded(child: Text(title, style: const TextStyle(fontWeight: FontWeight.w800))),
-            Text(transfer != null ? 'DISPENSED' : (amount <= 0 ? 'OFFSET PENDING' : 'OUTSTANDING'), style: TextStyle(fontSize: 9, fontWeight: FontWeight.w900, color: transfer != null ? Colors.green : Theme.of(context).colorScheme.error)),
+          Row(children: [
+            Expanded(child: Text(title, style: const TextStyle(fontWeight: FontWeight.w800))),
+            Text(statusLabel, style: TextStyle(
+              fontSize: 9,
+              fontWeight: FontWeight.w900,
+              color: dispensed ? Colors.green : sent ? Theme.of(context).colorScheme.primary : Theme.of(context).colorScheme.error,
+            )),
           ]),
           const SizedBox(height: 7),
           Text('Amount: ${money(totals[key])}', style: const TextStyle(fontWeight: FontWeight.w800)),
           if (transfer != null) ...[
             const SizedBox(height: 8),
-            Text('Account: ${transfer['account'] ?? ''}'),
-            Text('Reference: ${transfer['reference'] ?? ''}'),
-            Text('Recorded: ${transfer['disbursed_at'] ?? ''}', style: const TextStyle(fontSize: 11)),
-            if (transfer['disbursed_by'] != null) Text('By: ${transfer['disbursed_by']}'),
+            Text('Destination account: ${transfer['account'] ?? ''}'),
+            Text('Transfer reference: ${transfer['reference'] ?? ''}'),
+            Text('Sent to accounts: ${transfer['sent_to_accounts_at'] ?? transfer['disbursed_at'] ?? ''}', style: const TextStyle(fontSize: 11)),
+            if (transfer['sent_to_accounts_by'] != null || transfer['disbursed_by'] != null)
+              Text('Recorded by: ${transfer['sent_to_accounts_by'] ?? transfer['disbursed_by']}'),
+            if (dispensed) ...[
+              const SizedBox(height: 7),
+              Text('Dispensed: ${transfer['dispensed_at'] ?? ''}', style: const TextStyle(fontSize: 11)),
+              if (transfer['dispensed_by'] != null) Text('Confirmed by: ${transfer['dispensed_by']}'),
+            ] else if (sent) ...[
+              const SizedBox(height: 10),
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton.icon(
+                  onPressed: saving ? null : () => confirmDispensed(key),
+                  icon: saving
+                      ? const SizedBox(width: 17, height: 17, child: CircularProgressIndicator(strokeWidth: 2))
+                      : const Icon(Icons.task_alt_rounded),
+                  label: Text(saving ? 'Confirming…' : 'Confirm dispensed'),
+                ),
+              ),
+            ],
           ] else if (amount <= 0) ...[
             const SizedBox(height: 8),
             const Text('No positive balance is available to transfer after reversals.'),
@@ -161,8 +222,8 @@ class _ProfitAllocationsPageState extends State<ProfitAllocationsPage> {
             const SizedBox(height: 10),
             SizedBox(width: double.infinity, child: FilledButton.icon(
               onPressed: saving ? null : () => disburse(key),
-              icon: saving ? const SizedBox(width: 17, height: 17, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.check_circle_outline_rounded),
-              label: Text(saving ? 'Recording…' : 'Record this transfer'),
+              icon: saving ? const SizedBox(width: 17, height: 17, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.account_balance_rounded),
+              label: Text(saving ? 'Recording…' : 'Mark sent to accounts'),
             )),
           ],
         ]),
@@ -173,11 +234,16 @@ class _ProfitAllocationsPageState extends State<ProfitAllocationsPage> {
   @override
   Widget build(BuildContext context) {
     final totals = Map<String, dynamic>.from(data?['totals'] as Map? ?? const {});
-    final isDispensed = data?['is_disbursed'] == true;
     final allocations = List<dynamic>.from(data?['allocations'] as List? ?? const []);
     final adjustments = List<dynamic>.from(data?['adjustments'] as List? ?? const []);
     final hasFinancialRows = allocations.isNotEmpty || adjustments.isNotEmpty;
-    final status = data?['status'] == 'not_generated' ? 'Not generated' : (isDispensed ? 'Dispensed' : (data?['status'] == 'partially_dispensed' ? 'Partially dispensed' : 'Outstanding'));
+    final status = switch (data?['status']) {
+      'not_generated' => 'Not generated',
+      'dispensed' => 'Dispensed',
+      'partially_dispensed' => 'Partially dispensed',
+      'sent_to_accounts' => 'Sent to accounts · awaiting confirmation',
+      _ => 'Outstanding',
+    };
     return Scaffold(
       appBar: AppBar(
         title: const Text('Profit allocation'),
