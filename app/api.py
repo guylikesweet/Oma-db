@@ -550,6 +550,7 @@ def _sale_json(s):
         "sale_type": s.sale_type or "preorder",
         "ready_for_delivery": s.ready_for_delivery,
         "sale_date": s.sale_date.isoformat() if s.sale_date else None,
+        "customer_id": s.customer_id,
         "customer_name": s.customer_name,
         "customer_phone": s.customer_phone,
         "customer_address": s.customer_address,
