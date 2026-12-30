@@ -567,35 +567,37 @@ class SyncRepository {
 
   Future<void> recoverServerConfirmedUnownedOperations(int accountId) async {
     final db = await local.db;
-    final rows = await db.query(
-      'sync_queue',
-      columns: ['operation_id'],
-      where: "account_id IS NULL AND status != 'synced'",
-      orderBy: 'local_id ASC',
-      limit: 100,
-    );
-    final operationIds = rows
-        .map((row) => row['operation_id']?.toString() ?? '')
-        .where((value) => value.isNotEmpty)
-        .toList();
-    if (operationIds.isEmpty) return;
+    while (true) {
+      final rows = await db.query(
+        'sync_queue',
+        columns: ['operation_id'],
+        where: "account_id IS NULL AND status != 'synced'",
+        orderBy: 'local_id ASC',
+        limit: 100,
+      );
+      final operationIds = rows
+          .map((row) => row['operation_id']?.toString() ?? '')
+          .where((value) => value.isNotEmpty)
+          .toList();
+      if (operationIds.isEmpty) return;
 
-    final confirmed = await api.completedOperationIds(operationIds);
-    if (confirmed.isEmpty) return;
+      final confirmed = await api.completedOperationIds(operationIds);
+      if (confirmed.isEmpty) return;
 
-    final placeholders = List.filled(confirmed.length, '?').join(',');
-    await db.update(
-      'sync_queue',
-      {
-        'account_id': accountId,
-        'status': 'retry',
-        'last_error': null,
-        'next_attempt_at': null,
-        'updated_at': DateTime.now().toUtc().toIso8601String(),
-      },
-      where: "account_id IS NULL AND operation_id IN ($placeholders)",
-      whereArgs: confirmed.toList(),
-    );
+      final placeholders = List.filled(confirmed.length, '?').join(',');
+      await db.update(
+        'sync_queue',
+        {
+          'account_id': accountId,
+          'status': 'retry',
+          'last_error': null,
+          'next_attempt_at': null,
+          'updated_at': DateTime.now().toUtc().toIso8601String(),
+        },
+        where: "account_id IS NULL AND operation_id IN ($placeholders)",
+        whereArgs: confirmed.toList(),
+      );
+    }
   }
 
   Future<SyncResult> syncOnce() async {
