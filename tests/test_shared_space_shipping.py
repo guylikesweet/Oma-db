@@ -65,3 +65,25 @@ def test_air_shipping_components_use_volumetric_freight_and_actual_weight_packin
     )
     assert volume == Decimal("24000")
     assert weight == Decimal("13380")
+
+
+def test_shared_space_discount_validator_accepts_zero_as_no_discount():
+    from app.services.shipment_batches import validate_shared_space_discount_percent
+
+    assert validate_shared_space_discount_percent("0") == Decimal("0")
+
+
+def test_shared_space_discount_validator_accepts_approved_range():
+    from app.services.shipment_batches import validate_shared_space_discount_percent
+
+    assert validate_shared_space_discount_percent("10") == Decimal("10")
+    assert validate_shared_space_discount_percent("40") == Decimal("40")
+
+
+def test_shared_space_discount_validator_rejects_unapproved_values():
+    import pytest
+    from app.services.shipment_batches import BatchValidationError, validate_shared_space_discount_percent
+
+    for value in ("-1", "1", "9.99", "40.01", "NaN", "Infinity", "not-a-number"):
+        with pytest.raises(BatchValidationError):
+            validate_shared_space_discount_percent(value)
