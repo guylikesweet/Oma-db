@@ -578,6 +578,8 @@ def _sale_json(s):
                 "line_shipping_estimate": float(item.line_shipping_estimate) if item.line_shipping_estimate is not None else None,
                 "shared_space_eligible": bool(item.shared_space_eligible),
                 "shared_space_discount_percent": float(item.shared_space_discount_percent) if item.shared_space_discount_percent is not None else None,
+                "shared_space_usable_space_percent": float(item.shared_space_usable_space_percent) if item.shared_space_usable_space_percent is not None else None,
+                "shared_space_discount_reason": item.shared_space_discount_reason,
                 "shipping_cost_before_discount": float(item.shipping_cost_before_discount) if item.shipping_cost_before_discount is not None else None,
                 "shipping_discount_amount": float(item.shipping_discount_amount or 0),
                 "actual_shipping_cost": float(item.actual_shipping_cost) if item.actual_shipping_cost is not None else None,
