@@ -101,7 +101,7 @@ def test_profit_split_uses_50_30_20_and_preserves_every_kobo():
 
 def test_period_generation_is_idempotent_and_disbursement_is_one_time():
     from app import create_app, db
-    from app.models import User, Sale, SalePayment, ProfitAllocation
+    from app.models import User, Sale, SalePayment, ProfitAllocation, ShipmentBatch
     from app.services.profit_allocations import prepare_period, record_period_disbursement, period_summary, reverse_sale_allocation
 
     class TestConfig:
@@ -117,12 +117,18 @@ def test_period_generation_is_idempotent_and_disbursement_is_one_time():
         # This focused accounting-service test intentionally bypasses that unrelated listener.
         db.session.info["_recording_sync_changes"] = True
         admin = User(username="owner", password_hash="test-hash", role="admin", is_primary_admin=True)
+        first_batch = ShipmentBatch(
+            name="December arrived batch",
+            status=ShipmentBatch.STATUS_ARRIVED,
+            arrived_at=datetime(2026, 12, 10, 12, 0),
+        )
         sale = Sale(
             sale_date=date(2026, 12, 2), customer_name="Ada", order_status="Delivered",
             sale_type="preorder", subtotal_amount=Decimal("1000"), total_amount=Decimal("1200"),
             profit=Decimal("200"), payment_status="Paid", shipping_payment_settled=True,
+            actual_shipping_cost=Decimal("200"), batch=first_batch,
         )
-        db.session.add_all([admin, sale])
+        db.session.add_all([admin, first_batch, sale])
         db.session.flush()
         db.session.add(SalePayment(
             sale_id=sale.id, amount=Decimal("1000"), transaction_reference="PROFIT-TEST-1",
@@ -157,12 +163,18 @@ def test_period_generation_is_idempotent_and_disbursement_is_one_time():
         }
         # Once any bucket is sent, the remaining balances stay tied to the same snapshot.
         sale.profit = Decimal("999")
+        late_batch = ShipmentBatch(
+            name="December late batch",
+            status=ShipmentBatch.STATUS_ARRIVED,
+            arrived_at=datetime(2026, 12, 19, 12, 0),
+        )
         late_sale = Sale(
             sale_date=date(2026, 12, 15), customer_name="Grace", order_status="Delivered",
             sale_type="preorder", subtotal_amount=Decimal("500"), total_amount=Decimal("600"),
             profit=Decimal("100"), payment_status="Paid", shipping_payment_settled=True,
+            actual_shipping_cost=Decimal("100"), batch=late_batch,
         )
-        db.session.add(late_sale)
+        db.session.add_all([late_batch, late_sale])
         db.session.flush()
         db.session.add(SalePayment(
             sale_id=late_sale.id, amount=Decimal("500"), transaction_reference="PROFIT-TEST-LATE",
