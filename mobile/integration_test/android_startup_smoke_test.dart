@@ -1,0 +1,52 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:integration_test/integration_test.dart';
+import 'package:oma_mobile/data/local_database.dart';
+import 'package:oma_mobile/main.dart' show OmaMobileAppRoot, SessionGate;
+
+void main() {
+  IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+
+  testWidgets('Android cold startup opens and verifies the encrypted store',
+      (tester) async {
+    await tester.pumpWidget(
+      const ProviderScope(child: OmaMobileAppRoot()),
+    );
+
+    // Exercise the same core initialization path as the installed app. Do
+    // not wait for session restoration or any network request to finish.
+    for (var attempt = 0;
+        attempt < 80 && find.byType(SessionGate).evaluate().isEmpty;
+        attempt++) {
+      await tester.pump(const Duration(milliseconds: 250));
+    }
+
+    expect(find.text('Unable to start OmaSales.'), findsNothing);
+    expect(find.byType(SessionGate), findsOneWidget);
+
+    final database = await LocalDatabase.instance.db;
+    final cipher = await database.rawQuery('PRAGMA cipher_version');
+    expect(cipher, isNotEmpty);
+    expect(cipher.first.values.first.toString().trim(), isNotEmpty);
+
+    final integrity = await database.rawQuery('PRAGMA integrity_check');
+    expect(integrity, isNotEmpty);
+    expect(integrity.first.values.first.toString().toLowerCase(), 'ok');
+
+    final version = await database.rawQuery('PRAGMA user_version');
+    expect((version.first.values.first as num).toInt(), 18);
+
+    // Verify that the opened database is writable, not merely readable.
+    await database.execute(
+      "INSERT OR REPLACE INTO sync_meta (key, value) "
+      "VALUES ('android_startup_smoke', 'passed')",
+    );
+    final marker = await database.query(
+      'sync_meta',
+      columns: ['value'],
+      where: 'key = ?',
+      whereArgs: ['android_startup_smoke'],
+    );
+    expect(marker.single['value'], 'passed');
+  });
+}
