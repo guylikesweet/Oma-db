@@ -68,7 +68,7 @@
               {% endif %}
               <details style="margin-top:4px;"><summary>Product shipping breakdown</summary>
                 {% for item in sale.items %}
-                <small style="display:block;">{{ item.product_name_snapshot or (item.product.name if item.product else 'Custom item') }}: {{ item.actual_shipping_cost }}{% if item.shipping_discount_amount and item.shipping_discount_amount > 0 %} (was {{ item.shipping_cost_before_discount }}, −{{ item.shipping_discount_amount }}; {{ item.shared_space_discount_percent }}%){% endif %}</small>
+                <small style="display:block;">{{ item.product_name_snapshot or (item.product.name if item.product else 'Custom item') }}: {{ item.actual_shipping_cost }}{% if item.shipping_discount_amount and item.shipping_discount_amount > 0 %} (was {{ item.shipping_cost_before_discount }}, −{{ item.shipping_discount_amount }}; {{ item.shared_space_discount_percent }}%; {{ item.shared_space_usable_space_percent }}% usable space; {{ item.shared_space_discount_reason or 'reason not recorded' }}){% endif %}</small>
                 {% endfor %}
               </details>
               {% else %}—{% endif %}</td>
