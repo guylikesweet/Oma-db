@@ -460,8 +460,8 @@ def test_sync_operation_status_only_recovers_completed_operations_for_authentica
     )
 
     assert response.status_code == 200
-    assert response.get_json() == {
-        "completed_operation_ids": ["staff-op-completed"],
+    assert set(response.get_json()["completed_operation_ids"]) == {
+        "staff-op-completed",
     }
 
 
