@@ -326,6 +326,18 @@ class ApiClient {
     );
   }
 
+  Future<Set<String>> completedOperationIds(List<String> operationIds) async {
+    if (operationIds.isEmpty) return <String>{};
+    final response = await _map(
+      'POST',
+      '/v1/sync/operation-status',
+      body: {'operation_ids': operationIds.take(100).toList()},
+    );
+    final values = response['completed_operation_ids'];
+    if (values is! List) return <String>{};
+    return values.map((value) => value.toString()).toSet();
+  }
+
   Future<Map<String, dynamic>> biometricLogin(
     String username,
     String credential,
