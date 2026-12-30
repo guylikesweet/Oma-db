@@ -40,7 +40,18 @@ Future<void> _initializeOma() async {
   }
 
   await LocalDatabase.instance.db;
-  await OmaThemeController.initialize(LocalDatabase.instance);
+
+  // Theme preference is optional presentation state, not a prerequisite for
+  // opening the sales workspace. A concurrent WorkManager sync can briefly
+  // contend for sync_meta; never turn a transient theme read lock into a
+  // full-app startup failure. Keep the safe system-theme default and log the
+  // failure for later troubleshooting.
+  try {
+    await OmaThemeController.initialize(LocalDatabase.instance);
+  } catch (error, stackTrace) {
+    debugPrint('OmaStartup: theme preference initialization deferred: $error');
+    debugPrint('$stackTrace');
+  }
 }
 
 // Optional platform services must not hold the first usable screen hostage.
