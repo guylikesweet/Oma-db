@@ -21,7 +21,7 @@ List<Map<String, dynamic>> buildRecentCustomerSuggestions(List<dynamic> sales) {
     if (raw is! Map) continue;
     final sale = Map<String, dynamic>.from(raw);
     final customerName = (sale['customer_name'] ?? '').toString().trim();
-    final nameKey = customerName.toLowerCase().replaceAll(RegExp(r'\\s+'), ' ');
+    final nameKey = customerName.toLowerCase().replaceAll(RegExp(r'\s+'), ' ');
     if (customerName.isEmpty || !seen.add(nameKey)) continue;
     final phoneNumber = (sale['customer_phone'] ?? '').toString().trim();
     suggestions.add({
