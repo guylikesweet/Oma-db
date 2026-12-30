@@ -79,7 +79,7 @@ def _eligible_profit(sale):
     if not sale.is_stock_sale:
         batch = getattr(sale, "batch", None)
         arrived_at = getattr(batch, "arrived_at", None) if batch is not None else None
-        if sale.actual_shipping_cost is None or arrived_at is None:
+        if getattr(sale, "actual_shipping_cost", None) is None or arrived_at is None:
             return None
         completed = max(completed, _business_date(arrived_at))
     profit = _money(sale.profit)
