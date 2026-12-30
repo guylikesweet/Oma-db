@@ -90,6 +90,8 @@ class _BatchesPageState extends State<BatchesPage> {
     final notes = TextEditingController();
     final selected = <int>{};
     final discountControllers = <int, TextEditingController>{};
+    final usableSpaceControllers = <int, TextEditingController>{};
+    final discountReasonControllers = <int, TextEditingController>{};
     List<Map<String, dynamic>> selectedEligibleLines() {
       final result = <Map<String, dynamic>>[];
       for (final rawSale in available) {
@@ -109,12 +111,16 @@ class _BatchesPageState extends State<BatchesPage> {
       return result;
     }
     bool discountsValid() => selectedEligibleLines().every((item) {
+      final id = item['id'] as int;
       final controller = discountControllers.putIfAbsent(
-        item['id'] as int,
-        () => TextEditingController(),
+        id, () => TextEditingController(text: '0'),
       );
       final value = double.tryParse(controller.text.trim());
-      return value != null && value >= 10 && value <= 40;
+      if (value == null || value < 0 || (value > 0 && (value < 10 || value > 40))) return false;
+      if (value == 0) return true;
+      final usable = double.tryParse(usableSpaceControllers[id]?.text.trim() ?? '');
+      final reason = discountReasonControllers[id]?.text.trim() ?? '';
+      return usable != null && usable >= 20 && usable <= 100 && reason.length >= 10 && reason.length <= 500;
     });
     String mode = 'sea';
 
@@ -190,19 +196,51 @@ class _BatchesPageState extends State<BatchesPage> {
                     ...selectedEligibleLines().map((item) {
                       final itemId = item['id'] as int;
                       final controller = discountControllers.putIfAbsent(
-                        itemId, () => TextEditingController(),
+                        itemId, () => TextEditingController(text: '0'),
                       );
+                      final usableController = usableSpaceControllers.putIfAbsent(itemId, () => TextEditingController());
+                      final reasonController = discountReasonControllers.putIfAbsent(itemId, () => TextEditingController());
+                      final discount = double.tryParse(controller.text.trim()) ?? 0;
                       return Padding(
                         padding: const EdgeInsets.only(bottom: 8),
-                        child: TextField(
-                          controller: controller,
-                          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                          onChanged: (_) => setDialogState(() {}),
-                          decoration: InputDecoration(
-                            labelText: '${item['order_id']} • ${item['product_name']} discount',
-                            suffixText: '%',
-                            helperText: 'Allowed range: 10% to 40%',
-                          ),
+                        child: Column(
+                          children: [
+                            TextField(
+                              controller: controller,
+                              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                              onChanged: (_) => setDialogState(() {}),
+                              decoration: InputDecoration(
+                                labelText: '${item['order_id']} • ${item['product_name']} discount',
+                                suffixText: '%',
+                                helperText: '0% (no discount) or 10% to 40%',
+                              ),
+                            ),
+                            if (discount > 0) ...[
+                              const SizedBox(height: 8),
+                              TextField(
+                                controller: usableController,
+                                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                                onChanged: (_) => setDialogState(() {}),
+                                decoration: const InputDecoration(
+                                  labelText: 'Verified usable interior/packed space',
+                                  suffixText: '%',
+                                  helperText: 'Must be at least 20%.',
+                                ),
+                              ),
+                              const SizedBox(height: 8),
+                              TextField(
+                                controller: reasonController,
+                                minLines: 2,
+                                maxLines: 3,
+                                maxLength: 500,
+                                onChanged: (_) => setDialogState(() {}),
+                                decoration: const InputDecoration(
+                                  labelText: 'Approval reason',
+                                  helperText: 'Explain why this item qualifies (10–500 characters).',
+                                ),
+                              ),
+                            ],
+                          ],
                         ),
                       );
                     }),
@@ -234,7 +272,15 @@ class _BatchesPageState extends State<BatchesPage> {
       for (final item in selectedEligibleLines())
         '${item['id']}': discountControllers[item['id']]!.text.trim(),
     };
-    for (final controller in discountControllers.values) {
+    final sharedSpaceUsableSpace = <String, String>{
+      for (final item in selectedEligibleLines())
+        '${item['id']}': usableSpaceControllers[item['id']]?.text.trim() ?? '0',
+    };
+    final sharedSpaceDiscountReasons = <String, String>{
+      for (final item in selectedEligibleLines())
+        '${item['id']}': discountReasonControllers[item['id']]?.text.trim() ?? '',
+    };
+    for (final controller in [...discountControllers.values, ...usableSpaceControllers.values, ...discountReasonControllers.values]) {
       controller.dispose();
     }
 
@@ -249,6 +295,8 @@ class _BatchesPageState extends State<BatchesPage> {
         'notes': notes.text.trim(),
         'sale_ids': selected.toList(),
         'shared_space_discounts': sharedSpaceDiscounts,
+        'shared_space_usable_space': sharedSpaceUsableSpace,
+        'shared_space_discount_reasons': sharedSpaceDiscountReasons,
       });
       await load();
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Shipment batch created. Its sales manifest is now locked.')));
