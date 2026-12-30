@@ -94,7 +94,7 @@ class LocalDatabase {
     final database = await sqlcipher.openDatabase(
       path,
       password: key,
-      version: 17,
+      version: 18,
       onCreate: _create,
       onUpgrade: upgradeSchema,
     );
