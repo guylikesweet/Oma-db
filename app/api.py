@@ -32,7 +32,7 @@ from app import db, limiter
 from app.services.journey import journey_public, flow_for, manual_stages_for, stage_label, set_manual_stage_bulk, JourneyError
 from app.access import require_admin_api
 from app.models import (
-    User, ApiSession, DeviceBiometricCredential, Product, Sale, SaleItem, SalePayment, Shipping, Delivery, DeliveryParcel, DeliveryNotification, DeliveryParcelStatusEvent, DeliveryStatusEvent, ShipmentBatch,
+    User, ApiSession, DeviceBiometricCredential, Product, Sale, SaleItem, SalePayment, CustomerAccount, CustomerLedgerEntry, Shipping, Delivery, DeliveryParcel, DeliveryNotification, DeliveryParcelStatusEvent, DeliveryStatusEvent, ShipmentBatch,
     LogisticsCompany, LogisticsCompanyRate, CourierRate, MonthlyShippingRate, MonthlyAirRate, StockLog, MobileOperation, MobileChange, AuditLog, PushDevice,
     ChatMessage, ChatMention, ChatReaction, ChatReadCursor, NotificationOutbox, AnniePrivateMessage, AnnieReplyTask,
 )
@@ -1117,6 +1117,100 @@ def delete_product_image(product_id):
     return jsonify(_product_json(product))
 
 
+def _normalize_customer_name(value):
+    return " ".join(str(value or "").strip().casefold().split())
+
+
+def _customer_account_for_sale(name, phone="", address="", city="", state=""):
+    normalized = _normalize_customer_name(name)
+    if not normalized:
+        return None
+    customer = CustomerAccount.query.filter_by(normalized_name=normalized).with_for_update().first()
+    if customer is None:
+        customer = CustomerAccount(name=str(name).strip(), normalized_name=normalized)
+        db.session.add(customer)
+    customer.name = str(name).strip()
+    for field, value in (("phone", phone), ("address", address), ("city", city), ("state", state)):
+        cleaned = str(value or "").strip()
+        if cleaned:
+            setattr(customer, field, cleaned)
+    db.session.flush()
+    return customer
+
+
+def _customer_account_json(customer):
+    entries = [entry for entry in customer.ledger_entries if entry.voided_at is None]
+    deposits = sum((entry.amount for entry in entries if entry.entry_type == "deposit"), Decimal("0"))
+    credit = sum((entry.amount for entry in entries if entry.entry_type == "credit"), Decimal("0"))
+    balance = deposits - credit
+    return {
+        "id": customer.id, "name": customer.name, "phone": customer.phone,
+        "address": customer.address, "city": customer.city, "state": customer.state,
+        "deposit_total": float(deposits), "credit_granted_total": float(credit),
+        "available_deposit": float(max(Decimal("0"), balance)),
+        "amount_owed": float(max(Decimal("0"), -balance)),
+        "ledger": [{
+            "id": entry.id, "entry_type": entry.entry_type, "amount": float(entry.amount),
+            "reference": entry.reference, "payment_method": entry.payment_method,
+            "notes": entry.notes,
+            "created_at": entry.created_at.isoformat() if entry.created_at else None,
+            "created_by": entry.created_by.username if entry.created_by else None,
+            "voided_at": entry.voided_at.isoformat() if entry.voided_at else None,
+        } for entry in sorted(customer.ledger_entries, key=lambda row: (row.created_at, row.id), reverse=True)],
+    }
+
+
+@api_bp.route("/v1/customers", methods=("GET",))
+@require_api_token
+def mobile_customers():
+    search = (request.args.get("q") or "").strip()[:120]
+    query = CustomerAccount.query
+    if search:
+        pattern = f"%{search}%"
+        query = query.filter(or_(
+            CustomerAccount.name.ilike(pattern), CustomerAccount.phone.ilike(pattern),
+            CustomerAccount.city.ilike(pattern), CustomerAccount.state.ilike(pattern),
+        ))
+    rows = query.order_by(CustomerAccount.updated_at.desc(), CustomerAccount.id.desc()).limit(200).all()
+    return jsonify([_customer_account_json(row) for row in rows])
+
+
+@api_bp.route("/v1/customers/<int:customer_id>/ledger", methods=("POST",))
+@require_api_token
+def mobile_add_customer_ledger_entry(customer_id):
+    customer = CustomerAccount.query.filter_by(id=customer_id).with_for_update().first_or_404()
+    data = request.get_json(silent=True) or {}
+    entry_type = str(data.get("entry_type") or "").strip().lower()
+    if entry_type not in {"deposit", "credit"}:
+        return jsonify({"error": "Entry type must be deposit or credit."}), 400
+    try:
+        amount = Decimal(str(data.get("amount")))
+    except (InvalidOperation, TypeError, ValueError):
+        return jsonify({"error": "Enter a valid amount."}), 400
+    if not amount.is_finite() or amount <= 0 or amount.quantize(Decimal("0.01")) != amount:
+        return jsonify({"error": "Amount must be positive with no more than two decimal places."}), 400
+    reference = str(data.get("reference") or "").strip() or f"CUST-{customer.id}-{secrets.token_hex(8)}"
+    if len(reference) > 160:
+        return jsonify({"error": "Reference is too long."}), 400
+    if CustomerLedgerEntry.query.filter_by(reference=reference).first():
+        return jsonify({"error": "This ledger reference has already been used."}), 409
+    entry = CustomerLedgerEntry(
+        customer_id=customer.id, entry_type=entry_type, amount=amount, reference=reference,
+        payment_method=str(data.get("payment_method") or "").strip()[:40] or None,
+        notes=str(data.get("notes") or "").strip()[:500] or None,
+        created_by_user_id=g.api_user.id,
+    )
+    db.session.add(entry)
+    db.session.flush()
+    record_audit(
+        f"customer.{entry_type}.recorded", target_type="customer", target_id=customer.id,
+        details={"entry_id": entry.id, "amount": str(amount), "reference": reference},
+        user=g.api_user,
+    )
+    db.session.commit()
+    return jsonify(_customer_account_json(customer)), 201
+
+
 @api_bp.route("/v1/sales", methods=("GET",))
 @require_api_token
 def v1_sales():
@@ -1204,6 +1298,11 @@ def _create_sale_api(require_operation_id):
     try:
         # create_sale(commit=False) keeps the sale, stock deductions, audit rows,
         # and idempotency record in one database transaction.
+        customer_account = _customer_account_for_sale(
+            (data.get("customer_name") or "").strip(),
+            data.get("customer_phone"), data.get("customer_address"),
+            data.get("customer_city"), data.get("customer_state"),
+        )
         sale = create_sale(
             customer_name=(data.get("customer_name") or "").strip(),
             customer_phone=(data.get("customer_phone") or "").strip(),
@@ -1217,6 +1316,7 @@ def _create_sale_api(require_operation_id):
             sale_type=sale_type,
             client_operation_id=operation_id or None,
         )
+        sale.customer = customer_account
 
         db.session.flush()
         # A sale explicitly created as Paid is a full-payment transaction.
