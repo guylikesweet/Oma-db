@@ -43,6 +43,17 @@ def validate_shared_space_discount_percent(value):
     return percent
 
 
+def validate_shared_space_usable_space_percent(value):
+    """Validate the measured usable interior/packed-space percentage."""
+    try:
+        percent = Decimal(str(value))
+    except Exception as exc:
+        raise BatchValidationError("Usable-space percentage must be a number from 0% to 100%.") from exc
+    if not percent.is_finite() or percent < Decimal("0") or percent > Decimal("100"):
+        raise BatchValidationError("Usable-space percentage must be from 0% to 100%.")
+    return percent
+
+
 def normalize_mode(value):
     """'air' / 'sea' (any case) -> the stored value; anything else is an error."""
     mode = (value or "").strip().lower()
@@ -57,7 +68,7 @@ def normalize_mode(value):
 
 def create_batch(
     name, notes=None, transport_mode=ShipmentBatch.MODE_SEA, *,
-    sale_ids=None, shared_space_discounts=None, user=None, commit=True,
+    sale_ids=None, shared_space_discounts=None, shared_space_usable_space=None,\n    shared_space_discount_reasons=None, user=None, commit=True,
 ):
     """Create a departed batch and lock its complete sale manifest atomically."""
     if not name or not str(name).strip():
@@ -94,19 +105,45 @@ def create_batch(
     db.session.flush()
 
     discount_map = {str(key): value for key, value in (shared_space_discounts or {}).items()}
+    usable_space_map = {str(key): value for key, value in (shared_space_usable_space or {}).items()}
+    reason_map = {str(key): value for key, value in (shared_space_discount_reasons or {}).items()}
     eligible_items = {str(item.id): item for sale in sales for item in sale.items if item.shared_space_eligible}
     for item_id in eligible_items:
         if item_id not in discount_map or str(discount_map[item_id]).strip() == "":
             raise BatchValidationError("Enter a discount percentage for every eligible product line.")
+    approvals = {}
     for item_id, raw_percent in discount_map.items():
         if item_id not in eligible_items:
             continue
         percent = validate_shared_space_discount_percent(raw_percent)
+        raw_usable = usable_space_map.get(item_id, "0")
+        usable_percent = validate_shared_space_usable_space_percent(raw_usable)
+        reason = str(reason_map.get(item_id) or "").strip()
+        if percent > 0:
+            if usable_percent < Decimal("20"):
+                raise BatchValidationError(
+                    f"Item #{item_id}: a shared-space discount requires at least 20% approved usable interior/packed space."
+                )
+            if len(reason) < 10:
+                raise BatchValidationError(
+                    f"Item #{item_id}: enter a clear approval reason of at least 10 characters."
+                )
+            if len(reason) > 500:
+                raise BatchValidationError(f"Item #{item_id}: approval reason must be 500 characters or fewer.")
+        approvals[item_id] = (percent, usable_percent, reason or None)
     for sale in sales:
         sale.batch_id = batch.id
         sale.batch_assigned_at = now
         for item in sale.items:
-            item.shared_space_discount_percent = Decimal(str(discount_map[str(item.id)])) if item.shared_space_eligible else None
+            if item.shared_space_eligible:
+                percent, usable_percent, reason = approvals[str(item.id)]
+                item.shared_space_discount_percent = percent
+                item.shared_space_usable_space_percent = usable_percent if percent > 0 else None
+                item.shared_space_discount_reason = reason if percent > 0 else None
+            else:
+                item.shared_space_discount_percent = None
+                item.shared_space_usable_space_percent = None
+                item.shared_space_discount_reason = None
 
     record_audit(
         "batch.create",
