@@ -41,4 +41,18 @@ test("mobile workspace remains navigable without horizontal overflow", async ({ 
   await expect(salesNavigation).toBeVisible();
   await salesNavigation.focus();
   await expect(salesNavigation).toBeFocused();
+  const navigationTarget = await salesNavigation.boundingBox();
+  expect(navigationTarget, "Sales navigation must have a visible hit area").not.toBeNull();
+  expect(navigationTarget!.height, "Sales navigation hit target is too small").toBeGreaterThanOrEqual(36);
+
+  await page.keyboard.press("Tab");
+  const focusStyle = await page.evaluate(() => {
+    const element = document.activeElement;
+    if (!(element instanceof HTMLElement)) return null;
+    const style = getComputedStyle(element);
+    return { outlineStyle: style.outlineStyle, outlineWidth: style.outlineWidth };
+  });
+  expect(focusStyle).not.toBeNull();
+  expect(focusStyle!.outlineStyle).not.toBe("none");
+  expect(parseFloat(focusStyle!.outlineWidth)).toBeGreaterThanOrEqual(2);
 });
