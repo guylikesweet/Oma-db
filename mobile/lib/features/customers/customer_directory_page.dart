@@ -264,7 +264,7 @@ class _CustomerDirectoryPageState extends State<CustomerDirectoryPage> {
                     Text(customer['name'] as String,
                       style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900)),
                     const SizedBox(height: 4),
-                    Text(customer['phone'] as String),
+                    Text((customer['phone'] ?? '').toString()),
                     Text(orders.length.toString() + ' recorded orders',
                       style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant,
                         fontSize: 11)),
