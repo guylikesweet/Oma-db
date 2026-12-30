@@ -377,6 +377,8 @@ class Sale(db.Model):
     # Optional. Only used to suggest which deliveries can share a courier bag.
     customer_city = db.Column(db.String(100))
     customer_state = db.Column(db.String(100))
+    customer_id = db.Column(db.Integer, db.ForeignKey("customer_accounts.id", ondelete="SET NULL"), nullable=True, index=True)
+    customer = db.relationship("CustomerAccount", back_populates="sales")
 
     order_status = db.Column(db.String(50), default="New")  # New, Packed, Shipped, Delivered, Cancelled
 
@@ -1122,6 +1124,49 @@ class SalePayment(db.Model):
     voided_by = db.relationship("User", foreign_keys=[voided_by_user_id])
     def __repr__(self):
         return f"<SalePayment #{self.id} sale={self.sale_id} amount={self.amount}>"
+
+
+class CustomerAccount(db.Model):
+    """Stable customer profile and account-level deposit/credit ledger."""
+    __tablename__ = "customer_accounts"
+
+    id = db.Column(db.Integer, primary_key=True)
+    name = db.Column(db.String(255), nullable=False)
+    normalized_name = db.Column(db.String(255), nullable=False, unique=True, index=True)
+    phone = db.Column(db.String(50), nullable=True)
+    address = db.Column(db.Text, nullable=True)
+    city = db.Column(db.String(100), nullable=True)
+    state = db.Column(db.String(100), nullable=True)
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+    updated_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+    sales = db.relationship("Sale", back_populates="customer", lazy=True)
+    ledger_entries = db.relationship(
+        "CustomerLedgerEntry", back_populates="customer", lazy=True,
+        order_by="CustomerLedgerEntry.created_at",
+    )
+
+
+class CustomerLedgerEntry(db.Model):
+    """Append-only account deposit or company credit granted to a customer."""
+    __tablename__ = "customer_ledger_entries"
+
+    id = db.Column(db.Integer, primary_key=True)
+    customer_id = db.Column(db.Integer, db.ForeignKey("customer_accounts.id", ondelete="RESTRICT"), nullable=False, index=True)
+    entry_type = db.Column(db.String(24), nullable=False)  # deposit or credit
+    amount = db.Column(db.Numeric(12, 2), nullable=False)
+    reference = db.Column(db.String(160), nullable=False, unique=True)
+    payment_method = db.Column(db.String(40), nullable=True)
+    notes = db.Column(db.String(500), nullable=True)
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+    created_by_user_id = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=True)
+    voided_at = db.Column(db.DateTime, nullable=True)
+    voided_by_user_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    void_reason = db.Column(db.String(500), nullable=True)
+
+    customer = db.relationship("CustomerAccount", back_populates="ledger_entries")
+    created_by = db.relationship("User", foreign_keys=[created_by_user_id])
+    voided_by = db.relationship("User", foreign_keys=[voided_by_user_id])
 
 
 class ApiSession(db.Model):
