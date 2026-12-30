@@ -71,8 +71,8 @@ void main() {
       password: key!,
       singleInstance: false,
       onConfigure: (db) async {
-        await db.execute('PRAGMA busy_timeout = 15000');
-        await db.execute('PRAGMA foreign_keys = ON');
+        await db.rawQuery('PRAGMA busy_timeout = 15000');
+        await db.rawQuery('PRAGMA foreign_keys = ON');
       },
     );
 
