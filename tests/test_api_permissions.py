@@ -4,7 +4,7 @@ from datetime import datetime, timedelta
 from sqlalchemy import text
 
 from app import create_app, db
-from app.models import ChatMessage, NotificationOutbox, PushDevice
+from app.models import ChatMessage, MobileOperation, NotificationOutbox, PushDevice
 
 
 class TestConfig:
@@ -416,3 +416,68 @@ def test_staff_cannot_edit_or_delete_another_staff_members_chat_message():
         assert stored.content == "Message belonging to another staff member"
         assert stored.deleted_at is None
 
+
+
+def test_sync_operation_status_only_recovers_completed_operations_for_authenticated_user():
+    client, headers = _staff_client()
+    with client.application.app_context():
+        staff_id = db.session.execute(
+            text("SELECT id FROM users WHERE username = 'permission-staff'")
+        ).scalar_one()
+        db.session.execute(text("""
+            INSERT INTO users (
+                username, password_hash, role, is_active, is_primary_admin, is_system
+            ) VALUES ('permission-other-owner', 'unused', 'staff', TRUE, FALSE, FALSE)
+        """))
+        other_id = db.session.execute(
+            text("SELECT id FROM users WHERE username = 'permission-other-owner'")
+        ).scalar_one()
+        db.session.add_all([
+            MobileOperation(
+                user_id=staff_id, operation_id="staff-op-completed",
+                operation_type="create_sale", status="completed",
+                response_code=201, response_json={"id": 101},
+            ),
+            MobileOperation(
+                user_id=staff_id, operation_id="staff-op-failed",
+                operation_type="create_sale", status="failed",
+                response_code=422, response_json={"error": "invalid"},
+            ),
+            MobileOperation(
+                user_id=other_id, operation_id="other-op-completed",
+                operation_type="create_sale", status="completed",
+                response_code=201, response_json={"id": 202},
+            ),
+        ])
+        db.session.commit()
+
+    response = client.post(
+        "/api/v1/sync/operation-status",
+        headers=headers,
+        json={"operation_ids": [
+            "staff-op-completed", "staff-op-failed", "other-op-completed",
+        ]},
+    )
+
+    assert response.status_code == 200
+    assert response.get_json() == {
+        "completed_operation_ids": ["staff-op-completed"],
+    }
+
+
+def test_sync_operation_status_rejects_invalid_or_oversized_requests():
+    client, headers = _staff_client()
+
+    invalid = client.post(
+        "/api/v1/sync/operation-status",
+        headers=headers,
+        json={"operation_ids": ["short"]},
+    )
+    assert invalid.status_code == 400
+
+    oversized = client.post(
+        "/api/v1/sync/operation-status",
+        headers=headers,
+        json={"operation_ids": [f"operation-{i:03d}" for i in range(101)]},
+    )
+    assert oversized.status_code == 400
