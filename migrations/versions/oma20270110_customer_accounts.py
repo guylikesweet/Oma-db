@@ -1,4 +1,4 @@
-""""Add customer profiles and independent deposit/credit ledger."""
+"""Add customer profiles and independent deposit/credit ledger."""
 from alembic import op
 import sqlalchemy as sa
 
