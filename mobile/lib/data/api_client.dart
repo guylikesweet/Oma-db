@@ -684,6 +684,22 @@ class ApiClient {
     );
   }
 
+  Future<Map<String, dynamic>> createCustomer({
+    required String name,
+    String? phone,
+    String? address,
+    String? city,
+    String? state,
+  }) {
+    return _map('POST', '/v1/customers', body: {
+      'name': name.trim(),
+      if (phone != null) 'phone': phone.trim(),
+      if (address != null) 'address': address.trim(),
+      if (city != null) 'city': city.trim(),
+      if (state != null) 'state': state.trim(),
+    });
+  }
+
   Future<Map<String, dynamic>> addCustomerLedgerEntry(
     int customerId, {
     required String entryType,
