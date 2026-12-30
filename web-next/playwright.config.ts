@@ -15,7 +15,7 @@ export default defineConfig({
     { name: "desktop-chromium", use: { ...devices["Desktop Chrome"] } },
     {
       name: "mobile-chromium",
-      testMatch: /responsive\\.spec\\.ts/,
+      testMatch: /responsive\.spec\.ts/,
       use: { ...devices["Pixel 7"] },
     },
   ],
