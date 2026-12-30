@@ -3,7 +3,7 @@ import 'package:oma_mobile/features/customers/customer_identity.dart';
 
 void main() {
   group('buildRecentCustomerSuggestions', () {
-    test('deduplicates normalized phone numbers and keeps the newest record', () {
+    test('deduplicates customer names and keeps the newest record', () {
       final suggestions = buildRecentCustomerSuggestions([
         {
           'customer_name': 'Ada Okafor',
@@ -13,7 +13,7 @@ void main() {
           'customer_state': 'Lagos',
         },
         {
-          'customer_name': 'Ada O.',
+          'customer_name': 'ADA OKAFOR',
           'customer_phone': '08031112222',
           'customer_address': 'Old address',
         },
@@ -33,11 +33,13 @@ void main() {
       expect(suggestions.last['customer_name'], 'Bola Ade');
     });
 
-    test('ignores records without a usable name or phone', () {
-      expect(buildRecentCustomerSuggestions([
+    test('ignores records without a usable name but allows missing phone', () {
+      final suggestions = buildRecentCustomerSuggestions([
         {'customer_name': '', 'customer_phone': '08030000000'},
         {'customer_name': 'No phone', 'customer_phone': null},
-      ]), isEmpty);
+      ]);
+      expect(suggestions, hasLength(1));
+      expect(suggestions.single['customer_name'], 'No phone');
     });
   });
 }
