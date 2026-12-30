@@ -99,6 +99,10 @@ jobs:
           # Direct commits may land on main while the export is building. Rebase
           # this generated-only commit onto the latest branch instead of losing
           # the sync to a non-fast-forward race.
+          # Next.js may leave generated tracked files in the worktree. The
+          # tested export is already committed; discard only remaining build
+          # residue before rebasing the export commit onto the latest main.
+          git reset --hard HEAD
           git fetch origin "${GITHUB_REF_NAME}"
           git rebase "origin/${GITHUB_REF_NAME}"
           git push origin "HEAD:${GITHUB_REF_NAME}"
