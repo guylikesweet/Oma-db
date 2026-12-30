@@ -121,6 +121,65 @@ class _CustomerDirectoryPageState extends State<CustomerDirectoryPage> {
     return 'Latest order: ${latest['order_number'] ?? latest['sale_number'] ?? '#${latest['id'] ?? ''}'}';
   }
 
+  Future<void> _addCustomer() async {
+    final controllers = List.generate(5, (_) => TextEditingController());
+    final result = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Add customer'),
+        content: SingleChildScrollView(child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(controller: controllers[0], textCapitalization: TextCapitalization.words,
+              decoration: const InputDecoration(labelText: 'Customer name *')),
+            TextField(controller: controllers[1], keyboardType: TextInputType.phone,
+              decoration: const InputDecoration(labelText: 'Phone / WhatsApp')),
+            TextField(controller: controllers[2],
+              decoration: const InputDecoration(labelText: 'Address')),
+            TextField(controller: controllers[3],
+              decoration: const InputDecoration(labelText: 'City')),
+            TextField(controller: controllers[4],
+              decoration: const InputDecoration(labelText: 'State')),
+          ],
+        )),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('Save customer')),
+        ],
+      ),
+    );
+    if (result != true) {
+      for (final controller in controllers) { controller.dispose(); }
+      return;
+    }
+    if (controllers[0].text.trim().isEmpty) {
+      for (final controller in controllers) { controller.dispose(); }
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Customer name is required.')),
+      );
+      return;
+    }
+    try {
+      await widget.api.createCustomer(
+        name: controllers[0].text,
+        phone: controllers[1].text,
+        address: controllers[2].text,
+        city: controllers[3].text,
+        state: controllers[4].text,
+      );
+      await load();
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Customer account saved.')),
+      );
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(userFacingError(e))),
+      );
+    } finally {
+      for (final controller in controllers) { controller.dispose(); }
+    }
+  }
+
   Future<void> _recordLedgerEntry(
     Map<String, dynamic> customer, String entryType,
   ) async {
@@ -265,6 +324,8 @@ class _CustomerDirectoryPageState extends State<CustomerDirectoryPage> {
       appBar: AppBar(
         title: const Text('Customers'),
         actions: [
+          IconButton(onPressed: _addCustomer, tooltip: 'Add customer',
+            icon: const Icon(Icons.person_add_alt_1_rounded)),
           IconButton(onPressed: load, tooltip: 'Refresh customers',
             icon: const Icon(Icons.refresh_rounded)),
         ],
