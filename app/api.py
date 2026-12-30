@@ -1474,8 +1474,9 @@ def mobile_record_sale_payment(sale_id):
     paid, balance = _payment_totals(sale)
     if sum(1 for p in sale.payments if not p.voided_at) >= 3:
         return jsonify({"error": "This order has reached the maximum of three active payment stages: the first payment and up to two further settlements."}), 400
-    if amount > balance:
-        return jsonify({"error": "Payment cannot exceed the outstanding product balance."}), 400
+    # Overpayment is accepted. Any amount above this sale's remaining product
+    # balance is transferred to the customer's independent deposit ledger.
+    overpayment = max(Decimal("0"), amount - balance)
     if paid <= 0:
         minimum = _first_payment_minimum(sale)
         if amount < minimum:
@@ -1490,10 +1491,27 @@ def mobile_record_sale_payment(sale_id):
     db.session.add(payment)
     db.session.flush()
     paid += amount
-    balance -= amount
+    balance = max(Decimal("0"), balance - amount)
     sale.payment_status = "Paid" if balance <= 0 else "Partially Paid"
+    if overpayment > 0:
+        customer = sale.customer or _customer_account_for_sale(
+            sale.customer_name, sale.customer_phone, sale.customer_address,
+            sale.customer_city, sale.customer_state,
+        )
+        if customer is not None:
+            sale.customer = customer
+            db.session.add(CustomerLedgerEntry(
+                customer_id=customer.id,
+                entry_type="deposit",
+                amount=overpayment,
+                reference=f"SALE-OVERPAY-{sale.id}-{payment.id}",
+                payment_method="bank_transfer",
+                notes=f"Overpayment from sale {sale.order_id or sale.id}",
+                created_by_user_id=g.api_user.id,
+            ))
     record_audit("sale.payment.verified", target_type="sale", target_id=sale.id,
-        details={"payment_id": payment.id, "amount": str(amount), "reference": reference, "outstanding": str(balance)},
+        details={"payment_id": payment.id, "amount": str(amount), "reference": reference,
+                 "outstanding": str(balance), "customer_deposit_added": str(overpayment)},
         user=g.api_user)
     try:
         db.session.commit()
@@ -1501,7 +1519,8 @@ def mobile_record_sale_payment(sale_id):
         db.session.rollback()
         raise
     return jsonify({"payment": _payment_json(payment), "amount_paid": float(paid),
-                    "outstanding": float(balance), "payment_status": sale.payment_status}), 201
+                    "outstanding": float(balance), "payment_status": sale.payment_status,
+                    "customer_deposit_added": float(overpayment)}), 201
 
 
 @api_bp.route("/v1/sales/<int:sale_id>/payments/<int:payment_id>/void", methods=("POST",))
