@@ -4,8 +4,6 @@ import '../../brand_loader.dart';
 import '../../core/network_errors.dart';
 import '../../data/api_client.dart';
 import '../../data/local_database.dart';
-import 'customer_identity.dart';
-
 class CustomerDirectoryPage extends StatefulWidget {
   const CustomerDirectoryPage({
     super.key,
