@@ -206,10 +206,14 @@ class _OmaMobileAppState extends State<OmaMobileApp> with WidgetsBindingObserver
     WidgetsBinding.instance.addObserver(this);
     _timer = Timer.periodic(
       const Duration(minutes: 1),
-      (_) => OmaThemeController.refresh(
-        systemBrightness:
-            WidgetsBinding.instance.platformDispatcher.platformBrightness,
-      ),
+      (_) {
+        // Only the solar schedule can change without a platform event.
+        // Fixed/system themes need no periodic work.
+        if (OmaThemeController.preference.value ==
+            OmaThemePreference.sunsetToSunrise) {
+          unawaited(OmaThemeController.refresh());
+        }
+      },
     );
 
     widget.initialization.then((_) {
@@ -248,11 +252,12 @@ class _OmaMobileAppState extends State<OmaMobileApp> with WidgetsBindingObserver
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
-      OmaPushNotifications.clearPendingReminders();
-      OmaThemeController.refresh(
+      // Do not cancel scheduled notifications on resume: that would erase
+      // legitimate two-hour business reminders, not merely clear stale ones.
+      unawaited(OmaThemeController.refresh(
         systemBrightness:
             WidgetsBinding.instance.platformDispatcher.platformBrightness,
-      );
+      ));
     }
   }
 
