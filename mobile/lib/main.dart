@@ -41,13 +41,17 @@ Future<void> _initializeOma() async {
 
   await LocalDatabase.instance.db;
 
-  // Theme preference is optional presentation state, not a prerequisite for
-  // opening the sales workspace. A concurrent WorkManager sync can briefly
-  // contend for sync_meta; never turn a transient theme read lock into a
-  // full-app startup failure. Keep the safe system-theme default and log the
-  // failure for later troubleshooting.
+  // Theme preference is optional presentation state, not a prerequisite
+  // for opening the sales workspace. Start it in the background so a
+  // transient sync_meta lock or slow location provider cannot block startup.
+  unawaited(_initializeThemeSafely());
+}
+
+Future<void> _initializeThemeSafely() async {
   try {
-    await OmaThemeController.initialize(LocalDatabase.instance);
+    await OmaThemeController.initialize(LocalDatabase.instance).timeout(
+      const Duration(seconds: 8),
+    );
   } catch (error, stackTrace) {
     debugPrint('OmaStartup: theme preference initialization deferred: $error');
     debugPrint('$stackTrace');
