@@ -1477,6 +1477,8 @@ def mobile_record_sale_payment(sale_id):
     # Overpayment is accepted. Any amount above this sale's remaining product
     # balance is transferred to the customer's independent deposit ledger.
     overpayment = max(Decimal("0"), amount - balance)
+    if overpayment > 0 and sale.customer is None and not (sale.customer_name or "").strip():
+        return jsonify({"error": "A customer name is required to retain an overpayment as customer deposit."}), 400
     if paid <= 0:
         minimum = _first_payment_minimum(sale)
         if amount < minimum:
