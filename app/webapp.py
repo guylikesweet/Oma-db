@@ -15,6 +15,20 @@ _STATIC_ROOT = os.path.join(os.path.dirname(__file__), "static")
 _USE_NEXT_WEB = os.environ.get("OMA_NEXT_WEB_ENABLED", "").strip().lower() in {"1", "true", "yes"}
 WEBAPP_DIR = os.path.join(_STATIC_ROOT, "next-web" if _USE_NEXT_WEB else "webapp")
 
+# Flutter's bootstrap, app bundle, and service worker use stable filenames.
+# They must be revalidated after a deploy; a 24-hour browser cache can otherwise
+# keep an older JavaScript bundle running against the new API. Next.js chunk
+# names are content-hashed and can retain the normal static cache lifetime.
+_FLUTTER_REVALIDATE_FILES = {
+    "flutter.js",
+    "flutter_bootstrap.js",
+    "flutter_service_worker.js",
+    "main.dart.js",
+    "version.json",
+    "manifest.json",
+    "firebase-messaging-sw.js",
+}
+
 
 @webapp_bp.route("/firebase-messaging-sw.js")
 def serve_firebase_messaging_worker():
@@ -32,7 +46,9 @@ def serve_webapp(subpath=""):
             response = send_from_directory(WEBAPP_DIR, subpath)
             if subpath.lower().endswith(".wasm"):
                 response.headers["Content-Type"] = "application/wasm"
-            if subpath == "firebase-messaging-sw.js":
+            if subpath in _FLUTTER_REVALIDATE_FILES or (
+                not _USE_NEXT_WEB and subpath.lower().endswith(".js")
+            ):
                 response.headers["Cache-Control"] = "no-cache"
             else:
                 response.headers.setdefault("Cache-Control", "public, max-age=86400")
