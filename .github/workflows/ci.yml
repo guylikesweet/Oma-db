@@ -260,6 +260,18 @@ jobs:
           echo "Android APK compile failed after three attempts."
           exit 1
 
+      - name: Run encrypted database startup test on Android emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          script: |
+            cd mobile
+            flutter test integration_test/android_startup_smoke_test.dart -d emulator-5554
+
       - name: Verify Android APK platform contract
         working-directory: mobile
         shell: bash
