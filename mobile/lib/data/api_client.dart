@@ -280,15 +280,13 @@ class ApiClient {
 
   Future<Map<String, String>> _deviceIdentity() async {
     final local = LocalDatabase.instance;
-    var deviceId = await local.getMeta('api_device_id');
-    if (deviceId == null || deviceId.length < 32) {
+    final deviceId = await local.getOrCreateMeta('api_device_id', () {
       final bytes = List<int>.generate(
         24,
         (_) => Random.secure().nextInt(256),
       );
-      deviceId = base64Url.encode(bytes).replaceAll('=', '');
-      await local.setMeta('api_device_id', deviceId);
-    }
+      return base64Url.encode(bytes).replaceAll('=', '');
+    });
 
     final deviceName = kIsWeb
         ? 'OmaSales Web'
