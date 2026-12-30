@@ -109,8 +109,18 @@ class LocalDatabase {
           password: key,
           version: 18,
           onConfigure: (db) async {
+            // A foreground UI read must not be blocked by a background sync
+            // writer (and vice versa). SQLCipher encrypts the WAL as well as
+            // the main database; WAL allows readers and writers to coexist.
             await db.execute('PRAGMA busy_timeout = 15000');
             await db.execute('PRAGMA foreign_keys = ON');
+            final journal = await db.rawQuery('PRAGMA journal_mode = WAL');
+            final mode = journal.isEmpty
+                ? ''
+                : journal.first.values.first.toString().toLowerCase();
+            if (mode != 'wal') {
+              throw StateError('Could not enable WAL for the encrypted local database.');
+            }
           },
           onCreate: _create,
           onUpgrade: upgradeSchema,
