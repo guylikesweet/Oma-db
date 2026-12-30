@@ -96,29 +96,48 @@ class LocalDatabase {
   }
 
   Future<Database> _openEncrypted(String path, String key) async {
-    final database = await sqlcipher.openDatabase(
-      path,
-      password: key,
-      version: 18,
-      onCreate: _create,
-      onUpgrade: upgradeSchema,
-    );
-    try {
-      // SQLite may briefly report SQLITE_BUSY when login, startup bootstrap,
-      // and background sync touch the same encrypted store concurrently.
-      // Give the native busy handler time to wait instead of failing quickly.
-      await database.execute('PRAGMA busy_timeout = 10000');
-      await database.execute('PRAGMA foreign_keys = ON');
-      final cipher = await database.rawQuery('PRAGMA cipher_version');
-      if (cipher.isEmpty ||
-          cipher.first.values.first.toString().trim().isEmpty) {
-        throw StateError('SQLCipher is not active for the local database.');
+    Object? lastError;
+    // A worker or a just-resumed app process can briefly hold a SQLite lock.
+    // Configure SQLite's busy handler before sqflite reads user_version or
+    // runs schema callbacks; setting it after openDatabase is too late to
+    // protect the open/migration phase.
+    for (var attempt = 0; attempt < 4; attempt++) {
+      Database? database;
+      try {
+        database = await sqlcipher.openDatabase(
+          path,
+          password: key,
+          version: 18,
+          onConfigure: (db) async {
+            await db.execute('PRAGMA busy_timeout = 15000');
+            await db.execute('PRAGMA foreign_keys = ON');
+          },
+          onCreate: _create,
+          onUpgrade: upgradeSchema,
+        );
+        final cipher = await database.rawQuery('PRAGMA cipher_version');
+        if (cipher.isEmpty ||
+            cipher.first.values.first.toString().trim().isEmpty) {
+          throw StateError('SQLCipher is not active for the local database.');
+        }
+        return database;
+      } catch (error) {
+        lastError = error;
+        try {
+          await database?.close();
+        } catch (_) {}
+        final message = error.toString().toLowerCase();
+        final isBusy = message.contains('database is locked') ||
+            message.contains('database is busy') ||
+            message.contains('sqlite_busy') ||
+            message.contains('code 5');
+        if (!isBusy || attempt == 3) rethrow;
+        await Future<void>.delayed(
+          Duration(milliseconds: 250 * (attempt + 1)),
+        );
       }
-      return database;
-    } catch (_) {
-      await database.close();
-      rethrow;
     }
+    throw StateError('Could not open encrypted local database: $lastError');
   }
 
   /// Re-provisions a lost-key local cache only after the caller has
