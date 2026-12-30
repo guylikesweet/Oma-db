@@ -54,11 +54,26 @@ def test_completed_ledger_uses_final_verified_payment_date():
     assert _completion_date(row) == date(2026, 12, 8)
 
 
-def test_fully_paid_preorder_qualifies_before_separate_shipping_settlement():
-    # Product payment is the profit-allocation gate. Shipping is billed and
-    # settled separately after arrival and must not hold back earned profit.
-    row = sale(sale_type="preorder", shipping_payment_settled=False)
-    assert _eligible_profit(row) == (date(2026, 12, 3), Decimal("300.00"))
+def test_fully_paid_preorder_waits_for_actual_freight_but_not_shipping_payment():
+    # Product payment is required, but profit is provisional until arrival locks
+    # actual freight. The customer may still owe shipping after this point.
+    row = sale(
+        sale_type="preorder",
+        shipping_payment_settled=False,
+        actual_shipping_cost=Decimal("250"),
+        batch=SimpleNamespace(arrived_at=datetime(2026, 12, 10, 12, 0)),
+    )
+    assert _eligible_profit(row) == (date(2026, 12, 10), Decimal("300.00"))
+
+
+def test_fully_paid_preorder_is_not_allocated_from_estimated_freight():
+    row = sale(
+        sale_type="preorder",
+        shipping_payment_settled=False,
+        actual_shipping_cost=None,
+        batch=SimpleNamespace(arrived_at=None),
+    )
+    assert _eligible_profit(row) is None
 
 
 def test_cancelled_refunded_and_nonpositive_profit_are_excluded():
