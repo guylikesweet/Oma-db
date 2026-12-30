@@ -117,6 +117,11 @@ def run_migrations_online():
             redundant_ancestor_pairs = (
                 ("oma20261005_chat_fix", "oma20261006_final"),
                 ("oma20261227_del_phone", "oma20261221_profit_reversals"),
+                # The shared-space approval revision descends directly from
+                # profit_stages. A prior partial upgrade stamped both rows,
+                # so discard the already-applied ancestor marker before
+                # Alembic resolves the current heads.
+                ("oma20270109_profit_stages", "oma20261230_sharedspace_approval"),
             )
             for stale, descendant in redundant_ancestor_pairs:
                 if stale not in version_rows or descendant not in version_rows:
