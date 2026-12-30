@@ -132,6 +132,9 @@ class _ShippingCostCalculatorPageState extends State<ShippingCostCalculatorPage>
       if(c==_bill||c==_shipmentKg||c==_cartonKg||c==_parcelCount||c==_parcelKg||c==_parcelUnits){
         _freightRate=null;_cartonShare=null;_chargeableKg=null;_parcelCost=null;_unitFreight=null;
       }
+      if(c==_usdPerKg||c==_packingUsd||c==_clearingPerKg||c==_usdNaira||c==_productWeight){
+        _productUsd=null;_packingNaira=null;_clearingNaira=null;_importTotalNaira=null;_importError=null;
+      }
     });},
     decoration:InputDecoration(labelText:label,prefixText:prefix,suffixText:suffix,border:const OutlineInputBorder(),isDense:true),
   );
