@@ -737,23 +737,23 @@ class _NewSalePageState extends ConsumerState<NewSalePage> {
                       textEditingController: name,
                       focusNode: customerNameFocus,
                       displayStringForOption: (customer) =>
-                          '\${customer['customer_name'] ?? ''}',
+                          '${customer['customer_name'] ?? ''}',
                       optionsBuilder: (value) {
                         final query = value.text.trim().toLowerCase();
                         if (query.isEmpty) {
                           return const Iterable<Map<String, dynamic>>.empty();
                         }
                         return _customerSuggestions.where((customer) =>
-                          '\${customer['customer_name'] ?? ''}'
+                          '${customer['customer_name'] ?? ''}'
                             .toLowerCase().contains(query)).take(8);
                       },
                       onSelected: (customer) {
                         setState(() {
-                          name.text = '\${customer['customer_name'] ?? ''}';
-                          phone.text = '\${customer['customer_phone'] ?? ''}';
-                          address.text = '\${customer['customer_address'] ?? ''}';
-                          city.text = '\${customer['customer_city'] ?? ''}';
-                          state.text = '\${customer['customer_state'] ?? ''}';
+                          name.text = '${customer['customer_name'] ?? ''}';
+                          phone.text = '${customer['customer_phone'] ?? ''}';
+                          address.text = '${customer['customer_address'] ?? ''}';
+                          city.text = '${customer['customer_city'] ?? ''}';
+                          state.text = '${customer['customer_state'] ?? ''}';
                         });
                       },
                       fieldViewBuilder: (context, controller, focusNode, onSubmitted) =>
@@ -784,13 +784,13 @@ class _NewSalePageState extends ConsumerState<NewSalePage> {
                                     dense: true,
                                     leading: const Icon(Icons.history_rounded),
                                     title: Text(
-                                      '\${customer['customer_name'] ?? ''}',
+                                      '${customer['customer_name'] ?? ''}',
                                       style: const TextStyle(
                                         fontWeight: FontWeight.w800)),
                                     subtitle: Text([
-                                      '\${customer['customer_phone'] ?? ''}',
-                                      '\${customer['customer_city'] ?? ''}',
-                                      '\${customer['customer_state'] ?? ''}',
+                                      '${customer['customer_phone'] ?? ''}',
+                                      '${customer['customer_city'] ?? ''}',
+                                      '${customer['customer_state'] ?? ''}',
                                     ].where((v) => v.trim().isNotEmpty).join(' • ')),
                                     onTap: () => onSelected(customer),
                                   )).toList(),
