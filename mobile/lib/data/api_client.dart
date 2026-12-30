@@ -655,6 +655,39 @@ class ApiClient {
   // SALES
   // ============================================================
 
+  Future<List<dynamic>> customers({String? query}) {
+    return _list(
+      'GET',
+      '/v1/customers',
+      query: query == null || query.trim().isEmpty
+          ? null
+          : {'q': query.trim()},
+    );
+  }
+
+  Future<Map<String, dynamic>> addCustomerLedgerEntry(
+    int customerId, {
+    required String entryType,
+    required double amount,
+    String? reference,
+    String? paymentMethod,
+    String? notes,
+  }) {
+    return _map(
+      'POST',
+      '/v1/customers/$customerId/ledger',
+      body: {
+        'entry_type': entryType,
+        'amount': amount.toStringAsFixed(2),
+        if (reference != null && reference.trim().isNotEmpty)
+          'reference': reference.trim(),
+        if (paymentMethod != null && paymentMethod.trim().isNotEmpty)
+          'payment_method': paymentMethod.trim(),
+        if (notes != null && notes.trim().isNotEmpty) 'notes': notes.trim(),
+      },
+    );
+  }
+
   Future<List<dynamic>> sales() async {
     // The API caps each response page for predictable memory use. Walk every
     // page so the history view does not silently stop at the newest 500 sales.
