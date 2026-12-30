@@ -71,6 +71,17 @@ def _eligible_profit(sale):
     completed = _completion_date(sale)
     if completed is None or sale.profit is None:
         return None
+    # Preorder profit is provisional until the inbound batch has arrived and
+    # the actual carrier cost has been locked. Product payment remains the
+    # eligibility gate; separate shipping-payment settlement is NOT required.
+    # Using the later of full product payment and arrival prevents estimated
+    # freight from entering a payout snapshot that can no longer be reconciled.
+    if not sale.is_stock_sale:
+        batch = getattr(sale, "batch", None)
+        arrived_at = getattr(batch, "arrived_at", None) if batch is not None else None
+        if sale.actual_shipping_cost is None or arrived_at is None:
+            return None
+        completed = max(completed, _business_date(arrived_at))
     profit = _money(sale.profit)
     # Losses and zero-profit orders never create a negative/zero payout.
     if profit <= ZERO:
