@@ -96,4 +96,9 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git commit -m "chore: sync tested Next.js static export [skip ci]"
+          # Direct commits may land on main while the export is building. Rebase
+          # this generated-only commit onto the latest branch instead of losing
+          # the sync to a non-fast-forward race.
+          git fetch origin "${GITHUB_REF_NAME}"
+          git rebase "origin/${GITHUB_REF_NAME}"
           git push origin "HEAD:${GITHUB_REF_NAME}"
