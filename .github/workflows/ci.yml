@@ -302,6 +302,7 @@ jobs:
     env:
       SECRET_KEY: oma-ci-postgres-secret
       DATABASE_URL: postgresql://postgres:postgres@localhost:5432/oma_ci
+      PGPASSWORD: postgres
       ADMIN_USERNAME: oma-ci-admin
       ADMIN_PASSWORD: oma-ci-password
       OMA_PUBLIC_BASE_URL: https://oma-ci.example
