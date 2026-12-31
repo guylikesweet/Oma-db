@@ -201,3 +201,61 @@ def test_generated_barcode_image_encodes_active_sku():
     assert response.status_code == 200
     assert response.mimetype == "image/png"
     assert response.data.startswith(b"\x89PNG\r\n\x1a\n")
+
+
+
+def test_existing_manual_sku_can_be_replaced_with_oma_sku_and_old_sku_stays_searchable():
+    app, client, headers = _client()
+    with app.app_context():
+        product = Product(
+            name="Legacy manual SKU",
+            sku="MY-OWN-SKU-77",
+            cost=100,
+            supplier_cost=100,
+            selling_price=150,
+        )
+        db.session.add(product)
+        db.session.commit()
+        product_id = product.id
+
+    generated = client.post(
+        f"/api/v1/products/{product_id}/generate-oma-sku",
+        json={"operation_id": "generate-oma-sku-test-1"},
+        headers=headers,
+    )
+    assert generated.status_code == 200, generated.get_json()
+    body = generated.get_json()
+    assert body["sku"].startswith("OMA-")
+    assert "MY-OWN-SKU-77" in body["retired_skus"]
+
+    active = client.get(f"/api/v1/products?q={body['sku']}", headers=headers)
+    retired = client.get("/api/v1/products?q=MY-OWN-SKU-77", headers=headers)
+    assert [row["id"] for row in active.get_json()] == [product_id]
+    assert [row["id"] for row in retired.get_json()] == [product_id]
+
+    with app.app_context():
+        old = ProductIdentifier.query.filter_by(
+            product_id=product_id, value="MY-OWN-SKU-77"
+        ).one()
+        current = ProductIdentifier.query.filter_by(
+            product_id=product_id, value=body["sku"]
+        ).one()
+        assert old.status == "retired"
+        assert current.status == "active"
+        assert current.source == "generated"
+
+
+def test_generate_oma_sku_refuses_to_replace_supplier_barcode():
+    _, client, headers = _client()
+    created = client.post(
+        "/api/v1/products",
+        json=_product("Supplier barcode item", "8901234567890"),
+        headers=headers,
+    ).get_json()
+    response = client.post(
+        f"/api/v1/products/{created['id']}/generate-oma-sku",
+        json={"operation_id": "generate-oma-sku-test-2"},
+        headers=headers,
+    )
+    assert response.status_code == 400
+    assert "supplier barcode" in response.get_json()["error"].lower()
