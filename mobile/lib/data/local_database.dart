@@ -359,7 +359,8 @@ class LocalDatabase {
     }
     if (oldVersion < 20) {
       await database.execute("ALTER TABLE products ADD COLUMN retired_skus_json TEXT NOT NULL DEFAULT '[]'");
-    }\n  }
+    }
+  }
 
   Future<void> _create(Database database, int version) async {
     await database.execute('''CREATE TABLE products (
