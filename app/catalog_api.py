@@ -186,7 +186,7 @@ def create_catalog_item():
         _touch(catalog)
         db.session.commit()
         return jsonify(_item_json(item)), 201
-    except (ValueError, TypeError) as exc:
+    except (ValueError, TypeError, OverflowError) as exc:
         db.session.rollback()
         return jsonify({"error": str(exc)}), 400
     except IntegrityError:
@@ -230,7 +230,7 @@ def import_product():
                 return jsonify({
                     "error": "Enter the unit length, width and height for this catalog item. These values are saved only in the catalog and will not change inventory."
                 }), 422
-    except (ValueError, TypeError) as exc:
+    except (ValueError, TypeError, OverflowError) as exc:
         return jsonify({"error": str(exc)}), 400
     item = ProductCatalogItem(
         catalog=catalog, source_product_id=product.id,
@@ -285,7 +285,7 @@ def update_catalog_item(item_id):
         _touch(item.catalog)
         db.session.commit()
         return jsonify(_item_json(item))
-    except (ValueError, TypeError) as exc:
+    except (ValueError, TypeError, OverflowError) as exc:
         db.session.rollback()
         return jsonify({"error": str(exc)}), 400
     except IntegrityError:
