@@ -38,11 +38,12 @@ def ensure_product_sku(product):
     """Assign an Oma SKU after insert unless a supplier barcode is already active."""
     if product.id is None:
         db.session.flush()
+    from app.catalog_models import ProductCatalogItem
     if not product.sku:
         base = f"OMA-{product.id:06d}"
         candidate = base
         suffix = 1
-        while Product.query.filter(Product.sku == candidate, Product.id != product.id).first() or ProductIdentifier.query.filter_by(normalized_value=normalize_identifier(candidate)).first():
+        while (\n            Product.query.filter(Product.sku == candidate, Product.id != product.id).first()\n            or ProductIdentifier.query.filter_by(normalized_value=normalize_identifier(candidate)).first()\n            or ProductCatalogItem.query.filter_by(sku=candidate).first()\n        ):
             suffix += 1
             candidate = f"{base}-{suffix}"
         product.sku = candidate
@@ -67,14 +68,22 @@ def replace_with_supplier_barcode(product, barcode):
         raise ValueError("This supplier barcode is already assigned to another product.")
     other = Product.query.filter(Product.id != product.id, func.upper(Product.sku) == normalized).first()
     other_barcode = Product.query.filter(Product.id != product.id, func.upper(Product.barcode) == normalized).first()
-    if other is not None or other_barcode is not None:
-        raise ValueError("This supplier barcode is already assigned to another product.")
+    from app.catalog_models import ProductCatalogItem
+    catalog_conflict = ProductCatalogItem.query.filter(
+        func.upper(ProductCatalogItem.sku) == normalized,
+        ProductCatalogItem.source_product_id != product.id,
+    ).first()
+    if other is not None or other_barcode is not None or catalog_conflict is not None:
+        raise ValueError("This supplier barcode is already assigned to another product or catalog item.")
     old = (product.sku or "").strip()
     if old and normalize_identifier(old) != normalized:
         _record(product, old, status="retired", source="generated" if old.startswith("OMA-") else "previous")
     _record(product, value, status="active", source="supplier")
     product.sku = value
     product.barcode = value
+    for catalog_item in ProductCatalogItem.query.filter_by(source_product_id=product.id).all():
+        catalog_item.sku = value
+        catalog_item.catalog.updated_at = datetime.utcnow()
     return value
 
 
