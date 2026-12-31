@@ -222,6 +222,14 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
       return;
     }
 
+    // Revoke the server session and unregister this device's push token while
+    // the bearer token is still available. A network outage must not trap the
+    // user in the authenticated workspace, so local sign-out is unconditional.
+    try {
+      await widget.api.logout();
+    } catch (_) {
+      // Best-effort server revocation; local credentials are still cleared.
+    }
     await widget.api.clearToken();
     AppSession.reset();
     await AppSession.clearCachedIdentity();
@@ -239,6 +247,13 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   }
 
   Future<void> logout() async {
+    // Revoke the server session and unregister this device's push token before
+    // clearing local credentials. Keep local sign-out available when offline.
+    try {
+      await widget.api.logout();
+    } catch (_) {
+      // Server-side revocation is best-effort when the device has no network.
+    }
     await widget.api.clearToken();
     // Keep the device biometric credential across an explicit sign-out so
     // this previously trusted device can use its OS biometric to sign in
