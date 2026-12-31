@@ -52,33 +52,11 @@ class SyncPolicy {
   static bool hasValidCursorProgress(int current, int next, bool hasMore) =>
       !hasMore || next > current;
 
-  /// Replaces one temporary offline sale ID in every queued sale reference.
-  /// A delivery may contain several unsynced sales, so reconciliation must
-  /// update its sale_ids list even when it has no single local_sale_id owner.
   static bool rebindSaleReferences(
     Map<String, dynamic> payload,
     int localSaleId,
     int serverSaleId,
-  ) {
-    var changed = false;
-    final directSaleId = int.tryParse('${payload['sale_id'] ?? ''}');
-    if (directSaleId == localSaleId) {
-      payload['sale_id'] = serverSaleId;
-      changed = true;
-    }
-    final saleIds = payload['sale_ids'];
-    if (saleIds is List) {
-      final rebound = saleIds.map((value) {
-        if (int.tryParse('$value') == localSaleId) {
-          changed = true;
-          return serverSaleId;
-        }
-        return value;
-      }).toList();
-      if (changed) payload['sale_ids'] = rebound;
-    }
-    return changed;
-  }
+  ) => SyncQueuePolicy.rebindSaleReferences(payload, localSaleId, serverSaleId);
 
   static Duration retryDelay(int attempts) {
     if (attempts <= 1) return const Duration(seconds: 15);
