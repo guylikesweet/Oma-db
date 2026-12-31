@@ -25,6 +25,11 @@ from app.models import (
 log = logging.getLogger(__name__)
 _ANNIE_MENTION = re.compile(r"(?<![A-Za-z0-9_])@annie\b", re.IGNORECASE)
 _PRIVATE_ACTIONS = {"user.update", "username.change", "password.change"}
+
+
+def _is_retired_repricing_action(action):
+    """Legacy repricing events are audit-only and must never alert staff."""
+    return "repric" in str(action or "").lower()
 DEMURRAGE_POLICY_GUIDANCE = (
     "After a batch arrives, customers have 5 days to settle shipping; "
     "demurrage starts on day 6 at ₦150 per piece per day."
@@ -121,7 +126,12 @@ def post_annie_message(
 def build_audit_update(action, target_type=None, target_id=None, details=None):
     """Return a safe, human-readable chat update for a business audit event."""
     details = details or {}
-    if action in _PRIVATE_ACTIONS or action.startswith("login") or action.startswith("password"):
+    if (
+        action in _PRIVATE_ACTIONS
+        or action.startswith("login")
+        or action.startswith("password")
+        or _is_retired_repricing_action(action)
+    ):
         return None
     titles = {
         "sale.create": "New sale recorded",
