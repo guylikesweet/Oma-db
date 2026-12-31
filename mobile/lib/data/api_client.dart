@@ -1933,6 +1933,22 @@ class ApiClient {
     return response.bodyBytes;
   }
 
+  Future<Uint8List> productBarcodeImage(int id) async {
+    final savedToken = await token();
+    final base = Uri.parse(AppConfig.apiBaseUrl);
+    final basePath = base.path.replaceFirst(RegExp(r'/$'), '');
+    final uri = base.replace(path: '$basePath/v1/products/$id/barcode.png');
+    final headers = <String, String>{'Accept': 'image/png'};
+    if (savedToken != null && savedToken.isNotEmpty) headers['Authorization'] = 'Bearer $savedToken';
+    final response = await _client.get(uri, headers: headers).timeout(const Duration(seconds: 30));
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      String message = 'Could not generate product barcode.';
+      try { final body = jsonDecode(response.body); if (body is Map && body['error'] != null) message = body['error'].toString(); } catch (_) {}
+      throw ApiException(response.statusCode, message);
+    }
+    return response.bodyBytes;
+  }
+
   Future<Map<String, dynamic>> uploadProductImage(int id, Uint8List bytes, {required String mimetype, String? filename}) {
     return _map('POST', '/v1/products/$id/image', body: {
       'image_base64': base64Encode(bytes), 'mimetype': mimetype,
