@@ -507,7 +507,7 @@ class _BatchesPageState extends State<BatchesPage> {
                     title: Text('${n['customer_name'] ?? 'Customer'}'),
                     subtitle: Text(
                       '${n['piece_count']} pieces • Product balance NGN ${n['product_outstanding']}'
-                      '${n['estimated_shipping_volume'] != null && n['estimated_shipping_weight'] != null ? ' • Volume freight NGN ${_money(n['estimated_shipping_volume'])} + weight NGN ${_money(n['estimated_shipping_weight'])}' : ''}'
+                      '${n['estimated_shipping_volume'] != null && n['estimated_shipping_weight'] != null ? ((n['transport_mode'] == 'air' || n['transport_mode'] == 'air_express') ? ' • True-weight Air freight NGN ${_money(n['estimated_shipping_volume'])}' : ' • CBM freight NGN ${_money(n['estimated_shipping_volume'])} + Sea packing NGN ${_money(n['estimated_shipping_weight'])}') : ''}'
                       ' • Estimated shipping NGN ${_money(n['estimated_shipping'])}'
                       '${(n['estimated_shipping_discount'] as num? ?? 0) > 0 ? ' • Possible shared-space reduction NGN ${_money(n['estimated_shipping_discount'])}' : ''}'
                       ' • Demurrage NGN ${n['daily_demurrage']}/day from day 6',
