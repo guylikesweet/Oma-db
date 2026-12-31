@@ -11,8 +11,8 @@ from app.models import MonthlyShippingRate, MonthlyAirRate
 
 DEFAULT_RATE_PER_CBM = Decimal("600000.00")  # fallback if no rate has been recorded at all
 
-# Weight charge added on top of the CBM charge: NGN per kg of actual product
-# weight. Shipping cost = (CBM x that month's CBM rate) + (kg x per-kg rate).
+# Sea-only packing charge: NGN per kg of actual product weight.
+# Air freight uses its own monthly rate per true kg and never adds this packing charge.
 # The live value is set in Settings; this is only the fallback.
 DEFAULT_RATE_PER_KG = Decimal("1115")
 
@@ -69,7 +69,7 @@ class RateMissingError(ValueError):
 
 def get_air_rate_for_month(target_date, rate_type='normal'):
     """
-    The monthly AIR rate (NGN per volumetric kg) in effect for target_date's
+    The monthly AIR rate (NGN per true kg) in effect for target_date's
     month, matched by year + month like the sea rate. Falls back to the most
     recent earlier month. Unlike the sea rate there is NO built-in default:
     returns None if no air rate has ever been recorded, so callers can leave
@@ -115,8 +115,7 @@ def require_air_rate_for_month(target_date, rate_type='normal'):
 
 
 def get_volume_rate(mode, target_date):
-    """The rate for the VOLUME part of shipping for a batch's mode: the sea
-    rate (per CBM) or the air rate (per volumetric kg). Air must be set."""
+    """Return Sea NGN/CBM or the selected Air NGN/true-kg rate. Air must be set."""
     from app.models import ShipmentBatch
 
     if mode in ShipmentBatch.AIR_MODES:
