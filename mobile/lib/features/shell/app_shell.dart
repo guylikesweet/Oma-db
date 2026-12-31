@@ -46,7 +46,6 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   int tab = 0;
   bool syncing = false;
   bool _accountScopeReady = false;
-  bool _accountScopeBlocked = false;
   String syncText = 'Ready';
   int refreshKey = 0;
   Timer? inactivityTimer;
@@ -120,8 +119,6 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
       if (mounted) {
         setState(() {
           _accountScopeReady = true;
-          _accountScopeBlocked = cachedAccountId != null &&
-              storedAccountId != cachedAccountId;
         });
       }
       return;
@@ -143,7 +140,6 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     if (mounted) {
       setState(() {
         _accountScopeReady = true;
-        _accountScopeBlocked = !ready;
       });
     }
   }
@@ -290,39 +286,11 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     if (!_accountScopeReady) {
       return const Scaffold(body: Center(child: BrandLoader(label: 'Securing offline workspace')));
     }
-    if (_accountScopeBlocked) {
-      return Scaffold(
-        appBar: AppBar(title: const Text('Offline data protection')),
-        body: Center(
-          child: Padding(
-            padding: const EdgeInsets.all(28),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Icon(Icons.lock_clock_rounded, size: 48),
-                const SizedBox(height: 14),
-                const Text(
-                  'This device has unsynced work that cannot be safely attributed to the signed-in staff account.',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(fontSize: 17, fontWeight: FontWeight.w900),
-                ),
-                const SizedBox(height: 8),
-                const Text(
-                  'Sign in with the original account to sync it. If ownership is unknown, contact the administrator for recovery. Do not clear app data while this warning is present.',
-                  textAlign: TextAlign.center,
-                ),
-                const SizedBox(height: 18),
-                FilledButton.icon(
-                  onPressed: logout,
-                  icon: const Icon(Icons.logout_rounded),
-                  label: const Text('Return to sign in'),
-                ),
-              ],
-            ),
-          ),
-        ),
-      );
-    }
+    // Account-scope conflicts must never prevent a staff member from opening
+    // the workspace. SyncRepository continues to isolate queued operations by
+    // verified account and pauses unsafe sync/bootstrap work without deleting
+    // local records. The user can access the app and an administrator can
+    // resolve ownership without being trapped behind a sign-in screen.
     // One destination per operational area. Existing feature pages remain
     // the source of truth; the shell only consolidates access and navigation.
     final pages = [
