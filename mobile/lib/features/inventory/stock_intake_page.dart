@@ -196,6 +196,21 @@ class _StockIntakePageState extends State<StockIntakePage> {
                             const SizedBox(width: 8),
                             Expanded(child: TextField(controller: draft.unitCost, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Unit cost'))),
                           ]),
+                          DropdownButtonFormField<String>(
+                            value: draft.shippingMethod,
+                            decoration: const InputDecoration(labelText: 'Shipping method'),
+                            items: const [
+                              DropdownMenuItem(value: 'sea', child: Text('Sea · CBM + packing')),
+                              DropdownMenuItem(value: 'normal', child: Text('Normal Air · true kg')),
+                              DropdownMenuItem(value: 'express', child: Text('Express Air · true kg')),
+                            ],
+                            onChanged: (v) => setDialog(() => draft.shippingMethod = v ?? 'sea'),
+                          ),
+                          const Align(
+                            alignment: Alignment.centerLeft,
+                            child: Text('Uses this product’s saved CBM and true weight. Air has no packing charge.',
+                              style: TextStyle(fontSize: 11, color: Colors.grey)),
+                          ),
                           if (storageMode == 'rate')
                             TextField(controller: draft.storageRate, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Storage / CBM / day')),
                         ]),
@@ -228,6 +243,7 @@ class _StockIntakePageState extends State<StockIntakePage> {
           'product_id': draft.productId,
           'quantity_ordered': int.parse(draft.quantity.text),
           'supplier_unit_cost': draft.unitCost.text.trim(),
+          'shipping_method': draft.shippingMethod,
           'storage_rate_per_cbm_day': draft.storageRate.text.trim(),
         }).toList(),
       });
@@ -415,6 +431,7 @@ class _StockPurchaseDetailsState extends State<_StockPurchaseDetails> {
     final quantity = TextEditingController(text: '1');
     final unitCost = TextEditingController();
     final storageRate = TextEditingController(text: '0');
+    String shippingMethod = 'sea';
     final result = await showDialog<bool>(
       context: context,
       builder: (dialog) => StatefulBuilder(builder: (context, setDialog) => AlertDialog(
@@ -442,6 +459,18 @@ class _StockPurchaseDetailsState extends State<_StockPurchaseDetails> {
           ]),
           TextField(controller: quantity, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Quantity')),
           TextField(controller: unitCost, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Unit cost')),
+          DropdownButtonFormField<String>(
+            value: shippingMethod,
+            decoration: const InputDecoration(labelText: 'Shipping method'),
+            items: const [
+              DropdownMenuItem(value: 'sea', child: Text('Sea · CBM + packing')),
+              DropdownMenuItem(value: 'normal', child: Text('Normal Air · true kg')),
+              DropdownMenuItem(value: 'express', child: Text('Express Air · true kg')),
+            ],
+            onChanged: (v) => setDialog(() => shippingMethod = v ?? 'sea'),
+          ),
+          const Text('Uses catalogue CBM and true weight. Air has no packing charge.',
+            style: TextStyle(fontSize: 11, color: Colors.grey)),
           if (p['storage_mode'] == 'rate')
             TextField(controller: storageRate, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Storage / CBM / day')),
         ]),
@@ -456,6 +485,7 @@ class _StockPurchaseDetailsState extends State<_StockPurchaseDetails> {
       'operation_id': _uuid.v4(), 'product_id': productId,
       'quantity_ordered': int.parse(quantity.text),
       'supplier_unit_cost': unitCost.text.trim(),
+      'shipping_method': shippingMethod,
       'storage_rate_per_cbm_day': storageRate.text.trim(),
     }));
   }
@@ -759,7 +789,8 @@ class _StockPurchaseDetailsState extends State<_StockPurchaseDetails> {
             ...items.map((i) => ListTile(
               contentPadding: EdgeInsets.zero,
               title: Text(i['product_name'].toString()),
-              subtitle: Text(i['quantity_ordered'].toString() + ' ordered • ' + i['quantity_received'].toString() + ' received • ' + i['quantity_sale_ready'].toString() + ' sale-ready'),
+              subtitle: Text(i['quantity_ordered'].toString() + ' ordered • ' + i['quantity_received'].toString() + ' received • ' + i['quantity_sale_ready'].toString() + ' sale-ready\\n' +
+                (i['shipping_method'] ?? 'sea').toString().toUpperCase() + ' shipping • ₦' + (i['shipping_cost_total'] ?? 0).toString()),
               trailing: Text('₦' + ((double.tryParse(i['supplier_unit_cost'].toString()) ?? 0) * (double.tryParse(p['exchange_rate'].toString()) ?? 1)).toStringAsFixed(2)),
             )),
             const Divider(),
@@ -769,6 +800,7 @@ class _StockPurchaseDetailsState extends State<_StockPurchaseDetails> {
             _costLine('Supplier balance', summary['supplier_balance']),
             if ((double.tryParse(summary['supplier_credit']?.toString() ?? '0') ?? 0) > 0) _costLine('Supplier credit', summary['supplier_credit']),
             _costLine('Cost of received stock', summary['supplier_cost']),
+            _costLine('Stock-intake shipping', summary['shipping']),
             _costLine('Other expenses', summary['other_expenses']),
             _costLine('Capital locking', summary['capital_locking']),
             _costLine('Storage', summary['storage']),
@@ -837,6 +869,7 @@ class _StockItemDraft {
   final quantity = TextEditingController(text: '1');
   final unitCost = TextEditingController();
   final storageRate = TextEditingController(text: '0');
+  String shippingMethod = 'sea';
 }
 ).hasMatch(newValue.text)
                             ? newValue
