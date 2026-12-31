@@ -63,7 +63,12 @@ class _StockPageState extends State<StockPage> {
     for (final product in products) {
       final barcode = (product['barcode'] ?? '').toString().trim().toLowerCase();
       final sku = (product['sku'] ?? '').toString().trim().toLowerCase();
-      if (normalized == barcode || normalized == sku) {
+      List<String> retired = [];
+      try {
+        final decoded = jsonDecode((product['retired_skus_json'] ?? '[]').toString());
+        if (decoded is List) retired = decoded.map((value) => value.toString().trim().toLowerCase()).toList();
+      } catch (_) {}
+      if (normalized == barcode || normalized == sku || retired.contains(normalized)) {
         match = product;
         break;
       }
