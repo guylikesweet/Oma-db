@@ -17,13 +17,7 @@ from app.services.settings import get_settings
 catalog_pdf_bp = Blueprint("catalog_pdf_api", __name__, url_prefix="/api/v1/catalog")
 
 
-@catalog_pdf_bp.before_request
-def catalog_pdf_mutations_require_json_objects():
-    """Catalog PDF write routes accept object payloads, not top-level arrays/scalars."""
-    if request.method in {"POST", "PUT", "PATCH", "DELETE"} and request.is_json:
-        payload = request.get_json(silent=True)
-        if not isinstance(payload, dict):
-            return jsonify({"error": "Request body must be a JSON object."}), 400
+
 MAX_RETAINED_PDFS = 10
 MAX_PDF_BYTES = 40 * 1024 * 1024
 
