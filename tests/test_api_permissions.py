@@ -607,6 +607,7 @@ def test_product_api_cannot_overwrite_stock_intake_lot_costs_but_can_change_marg
                 "supplier_unit_cost": 100, "shipping_method": "sea",
             }],
         }, user_id)
+        db.session.commit()
         receipt = receive_stock(purchase, {
             "purchase_item_id": StockPurchaseItem.query.filter_by(purchase_id=purchase.id).one().id,
             "quantity_received": 1,
