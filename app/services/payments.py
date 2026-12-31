@@ -45,7 +45,7 @@ def build_batch_payment_reminders(batch, now=None):
         name = next(((s.customer_name or "").strip() for s in sales if (s.customer_name or "").strip()), "Customer")
         raw_phone = next(((s.customer_phone or "").strip() for s in sales if (s.customer_phone or "").strip()), phone)
         from app.services.rates import get_air_rate_for_month
-        from app.services.sales import item_volumetric_kg
+        from app.services.sales import item_weight_kg
         express_rate = None
         if batch.is_air and getattr(batch, "transport_mode", "air") == "air_express":
             express_rate = get_air_rate_for_month(now.date(), rate_type="express")
@@ -54,8 +54,8 @@ def build_batch_payment_reminders(batch, now=None):
 
         def estimate_components(sale):
             if batch.is_air and getattr(batch, "transport_mode", "air") == "air_express":
-                volume = sum((item_volumetric_kg(item) or Decimal("0")) * express_rate for item in sale.items)
-                weight = getattr(sale, "estimated_shipping_air_weight", None)
+                volume = sum((item_weight_kg(item) or Decimal("0")) * express_rate for item in sale.items)
+                weight = Decimal("0")
             elif batch.is_air:
                 volume = getattr(sale, "estimated_shipping_air_volume", None)
                 weight = getattr(sale, "estimated_shipping_air_weight", None)
