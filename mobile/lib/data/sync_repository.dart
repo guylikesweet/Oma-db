@@ -498,6 +498,7 @@ class SyncRepository {
   Future<Map<String, dynamic>> createProductOnline({
     required String name,
     String? sku,
+    String? barcode,
     String? cost,
     String? supplierCost,
     String? inboundShippingCost,
@@ -514,6 +515,7 @@ class SyncRepository {
       'operation_id': _uuid.v4(),
       'name': name.trim(),
       'sku': sku?.trim(),
+      'barcode': barcode?.trim(),
       'cost': cost,
       'supplier_cost': supplierCost ?? cost,
       'inbound_shipping_cost': inboundShippingCost ?? '0',
