@@ -94,3 +94,31 @@ void main() {
     });
   });
 }
+
+  group('offline sale reference reconciliation', () {
+    test('rebinds a single sale reference in queued operations', () {
+      final payload = <String, dynamic>{'sale_id': -12, 'notes': 'keep'};
+      expect(SyncPolicy.rebindSaleReferences(payload, -12, 412), isTrue);
+      expect(payload, {'sale_id': 412, 'notes': 'keep'});
+    });
+
+    test('rebinds one member of a multi-sale delivery without losing others', () {
+      final payload = <String, dynamic>{
+        'sale_ids': [-12, 23, '-14'],
+        'method': 'courier',
+      };
+      expect(SyncPolicy.rebindSaleReferences(payload, -12, 412), isTrue);
+      expect(payload['sale_ids'], [412, 23, '-14']);
+      expect(SyncPolicy.rebindSaleReferences(payload, -14, 414), isTrue);
+      expect(payload['sale_ids'], [412, 23, 414]);
+    });
+
+    test('does not alter unrelated queued operations', () {
+      final payload = <String, dynamic>{
+        'sale_ids': [21, 22],
+        'notes': 'unrelated',
+      };
+      expect(SyncPolicy.rebindSaleReferences(payload, -12, 412), isFalse);
+      expect(payload['sale_ids'], [21, 22]);
+    });
+  });
