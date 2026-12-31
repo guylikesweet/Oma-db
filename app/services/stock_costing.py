@@ -55,6 +55,18 @@ def _ngn(amount, rate):
     return (amount * rate).quantize(CENT, rounding=ROUND_HALF_UP)
 
 
+def _integer(value, label, *, default=0, minimum=0, maximum=2147483647):
+    if value in (None, ""):
+        value = default
+    try:
+        result = int(value)
+    except (TypeError, ValueError, OverflowError):
+        raise StockCostingError(f"Enter a valid {label}.")
+    if result < minimum or result > maximum:
+        raise StockCostingError(f"{label.capitalize()} must be between {minimum} and {maximum}.")
+    return result
+
+
 def _shipping_snapshot(product, data, purchase_date):
     """Calculate and freeze one stock line's inbound shipping cost in NGN."""
     # Compatibility for older API clients: only new stock-intake UI submissions
@@ -224,9 +236,7 @@ def add_stock_purchase_item(purchase, data, actor_id):
     unit_cost = _decimal(data.get("supplier_unit_cost"), "supplier unit cost", minimum=ZERO)
     shipping = _shipping_snapshot(product, data, purchase.purchase_date)
     storage_rate = _decimal(data.get("storage_rate_per_cbm_day", 0), "storage rate", minimum=ZERO)
-    grace = int(data.get("storage_grace_days", 0) or 0)
-    if grace < 0:
-        raise StockCostingError("Storage grace days cannot be negative.")
+    grace = _integer(data.get("storage_grace_days", 0), "storage grace days")
     if purchase.storage_mode == "rate" and storage_rate > 0 and not product.cbm:
         raise StockCostingError(f"Add dimensions to {product.name} before using CBM-based storage.")
     if StockPurchaseItem.query.filter_by(purchase_id=purchase.id, product_id=product.id).first():
@@ -250,9 +260,14 @@ def create_stock_purchase(data, actor_id):
     supplier = str(data.get("supplier_name") or "").strip()
     if not supplier:
         raise StockCostingError("Supplier is required.")
+    if len(supplier) > 255:
+        raise StockCostingError("Supplier name must be 255 characters or fewer.")
+    supplier_phone = str(data.get("supplier_phone") or "").strip() or None
+    if supplier_phone and len(supplier_phone) > 80:
+        raise StockCostingError("Supplier phone must be 80 characters or fewer.")
     currency = str(data.get("currency") or "CNY").upper().strip()
-    if len(currency) > 8:
-        raise StockCostingError("Invalid currency.")
+    if not currency or len(currency) > 8:
+        raise StockCostingError("Enter a valid currency code of 8 characters or fewer.")
     rate = _decimal(data.get("exchange_rate", 1), "exchange rate", minimum=Decimal("0.000001"), allow_zero=False)
     capital_rate = _decimal(data.get("capital_rate_percent", 0), "annual capital rate", minimum=ZERO, maximum=Decimal("9999.9999"))
     storage_mode = str(data.get("storage_mode") or "actual").lower()
@@ -264,7 +279,7 @@ def create_stock_purchase(data, actor_id):
     purchase = StockPurchase(
         reference="STK-" + secrets.token_hex(4).upper(),
         supplier_name=supplier,
-        supplier_phone=str(data.get("supplier_phone") or "").strip() or None,
+        supplier_phone=supplier_phone,
         purchase_date=_date(data.get("purchase_date"), "purchase", date.today()),
         currency=currency,
         exchange_rate=rate,
@@ -277,6 +292,8 @@ def create_stock_purchase(data, actor_id):
     db.session.flush()
     seen = set()
     for row in items_data:
+        if not isinstance(row, dict):
+            raise StockCostingError("Each stock item must be a valid product entry.")
         try:
             product_id = int(row.get("product_id"))
             qty = int(row.get("quantity_ordered"))
@@ -293,9 +310,7 @@ def create_stock_purchase(data, actor_id):
         unit_cost = _decimal(row.get("supplier_unit_cost"), "supplier unit cost", minimum=ZERO)
         shipping = _shipping_snapshot(product, row, purchase.purchase_date)
         storage_rate = _decimal(row.get("storage_rate_per_cbm_day", 0), "storage rate", minimum=ZERO)
-        grace = int(row.get("storage_grace_days", 0) or 0)
-        if grace < 0:
-            raise StockCostingError("Storage grace days cannot be negative.")
+        grace = _integer(row.get("storage_grace_days", 0), "storage grace days")
         if storage_mode == "rate" and storage_rate > 0 and not product.cbm:
             raise StockCostingError(f"Add dimensions to {product.name} before using CBM-based storage.")
         db.session.add(StockPurchaseItem(
@@ -318,9 +333,14 @@ def update_stock_purchase(purchase, data, actor_id=None):
         value = str(data.get("supplier_name") or "").strip()
         if not value:
             raise StockCostingError("Supplier is required.")
+        if len(value) > 255:
+            raise StockCostingError("Supplier name must be 255 characters or fewer.")
         purchase.supplier_name = value
     if "supplier_phone" in data:
-        purchase.supplier_phone = str(data.get("supplier_phone") or "").strip() or None
+        phone = str(data.get("supplier_phone") or "").strip() or None
+        if phone and len(phone) > 80:
+            raise StockCostingError("Supplier phone must be 80 characters or fewer.")
+        purchase.supplier_phone = phone
     if "notes" in data:
         purchase.notes = str(data.get("notes") or "").strip() or None
     if "purchase_date" in data:
@@ -328,7 +348,10 @@ def update_stock_purchase(purchase, data, actor_id=None):
     if "exchange_rate" in data:
         purchase.exchange_rate = _decimal(data["exchange_rate"], "exchange rate", minimum=Decimal("0.000001"), allow_zero=False)
     if "capital_rate_percent" in data:
-        purchase.capital_rate_percent = _decimal(data["capital_rate_percent"], "annual capital rate", minimum=ZERO)
+        purchase.capital_rate_percent = _decimal(
+            data["capital_rate_percent"], "annual capital rate",
+            minimum=ZERO, maximum=Decimal("9999.9999"),
+        )
     if "storage_mode" in data:
         mode = str(data["storage_mode"]).lower()
         if mode not in ("actual", "rate"):
@@ -342,7 +365,15 @@ def update_stock_purchase(purchase, data, actor_id=None):
 def record_stock_payment(purchase, data, actor_id):
     original = _decimal(data.get("amount"), "payment amount", minimum=ZERO, allow_zero=False)
     rate = _decimal(data.get("exchange_rate", purchase.exchange_rate), "exchange rate", minimum=Decimal("0.000001"), allow_zero=False)
-    currency = str(data.get("currency") or purchase.currency).upper()
+    currency = str(data.get("currency") or purchase.currency).upper().strip()
+    if not currency or len(currency) > 8:
+        raise StockCostingError("Enter a valid currency code of 8 characters or fewer.")
+    transaction_reference = str(data.get("transaction_reference") or "").strip() or None
+    note = str(data.get("note") or "").strip() or None
+    if transaction_reference and len(transaction_reference) > 160:
+        raise StockCostingError("Transaction reference must be 160 characters or fewer.")
+    if note and len(note) > 500:
+        raise StockCostingError("Payment note must be 500 characters or fewer.")
     source = str(data.get("funding_source") or "business").lower()
     if source not in ("business", "other"):
         raise StockCostingError("Funding source must be business or other.")
@@ -354,8 +385,8 @@ def record_stock_payment(purchase, data, actor_id):
         purchase_id=purchase.id, amount_original=original, currency=currency,
         exchange_rate=rate, amount_ngn=_ngn(original, rate),
         funding_source=source, payment_method=method,
-        transaction_reference=str(data.get("transaction_reference") or "").strip() or None,
-        paid_at=paid_at, note=str(data.get("note") or "").strip() or None,
+        transaction_reference=transaction_reference,
+        paid_at=paid_at, note=note,
         created_by_user_id=actor_id,
     )
     purchase.payments.append(payment)
@@ -387,8 +418,9 @@ def record_stock_expense(purchase, data, actor_id):
         raise StockCostingError("Funding source must be business or other.")
     actualizes_id = data.get("actualizes_expense_id")
     if actualizes_id not in (None, ""):
+        estimate_id = _integer(actualizes_id, "estimate reference", minimum=1)
         estimate = StockPurchaseExpense.query.filter_by(
-            id=int(actualizes_id), purchase_id=purchase.id, is_estimate=True
+            id=estimate_id, purchase_id=purchase.id, is_estimate=True
         ).first()
         already_actualized = StockPurchaseExpense.query.filter_by(
             purchase_id=purchase.id, actualizes_expense_id=estimate.id, is_estimate=False
@@ -398,14 +430,20 @@ def record_stock_expense(purchase, data, actor_id):
     if is_estimate and actualizes_id:
         raise StockCostingError("An estimate cannot replace another estimate.")
     paid_at = None if is_estimate else _datetime(data.get("paid_at"), "expense", datetime.utcnow())
+    currency = str(data.get("currency") or purchase.currency).upper().strip()
+    description = str(data.get("description") or "").strip() or None
+    if not currency or len(currency) > 8:
+        raise StockCostingError("Enter a valid currency code of 8 characters or fewer.")
+    if description and len(description) > 255:
+        raise StockCostingError("Expense description must be 255 characters or fewer.")
     expense = StockPurchaseExpense(
         purchase_id=purchase.id, category=category,
-        description=str(data.get("description") or "").strip() or None,
-        amount_original=original, currency=str(data.get("currency") or purchase.currency).upper(),
+        description=description,
+        amount_original=original, currency=currency,
         exchange_rate=rate, amount_ngn=_ngn(original, rate), funding_source=source,
         paid_at=paid_at,
         service_from=service_from, service_to=service_to,
-        is_estimate=is_estimate, actualizes_expense_id=int(actualizes_id) if actualizes_id not in (None, "") else None,
+        is_estimate=is_estimate, actualizes_expense_id=estimate_id if actualizes_id not in (None, "") else None,
         created_by_user_id=actor_id,
     )
     purchase.expenses.append(expense)
@@ -418,12 +456,9 @@ def record_stock_expense(purchase, data, actor_id):
 
 
 def receive_stock(purchase, data, actor_id):
-    try:
-        item_id = int(data.get("purchase_item_id"))
-        quantity = int(data.get("quantity_received"))
-        damaged = int(data.get("quantity_damaged", 0) or 0)
-    except (TypeError, ValueError):
-        raise StockCostingError("Choose a purchase item and enter received quantities.")
+    item_id = _integer(data.get("purchase_item_id"), "purchase item", minimum=1)
+    quantity = _integer(data.get("quantity_received"), "received quantity", minimum=1)
+    damaged = _integer(data.get("quantity_damaged", 0), "damaged quantity", minimum=0)
     item = StockPurchaseItem.query.filter_by(id=item_id, purchase_id=purchase.id).with_for_update().first()
     if not item:
         raise StockCostingError("This product is not part of the selected purchase.")
@@ -431,11 +466,17 @@ def receive_stock(purchase, data, actor_id):
     if quantity <= 0 or damaged < 0 or damaged > quantity or already + quantity > item.quantity_ordered:
         raise StockCostingError("Received and damaged quantities exceed the outstanding purchase quantity.")
     arrived = _datetime(data.get("arrived_at"), "arrival", datetime.utcnow())
+    warehouse_reference = str(data.get("warehouse_reference") or "").strip() or None
+    note = str(data.get("note") or "").strip() or None
+    if warehouse_reference and len(warehouse_reference) > 160:
+        raise StockCostingError("Warehouse reference must be 160 characters or fewer.")
+    if note and len(note) > 500:
+        raise StockCostingError("Receipt note must be 500 characters or fewer.")
     receipt = StockReceipt(
         purchase_id=purchase.id, purchase_item_id=item.id,
         quantity_received=quantity, quantity_damaged=damaged,
-        arrived_at=arrived, warehouse_reference=str(data.get("warehouse_reference") or "").strip() or None,
-        note=str(data.get("note") or "").strip() or None, created_by_user_id=actor_id,
+        arrived_at=arrived, warehouse_reference=warehouse_reference,
+        note=note, created_by_user_id=actor_id,
     )
     purchase.receipts.append(receipt)
     db.session.flush()
