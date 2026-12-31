@@ -471,7 +471,7 @@ class _ProductDialogState extends State<ProductDialog> {
                   const Padding(
                     padding: EdgeInsets.symmetric(vertical: 8),
                     child: Text(
-                      'This is an initial product estimate. Each stock intake saves its own shipping method, rate and landed cost; later rate changes do not rewrite existing stock.',
+                      'This is an initial product estimate. Each stock intake stores its own shipping method, rate and landed cost. Monthly rate changes apply only to future stock intakes.',
                       textAlign: TextAlign.start,
                     ),
                   ),
