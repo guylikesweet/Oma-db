@@ -141,7 +141,7 @@ def track(tracking_code):
 @verify_bp.route("/verify/<order_id>/<sig>")
 def verify(order_id, sig):
     sale = Sale.query.filter_by(order_id=order_id).first()
-    if sale is None and order_id.isdigit():
+    if sale is None and order_id.isdigit() and len(order_id) <= 10:
         sale = Sale.query.get(int(order_id))
     if sale is None:
         return render_template_string(PAGE, state="missing", **_brand_context()), 404
