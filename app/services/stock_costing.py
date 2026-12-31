@@ -57,7 +57,15 @@ def _ngn(amount, rate):
 
 def _shipping_snapshot(product, data, purchase_date):
     """Calculate and freeze one stock line's inbound shipping cost in NGN."""
-    method = str(data.get("shipping_method") or "sea").strip().lower()
+    # Compatibility for older API clients: only new stock-intake UI submissions
+    # send an explicit method; retain zero-cost legacy semantics otherwise.
+    if "shipping_method" not in data:
+        return {
+            "shipping_method": "sea", "shipping_weight_kg": ZERO,
+            "shipping_cbm": ZERO, "shipping_rate": ZERO,
+            "packing_rate": ZERO, "shipping_cost_total": ZERO,
+        }
+    method = str(data.get("shipping_method") or "").strip().lower()
     aliases = {"normal_air": "normal", "air": "normal", "express_air": "express"}
     method = aliases.get(method, method)
     if method not in {"sea", "normal", "express"}:
