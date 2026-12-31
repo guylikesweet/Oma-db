@@ -20,7 +20,7 @@ def test_shared_space_discount_applies_only_to_sea_volume_freight():
     ) == Decimal("120000.00")
 
 
-def test_shared_space_discount_applies_to_air_volumetric_freight():
+def test_shared_space_discount_does_not_reduce_air_true_weight_freight():
     item = SimpleNamespace(
         shared_space_eligible=True,
         shared_space_discount_percent=Decimal("20"),
@@ -31,7 +31,7 @@ def test_shared_space_discount_applies_to_air_volumetric_freight():
 
     assert shared_space_discount_for_line(
         item, ShipmentBatch.MODE_AIR, Decimal("3000")
-    ) == Decimal("3000.00")
+    ) == Decimal("0")
 
 
 def test_ineligible_product_line_receives_no_shared_space_discount():
@@ -58,13 +58,13 @@ def test_shipping_components_keep_volume_and_actual_weight_separate():
     assert volume + weight == Decimal("313380.0")
 
 
-def test_air_shipping_components_use_volumetric_freight_and_actual_weight_packing():
-    volume, weight = shipping_cost_components(
+def test_air_shipping_components_use_true_weight_only_without_packing():
+    freight, packing = shipping_cost_components(
         ShipmentBatch.MODE_AIR, Decimal("0.5"), Decimal("8"), Decimal("12"),
         Decimal("3000"), Decimal("1115"),
     )
-    assert volume == Decimal("24000")
-    assert weight == Decimal("13380")
+    assert freight == Decimal("36000")
+    assert packing == Decimal("0")
 
 
 def test_shared_space_discount_validator_accepts_zero_as_no_discount():
