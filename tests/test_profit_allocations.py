@@ -151,6 +151,13 @@ def test_period_generation_is_idempotent_and_disbursement_is_one_time():
         assert len(period_summary(period)["allocations"]) == 1
 
         owner_details = {"account": "Owner account", "reference": "TRF-1", "amount": 100, "note": "Owner transfer sent"}
+        for invalid_amount in ("NaN", "Infinity", "-Infinity", "100.001", "-1"):
+            with pytest.raises(ProfitAllocationError, match="finite"):
+                record_period_disbursement(
+                    "2026-12", "owner_salary",
+                    {"account": "Owner account", "reference": f"INVALID-{invalid_amount}", "amount": invalid_amount},
+                    admin,
+                )
         period = record_period_disbursement("2026-12", "owner_salary", owner_details, admin)
         db.session.commit()
         sent = period_summary(period)
