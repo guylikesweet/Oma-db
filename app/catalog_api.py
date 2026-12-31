@@ -34,13 +34,24 @@ def _catalog():
     return catalog
 
 
-def _number(payload, key, *, minimum=None):
+def _number(payload, key, *, minimum=None, maximum=None):
     try:
         value = Decimal(str(payload.get(key, "")).strip())
     except (InvalidOperation, AttributeError, ValueError):
         raise ValueError(f"{key.replace('_', ' ').capitalize()} must be a valid number.")
-    if not value.is_finite() or (minimum is not None and value < minimum):
-        raise ValueError(f"{key.replace('_', ' ').capitalize()} must be at least {minimum}.")
+    if (
+        not value.is_finite()
+        or (minimum is not None and value < minimum)
+        or (maximum is not None and value > maximum)
+    ):
+        bounds = (
+            f"between {minimum} and {maximum}"
+            if minimum is not None and maximum is not None
+            else f"at least {minimum}"
+            if minimum is not None
+            else f"no more than {maximum}"
+        )
+        raise ValueError(f"{key.replace('_', ' ').capitalize()} must be {bounds}.")
     return value
 
 
@@ -141,12 +152,12 @@ def create_catalog_item():
         if len(str(payload.get("description") or "")) > 2000:
             raise ValueError("Description must be 2,000 characters or fewer.")
         moq = int(payload.get("moq", 1))
-        if moq < 1:
-            raise ValueError("MOQ must be at least 1.")
-        price = _number(payload, "unit_price", minimum=Decimal("0"))
-        length = _number(payload, "length_cm", minimum=Decimal("0.01"))
-        width = _number(payload, "width_cm", minimum=Decimal("0.01"))
-        height = _number(payload, "height_cm", minimum=Decimal("0.01"))
+        if moq < 1 or moq > 2147483647:
+            raise ValueError("MOQ must be between 1 and 2,147,483,647.")
+        price = _number(payload, "unit_price", minimum=Decimal("0"), maximum=Decimal("9999999999.99"))
+        length = _number(payload, "length_cm", minimum=Decimal("0.01"), maximum=Decimal("99999999.99"))
+        width = _number(payload, "width_cm", minimum=Decimal("0.01"), maximum=Decimal("99999999.99"))
+        height = _number(payload, "height_cm", minimum=Decimal("0.01"), maximum=Decimal("99999999.99"))
         raw_images = payload.get("images") or []
         if not isinstance(raw_images, list) or not raw_images:
             raise ValueError("Add at least one product image before saving the catalog item.")
@@ -205,14 +216,14 @@ def import_product():
         return jsonify({"error": "This product SKU is already in the catalog."}), 409
     try:
         moq = int(payload.get("moq", 1))
-        if moq < 1:
-            raise ValueError("MOQ must be at least 1.")
-        unit_price = _number(payload, "unit_price", minimum=Decimal("0")) if "unit_price" in payload else (product.selling_price or Decimal("0"))
+        if moq < 1 or moq > 2147483647:
+            raise ValueError("MOQ must be between 1 and 2,147,483,647.")
+        unit_price = _number(payload, "unit_price", minimum=Decimal("0"), maximum=Decimal("9999999999.99")) if "unit_price" in payload else (product.selling_price or Decimal("0"))
         dimensions = {}
         for key in ("length_cm", "width_cm", "height_cm"):
             source_value = getattr(product, key)
             dimensions[key] = (
-                _number(payload, key, minimum=Decimal("0.01"))
+                _number(payload, key, minimum=Decimal("0.01"), maximum=Decimal("99999999.99"))
                 if key in payload else source_value
             )
             if dimensions[key] is None or Decimal(str(dimensions[key])) <= 0:
@@ -263,14 +274,14 @@ def update_catalog_item(item_id):
         if len(str(payload.get("description", item.description or "") or "")) > 2000:
             raise ValueError("Description must be 2,000 characters or fewer.")
         moq = int(payload.get("moq", item.moq))
-        if moq < 1:
-            raise ValueError("MOQ must be at least 1.")
+        if moq < 1 or moq > 2147483647:
+            raise ValueError("MOQ must be between 1 and 2,147,483,647.")
         item.name, item.sku, item.moq = name, sku, moq
         item.description = str(payload.get("description", item.description or "") or "").strip() or None
-        item.unit_price = _number(payload, "unit_price", minimum=Decimal("0")) if "unit_price" in payload else item.unit_price
+        item.unit_price = _number(payload, "unit_price", minimum=Decimal("0"), maximum=Decimal("9999999999.99")) if "unit_price" in payload else item.unit_price
         for key in ("length_cm", "width_cm", "height_cm"):
             if key in payload:
-                setattr(item, key, _number(payload, key, minimum=Decimal("0.01")))
+                setattr(item, key, _number(payload, key, minimum=Decimal("0.01"), maximum=Decimal("99999999.99")))
         _touch(item.catalog)
         db.session.commit()
         return jsonify(_item_json(item))
