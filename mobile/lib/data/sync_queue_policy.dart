@@ -19,4 +19,12 @@ class SyncQueuePolicy {
     required bool hasForeignPending,
   }) =>
       !hasUnownedPending && !hasForeignPending;
+
+  /// Legacy ownerless rows may be attributed only to the account that
+  /// previously established this encrypted workspace's identity.
+  static bool isPreviouslyVerifiedAccount({
+    required int? storedAccountId,
+    required int targetAccountId,
+  }) =>
+      storedAccountId != null && storedAccountId == targetAccountId;
 }
