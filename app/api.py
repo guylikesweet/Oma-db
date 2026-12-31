@@ -58,15 +58,6 @@ from app.services.shipment_batches import (
 
 api_bp = Blueprint("api", __name__, url_prefix="/api")
 
-@api_bp.before_request
-def api_mutations_require_json_objects():
-    """Reject valid JSON arrays/scalars before handlers assume mapping methods."""
-    if request.method in {"POST", "PUT", "PATCH", "DELETE"} and request.is_json:
-        payload = request.get_json(silent=True)
-        if not isinstance(payload, dict):
-            return jsonify({"error": "Request body must be a JSON object."}), 400
-
-
 @api_bp.errorhandler(RequestEntityTooLarge)
 def api_request_too_large(error):
     request_id = getattr(g, "request_id", "unknown")
