@@ -241,7 +241,7 @@ def build_arrival_notice(sale):
     values["{{14}}"] = (
         f"{format_ngn(sale.shipping_discount_amount)} was deducted because your product line used shared space. "
         f"Handler approval: {_shared_space_approval_summary(sale)}. "
-        "The discount applies to volume freight only; actual-weight charges are unchanged."
+        "The discount applies to Sea CBM freight only; Sea packing and all Air freight are not discounted."
         if (sale.shipping_discount_amount or 0) > 0
         else "No shared-space discount was applied to this order."
     )
