@@ -353,3 +353,26 @@ def test_estimated_expense_is_not_a_capital_outflow(app):
         lot = InventoryLot.query.one()
         assert lot.capital_cost_total == Decimal("0.00")
         assert lot.allocated_expense_total == Decimal("0.00")
+
+
+
+def test_stock_purchase_rejects_capital_rate_that_exceeds_database_precision(app):
+    with app.app_context():
+        user = User(username="stock-rate-limit", password_hash="x", role="admin")
+        product = Product(name="Rate limit product", stock=0)
+        db.session.add_all([user, product])
+        db.session.commit()
+
+        with pytest.raises(StockCostingError, match="Annual capital rate cannot exceed 9999.9999"):
+            create_stock_purchase({
+                "supplier_name": "Supplier",
+                "exchange_rate": "225",
+                "capital_rate_percent": "1000000",
+                "items": [{
+                    "product_id": product.id,
+                    "quantity_ordered": 1,
+                    "supplier_unit_cost": "100",
+                }],
+            }, user.id)
+
+        assert StockPurchase.query.count() == 0
