@@ -19,6 +19,7 @@ from app import db
 from app.models import Sale, SaleItem, Product, StockLog, ShipmentBatch, InventoryLot, InventoryLotConsumption
 from app.services.rates import get_rate_for_month, get_air_rate_for_month, get_rate_per_kg
 from app.services.audit import record_audit
+from app.services.stock_costing import refresh_product_inventory_cost
 
 ORDER_ID_ALPHABET = string.ascii_uppercase + string.digits
 
@@ -365,6 +366,7 @@ def create_sale(customer_name, customer_phone, customer_address, customer_state,
                     )
             sale_item.unit_cost = (cost_total / Decimal(qty)).quantize(Decimal("0.01"))
             product.stock -= qty
+            refresh_product_inventory_cost(product)
             db.session.add(StockLog(
                 product_id=product.id, change_qty=-qty, reason=f"Sale {sale.order_id}"
             ))
