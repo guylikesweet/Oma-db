@@ -748,3 +748,31 @@ def test_voiding_overpayment_payment_also_voids_linked_customer_deposit():
             Decimal("0"),
         ) == Decimal("0.00")
 
+
+
+def test_optional_notification_failure_does_not_rollback_business_audit(monkeypatch):
+    from app.models import AuditLog, Product
+    from app.services import audit
+
+    app = create_app(TestConfig)
+    with app.app_context():
+        db.create_all()
+        db.session.info["_recording_sync_changes"] = True
+
+        def fail_notification(**_kwargs):
+            raise RuntimeError("simulated optional notification failure")
+
+        monkeypatch.setattr(audit, "_change_notification_for_audit", fail_notification)
+        product = Product(name="Notification isolation product", sku="NOTIFY-ISOLATION", stock=0)
+        db.session.add(product)
+        audit.record_audit(
+            "product.create", target_type="product",
+            target_id="new", details={"name": product.name},
+        )
+        db.session.commit()
+
+        assert Product.query.filter_by(sku="NOTIFY-ISOLATION").one_or_none() is not None
+        assert AuditLog.query.filter_by(action="product.create", target_id="new").one_or_none() is not None
+        db.session.remove()
+        db.drop_all()
+
