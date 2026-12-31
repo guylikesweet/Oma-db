@@ -576,7 +576,7 @@ def test_new_stock_intake_requires_an_explicit_shipping_method():
 
 def test_product_api_cannot_overwrite_stock_intake_lot_costs_but_can_change_margin():
     from decimal import Decimal
-    from app.models import Product
+    from app.models import Product, StockPurchaseItem
     from app.services.stock_costing import (
         create_stock_purchase, receive_stock, mark_stock_sale_ready,
     )
@@ -608,7 +608,7 @@ def test_product_api_cannot_overwrite_stock_intake_lot_costs_but_can_change_marg
             }],
         }, user_id)
         receipt = receive_stock(purchase, {
-            "purchase_item_id": purchase.items[0].id,
+            "purchase_item_id": StockPurchaseItem.query.filter_by(purchase_id=purchase.id).one().id,
             "quantity_received": 1,
         }, user_id)
         mark_stock_sale_ready(purchase, receipt.id, {"quantity": 1}, user_id)
