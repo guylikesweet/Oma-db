@@ -34,7 +34,67 @@ def app():
         db.drop_all()
 
 
-def test_progressive_stock_purchase_and_costing(app):
+
+
+
+def test_stock_intake_freezes_sea_normal_and_express_shipping_per_lot(app, monkeypatch):
+    from app.services import stock_costing
+
+    monkeypatch.setattr(stock_costing, "get_rate_for_month", lambda _date: Decimal("600000"))
+    monkeypatch.setattr(stock_costing, "get_rate_per_kg", lambda: Decimal("1115"))
+    monkeypatch.setattr(
+        stock_costing, "get_air_rate_for_month",
+        lambda _date, rate_type="normal": Decimal("5000") if rate_type == "express" else Decimal("3000"),
+    )
+
+    with app.app_context():
+        user = User(username="shipping-lot-admin", password_hash="x", role="admin")
+        product = Product(
+            name="Mixed freight product", stock=0, cost=0,
+            length_cm=Decimal("100"), width_cm=Decimal("100"), height_cm=Decimal("100"),
+            actual_weight_kg=Decimal("10"), target_margin_percent=Decimal("20"),
+        )
+        db.session.add_all([user, product])
+        db.session.commit()
+
+        expected = {
+            "sea": (Decimal("611150.00"), Decimal("610150.00")),
+            "normal": (Decimal("30000.00"), Decimal("29000.00")),
+            "express": (Decimal("50000.00"), Decimal("49000.00")),
+        }
+        lots = {}
+        for method, (shipping_cost, unit_cost) in expected.items():
+            purchase = create_stock_purchase({
+                "supplier_name": "Supplier", "currency": "NGN", "exchange_rate": 1,
+                "items": [{
+                    "product_id": product.id, "quantity_ordered": 1,
+                    "supplier_unit_cost": 1000, "shipping_method": method,
+                }],
+            }, user.id)
+            item = purchase.items[0]
+            assert item.shipping_cost_total == shipping_cost
+            receipt = receive_stock(purchase, {
+                "purchase_item_id": item.id, "quantity_received": 1,
+            }, user.id)
+            mark_stock_sale_ready(purchase, receipt.id, {"quantity": 1}, user.id)
+            db.session.commit()
+            lot = InventoryLot.query.filter_by(purchase_id=purchase.id).one()
+            assert lot.shipping_cost_total == shipping_cost
+            assert lot.unit_cost == unit_cost
+            lots[method] = lot
+
+        assert lots["sea"].unit_cost > lots["normal"].unit_cost
+        assert lots["express"].unit_cost > lots["normal"].unit_cost
+        # Catalogue pricing is a weighted average of remaining lots, while each
+        # lot retains its own authoritative cost and its own shipping method.
+        expected_average = (
+            expected["sea"][1] + expected["normal"][1] + expected["express"][1]
+        ) / Decimal("3")
+        assert product.cost == expected_average.quantize(Decimal("0.01"))
+        assert product.selling_price == (
+            product.cost / Decimal("0.8")
+        ).quantize(Decimal("0.01"))
+\n\ndef test_progressive_stock_purchase_and_costing(app):
     with app.app_context():
         user = User(username="stockadmin", password_hash="x", role="admin")
         product = Product(name="Test product", cost=0, supplier_cost=0, stock=0,
