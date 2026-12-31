@@ -1292,7 +1292,7 @@ def _create_sale_api(require_operation_id):
     if not isinstance(data, dict):
         return jsonify({"error": "Request body must be a JSON object."}), 400
 
-    operation_id = (data.get("operation_id") or "").strip()
+    operation_id = str(data.get("operation_id") or "").strip()
     if require_operation_id and not operation_id:
         return jsonify({"error": "operation_id is required for offline-safe sale creation."}), 400
     if operation_id and (len(operation_id) < 8 or len(operation_id) > 64):
@@ -1311,40 +1311,102 @@ def _create_sale_api(require_operation_id):
         if existing:
             return jsonify(existing.response_json if isinstance(existing.response_json, dict) else json.loads(existing.response_json)), existing.response_code
 
-    sale_type = (data.get('sale_type') or 'preorder').strip().lower()
+    sale_type = str(data.get('sale_type') or 'preorder').strip().lower()
     raw_items = data.get('items') or []
+    if not isinstance(raw_items, list):
+        return jsonify({'error': 'Sale items must be a list.'}), 400
     line_items = []
     for line in raw_items:
         if not isinstance(line, dict):
             return jsonify({'error': 'Each sale item must be an object.'}), 400
         try:
-            item = {'qty': int(line['qty']), 'unit_price': Decimal(str(line['unit_price'])), 'variant_note': line.get('variant_note') or None, 'shared_space_eligible': bool(line.get('shared_space_eligible')) and sale_type == 'preorder'}
+            qty_value = Decimal(str(line['qty']))
+            if (
+                not qty_value.is_finite()
+                or qty_value != qty_value.to_integral_value()
+                or qty_value < 1
+                or qty_value > 2147483647
+            ):
+                raise ValueError('Quantity must be a whole number between 1 and 2,147,483,647.')
+            unit_price = Decimal(str(line['unit_price']))
+            if (
+                not unit_price.is_finite()
+                or unit_price < 0
+                or unit_price > Decimal('9999999999.99')
+                or unit_price.quantize(Decimal('0.01')) != unit_price
+            ):
+                raise ValueError('Selling price must be a valid amount with no more than two decimal places.')
+            item = {
+                'qty': int(qty_value),
+                'unit_price': unit_price,
+                'variant_note': str(line.get('variant_note') or '').strip() or None,
+                'shared_space_eligible': line.get('shared_space_eligible') is True and sale_type == 'preorder',
+            }
+            if item['variant_note'] and len(item['variant_note']) > 255:
+                raise ValueError('Variant note must be 255 characters or fewer.')
             if line.get('product_id') is not None:
-                item['product_id'] = int(line['product_id'])
+                product_id_value = Decimal(str(line['product_id']))
+                if (
+                    not product_id_value.is_finite()
+                    or product_id_value != product_id_value.to_integral_value()
+                    or product_id_value < 1
+                    or product_id_value > 2147483647
+                ):
+                    raise ValueError('Choose a valid product.')
+                item['product_id'] = int(product_id_value)
             else:
                 if sale_type != 'preorder':
                     return jsonify({'error': 'Custom items are only allowed on preorder sales.'}), 400
-                item.update({'custom_product_name': str(line.get('custom_product_name') or '').strip(), 'custom_product_description': str(line.get('custom_product_description') or '').strip(), 'custom_supplier_cost': Decimal(str(line['custom_supplier_cost'])), 'custom_length_cm': Decimal(str(line['custom_length_cm'])), 'custom_width_cm': Decimal(str(line['custom_width_cm'])), 'custom_height_cm': Decimal(str(line['custom_height_cm'])), 'custom_actual_weight_kg': Decimal(str(line['custom_actual_weight_kg']))})
+                custom_name = str(line.get('custom_product_name') or '').strip()
+                if not custom_name or len(custom_name) > 255:
+                    raise ValueError('Custom preorder product name is required and must be 255 characters or fewer.')
+                item.update({
+                    'custom_product_name': custom_name,
+                    'custom_product_description': str(line.get('custom_product_description') or '').strip(),
+                })
+                custom_fields = (
+                    ('custom_supplier_cost', Decimal('9999999999.99'), False, 2),
+                    ('custom_length_cm', Decimal('99999999.99'), True, 2),
+                    ('custom_width_cm', Decimal('99999999.99'), True, 2),
+                    ('custom_height_cm', Decimal('99999999.99'), True, 2),
+                    ('custom_actual_weight_kg', Decimal('9999999.999'), True, 3),
+                )
+                for field, maximum, positive, scale in custom_fields:
+                    value = Decimal(str(line[field]))
+                    if (
+                        not value.is_finite()
+                        or value < 0
+                        or value > maximum
+                        or (positive and value <= 0)
+                        or value.quantize(Decimal(1).scaleb(-scale)) != value
+                    ):
+                        raise ValueError(f'{field.replace("_", " ").capitalize()} is outside the supported range.')
+                    item[field] = value
             line_items.append(item)
         except (KeyError, TypeError, ValueError, InvalidOperation):
-            return jsonify({'error': 'Each item needs quantity and selling price; custom preorder items also need name, supplier cost, dimensions and actual weight.'}), 400
+            return jsonify({'error': 'Each item needs a valid quantity and selling price; custom preorder items also need a valid name, supplier cost, dimensions and actual weight.'}), 400
 
     try:
         # create_sale(commit=False) keeps the sale, stock deductions, audit rows,
         # and idempotency record in one database transaction.
+        customer_name = str(data.get("customer_name") or "").strip()
+        customer_phone = str(data.get("customer_phone") or "").strip()
+        customer_address = str(data.get("customer_address") or "").strip()
+        customer_city = str(data.get("customer_city") or "").strip()
+        customer_state = str(data.get("customer_state") or "").strip()
+        if len(customer_name) > 255 or len(customer_phone) > 50 or len(customer_city) > 100 or len(customer_state) > 100:
+            raise SaleValidationError("Customer name, phone, city or state exceeds its supported length.")
         customer_account = _customer_account_for_sale(
-            (data.get("customer_name") or "").strip(),
-            data.get("customer_phone"), data.get("customer_address"),
-            data.get("customer_city"), data.get("customer_state"),
+            customer_name, customer_phone, customer_address, customer_city, customer_state,
         )
         sale = create_sale(
-            customer_name=(data.get("customer_name") or "").strip(),
-            customer_phone=(data.get("customer_phone") or "").strip(),
-            customer_address=(data.get("customer_address") or "").strip(),
-            customer_city=(data.get("customer_city") or "").strip(),
-            customer_state=(data.get("customer_state") or "").strip(),
-            payment_status=data.get("payment_status") or "Paid",
-            notes=(data.get("notes") or "").strip(),
+            customer_name=customer_name,
+            customer_phone=customer_phone,
+            customer_address=customer_address,
+            customer_city=customer_city,
+            customer_state=customer_state,
+            payment_status=str(data.get("payment_status") or "Paid"),
+            notes=str(data.get("notes") or "").strip(),
             line_items=line_items,
             commit=False,
             sale_type=sale_type,
