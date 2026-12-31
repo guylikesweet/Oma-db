@@ -13,6 +13,7 @@ from wtforms.validators import Optional, Length
 from app import db
 from app.access import admin_required, password_recently_confirmed, reauth_url
 from app.services.audit import record_audit
+from app.services.stock_costing import refresh_product_inventory_cost
 from app.services.auth_sessions import revoke_user_api_sessions
 from app.models import (
     User,
@@ -25,6 +26,8 @@ from app.models import (
     ShipmentBatch,
     Delivery,
     AuditLog,
+    InventoryLot,
+    InventoryLotAdjustment,
 )
 
 
@@ -251,7 +254,35 @@ class ProductView(SecureModelView):
             elif product.stock + change_qty < 0:
                 flash(f"Cannot reduce stock below zero (current stock: {product.stock}).", "error")
             else:
+                if change_qty < 0:
+                    lots = (
+                        InventoryLot.query.filter_by(product_id=product.id)
+                        .filter(InventoryLot.remaining_quantity > 0)
+                        .order_by(InventoryLot.sale_ready_at.asc(), InventoryLot.id.asc())
+                        .with_for_update().all()
+                    )
+                    layered_qty = sum(lot.remaining_quantity for lot in lots)
+                    legacy_qty = max(0, product.stock - layered_qty)
+                    remaining_to_remove = max(0, -change_qty - legacy_qty)
+                    for lot in lots:
+                        if remaining_to_remove <= 0:
+                            break
+                        take = min(remaining_to_remove, lot.remaining_quantity)
+                        if take <= 0:
+                            continue
+                        lot.remaining_quantity -= take
+                        db.session.add(InventoryLotAdjustment(
+                            inventory_lot_id=lot.id, product_id=product.id,
+                            quantity_removed=take, unit_cost_snapshot=lot.unit_cost,
+                            reason=reason, created_by_user_id=current_user.id,
+                        ))
+                        remaining_to_remove -= take
+                    if remaining_to_remove:
+                        db.session.rollback()
+                        flash("Inventory lots do not reconcile with available stock. Reconcile inventory before adjusting.", "error")
+                        return redirect(url_for("product.adjust_stock_view", product_id=product.id))
                 product.stock += change_qty
+                refresh_product_inventory_cost(product)
                 db.session.add(StockLog(product_id=product.id, change_qty=change_qty, reason=reason))
                 record_audit(
                     "stock.adjust",
