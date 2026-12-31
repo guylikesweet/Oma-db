@@ -123,6 +123,7 @@ def _generated_catalog_sku(item_id):
     suffix = 1
     while (
         Product.query.filter(Product.sku == candidate).first()
+        or Product.query.filter(Product.barcode == candidate).first()
         or ProductIdentifier.query.filter_by(normalized_value=candidate.upper()).first()
         or ProductCatalogItem.query.filter_by(sku=candidate).first()
     ):
