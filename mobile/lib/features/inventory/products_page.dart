@@ -279,8 +279,12 @@ class _WebProductsPageState extends State<WebProductsPage> {
                                   const Text('Financial breakdown', style: TextStyle(fontWeight: FontWeight.w800)),
                                   const SizedBox(height: 8),
                                   row('Product / supplier cost', costResult!['supplier_cost']),
-                                  row('Volume shipping', costResult!['volume_shipping_cost']),
-                                  row('Weight + packaging', costResult!['weight_shipping_cost']),
+                                  row(
+                                    costResult!['mode'] == 'sea' ? 'CBM freight' : 'True-weight air freight',
+                                    costResult!['volume_shipping_cost'],
+                                  ),
+                                  if (costResult!['mode'] == 'sea')
+                                    row('Sea packing', costResult!['weight_shipping_cost']),
                                   const Divider(),
                                   row('True landed cost', costResult!['landed_cost'], bold: true),
                                   row('Break-even price', costResult!['break_even_price'], bold: true),
