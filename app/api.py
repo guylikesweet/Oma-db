@@ -1073,8 +1073,6 @@ def v1_products():
     return jsonify([_product_json(product) for product in query.all()])
 
 
-@api_bp.route("/v1/products/<int:product_id>/image", methods=("GET",))
-@require_api_token
 @api_bp.route("/v1/products/<int:product_id>/barcode.png", methods=("GET",))
 @require_api_token
 def product_barcode_image(product_id):
@@ -1088,6 +1086,8 @@ def product_barcode_image(product_id):
     return response
 
 
+@api_bp.route("/v1/products/<int:product_id>/image", methods=("GET",))
+@require_api_token
 def product_image(product_id):
     product = Product.query.get_or_404(product_id)
     if not product.image_data or not product.image_mimetype:
@@ -2194,8 +2194,8 @@ def mobile_update_product(product_id):
                 if f == "target_margin_percent" and value is not None and (value < 0 or value >= 100):
                     raise ValueError("Target margin must be at least 0% and less than 100%.")
             setattr(p, f, value)
-        if "barcode" in data:
-            p.barcode = barcode
+        if "barcode" in data and barcode:
+            replace_with_supplier_barcode(p, barcode)
         if ({"target_margin_percent", "markup_percent"} & set(data)) and "selling_price" not in data:
             cost = Decimal(str(p.cost or 0))
             margin = Decimal(str(p.target_margin_percent)) if p.target_margin_percent is not None else None
