@@ -552,3 +552,23 @@ def test_bulk_and_delivery_endpoints_reject_non_integer_ids_without_500():
         response = client.open(path, method=method, json=payload, headers=headers)
         assert response.status_code == 400, (path, response.status_code, response.get_json())
         assert response.is_json
+
+
+def test_new_stock_intake_requires_an_explicit_shipping_method():
+    client, headers = _staff_client()
+    response = client.post(
+        "/api/v1/stock-purchases",
+        headers=headers,
+        json={
+            "operation_id": "stock-no-method-001",
+            "supplier_name": "Supplier",
+            "exchange_rate": 1,
+            "items": [{
+                "product_id": 1,
+                "quantity_ordered": 1,
+                "supplier_unit_cost": 100,
+            }],
+        },
+    )
+    assert response.status_code == 400
+    assert "shipping method" in response.get_json()["error"].lower()
