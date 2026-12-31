@@ -481,3 +481,49 @@ def test_sync_operation_status_rejects_invalid_or_oversized_requests():
         json={"operation_ids": [f"operation-{i:03d}" for i in range(101)]},
     )
     assert oversized.status_code == 400
+
+
+def test_sale_api_rejects_non_finite_prices_and_malformed_scalar_fields():
+    client, headers = _staff_client()
+
+    non_finite_price = client.post(
+        "/api/v1/sales",
+        headers=headers,
+        json={
+            "operation_id": "sale-nan-price-001",
+            "sale_type": "preorder",
+            "customer_name": 123,
+            "items": [{"qty": 1, "unit_price": "NaN", "product_id": 1}],
+        },
+    )
+    assert non_finite_price.status_code == 400
+    assert "selling price" in non_finite_price.get_json()["error"].lower()
+
+    invalid_sale_type = client.post(
+        "/api/v1/sales",
+        headers=headers,
+        json={
+            "operation_id": "sale-invalid-type-001",
+            "sale_type": 123,
+            "customer_name": "Customer",
+            "items": [{"qty": 1, "unit_price": "100.00", "product_id": 1}],
+        },
+    )
+    assert invalid_sale_type.status_code == 400
+
+
+def test_batch_undo_rejects_invalid_idempotency_key_without_internal_error():
+    client, headers = _staff_client()
+    with client.application.app_context():
+        db.session.execute(
+            text("UPDATE users SET role = 'admin' WHERE username = 'permission-staff'")
+        )
+        db.session.commit()
+
+    response = client.post(
+        "/api/v1/batches/1/undo-arrival",
+        headers=headers,
+        json={"operation_id": "x" * 65},
+    )
+    assert response.status_code == 400
+    assert "operation_id" in response.get_json()["error"]
