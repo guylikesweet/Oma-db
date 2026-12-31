@@ -581,7 +581,7 @@ def test_api_write_blueprints_reject_non_object_json_payloads():
         assert response.status_code == 400, (
             path, response.status_code, response.get_json(),
         )
-        assert response.get_json()["error"] == "Request body must be a JSON object."
+        assert response.get_json()["error"] == "A JSON object is required."
 
 
 def test_new_stock_intake_requires_an_explicit_shipping_method():
