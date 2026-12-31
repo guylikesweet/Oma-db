@@ -58,7 +58,7 @@ class _BarcodeScannerPageState extends State<BarcodeScannerPage> {
                 padding: EdgeInsets.all(14),
                 child: Text(
                   'Align a product barcode or QR code inside the frame. '
-                  'The matching SKU or code will be placed in the search field.',
+                  'The scanned value will return to the field that opened the scanner.',
                   textAlign: TextAlign.center,
                 ),
               ),
