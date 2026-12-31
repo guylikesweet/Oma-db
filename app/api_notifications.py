@@ -51,7 +51,13 @@ def notifications_internal_server_error(error):
         "Unhandled notifications API exception request_id=%s",
         request_id,
     )
-    db.session.rollback()
+    try:
+        db.session.rollback()
+    except Exception:
+        current_app.logger.exception(
+            "Database rollback failed while handling notifications API error request_id=%s",
+            request_id,
+        )
     return jsonify({
         "error": "Internal server error.",
         "message": "The server could not complete this request.",
