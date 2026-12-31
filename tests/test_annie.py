@@ -307,3 +307,39 @@ def test_annie_aggregates_sales_and_bounds_customer_detail_results():
             db.session.info.pop("_recording_sync_changes", None)
             db.session.remove()
             db.drop_all()
+
+
+def test_annie_does_not_announce_retired_automatic_repricing_events():
+    from app.services.annie import build_audit_update
+    from app.services.audit import _change_notification_for_audit
+
+    for action in (
+        "product.repricing.completed",
+        "products.repriced",
+        "rate.surge.repricing.completed",
+    ):
+        assert build_audit_update(action, "product", 12, {"affected_count": 8}) is None
+        assert _change_notification_for_audit(
+            action=action, target_type="product", target_id=12,
+            details={"affected_count": 8}, actor_id=1,
+        ) is None
+
+
+def test_annie_keeps_ordinary_rate_change_updates_without_repricing_claims():
+    from app.services.annie import build_audit_update
+    from app.services.audit import _change_notification_for_audit
+
+    update = build_audit_update(
+        "rate.air.update", "monthly_air_rate", 3,
+        {"month": "2026-12-01", "rate_type": "normal"},
+    )
+    notification = _change_notification_for_audit(
+        action="rate.air.update", target_type="monthly_air_rate",
+        target_id=3, details={"month": "2026-12-01"}, actor_id=1,
+    )
+
+    assert update is not None
+    assert update["body"] == "Air shipping rate updated."
+    assert notification["event_type"] == "rate_change"
+    assert "repric" not in update["body"].lower()
+    assert "affected" not in update["body"].lower()
