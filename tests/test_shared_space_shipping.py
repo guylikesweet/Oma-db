@@ -59,12 +59,25 @@ def test_shipping_components_keep_volume_and_actual_weight_separate():
 
 
 def test_air_shipping_components_use_true_weight_only_without_packing():
-    freight, packing = shipping_cost_components(
-        ShipmentBatch.MODE_AIR, Decimal("0.5"), Decimal("8"), Decimal("12"),
-        Decimal("3000"), Decimal("1115"),
-    )
-    assert freight == Decimal("36000")
-    assert packing == Decimal("0")
+    for mode in (ShipmentBatch.MODE_AIR, ShipmentBatch.MODE_AIR_EXPRESS):
+        freight, packing = shipping_cost_components(
+            mode, Decimal("0.5"), Decimal("8"), Decimal("12"),
+            Decimal("3000"), Decimal("1115"),
+        )
+        assert freight == Decimal("36000")
+        assert packing == Decimal("0")
+
+
+def test_shipment_batch_selects_separate_normal_and_express_air_rates(monkeypatch):
+    from datetime import date
+    from app.services import rates
+
+    def rate_lookup(_date, rate_type="normal"):
+        return Decimal("5000") if rate_type == "express" else Decimal("3000")
+
+    monkeypatch.setattr(rates, "require_air_rate_for_month", rate_lookup)
+    assert rates.get_volume_rate(ShipmentBatch.MODE_AIR, date(2026, 12, 31)) == Decimal("3000")
+    assert rates.get_volume_rate(ShipmentBatch.MODE_AIR_EXPRESS, date(2026, 12, 31)) == Decimal("5000")
 
 
 def test_shared_space_discount_validator_accepts_zero_as_no_discount():
