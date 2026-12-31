@@ -43,7 +43,14 @@ def ensure_product_sku(product):
         base = f"OMA-{product.id:06d}"
         candidate = base
         suffix = 1
-        while (\n            Product.query.filter(Product.sku == candidate, Product.id != product.id).first()\n            or ProductIdentifier.query.filter_by(normalized_value=normalize_identifier(candidate)).first()\n            or ProductCatalogItem.query.filter_by(sku=candidate).first()\n        ):
+        while (
+            Product.query.filter(Product.sku == candidate, Product.id != product.id).first()
+            or ProductIdentifier.query.filter_by(normalized_value=normalize_identifier(candidate)).first()
+            or ProductCatalogItem.query.filter(
+                ProductCatalogItem.sku == candidate,
+                func.coalesce(ProductCatalogItem.source_product_id, -1) != product.id,
+            ).first()
+        ):
             suffix += 1
             candidate = f"{base}-{suffix}"
         product.sku = candidate
