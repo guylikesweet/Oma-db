@@ -1,7 +1,7 @@
 """Product SKU generation and immutable identifier history."""
 from datetime import datetime
 
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy import func
 
 from app import db
 from app.models import Product, ProductIdentifier
@@ -65,9 +65,10 @@ def replace_with_supplier_barcode(product, barcode):
     owner = ProductIdentifier.query.filter_by(normalized_value=normalized).first()
     if owner is not None and owner.product_id != product.id:
         raise ValueError("This supplier barcode is already assigned to another product.")
-    other = Product.query.filter(Product.id != product.id, Product.sku == value).first()
-    if other is not None:
-        raise ValueError("This supplier barcode is already another product's active SKU.")
+    other = Product.query.filter(Product.id != product.id, func.upper(Product.sku) == normalized).first()
+    other_barcode = Product.query.filter(Product.id != product.id, func.upper(Product.barcode) == normalized).first()
+    if other is not None or other_barcode is not None:
+        raise ValueError("This supplier barcode is already assigned to another product.")
     old = (product.sku or "").strip()
     if old and normalize_identifier(old) != normalized:
         _record(product, old, status="retired", source="generated" if old.startswith("OMA-") else "previous")
