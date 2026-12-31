@@ -1940,9 +1940,9 @@ def mobile_product_cost_calculator():
             raise ValueError("Enter finite numeric values for cost, dimensions, weight and pricing.")
         if (
             supplier_cost < 0 or supplier_cost > Decimal("9999999999.99")
-            or length < 0 or length > Decimal("99999999.99")
-            or width < 0 or width > Decimal("99999999.99")
-            or height < 0 or height > Decimal("99999999.99")
+            or length < 0 or length > Decimal("9999.99")
+            or width < 0 or width > Decimal("9999.99")
+            or height < 0 or height > Decimal("9999.99")
             or actual_weight < 0 or actual_weight > Decimal("9999999.999")
             or markup < 0 or markup > Decimal("999999.99")
         ):
@@ -2062,7 +2062,7 @@ def mobile_create_product():
         dimensions = {}
         for field in ("length_cm", "width_cm", "height_cm"):
             dimensions[field] = (
-                product_decimal(field, maximum=Decimal("99999999.99"))
+                product_decimal(field, maximum=Decimal("9999.99"))
                 if data.get(field) not in (None, "") else None
             )
         actual_weight = (
@@ -2169,9 +2169,9 @@ def mobile_update_product(product_id):
                         "markup_percent": (Decimal("999999.99"), 2),
                         "target_margin_percent": (Decimal("99.99"), 2),
                         "selling_price": (Decimal("9999999999.99"), 2),
-                        "length_cm": (Decimal("99999999.99"), 2),
-                        "width_cm": (Decimal("99999999.99"), 2),
-                        "height_cm": (Decimal("99999999.99"), 2),
+                        "length_cm": (Decimal("9999.99"), 2),
+                        "width_cm": (Decimal("9999.99"), 2),
+                        "height_cm": (Decimal("9999.99"), 2),
                         "actual_weight_kg": (Decimal("9999999.999"), 3),
                     }
                     maximum, places = limits[f]
