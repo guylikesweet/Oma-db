@@ -572,3 +572,72 @@ def test_new_stock_intake_requires_an_explicit_shipping_method():
     )
     assert response.status_code == 400
     assert "shipping method" in response.get_json()["error"].lower()
+
+
+def test_product_api_cannot_overwrite_stock_intake_lot_costs_but_can_change_margin():
+    from decimal import Decimal
+    from app.models import Product
+    from app.services.stock_costing import (
+        create_stock_purchase, receive_stock, mark_stock_sale_ready,
+    )
+
+    client, headers = _staff_client()
+    with client.application.app_context():
+        db.session.execute(
+            text("UPDATE users SET role = 'admin' WHERE username = 'permission-staff'")
+        )
+        user_id = db.session.execute(
+            text("SELECT id FROM users WHERE username = 'permission-staff'")
+        ).scalar_one()
+        product = Product(
+            name="Lot-cost protected product", sku="LOT-COST-LOCK",
+            cost=100, supplier_cost=100, inbound_shipping_cost=0,
+            selling_price=130, stock=0,
+            length_cm=10, width_cm=10, height_cm=10, actual_weight_kg=1,
+            target_margin_percent=30,
+        )
+        db.session.add(product)
+        db.session.commit()
+        product_id = product.id
+
+        purchase = create_stock_purchase({
+            "supplier_name": "Supplier", "exchange_rate": 1,
+            "items": [{
+                "product_id": product_id, "quantity_ordered": 1,
+                "supplier_unit_cost": 100, "shipping_method": "sea",
+            }],
+        }, user_id)
+        receipt = receive_stock(purchase, {
+            "purchase_item_id": purchase.items[0].id,
+            "quantity_received": 1,
+        }, user_id)
+        mark_stock_sale_ready(purchase, receipt.id, {"quantity": 1}, user_id)
+        db.session.commit()
+        authoritative_cost = Decimal(str(product.cost))
+
+    rejected = client.patch(
+        f"/api/v1/products/{product_id}",
+        headers=headers,
+        json={
+            "operation_id": "product-lot-cost-overwrite",
+            "cost": "1",
+            "supplier_cost": "1",
+            "inbound_shipping_cost": "0",
+            "selling_price": "2",
+        },
+    )
+    assert rejected.status_code == 400
+    assert "stock-intake lot history" in rejected.get_json()["error"].lower()
+
+    changed_margin = client.patch(
+        f"/api/v1/products/{product_id}",
+        headers=headers,
+        json={
+            "operation_id": "product-lot-margin-change",
+            "target_margin_percent": "20",
+        },
+    )
+    assert changed_margin.status_code == 200, changed_margin.get_json()
+    assert Decimal(str(changed_margin.get_json()["cost"])) == authoritative_cost
+    expected_price = (authoritative_cost / Decimal("0.8")).quantize(Decimal("0.01"))
+    assert Decimal(str(changed_margin.get_json()["selling_price"])) == expected_price
