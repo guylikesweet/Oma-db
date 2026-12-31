@@ -382,8 +382,9 @@ class _BatchesPageState extends State<BatchesPage> {
         content: const Text(
           'This calculates the actual shipping cost for every sale in '
           'this batch using this month\'s rate for the way it travelled '
-          '(Sea: CBM × the Sea rate. Air: volumetric kg × the Air rate), '
-          'plus each sale\'s weight × the packing rate. '
+          '(Sea: CBM × the Sea rate, plus true-weight packing. Normal Air: '
+          'true kg × Normal Air rate. Express Air: true kg × Express Air rate. '
+          'Air has no packing charge. '
           'An admin can undo an accidental arrival before any sale is settled.',
         ),
         actions: [
