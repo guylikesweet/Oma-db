@@ -467,6 +467,14 @@ class _ProductDialogState extends State<ProductDialog> {
                       textAlign: TextAlign.start,
                     ),
                   ),
+                if (widget.product == null)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 8),
+                    child: Text(
+                      'This is an initial product estimate. Each stock intake saves its own shipping method, rate and landed cost; later rate changes do not rewrite existing stock.',
+                      textAlign: TextAlign.start,
+                    ),
+                  ),
                 TextField(
                   controller: landedCost,
                   readOnly: true,
