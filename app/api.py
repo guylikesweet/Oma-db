@@ -2037,16 +2037,60 @@ def mobile_create_product():
             raise ValueError("Barcode cannot exceed 128 characters.")
         if barcode and Product.query.filter_by(barcode=barcode).first():
             raise ValueError("This barcode is already assigned to another product.")
-        p = Product(name=name, sku=(str(data.get("sku") or "").strip() or None), barcode=barcode,
-                    cost=Decimal(str(data.get("cost") or data.get("landed_cost") or "0")),
-                    supplier_cost=Decimal(str(data.get("supplier_cost") or data.get("cost") or "0")),
-                    inbound_shipping_cost=Decimal(str(data.get("inbound_shipping_cost") or "0")),
-                    markup_percent=Decimal(str(data.get("markup_percent") or "0")),
-                    target_margin_percent=(Decimal(str(data.get("target_margin_percent"))) if data.get("target_margin_percent") not in (None, "") else None),
-                    selling_price=Decimal(str(data.get("selling_price") or "0")),
-                    length_cm=data.get("length_cm"), width_cm=data.get("width_cm"),
-                    height_cm=data.get("height_cm"), actual_weight_kg=data.get("actual_weight_kg"),
-                    stock=int(data.get("stock") or 0))
+        sku = str(data.get("sku") or "").strip() or None
+        if len(name) > 255 or (sku is not None and len(sku) > 100):
+            raise ValueError("Product name must be 255 characters or fewer and SKU must be 100 characters or fewer.")
+
+        def product_decimal(field, fallback="0", maximum=Decimal("9999999999.99"), places=2):
+            raw = data.get(field, fallback)
+            if raw in (None, ""):
+                raw = fallback
+            return _validated_api_decimal(
+                raw, field.replace("_", " ").title(),
+                minimum=Decimal("0"), maximum=maximum, decimal_places=places,
+            )
+
+        cost = product_decimal("cost", data.get("landed_cost") or "0")
+        supplier_cost = product_decimal("supplier_cost", data.get("cost") or "0")
+        inbound_shipping_cost = product_decimal("inbound_shipping_cost")
+        markup = product_decimal("markup_percent", maximum=Decimal("999999.99"))
+        target_margin = (
+            product_decimal("target_margin_percent", maximum=Decimal("99.99"))
+            if data.get("target_margin_percent") not in (None, "") else None
+        )
+        selling_price = product_decimal("selling_price")
+        dimensions = {}
+        for field in ("length_cm", "width_cm", "height_cm"):
+            dimensions[field] = (
+                product_decimal(field, maximum=Decimal("99999999.99"))
+                if data.get(field) not in (None, "") else None
+            )
+        actual_weight = (
+            product_decimal("actual_weight_kg", maximum=Decimal("9999999.999"), places=3)
+            if data.get("actual_weight_kg") not in (None, "") else None
+        )
+        try:
+            stock_decimal = Decimal(str(data.get("stock") or "0"))
+            if (
+                not stock_decimal.is_finite()
+                or stock_decimal != stock_decimal.to_integral_value()
+                or stock_decimal < 0 or stock_decimal > 2147483647
+            ):
+                raise ValueError
+            stock = int(stock_decimal)
+        except (InvalidOperation, TypeError, ValueError):
+            raise ValueError("Stock must be a whole number between 0 and 2,147,483,647.")
+
+        p = Product(
+            name=name, sku=sku, barcode=barcode,
+            cost=cost, supplier_cost=supplier_cost,
+            inbound_shipping_cost=inbound_shipping_cost,
+            markup_percent=markup, target_margin_percent=target_margin,
+            selling_price=selling_price,
+            length_cm=dimensions["length_cm"], width_cm=dimensions["width_cm"],
+            height_cm=dimensions["height_cm"], actual_weight_kg=actual_weight,
+            stock=stock,
+        )
         if p.target_margin_percent is not None and (p.target_margin_percent < 0 or p.target_margin_percent >= 100):
             raise ValueError("Target margin must be at least 0% and less than 100%.")
         if p.stock < 0: raise ValueError("Stock cannot be negative.")
@@ -2112,7 +2156,23 @@ def mobile_update_product(product_id):
                 elif value is None or (isinstance(value, str) and not value.strip()):
                     value = Decimal("0")
                 else:
-                    value = Decimal(str(value))
+                    limits = {
+                        "cost": (Decimal("9999999999.99"), 2),
+                        "supplier_cost": (Decimal("9999999999.99"), 2),
+                        "inbound_shipping_cost": (Decimal("9999999999.99"), 2),
+                        "markup_percent": (Decimal("999999.99"), 2),
+                        "target_margin_percent": (Decimal("99.99"), 2),
+                        "selling_price": (Decimal("9999999999.99"), 2),
+                        "length_cm": (Decimal("99999999.99"), 2),
+                        "width_cm": (Decimal("99999999.99"), 2),
+                        "height_cm": (Decimal("99999999.99"), 2),
+                        "actual_weight_kg": (Decimal("9999999.999"), 3),
+                    }
+                    maximum, places = limits[f]
+                    value = _validated_api_decimal(
+                        value, f.replace("_", " ").title(),
+                        minimum=Decimal("0"), maximum=maximum, decimal_places=places,
+                    )
                 if f == "target_margin_percent" and value is not None and (value < 0 or value >= 100):
                     raise ValueError("Target margin must be at least 0% and less than 100%.")
             setattr(p, f, value)
