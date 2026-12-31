@@ -14,6 +14,7 @@ from app import db
 from app.api import require_api_token
 from app.access import require_admin_api
 from app.models import Product, ProductIdentifier
+from app.services.product_identifiers import ensure_product_sku
 from app.catalog_models import ProductCatalog, ProductCatalogItem, ProductCatalogImage
 
 catalog_bp = Blueprint("catalog_api", __name__, url_prefix="/api/v1/catalog")
@@ -223,6 +224,7 @@ def import_product():
         return jsonify({"error": "The selected inventory product no longer exists."}), 404
     if not product.image_data:
         return jsonify({"error": "This product has no photo. Add a product photo first, then import it."}), 422
+    ensure_product_sku(product)
     catalog = _catalog()
     if ProductCatalogItem.query.filter_by(catalog_id=catalog.id, source_product_id=product.id).first():
         return jsonify({"error": "This inventory product has already been imported into the catalog."}), 409
