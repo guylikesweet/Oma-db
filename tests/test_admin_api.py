@@ -262,3 +262,35 @@ def test_registered_api_get_routes_never_leak_unhandled_500_responses(api_app):
             failures.append((path, response.status_code, response.get_data(as_text=True)[:500]))
 
     assert not failures, f"API GET routes returned unhandled server errors: {failures}"
+
+
+def test_courier_rate_api_rejects_invalid_amounts_and_state_names(api_app):
+    client = api_app.test_client()
+    created = client.post(
+        "/api/v1/courier-rates",
+        headers=_auth("admin-test-token"),
+        json={"operation_id": "courier-rate-create-01", "state": "Lagos", "rate_per_cbm": 550000},
+    )
+    assert created.status_code == 201, created.get_json()
+    rate_id = created.get_json()["id"]
+
+    for index, invalid in enumerate([-1, "NaN", "Infinity", "10000000000.00", "1.234"]):
+        response = client.patch(
+            f"/api/v1/courier-rates/{rate_id}",
+            headers=_auth("admin-test-token"),
+            json={"operation_id": f"courier-rate-invalid-{index:02d}", "rate_per_cbm": invalid},
+        )
+        assert response.status_code == 400, (invalid, response.status_code, response.get_json())
+
+    for index, invalid_state in enumerate(["", "x" * 101]):
+        response = client.patch(
+            f"/api/v1/courier-rates/{rate_id}",
+            headers=_auth("admin-test-token"),
+            json={"operation_id": f"courier-state-invalid-{index:02d}", "state": invalid_state},
+        )
+        assert response.status_code == 400, (invalid_state, response.status_code, response.get_json())
+
+    readback = client.get("/api/v1/courier-rates", headers=_auth("admin-test-token"))
+    saved = next(row for row in readback.get_json() if row["id"] == rate_id)
+    assert saved["state"] == "Lagos"
+    assert saved["rate_per_cbm"] == 550000.0
