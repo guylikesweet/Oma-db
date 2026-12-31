@@ -1840,7 +1840,6 @@ def mobile_product_cost_calculator():
             raise ValueError("Shipping mode must be Sea, Normal Air, or Express Air.")
 
         cbm = (length * width * height) / Decimal("1000000")
-        volumetric_kg = (length * width * height) / Decimal("5000")
         if mode == "sea" and cbm <= 0:
             raise ValueError("Valid product dimensions are required for Sea shipping.")
         if actual_weight <= 0:
@@ -1874,7 +1873,6 @@ def mobile_product_cost_calculator():
             "mode_label": ("Express Air" if mode == "air_express" else ("Normal Air" if mode == "air" else "Sea")),
             "supplier_cost": float(supplier_cost),
             "cbm": float(cbm),
-            "volumetric_kg": float(volumetric_kg),
             "actual_weight_kg": float(actual_weight),
             "volume_rate": float(volume_rate),
             "packing_rate_per_kg": float(packing_rate),
