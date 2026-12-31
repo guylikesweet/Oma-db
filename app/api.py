@@ -3786,7 +3786,7 @@ def mobile_update_monthly_rate(rate_id):
             db.session.delete(r);payload={'ok':True,'id':rate_id}
         else:
             if 'month' in data:r.month=date.fromisoformat(str(data['month'])[:10]).replace(day=1)
-            if 'rate_per_cbm' in data:r.rate_per_cbm=Decimal(str(data['rate_per_cbm']))
+            if 'rate_per_cbm' in data:r.rate_per_cbm=_validated_monthly_rate(data['rate_per_cbm'], 'Sea rate')
             record_audit("rate.sea.update", target_type="monthly_shipping_rate", target_id=r.id,
                          details={"month": r.month.isoformat(), "source": "api"}, user=g.api_user)
             payload=_monthly_rate_json(r)
