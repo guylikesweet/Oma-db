@@ -284,17 +284,16 @@ def update_catalog_item(item_id):
     payload = _json_body()
     try:
         name = str(payload.get("name", item.name) or "").strip()
-        sku = str(payload.get("sku", item.sku) or "").strip()
-        if not name or not sku:
-            raise ValueError("Product name and SKU are required.")
-        if len(name) > 255 or len(sku) > 128:
-            raise ValueError("Product name must be 255 characters or fewer and SKU 128 characters or fewer.")
+        if not name:
+            raise ValueError("Product name is required.")
+        if len(name) > 255:
+            raise ValueError("Product name must be 255 characters or fewer.")
         if len(str(payload.get("description", item.description or "") or "")) > 2000:
             raise ValueError("Description must be 2,000 characters or fewer.")
         moq = int(payload.get("moq", item.moq))
         if moq < 1 or moq > 2147483647:
             raise ValueError("MOQ must be between 1 and 2,147,483,647.")
-        item.name, item.sku, item.moq = name, sku, moq
+        item.name, item.moq = name, moq
         item.description = str(payload.get("description", item.description or "") or "").strip() or None
         item.unit_price = _number(payload, "unit_price", minimum=Decimal("0"), maximum=Decimal("9999999999.99")) if "unit_price" in payload else item.unit_price
         for key in ("length_cm", "width_cm", "height_cm"):
