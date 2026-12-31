@@ -438,9 +438,19 @@ def record_period_disbursement(period_key, bucket, details, user):
     if ProfitAllocationDisbursement.query.filter_by(transaction_reference=reference).first():
         raise ProfitAllocationError("This transfer reference has already been recorded.")
     try:
-        amount = _money(details.get("amount"))
-    except Exception:
-        raise ProfitAllocationError("Enter the exact amount transferred for this allocation.") from None
+        raw_amount = Decimal(str(details.get("amount")))
+        if (
+            not raw_amount.is_finite()
+            or raw_amount < ZERO
+            or raw_amount > Decimal("999999999999.99")
+            or raw_amount.quantize(CENT, rounding=ROUND_HALF_UP) != raw_amount
+        ):
+            raise ValueError
+        amount = raw_amount.quantize(CENT, rounding=ROUND_HALF_UP)
+    except (InvalidOperation, TypeError, ValueError):
+        raise ProfitAllocationError(
+            "Enter a finite, non-negative transfer amount with no more than two decimal places."
+        ) from None
     expected = _bucket_total(period, bucket)
     if expected <= ZERO:
         raise ProfitAllocationError("There is no positive balance available for this allocation after reversals.")
