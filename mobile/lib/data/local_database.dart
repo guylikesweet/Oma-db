@@ -366,6 +366,7 @@ class LocalDatabase {
       length_cm REAL, width_cm REAL, height_cm REAL, cbm REAL,
       volumetric_kg REAL, actual_weight_kg REAL, stock INTEGER NOT NULL DEFAULT 0,
       created_at TEXT, updated_at TEXT, has_image INTEGER NOT NULL DEFAULT 0)''');
+    await database.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_products_barcode ON products(barcode) WHERE barcode IS NOT NULL AND barcode != ''");
     await database.execute('''CREATE TABLE sales (
       id INTEGER PRIMARY KEY, order_id TEXT, client_operation_id TEXT,
       sale_date TEXT, customer_name TEXT, customer_phone TEXT, customer_address TEXT,
