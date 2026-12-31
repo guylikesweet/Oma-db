@@ -547,6 +547,11 @@ def stock_purchase_json(purchase):
             "shipping_cbm": float(i.shipping_cbm or 0),
             "shipping_rate": float(i.shipping_rate or 0),
             "packing_rate": float(i.packing_rate or 0),
+            "packing_cost_total": float((i.shipping_weight_kg or ZERO) * (i.packing_rate or ZERO)),
+            "freight_cost_total": float(
+                (i.shipping_cost_total or ZERO)
+                - ((i.shipping_weight_kg or ZERO) * (i.packing_rate or ZERO))
+            ),
             "shipping_cost_total": float(i.shipping_cost_total or 0),
             "quantity_received": sum(r.quantity_received for r in purchase.receipts if r.purchase_item_id == i.id),
             "quantity_sale_ready": sum(r.quantity_sale_ready for r in purchase.receipts if r.purchase_item_id == i.id),
