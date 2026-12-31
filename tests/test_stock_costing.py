@@ -155,6 +155,7 @@ def test_mixed_legacy_and_lot_sales_use_the_correct_cogs_per_source(app, monkeyp
     monkeypatch.setattr(sales_service, "get_rate_for_month", lambda _date: Decimal("500"))
     monkeypatch.setattr(sales_service, "get_air_rate_for_month", lambda _date, rate_type="normal": Decimal("200"))
     monkeypatch.setattr(sales_service, "get_rate_per_kg", lambda: Decimal("0"))
+    monkeypatch.setattr(sales_service, "record_audit", lambda *args, **kwargs: None)
 
     with app.app_context():
         user = User(username="mixed-cogs-admin", password_hash="x", role="admin")
