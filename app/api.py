@@ -2058,6 +2058,10 @@ def mobile_update_product(product_id):
             from app.models import InventoryLot
             has_lot_history = InventoryLot.query.filter_by(product_id=p.id).first() is not None
             if has_lot_history:
+                # Rebuild the catalogue aggregate from authoritative remaining
+                # lots before comparing or recalculating any product pricing.
+                from app.services.stock_costing import refresh_product_inventory_cost
+                refresh_product_inventory_cost(p)
                 changed_cost_fields = []
                 for field in cost_fields.intersection(data):
                     incoming = Decimal(str(data[field] if data[field] not in (None, "") else 0))
