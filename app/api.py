@@ -37,7 +37,7 @@ from app.models import (
     ChatMessage, ChatMention, ChatReaction, ChatReadCursor, NotificationOutbox, AnniePrivateMessage, AnnieReplyTask,
 )
 from app.services.sales import create_sale, SaleValidationError, shipping_cost_for_items, refresh_sale_profit
-from app.services.product_identifiers import ensure_product_sku, replace_with_supplier_barcode, identifier_aliases
+from app.services.product_identifiers import ensure_product_sku, replace_with_supplier_barcode, identifier_aliases, generate_oma_sku
 from app.services.rates import get_rate_for_month, get_air_rate_for_month, get_volume_rate, get_rate_per_kg, RateMissingError
 from app.services.delivery import check_consolidation, find_consolidation_groups
 from app.services.audit import record_audit, _schedule_outbox_flush
@@ -1072,6 +1072,30 @@ def v1_products():
         offset = max(request.args.get("offset", 0, type=int) or 0, 0)
         query = query.offset(offset).limit(limit)
     return jsonify([_product_json(product) for product in query.all()])
+
+
+@api_bp.route("/v1/products/<int:product_id>/generate-oma-sku", methods=("POST",))
+@require_api_token
+def mobile_generate_oma_sku(product_id):
+    data = request.get_json(silent=True) or {}
+    try:
+        op, existing = _mobile_operation(data)
+        if existing:
+            return _mobile_replay(existing)
+        product = Product.query.filter_by(id=product_id).with_for_update().first_or_404()
+        old_sku = product.sku
+        new_sku = generate_oma_sku(product)
+        record_audit(
+            "product.generate_oma_sku",
+            target_type="product",
+            target_id=product.id,
+            details={"previous_sku": old_sku, "new_sku": new_sku},
+            user=g.api_user,
+        )
+        return _mobile_finish(op, "generate_oma_sku", 200, _product_json(product))
+    except (ValueError, TypeError) as exc:
+        db.session.rollback()
+        return jsonify({"error": str(exc)}), 400
 
 
 @api_bp.route("/v1/products/<int:product_id>/barcode.png", methods=("GET",))
