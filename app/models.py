@@ -59,6 +59,7 @@ class Product(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     name = db.Column(db.String(255), nullable=False)
     sku = db.Column(db.String(100), unique=True)
+    barcode = db.Column(db.String(128), unique=True, nullable=True, index=True)
     # Optional catalogue photo; upload layers cap media size and type.
     image_data = db.Column(db.LargeBinary, nullable=True)
     image_mimetype = db.Column(db.String(50), nullable=True)
