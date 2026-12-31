@@ -129,7 +129,8 @@ void main() {
           'target_margin_percent',
           'selling_price',
           'has_image',
-          'barcode',\n          'retired_skus_json',
+          'barcode',
+          'retired_skus_json',
         ]),
       );
       final saleColumns = await columns('sales');
