@@ -1333,6 +1333,13 @@ class StockPurchaseItem(db.Model):
     supplier_unit_cost = db.Column(db.Numeric(14, 4), nullable=False)
     storage_rate_per_cbm_day = db.Column(db.Numeric(14, 4), nullable=False, default=0, server_default="0")
     storage_grace_days = db.Column(db.Integer, nullable=False, default=0, server_default="0")
+    # Immutable stock-intake shipping snapshot. Air uses true kg only; Sea uses CBM plus packing.
+    shipping_method = db.Column(db.String(16), nullable=False, default="sea", server_default="sea")
+    shipping_weight_kg = db.Column(db.Numeric(14, 3), nullable=False, default=0, server_default="0")
+    shipping_cbm = db.Column(db.Numeric(14, 6), nullable=False, default=0, server_default="0")
+    shipping_rate = db.Column(db.Numeric(14, 2), nullable=False, default=0, server_default="0")
+    packing_rate = db.Column(db.Numeric(14, 2), nullable=False, default=0, server_default="0")
+    shipping_cost_total = db.Column(db.Numeric(14, 2), nullable=False, default=0, server_default="0")
     created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
     product = db.relationship("Product")
 
@@ -1433,6 +1440,7 @@ class InventoryLot(db.Model):
     received_at = db.Column(db.DateTime, nullable=False)
     sale_ready_at = db.Column(db.DateTime, nullable=False)
     supplier_cost_total = db.Column(db.Numeric(14, 2), nullable=False, default=0, server_default="0")
+    shipping_cost_total = db.Column(db.Numeric(14, 2), nullable=False, default=0, server_default="0")
     allocated_expense_total = db.Column(db.Numeric(14, 2), nullable=False, default=0, server_default="0")
     capital_cost_total = db.Column(db.Numeric(14, 2), nullable=False, default=0, server_default="0")
     storage_cost_total = db.Column(db.Numeric(14, 2), nullable=False, default=0, server_default="0")
