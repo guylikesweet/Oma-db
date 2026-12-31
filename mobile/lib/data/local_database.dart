@@ -492,7 +492,10 @@ class LocalDatabase {
       // account, those legacy ownerless rows belong to that established
       // account. Adopt them rather than repeatedly blocking the same staff
       // member. Never do this when the saved account differs or is absent.
-      final mayAdoptLegacyRows = stored == accountId;
+      final mayAdoptLegacyRows = SyncQueuePolicy.isPreviouslyVerifiedAccount(
+        storedAccountId: stored,
+        targetAccountId: accountId,
+      );
       if (hasForeignPending || (hasUnownedPending && !mayAdoptLegacyRows)) {
         return false;
       }
