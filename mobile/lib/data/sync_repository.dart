@@ -743,23 +743,24 @@ class SyncRepository {
       }
 
       final type = row['operation_type'].toString();
-
-      final payload = Map<String, dynamic>.from(
-        jsonDecode(
-          row['payload_json'] as String,
-        ) as Map,
-      );
-
-      // Temporary negative sale IDs are local-only. Even when an
-      // operation has a dependency marker, inspect the actual payload too:
-      // this prevents a multi-sale delivery or any malformed dependent
-      // operation from reaching the server before every referenced sale has
-      // been reconciled to a real server ID.
-      if (_hasUnresolvedSaleReference(payload)) {
-        continue;
-      }
+      Map<String, dynamic> payload = {};
 
       try {
+        final decodedPayload = jsonDecode(row['payload_json'] as String);
+        if (decodedPayload is! Map) {
+          throw const FormatException('Queued operation payload is not a JSON object.');
+        }
+        payload = Map<String, dynamic>.from(decodedPayload);
+
+        // Temporary negative sale IDs are local-only. Even when an
+        // operation has a dependency marker, inspect the actual payload too:
+        // this prevents a multi-sale delivery or any malformed dependent
+        // operation from reaching the server before every referenced sale has
+        // been reconciled to a real server ID.
+        if (_hasUnresolvedSaleReference(payload)) {
+          continue;
+        }
+
         dynamic response;
 
         if (type == 'create_sale') {
