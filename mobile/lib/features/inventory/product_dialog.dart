@@ -7,6 +7,7 @@ import '../../core/network_errors.dart';
 import '../../data/api_client.dart';
 import '../../data/sync_repository.dart';
 import '../../product_photo.dart';
+import 'barcode_scanner_page.dart';
 
 class ProductDialog extends StatefulWidget {
   const ProductDialog({
@@ -31,6 +32,10 @@ class _ProductDialogState extends State<ProductDialog> {
 
   late final sku = TextEditingController(
     text: widget.product?['sku']?.toString() ?? '',
+  );
+
+  late final barcode = TextEditingController(
+    text: widget.product?['barcode']?.toString() ?? '',
   );
 
   late final supplierCost = TextEditingController(
@@ -90,6 +95,7 @@ class _ProductDialogState extends State<ProductDialog> {
     for (final c in [
       name,
       sku,
+      barcode,
       supplierCost,
       landedCost,
       targetMargin,
@@ -105,6 +111,17 @@ class _ProductDialogState extends State<ProductDialog> {
     }
 
     super.dispose();
+  }
+
+  Future<void> scanBarcode() async {
+    final code = await Navigator.of(context).push<String>(
+      MaterialPageRoute(builder: (_) => const BarcodeScannerPage()),
+    );
+    if (!mounted || code == null || code.trim().isEmpty) return;
+    setState(() {
+      barcode.text = code.trim();
+      error = null;
+    });
   }
 
   Future<void> save() async {
@@ -126,6 +143,7 @@ class _ProductDialogState extends State<ProductDialog> {
         saved = await widget.repo.createProductOnline(
           name: name.text,
           sku: sku.text,
+          barcode: barcode.text,
           cost: landedCost.text,
           supplierCost: supplierCost.text,
           inboundShippingCost: shippingCost.text,
@@ -143,6 +161,7 @@ class _ProductDialogState extends State<ProductDialog> {
           {
             'name': name.text,
             'sku': sku.text,
+            'barcode': barcode.text,
             'cost': landedCost.text,
             'supplier_cost': supplierCost.text,
             'inbound_shipping_cost': shippingCost.text,
@@ -269,9 +288,24 @@ class _ProductDialogState extends State<ProductDialog> {
                   controller: sku,
                   textCapitalization: TextCapitalization.characters,
                   decoration: const InputDecoration(
-                    labelText: 'SKU / Barcode',
-                    hintText: 'Scan or enter the product code',
-                    prefixIcon: Icon(Icons.qr_code_2_rounded),
+                    labelText: 'SKU (internal product code)',
+                    hintText: 'Optional unique SKU',
+                    prefixIcon: Icon(Icons.tag_rounded),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: barcode,
+                  keyboardType: TextInputType.text,
+                  decoration: InputDecoration(
+                    labelText: 'Barcode',
+                    hintText: 'Scan or enter the product barcode',
+                    prefixIcon: const Icon(Icons.qr_code_2_rounded),
+                    suffixIcon: IconButton(
+                      tooltip: 'Scan barcode',
+                      icon: const Icon(Icons.document_scanner_rounded),
+                      onPressed: busy || calculating ? null : scanBarcode,
+                    ),
                   ),
                 ),
                 const SizedBox(height: 10),
