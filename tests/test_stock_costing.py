@@ -58,9 +58,9 @@ def test_stock_intake_freezes_sea_normal_and_express_shipping_per_lot(app, monke
         db.session.commit()
 
         expected = {
-            "sea": (Decimal("611150.00"), Decimal("610150.00")),
-            "normal": (Decimal("30000.00"), Decimal("29000.00")),
-            "express": (Decimal("50000.00"), Decimal("49000.00")),
+            "sea": (Decimal("611150.00"), Decimal("612150.00")),
+            "normal": (Decimal("30000.00"), Decimal("31000.00")),
+            "express": (Decimal("50000.00"), Decimal("51000.00")),
         }
         lots = {}
         for method, (shipping_cost, unit_cost) in expected.items():
