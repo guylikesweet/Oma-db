@@ -329,6 +329,35 @@ def test_courier_rate_api_rejects_invalid_amounts_and_state_names(api_app):
     assert saved["rate_per_cbm"] == 550000.0
 
 
+@pytest.mark.parametrize(
+    "raw_value",
+    ["NaN", "Infinity", "-Infinity", "-0.01", "100000000.00", "1.001", "1e9999"],
+)
+def test_delivery_decimal_validation_rejects_nonfinite_overflow_and_excess_precision(raw_value):
+    from app.api import _validated_api_decimal
+    from decimal import Decimal
+
+    with pytest.raises(ValueError):
+        _validated_api_decimal(
+            raw_value, "Route distance",
+            minimum=Decimal("0.01"),
+            maximum=Decimal("99999999.99"),
+            decimal_places=2,
+        )
+
+
+def test_delivery_decimal_validation_accepts_supported_values():
+    from app.api import _validated_api_decimal
+    from decimal import Decimal
+
+    assert _validated_api_decimal(
+        "12.50", "Route distance",
+        minimum=Decimal("0.01"),
+        maximum=Decimal("99999999.99"),
+        decimal_places=2,
+    ) == Decimal("12.50")
+
+
 def test_logistics_rate_and_quote_endpoints_reject_nonfinite_and_out_of_range_values(api_app):
     from app.models import LogisticsCompany, LogisticsCompanyRate
 
