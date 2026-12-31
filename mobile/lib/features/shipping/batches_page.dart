@@ -358,11 +358,11 @@ class _BatchesPageState extends State<BatchesPage> {
                 return Card(child: ListTile(
                   title: Text('${sale['order_id'] ?? sale['id']} • ${sale['customer_name'] ?? 'Customer'}'),
                   subtitle: Text(arrived && cost != null
-                    ? ((sale['batch_transport_mode'] == 'air' || sale['batch_transport_mode'] == 'air_express')
+                    ? (((sale['batch_transport_mode'] == 'air' || sale['batch_transport_mode'] == 'air_express')
                         ? 'True-weight Air freight ₦${_money(sale['actual_shipping_volume_cost'])}'
-                        : 'CBM freight ₦${_money(sale['actual_shipping_volume_cost'])} + Sea packing ₦${_money(sale['actual_shipping_weight_cost'])}')
-                      '${(sale['shipping_discount_amount'] as num? ?? 0) > 0 ? ' − shared-space discount ₦${_money(sale['shipping_discount_amount'])}' : ''}'
-                      ' = final ₦${_money(cost)} • ${settled ? 'Settled' : 'Pending'}'
+                        : 'CBM freight ₦${_money(sale['actual_shipping_volume_cost'])} + Sea packing ₦${_money(sale['actual_shipping_weight_cost'])}')) +
+                      ((sale['shipping_discount_amount'] as num? ?? 0) > 0 ? ' − shared-space discount ₦${_money(sale['shipping_discount_amount'])}' : '') +
+                      ' = final ₦${_money(cost)} • ${settled ? 'Settled' : 'Pending'}')
                     : '${sale['customer_phone'] ?? 'No phone'} • ${sale['customer_state'] ?? 'No state'}'),
                   trailing: arrived && !settled
                     ? TextButton(onPressed: () => settleFromBatch(sheetContext, sale['id'] as int), child: const Text('Settle'))
