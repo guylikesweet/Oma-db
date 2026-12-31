@@ -324,3 +324,14 @@ def test_catalog_rejects_non_finite_moq_without_server_error():
     with app.app_context():
         item = db.session.get(ProductCatalogItem, item_id)
         assert item.moq == 2
+
+
+def test_catalog_import_rejects_overflowing_product_identifier():
+    _, client, headers = _client()
+    response = client.post(
+        "/api/v1/catalog/items/import",
+        json={"product_id": float("inf")},
+        headers=headers,
+    )
+    assert response.status_code == 400
+    assert "valid product" in response.get_json()["error"].lower()
