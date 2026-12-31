@@ -216,7 +216,7 @@ def _notice_paragraphs(sale):
         volume_actual = getattr(sale, "actual_shipping_volume_cost", None)
         weight_actual = getattr(sale, "actual_shipping_weight_cost", None)
         if volume_actual is not None and weight_actual is not None:
-            if sale.batch and sale.batch.transport_mode in {"air", "air_express"}:
+            if sale.batch and getattr(sale.batch, "transport_mode", "sea") in {"air", "air_express"}:
                 paras.append([
                     ("True-weight Air freight: ", False), (f"NGN {_money(volume_actual)}", True),
                 ])
