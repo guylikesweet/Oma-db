@@ -27,6 +27,13 @@ def _client():
             is_active=True,
         )
         db.session.add(user)
+        db.session.add(User(
+            username="annie-barcode-test",
+            password_hash=generate_password_hash("disabled"),
+            role="staff",
+            is_active=True,
+            is_system=True,
+        ))
         db.session.flush()
         token = "barcode-api-test-token"
         db.session.add(ApiSession(
