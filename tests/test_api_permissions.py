@@ -679,3 +679,72 @@ def test_product_api_cannot_overwrite_stock_intake_lot_costs_but_can_change_marg
     assert Decimal(str(changed_margin.get_json()["cost"])) == authoritative_cost
     expected_price = (authoritative_cost / Decimal("0.8")).quantize(Decimal("0.01"))
     assert Decimal(str(changed_margin.get_json()["selling_price"])) == expected_price
+
+
+def test_voiding_overpayment_payment_also_voids_linked_customer_deposit():
+    from decimal import Decimal
+    from app.models import CustomerAccount, CustomerLedgerEntry, Sale, SalePayment
+
+    app = create_app(TestConfig)
+    token = "admin-payment-void-test-token"
+    with app.app_context():
+        db.create_all()
+        db.session.execute(text("""
+            INSERT INTO users (
+                username, password_hash, api_token, role, is_active,
+                is_primary_admin, is_system
+            )
+            VALUES ('payment-void-admin', 'unused', :token_hash, 'admin', TRUE, TRUE, FALSE)
+        """), {"token_hash": hashlib.sha256(token.encode()).hexdigest()})
+        admin = db.session.execute(text(
+            "SELECT id FROM users WHERE username = 'payment-void-admin'"
+        )).scalar_one()
+        customer = CustomerAccount(name="Overpayment Customer", normalized_name="overpayment customer")
+        db.session.add(customer)
+        db.session.flush()
+        sale = Sale(
+            order_id="OMB-VOID01", customer_name=customer.name, customer=customer,
+            sale_type="preorder", subtotal_amount=Decimal("1000.00"),
+            total_amount=Decimal("1000.00"), payment_status="Paid", order_status="New",
+        )
+        db.session.add(sale)
+        db.session.flush()
+        payment = SalePayment(
+            sale_id=sale.id, amount=Decimal("1200.00"),
+            transaction_reference="VOID-OVERPAY-PAYMENT",
+            payment_method="bank_transfer", verified_by_user_id=admin,
+            created_by_user_id=admin,
+        )
+        db.session.add(payment)
+        db.session.flush()
+        deposit = CustomerLedgerEntry(
+            customer_id=customer.id, entry_type="deposit", amount=Decimal("200.00"),
+            reference=f"SALE-OVERPAY-{sale.id}-{payment.id}",
+            payment_method="bank_transfer", notes="Overpayment from sale",
+            created_by_user_id=admin,
+        )
+        db.session.add(deposit)
+        db.session.commit()
+        sale_id, payment_id, deposit_id = sale.id, payment.id, deposit.id
+
+    client = app.test_client()
+    response = client.post(
+        f"/api/v1/sales/{sale_id}/payments/{payment_id}/void",
+        headers={"Authorization": f"Bearer {token}"},
+        json={"reason": "Bank receipt was reversed"},
+    )
+    assert response.status_code == 200, response.get_json()
+    with app.app_context():
+        payment = db.session.get(SalePayment, payment_id)
+        deposit = db.session.get(CustomerLedgerEntry, deposit_id)
+        assert payment.voided_at is not None
+        assert deposit.voided_at is not None
+        assert deposit.voided_by_user_id == admin
+        assert "Bank receipt was reversed" in deposit.void_reason
+        customer = db.session.get(CustomerAccount, payment.sale.customer_id)
+        assert customer is not None
+        assert sum(
+            (entry.amount for entry in customer.ledger_entries if entry.voided_at is None),
+            Decimal("0"),
+        ) == Decimal("0.00")
+
