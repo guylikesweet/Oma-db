@@ -1,11 +1,11 @@
-"""Product barcode API validation and lookup regressions."""
+"""Automatic SKU, supplier barcode replacement and retired-alias regressions."""
 import hashlib
 from datetime import datetime, timedelta
 
 from werkzeug.security import generate_password_hash
 
 from app import create_app, db
-from app.models import ApiSession, Product, User
+from app.models import ApiSession, Product, ProductIdentifier, User
 
 
 class BarcodeTestConfig:
@@ -48,7 +48,7 @@ def _client():
     return app, app.test_client(), {"Authorization": f"Bearer {token}"}
 
 
-def _product(name, barcode, sku=None):
+def _product(name, barcode=None, sku=None):
     return {
         "name": name,
         "barcode": barcode,
@@ -59,84 +59,116 @@ def _product(name, barcode, sku=None):
     }
 
 
-def test_create_and_list_product_with_separate_barcode_and_sku():
+def test_product_without_supplier_barcode_gets_unique_automatic_sku():
+    app, client, headers = _client()
+    first = client.post("/api/v1/products", json=_product("First"), headers=headers)
+    second = client.post("/api/v1/products", json=_product("Second"), headers=headers)
+    assert first.status_code == 201, first.get_json()
+    assert second.status_code == 201, second.get_json()
+    first_body, second_body = first.get_json(), second.get_json()
+    assert first_body["sku"].startswith("OMA-")
+    assert second_body["sku"].startswith("OMA-")
+    assert first_body["sku"] != second_body["sku"]
+    assert first_body["barcode"] is None
+    with app.app_context():
+        assert ProductIdentifier.query.filter_by(
+            product_id=first_body["id"], status="active"
+        ).one().value == first_body["sku"]
+
+
+def test_supplier_barcode_replaces_generated_sku_and_old_sku_remains_searchable_alias():
     app, client, headers = _client()
     created = client.post(
         "/api/v1/products",
-        json=_product("Barcode item", "8901234567890", "OMA-001"),
+        json=_product("Barcode item", "8901234567890", "IGNORED-CLIENT-SKU"),
         headers=headers,
     )
     assert created.status_code == 201, created.get_json()
     body = created.get_json()
     assert body["barcode"] == "8901234567890"
-    assert body["sku"] == "OMA-001"
+    assert body["sku"] == "8901234567890"
+    assert len(body["retired_skus"]) == 1
+    old_sku = body["retired_skus"][0]
+    assert old_sku.startswith("OMA-")
 
-    found = client.get("/api/v1/products?q=8901234567890", headers=headers)
-    assert found.status_code == 200
-    assert [row["id"] for row in found.get_json()] == [body["id"]]
+    found_by_supplier = client.get("/api/v1/products?q=8901234567890", headers=headers)
+    found_by_retired = client.get(f"/api/v1/products?q={old_sku}", headers=headers)
+    assert [row["id"] for row in found_by_supplier.get_json()] == [body["id"]]
+    assert [row["id"] for row in found_by_retired.get_json()] == [body["id"]]
 
     with app.app_context():
         product = db.session.get(Product, body["id"])
+        assert product.sku == "8901234567890"
         assert product.barcode == "8901234567890"
-        assert product.sku == "OMA-001"
+        alias = ProductIdentifier.query.filter_by(value=old_sku).one()
+        assert alias.status == "retired"
+        assert alias.product_id == product.id
 
 
-def test_barcode_is_optional_and_duplicate_is_rejected_on_create():
+def test_supplier_barcode_can_replace_active_sku_repeatedly_without_losing_aliases():
     _, client, headers = _client()
-    without_barcode = client.post(
-        "/api/v1/products",
-        json=_product("No barcode item", None, "NO-BARCODE"),
-        headers=headers,
-    )
-    assert without_barcode.status_code == 201
-    first = client.post(
-        "/api/v1/products",
-        json=_product("First", "5012345678900"),
-        headers=headers,
-    )
-    assert first.status_code == 201
-    duplicate = client.post(
-        "/api/v1/products",
-        json=_product("Duplicate", "5012345678900"),
-        headers=headers,
-    )
-    assert duplicate.status_code == 400
-    assert "already assigned" in duplicate.get_json()["error"]
-
-
-def test_barcode_can_be_changed_and_duplicate_is_rejected_on_update():
-    _, client, headers = _client()
-    first = client.post(
-        "/api/v1/products",
-        json=_product("First", "1111111111111"),
-        headers=headers,
-    ).get_json()
-    second = client.post(
-        "/api/v1/products",
-        json=_product("Second", "2222222222222"),
-        headers=headers,
-    ).get_json()
-
+    first = client.post("/api/v1/products", json=_product("First"), headers=headers).get_json()
+    original = first["sku"]
     changed = client.patch(
         f"/api/v1/products/{first['id']}",
-        json={"barcode": "3333333333333"},
+        json={"barcode": "5012345678900"},
         headers=headers,
     )
-    assert changed.status_code == 200
-    assert changed.get_json()["barcode"] == "3333333333333"
+    assert changed.status_code == 200, changed.get_json()
+    assert changed.get_json()["sku"] == "5012345678900"
+    assert original in changed.get_json()["retired_skus"]
 
-    duplicate = client.patch(
+    changed_again = client.patch(
         f"/api/v1/products/{first['id']}",
-        json={"barcode": second["barcode"]},
+        json={"barcode": "5012345678901"},
         headers=headers,
     )
-    assert duplicate.status_code == 400
-    assert "already assigned" in duplicate.get_json()["error"]
+    assert changed_again.status_code == 200, changed_again.get_json()
+    assert changed_again.get_json()["sku"] == "5012345678901"
+    assert set(changed_again.get_json()["retired_skus"]) == {original, "5012345678900"}
 
+
+def test_supplier_barcode_and_retired_alias_cannot_be_claimed_by_another_product():
+    _, client, headers = _client()
+    first = client.post(
+        "/api/v1/products", json=_product("First", "5012345678900"), headers=headers
+    ).get_json()
+    second = client.post("/api/v1/products", json=_product("Second"), headers=headers).get_json()
+
+    duplicate_active = client.patch(
+        f"/api/v1/products/{second['id']}",
+        json={"barcode": first["sku"]},
+        headers=headers,
+    )
+    assert duplicate_active.status_code == 400
+    assert "already assigned" in duplicate_active.get_json()["error"]
+
+    retired = first["retired_skus"][0]
+    duplicate_alias = client.patch(
+        f"/api/v1/products/{second['id']}",
+        json={"barcode": retired},
+        headers=headers,
+    )
+    assert duplicate_alias.status_code == 400
+    assert "already assigned" in duplicate_alias.get_json()["error"]
+
+
+def test_supplier_barcode_is_not_silently_cleared():
+    _, client, headers = _client()
+    created = client.post(
+        "/api/v1/products", json=_product("First", "5012345678900"), headers=headers
+    ).get_json()
     cleared = client.patch(
-        f"/api/v1/products/{first['id']}",
-        json={"barcode": ""},
-        headers=headers,
+        f"/api/v1/products/{created['id']}", json={"barcode": ""}, headers=headers
     )
-    assert cleared.status_code == 200
-    assert cleared.get_json()["barcode"] is None
+    assert cleared.status_code == 400
+    assert client.get("/api/v1/products?q=5012345678900", headers=headers).get_json()[0]["sku"] == "5012345678900"
+
+
+def test_generated_barcode_image_encodes_active_sku():
+    _, client, headers = _client()
+    created = client.post("/api/v1/products", json=_product("First"), headers=headers).get_json()
+    response = client.get(f"/api/v1/products/{created['id']}/barcode.png", headers=headers)
+    assert response.status_code == 200
+    assert response.mimetype == "image/png"
+    assert response.data.startswith(b"\x89PNG\r\n\x1a\n")
