@@ -152,7 +152,7 @@ class _ProductsPageState extends State<ProductsPage> {
                   }),
                   decoration: InputDecoration(
                     prefixIcon: const Icon(Icons.search_rounded),
-                    hintText: 'Search name or SKU',
+                    hintText: 'Search name, SKU or barcode',
                     filled: true,
                     fillColor: scheme.surfaceContainerLowest,
                     suffixIcon: IconButton(
