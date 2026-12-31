@@ -3655,12 +3655,27 @@ def mobile_update_courier_rate(rate_id):
             db.session.delete(r);payload={'ok':True,'id':rate_id}
         else:
             if 'state' in data:r.state=str(data['state']).strip()
-            if 'rate_per_cbm' in data:r.rate_per_cbm=Decimal(str(data['rate_per_cbm']))
+            if 'rate_per_cbm' in data:r.rate_per_cbm=_validated_monthly_rate(data['rate_per_cbm'], 'Sea rate')
             record_audit("rate.courier.update", target_type="courier_rate", target_id=r.id,
                          details={"state": r.state, "source": "api"}, user=g.api_user)
             payload=_rate_json(r)
         return _mobile_finish(op,'update_courier_rate',200,payload)
     except (ValueError,InvalidOperation) as e:db.session.rollback();return jsonify({'error':str(e)}),400
+
+def _validated_monthly_rate(raw_value, label):
+    """Validate a monthly NGN freight rate against Numeric(12, 2)."""
+    try:
+        value = Decimal(str(raw_value))
+    except (InvalidOperation, TypeError, ValueError):
+        raise ValueError(f"{label} must be a valid number.")
+    if not value.is_finite():
+        raise ValueError(f"{label} must be a finite number.")
+    if value < 0 or value > Decimal("9999999999.99"):
+        raise ValueError(f"{label} must be between 0 and 9,999,999,999.99.")
+    if value.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP) != value:
+        raise ValueError(f"{label} cannot have more than two decimal places.")
+    return value
+
 
 @api_bp.route("/v1/monthly-air-rates", methods=("GET",))
 @require_api_token
@@ -3685,9 +3700,7 @@ def mobile_create_monthly_air_rate():
             raise ValueError("Choose Normal Air or Express Air.")
         # Month is assigned by the server in Nigeria time; handlers never type dates.
         month = datetime.now(ZoneInfo("Africa/Lagos")).date().replace(day=1)
-        rate = Decimal(str(data.get("rate_per_kg")))
-        if rate < 0:
-            raise ValueError("Air rate cannot be negative.")
+        rate = _validated_monthly_rate(data.get("rate_per_kg"), "Air rate")
         row = MonthlyAirRate.query.filter_by(month=month, rate_type=rate_type).first()
         action = "rate.air.update" if row else "rate.air.create"
         if row:
@@ -3726,9 +3739,7 @@ def mobile_update_monthly_air_rate(rate_id):
                     raise ValueError("Choose Normal Air or Express Air.")
                 row.rate_type = new_type
             if "rate_per_kg" in data:
-                row.rate_per_kg = Decimal(str(data["rate_per_kg"]))
-                if row.rate_per_kg < 0:
-                    raise ValueError("Air rate cannot be negative.")
+                row.rate_per_kg = _validated_monthly_rate(data["rate_per_kg"], "Air rate")
             record_audit("rate.air.update", target_type="monthly_air_rate", target_id=row.id,
                          details={"month": row.month.isoformat(), "rate_type": row.rate_type, "source": "api"}, user=g.api_user)
             payload = {"id": row.id, "month": row.month.isoformat(), "rate_type": row.rate_type, "rate_per_kg": float(row.rate_per_kg)}
@@ -3749,8 +3760,7 @@ def mobile_create_monthly_rate():
     try:
         op,existing=_mobile_operation(data)
         if existing:return _mobile_replay(existing)
-        month=datetime.now(ZoneInfo('Africa/Lagos')).date().replace(day=1);rate=Decimal(str(data.get('rate_per_cbm')))
-        if rate < 0: raise ValueError("Sea rate cannot be negative.")
+        month=datetime.now(ZoneInfo('Africa/Lagos')).date().replace(day=1);rate=_validated_monthly_rate(data.get('rate_per_cbm'), 'Sea rate')
         r=MonthlyShippingRate.query.filter_by(month=month).first()
         action="rate.sea.update" if r else "rate.sea.create"
         if r: r.rate_per_cbm=rate
