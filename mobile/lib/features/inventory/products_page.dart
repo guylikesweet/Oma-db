@@ -216,7 +216,7 @@ class _WebProductsPageState extends State<WebProductsPage> {
                           decoration: const InputDecoration(labelText: 'Inbound shipping mode'),
                           items: const [
                             DropdownMenuItem(value: 'sea', child: Text('Sea')),
-                            DropdownMenuItem(value: 'air', child: Text('Air')),
+                            DropdownMenuItem(value: 'air', child: Text('Normal Air')),
                           ],
                           onChanged: calculating
                               ? null
