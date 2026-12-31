@@ -6,6 +6,7 @@ import '../../brand_loader.dart';
 import '../../core/network_errors.dart';
 import '../../data/api_client.dart';
 import '../../data/local_database.dart';
+import 'barcode_scanner_page.dart';
 import '../../data/sync_repository.dart';
 
 class StockPage extends StatefulWidget {
@@ -48,6 +49,30 @@ class _StockPageState extends State<StockPage> {
     final db = await widget.local.db;
     final rows = await db.query('products', orderBy: 'stock ASC, name ASC');
     return rows.map((row) => Map<String, dynamic>.from(row)).toList();
+  }
+
+  Future<void> _scanAndAdjust(List<Map<String, dynamic>> products) async {
+    final code = await Navigator.of(context).push<String>(
+      MaterialPageRoute(builder: (_) => const BarcodeScannerPage()),
+    );
+    if (!mounted || code == null || code.trim().isEmpty) return;
+    final normalized = code.trim().toLowerCase();
+    Map<String, dynamic>? match;
+    for (final product in products) {
+      final barcode = (product['barcode'] ?? '').toString().trim().toLowerCase();
+      final sku = (product['sku'] ?? '').toString().trim().toLowerCase();
+      if (normalized == barcode || normalized == sku) {
+        match = product;
+        break;
+      }
+    }
+    if (match == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('No product matches scanned code "$code".')),
+      );
+      return;
+    }
+    await _adjust(context, match);
   }
 
   void _refreshStock() {
@@ -183,6 +208,11 @@ class _StockPageState extends State<StockPage> {
                       fontWeight: FontWeight.w900))),
                   Text('${rows.length} items',
                     style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 11)),
+                  IconButton(
+                    tooltip: 'Scan product to adjust stock',
+                    onPressed: () => _scanAndAdjust(rows),
+                    icon: const Icon(Icons.document_scanner_outlined),
+                  ),
                 ]),
                 const SizedBox(height: 10),
                 if (rows.isEmpty)
@@ -215,7 +245,7 @@ class _StockPageState extends State<StockPage> {
                                 maxLines: 1, overflow: TextOverflow.ellipsis,
                                 style: const TextStyle(fontWeight: FontWeight.w800)),
                               const SizedBox(height: 3),
-                              Text('${p['sku'] ?? 'No SKU'}',
+                              Text('SKU: ${p['sku'] ?? '—'}  •  Barcode: ${p['barcode'] ?? '—'}',
                                 style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant)),
                             ],
                           )),
