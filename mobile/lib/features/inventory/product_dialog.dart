@@ -533,8 +533,12 @@ class _ProductDialogState extends State<ProductDialog> {
                           const Text('Financial breakdown', style: TextStyle(fontWeight: FontWeight.w900)),
                           const SizedBox(height: 10),
                           _financeRow('Product / supplier cost', costResult!['supplier_cost']),
-                          _financeRow('Volume shipping', costResult!['volume_shipping_cost']),
-                          _financeRow('Weight + packaging', costResult!['weight_shipping_cost']),
+                          _financeRow(
+                            costResult!['mode'] == 'sea' ? 'CBM freight' : 'True-weight air freight',
+                            costResult!['volume_shipping_cost'],
+                          ),
+                          if (costResult!['mode'] == 'sea')
+                            _financeRow('Sea packing', costResult!['weight_shipping_cost']),
                           const Divider(),
                           _financeRow('True landed cost', costResult!['landed_cost'], bold: true),
                           _financeRow('Break-even price', costResult!['break_even_price'], bold: true),
@@ -543,8 +547,12 @@ class _ProductDialogState extends State<ProductDialog> {
                           _financeRow('Gross profit / unit', costResult!['gross_profit'], bold: true),
                           _financeRow('Gross margin', '${(costResult!['gross_margin_percent'] ?? 0).toStringAsFixed(2)}%', bold: true),
                           _financeRow('Shipping mode', '${costResult!['mode']}'.toUpperCase()),
-                          _financeRow('Volume rate', costResult!['volume_rate']),
-                          _financeRow('Packing rate / kg', costResult!['packing_rate_per_kg']),
+                          _financeRow(
+                            costResult!['mode'] == 'sea' ? 'Sea rate / CBM' : 'Air rate / true kg',
+                            costResult!['volume_rate'],
+                          ),
+                          if (costResult!['mode'] == 'sea')
+                            _financeRow('Packing rate / kg', costResult!['packing_rate_per_kg']),
                         ],
                       ),
                     ),
