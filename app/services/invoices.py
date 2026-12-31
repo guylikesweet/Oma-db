@@ -216,14 +216,19 @@ def _notice_paragraphs(sale):
         volume_actual = getattr(sale, "actual_shipping_volume_cost", None)
         weight_actual = getattr(sale, "actual_shipping_weight_cost", None)
         if volume_actual is not None and weight_actual is not None:
-            paras.append([
-                ("Volume-based freight: ", False), (f"NGN {_money(volume_actual)}", True),
-                ("  •  Actual-weight packing: ", False), (f"NGN {_money(weight_actual)}", True),
-            ])
+            if sale.batch and sale.batch.transport_mode in {"air", "air_express"}:
+                paras.append([
+                    ("True-weight Air freight: ", False), (f"NGN {_money(volume_actual)}", True),
+                ])
+            else:
+                paras.append([
+                    ("CBM freight: ", False), (f"NGN {_money(volume_actual)}", True),
+                    ("  •  Sea packing: ", False), (f"NGN {_money(weight_actual)}", True),
+                ])
         if (sale.shipping_discount_amount or 0) > 0:
             paras.append([
                 ("Shared-space discount: ", False), (f"−NGN {_money(sale.shipping_discount_amount)}", True),
-                (" (applied to volume-based freight only; weight charge unchanged).", False),
+                (" (applied to Sea CBM freight only; packing charge unchanged).", False),
             ])
         paras.append([
             ("Final shipping due: ", False), (f"NGN {_money(actual)}", True),
