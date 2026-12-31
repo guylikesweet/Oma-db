@@ -357,7 +357,9 @@ class LocalDatabase {
       await database.execute('ALTER TABLE products ADD COLUMN barcode TEXT');
       await database.execute('CREATE UNIQUE INDEX IF NOT EXISTS idx_products_barcode ON products(barcode) WHERE barcode IS NOT NULL AND barcode != \'\'');
     }
-    if (oldVersion < 20) {\n      await database.execute("ALTER TABLE products ADD COLUMN retired_skus_json TEXT NOT NULL DEFAULT '[]'");\n    }\n  }
+    if (oldVersion < 20) {
+      await database.execute("ALTER TABLE products ADD COLUMN retired_skus_json TEXT NOT NULL DEFAULT '[]'");
+    }\n  }
 
   Future<void> _create(Database database, int version) async {
     await database.execute('''CREATE TABLE products (
@@ -924,7 +926,9 @@ class LocalDatabase {
 
   Future<void> _upsertProduct(Transaction txn, Map<String, dynamic> p) async {
     await txn.insert('products', {
-      'id': p['id'], 'name': p['name'] ?? '', 'sku': p['sku'], 'barcode': p['barcode'],\n      'retired_skus_json': jsonEncode((p['retired_skus'] as List? ?? const []).map((value) => value.toString()).toList()),\n      'cost': p['cost']?.toString(),
+      'id': p['id'], 'name': p['name'] ?? '', 'sku': p['sku'], 'barcode': p['barcode'],
+      'retired_skus_json': jsonEncode((p['retired_skus'] as List? ?? const []).map((value) => value.toString()).toList()),
+      'cost': p['cost']?.toString(),
       'supplier_cost': p['supplier_cost']?.toString() ?? p['cost']?.toString(),
       'inbound_shipping_cost': p['inbound_shipping_cost']?.toString() ?? '0',
       'markup_percent': p['markup_percent']?.toString() ?? '0',
