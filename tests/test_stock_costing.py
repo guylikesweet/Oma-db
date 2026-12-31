@@ -1,11 +1,11 @@
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 
 import pytest
 
 from app import create_app, db
 from app.models import (
-    User, Product, StockPurchase, StockPurchaseItem, StockPurchasePayment,
+    User, Product, StockPurchase, StockPurchaseItem, StockPurchasePayment, MonthlyShippingRate,
     StockPurchaseExpense, StockReceipt, InventoryLot, InventoryLotConsumption, SaleItem, Sale,
 )
 from app.services.sales import create_sale, update_sale_status, refresh_sale_profit
@@ -605,3 +605,89 @@ def test_stock_expense_rejects_invalid_estimate_reference_as_validation_error(ap
                 "category": "other", "amount": 10,
                 "actualizes_expense_id": "not-an-id",
             }, user.id)
+
+
+def test_monthly_shipping_rate_change_never_reprices_existing_inventory_lots(app, monkeypatch):
+    import hashlib
+    from app.services import stock_costing
+
+    monkeypatch.setattr(stock_costing, "get_rate_for_month", lambda _date: Decimal("600000"))
+    monkeypatch.setattr(stock_costing, "get_rate_per_kg", lambda: Decimal("1000"))
+
+    with app.app_context():
+        token = "phase3-rate-isolation-token"
+        user = User(
+            username="phase3-owner",
+            password_hash="test-hash",
+            role=User.ROLE_ADMIN,
+            is_primary_admin=True,
+            api_token=hashlib.sha256(token.encode()).hexdigest(),
+        )
+        product = Product(
+            name="Phase 3 rate isolation product",
+            cost=0,
+            supplier_cost=0,
+            actual_weight_kg=Decimal("2"),
+            cbm=Decimal("0.5"),
+            stock=0,
+        )
+        month = datetime.now().date().replace(day=1)
+        rate = MonthlyShippingRate(month=month, rate_per_cbm=Decimal("600000"))
+        db.session.add_all([user, product, rate])
+        db.session.commit()
+
+        purchase = create_stock_purchase({
+            "supplier_name": "Phase 3 supplier",
+            "exchange_rate": "1",
+            "items": [{
+                "product_id": product.id,
+                "quantity_ordered": 2,
+                "supplier_unit_cost": "100",
+                "shipping_method": "sea",
+                "shipping_weight_kg": "2",
+                "shipping_cbm": "0.5",
+            }],
+        }, user.id)
+        item = purchase.items[0]
+        receipt = receive_stock(
+            purchase,
+            {"purchase_item_id": item.id, "quantity_received": 2},
+            user.id,
+        )
+        lot = mark_stock_sale_ready(
+            purchase, receipt.id, {"quantity": 2}, user.id
+        )[0]
+        db.session.commit()
+
+        snapshot = {
+            "shipping_method": item.shipping_method,
+            "shipping_rate": item.shipping_rate,
+            "packing_rate": item.packing_rate,
+            "shipping_cost_total": lot.shipping_cost_total,
+            "landed_cost_total": lot.landed_cost_total,
+            "unit_cost": lot.unit_cost,
+            "product_cost": product.cost,
+            "selling_price": product.selling_price,
+        }
+        response = app.test_client().patch(
+            f"/api/v1/monthly-shipping-rates/{rate.id}",
+            headers={"Authorization": f"Bearer {token}"},
+            json={
+                "operation_id": "phase3-rate-change-001",
+                "rate_per_cbm": "900000",
+            },
+        )
+        assert response.status_code == 200, response.get_json()
+
+        db.session.expire_all()
+        saved_item = db.session.get(StockPurchaseItem, item.id)
+        saved_lot = db.session.get(InventoryLot, lot.id)
+        saved_product = db.session.get(Product, product.id)
+        assert saved_item.shipping_method == snapshot["shipping_method"]
+        assert saved_item.shipping_rate == snapshot["shipping_rate"]
+        assert saved_item.packing_rate == snapshot["packing_rate"]
+        assert saved_lot.shipping_cost_total == snapshot["shipping_cost_total"]
+        assert saved_lot.landed_cost_total == snapshot["landed_cost_total"]
+        assert saved_lot.unit_cost == snapshot["unit_cost"]
+        assert saved_product.cost == snapshot["product_cost"]
+        assert saved_product.selling_price == snapshot["selling_price"]
