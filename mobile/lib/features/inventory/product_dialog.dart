@@ -130,8 +130,8 @@ class _ProductDialogState extends State<ProductDialog> {
       return;
     }
 
-    if (landedCost.text.trim().isEmpty) {
-      setState(() => error = 'Calculate the true landed cost before saving.');
+    if (widget.product == null && landedCost.text.trim().isEmpty) {
+      setState(() => error = 'Calculate the initial landed cost before saving.');
       return;
     }
 
@@ -162,11 +162,7 @@ class _ProductDialogState extends State<ProductDialog> {
             'name': name.text,
             'sku': sku.text,
             'barcode': barcode.text,
-            'cost': landedCost.text,
-            'supplier_cost': supplierCost.text,
-            'inbound_shipping_cost': shippingCost.text,
             'target_margin_percent': targetMargin.text,
-            'selling_price': sellingPrice.text,
             'length_cm': l.text,
             'width_cm': w.text,
             'height_cm': h.text,
@@ -419,12 +415,15 @@ class _ProductDialogState extends State<ProductDialog> {
                 const SizedBox(height: 14),
                 TextField(
                   controller: supplierCost,
+                  readOnly: widget.product != null,
                   keyboardType:
                       const TextInputType.numberWithOptions(
                     decimal: true,
                   ),
-                  decoration: const InputDecoration(
-                    labelText: 'Supplier cost',
+                  decoration: InputDecoration(
+                    labelText: widget.product == null
+                        ? 'Supplier cost'
+                        : 'Supplier cost (managed by stock intake)',
                   ),
                 ),
                 const SizedBox(height: 10),
@@ -437,26 +436,37 @@ class _ProductDialogState extends State<ProductDialog> {
                   ),
                 ),
                 const SizedBox(height: 10),
-                DropdownButtonFormField<String>(
-                  initialValue: shippingMode,
-                  decoration: const InputDecoration(labelText: 'Inbound shipping mode'),
-                  items: const [
-                    DropdownMenuItem(value: 'sea', child: Text('Sea')),
-                    DropdownMenuItem(value: 'air', child: Text('Normal Air')),
-                  ],
-                  onChanged: calculating ? null : (v) {
-                    if (v != null) setState(() => shippingMode = v);
-                  },
-                ),
-                const SizedBox(height: 10),
-                FilledButton.icon(
-                  onPressed: calculating ? null : calculateTrueCost,
-                  icon: calculating
-                      ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
-                      : const Icon(Icons.calculate_rounded),
-                  label: Text(calculating ? 'Calculating…' : 'Calculate true cost'),
-                ),
-                const SizedBox(height: 10),
+                if (widget.product == null) ...[
+                  DropdownButtonFormField<String>(
+                    initialValue: shippingMode,
+                    decoration: const InputDecoration(labelText: 'Inbound shipping mode'),
+                    items: const [
+                      DropdownMenuItem(value: 'sea', child: Text('Sea')),
+                      DropdownMenuItem(value: 'air', child: Text('Normal Air')),
+                    ],
+                    onChanged: calculating ? null : (v) {
+                      if (v != null) setState(() => shippingMode = v);
+                    },
+                  ),
+                  const SizedBox(height: 10),
+                  FilledButton.icon(
+                    onPressed: calculating ? null : calculateTrueCost,
+                    icon: calculating
+                        ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                        : const Icon(Icons.calculate_rounded),
+                    label: Text(calculating ? 'Calculating…' : 'Calculate true cost'),
+                  ),
+                  const SizedBox(height: 10),
+  
+                ],
+                if (widget.product != null)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 8),
+                    child: Text(
+                      'Existing stock costs are controlled by their stock-intake records. Change the target margin here; use a new stock intake to add inventory at a new shipping rate.',
+                      textAlign: TextAlign.start,
+                    ),
+                  ),
                 TextField(
                   controller: landedCost,
                   readOnly: true,
