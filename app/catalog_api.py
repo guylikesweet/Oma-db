@@ -12,7 +12,7 @@ from sqlalchemy.exc import IntegrityError
 from app import db
 from app.api import require_api_token
 from app.access import require_admin_api
-from app.models import Product
+from app.models import Product, ProductIdentifier
 from app.catalog_models import ProductCatalog, ProductCatalogItem, ProductCatalogImage
 
 catalog_bp = Blueprint("catalog_api", __name__, url_prefix="/api/v1/catalog")
@@ -114,6 +114,20 @@ def _item_json(item):
     }
 
 
+
+def _generated_catalog_sku(item_id):
+    base = f"OMA-CAT-{item_id:06d}"
+    candidate = base
+    suffix = 1
+    while (
+        Product.query.filter(Product.sku == candidate).first()
+        or ProductIdentifier.query.filter_by(normalized_value=candidate.upper()).first()
+        or ProductCatalogItem.query.filter_by(sku=candidate).first()
+    ):
+        suffix += 1
+        candidate = f"{base}-{suffix}"
+    return candidate
+
 def _catalog_json(catalog):
     items = sorted(catalog.items, key=lambda item: (item.sort_order, item.id))
     return {
@@ -144,11 +158,10 @@ def create_catalog_item():
     payload = _json_body()
     try:
         name = str(payload.get("name") or "").strip()
-        sku = str(payload.get("sku") or "").strip()
-        if not name or not sku:
-            raise ValueError("Product name and SKU are required.")
-        if len(name) > 255 or len(sku) > 100:
-            raise ValueError("Product name must be 255 characters or fewer and SKU 100 characters or fewer.")
+        if not name:
+            raise ValueError("Product name is required.")
+        if len(name) > 255:
+            raise ValueError("Product name must be 255 characters or fewer.")
         if len(str(payload.get("description") or "")) > 2000:
             raise ValueError("Description must be 2,000 characters or fewer.")
         moq = int(payload.get("moq", 1))
@@ -166,13 +179,14 @@ def create_catalog_item():
         prepared = [_image_bytes(raw) for raw in raw_images]
         catalog = _catalog()
         item = ProductCatalogItem(
-            catalog=catalog, name=name, sku=sku, moq=moq,
+            catalog=catalog, name=name, sku="PENDING", moq=moq,
             description=str(payload.get("description") or "").strip() or None,
             unit_price=price, length_cm=length, width_cm=width, height_cm=height,
             sort_order=max([row.sort_order for row in catalog.items], default=-1) + 1,
         )
         db.session.add(item)
         db.session.flush()
+        item.sku = _generated_catalog_sku(item.id)
         thumbnail_index = next(
             (index for index, raw in enumerate(raw_images) if bool(raw.get("is_thumbnail"))),
             0,
