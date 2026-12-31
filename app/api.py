@@ -520,6 +520,7 @@ def _product_json(p):
         "has_image": bool(p.image_data),
         "image_url": f"/api/v1/products/{p.id}/image" if p.image_data else None,
         "sku": p.sku,
+        "barcode": p.barcode,
         "cost": float(p.cost) if g.api_user.is_admin and p.cost is not None else None,
         "supplier_cost": float(p.supplier_cost) if g.api_user.is_admin and p.supplier_cost is not None else None,
         "inbound_shipping_cost": float(p.inbound_shipping_cost) if g.api_user.is_admin and p.inbound_shipping_cost is not None else None,
@@ -1052,6 +1053,7 @@ def v1_products():
             or_(
                 Product.name.ilike(pattern),
                 Product.sku.ilike(pattern),
+                Product.barcode.ilike(pattern),
             )
         )
     query = query.order_by(Product.name.asc(), Product.id.asc())
@@ -1896,7 +1898,10 @@ def mobile_create_product():
         if not name: raise ValueError("Product name is required.")
         if not g.api_user.is_admin and any(key in data for key in ("cost", "landed_cost", "supplier_cost", "inbound_shipping_cost", "target_margin_percent")):
             raise ValueError("Only an admin can set internal product costs.")
-        p = Product(name=name, sku=(str(data.get("sku") or "").strip() or None),
+        barcode = str(data.get("barcode") or "").strip() or None
+        if barcode and Product.query.filter_by(barcode=barcode).first():
+            raise ValueError("This barcode is already assigned to another product.")
+        p = Product(name=name, sku=(str(data.get("sku") or "").strip() or None), barcode=barcode,
                     cost=Decimal(str(data.get("cost") or data.get("landed_cost") or "0")),
                     supplier_cost=Decimal(str(data.get("supplier_cost") or data.get("cost") or "0")),
                     inbound_shipping_cost=Decimal(str(data.get("inbound_shipping_cost") or "0")),
@@ -1932,6 +1937,9 @@ def mobile_update_product(product_id):
         }
         if not g.api_user.is_admin and {"cost", "supplier_cost", "inbound_shipping_cost", "target_margin_percent"}.intersection(data):
             raise ValueError("Only an admin can change internal product costs.")
+        barcode = str(data.get("barcode") or "").strip() or None if "barcode" in data else p.barcode
+        if "barcode" in data and barcode and Product.query.filter(Product.barcode == barcode, Product.id != p.id).first():
+            raise ValueError("This barcode is already assigned to another product.")
         for f in ("name", "sku", *numeric_fields):
             if f not in data:
                 continue
@@ -1950,6 +1958,8 @@ def mobile_update_product(product_id):
                 if f == "target_margin_percent" and value is not None and (value < 0 or value >= 100):
                     raise ValueError("Target margin must be at least 0% and less than 100%.")
             setattr(p, f, value)
+        if "barcode" in data:
+            p.barcode = barcode
         record_audit("product.update", target_type="product", target_id=p.id,
                      details={"source": "api"}, user=g.api_user)
         return _mobile_finish(op, "update_product", 200, _product_json(p))
