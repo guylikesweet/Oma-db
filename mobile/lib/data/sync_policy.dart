@@ -18,6 +18,14 @@ class SyncPolicy {
         hasForeignPending: hasForeignPending,
       );
 
+  static bool isPreviouslyVerifiedAccount({
+    required int? storedAccountId,
+    required int targetAccountId,
+  }) => SyncQueuePolicy.isPreviouslyVerifiedAccount(
+        storedAccountId: storedAccountId,
+        targetAccountId: targetAccountId,
+      );
+
   static bool isAuthenticationError(Object error) {
     return error is ApiException && error.statusCode == 401;
   }
