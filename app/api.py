@@ -2723,14 +2723,22 @@ def mobile_prepare_label(delivery_id):
             return jsonify({"error": "This run contains individual customer parcels. Save package details on each parcel."}), 409
         if d.status != Delivery.STATUS_PENDING:
             return jsonify({"error": "Parcel dimensions are locked after dispatch."}), 409
-        weight=Decimal(str(data.get("package_weight_kg") or "0"));dims=str(data.get("package_dimensions") or "").strip()
-        if weight<=0 or not dims:raise ValueError("Package weight and dimensions are required.")
-        d.package_weight_kg=weight;d.package_dimensions=dims;d.remarks=str(data.get("remarks") or "").strip() or None
+        weight = _validated_api_decimal(
+            data.get("package_weight_kg"), "Package weight",
+            minimum=Decimal("0.001"), maximum=Decimal("9999999.999"), decimal_places=3,
+        )
+        dims = str(data.get("package_dimensions") or "").strip()
+        if not dims or len(dims) > 100:
+            raise ValueError("Package dimensions are required and must be 100 characters or fewer.")
+        d.package_weight_kg = weight
+        d.package_dimensions = dims
+        d.remarks = str(data.get("remarks") or "").strip() or None
         for field in ("package_length_cm", "package_width_cm", "package_height_cm"):
             if data.get(field) not in (None, ""):
-                parsed = Decimal(str(data[field]))
-                if parsed <= 0:
-                    raise ValueError("Each parcel dimension must be greater than zero.")
+                parsed = _validated_api_decimal(
+                    data[field], field.replace("_", " ").title(),
+                    minimum=Decimal("0.01"), maximum=Decimal("99999999.99"), decimal_places=2,
+                )
                 setattr(d, field, parsed)
         record_audit("delivery.label_update", target_type="delivery", target_id=d.id,
                      details={"source": "api"}, user=g.api_user)
@@ -3178,13 +3186,19 @@ def mobile_delivery_preparation(delivery_id):
         delivery.handler_origin = str(data.get("handler_origin") or "").strip() or None
         if "delivery_address" in data:
             delivery.delivery_address = str(data.get("delivery_address") or "").strip() or None
-        delivery.route_distance_km = Decimal(str(data["route_distance_km"])) if data.get("route_distance_km") not in (None, "") else None
-        delivery.route_duration_minutes = int(data["route_duration_minutes"]) if data.get("route_duration_minutes") not in (None, "") else None
+        delivery.route_distance_km = (
+            _validated_api_decimal(
+                data["route_distance_km"], "Route distance",
+                minimum=Decimal("0.01"), maximum=Decimal("99999999.99"), decimal_places=2,
+            ) if data.get("route_distance_km") not in (None, "") else None
+        )
+        delivery.route_duration_minutes = (
+            int(data["route_duration_minutes"])
+            if data.get("route_duration_minutes") not in (None, "") else None
+        )
+        if delivery.route_duration_minutes is not None and not 1 <= delivery.route_duration_minutes <= 2147483647:
+            raise ValueError("Route duration must be between 1 and 2,147,483,647 minutes.")
         delivery.expected_delivery_at = datetime.fromisoformat(str(data["expected_delivery_at"])) if data.get("expected_delivery_at") else None
-        if delivery.route_distance_km is not None and delivery.route_distance_km <= 0:
-            raise ValueError("Route distance must be greater than zero.")
-        if delivery.route_duration_minutes is not None and delivery.route_duration_minutes <= 0:
-            raise ValueError("Route duration must be greater than zero.")
         if delivery.expected_delivery_at and delivery.expected_delivery_at <= datetime.utcnow():
             raise ValueError("Expected delivery time must be in the future.")
         record_audit("delivery.preparation", target_type="delivery", target_id=delivery.id,
@@ -3335,9 +3349,17 @@ def mobile_delivery_parcel_preparation(delivery_id, parcel_id):
         parcel.customer_phone, parcel.customer_phone_confirmed = phone[:50], confirmed
         parcel.customer_sale_phone_snapshot = str(data.get("sale_phone_at_confirmation") or phone)[:50]
         parcel.delivery_address = str(data.get("delivery_address") or parcel.delivery_address or "").strip() or None
-        weight = Decimal(str(data.get("package_weight_kg") or "0"))
-        length, width, height = (Decimal(str(data.get(k) or "0")) for k in ("package_length_cm", "package_width_cm", "package_height_cm"))
-        if weight <= 0 or min(length, width, height) <= 0: raise ValueError("Enter actual packed weight and all three positive dimensions for this parcel.")
+        weight = _validated_api_decimal(
+            data.get("package_weight_kg"), "Package weight",
+            minimum=Decimal("0.001"), maximum=Decimal("9999999.999"), decimal_places=3,
+        )
+        length, width, height = (
+            _validated_api_decimal(
+                data.get(key), key.replace("_", " ").title(),
+                minimum=Decimal("0.01"), maximum=Decimal("99999999.99"), decimal_places=2,
+            )
+            for key in ("package_length_cm", "package_width_cm", "package_height_cm")
+        )
         parcel.package_weight_kg, parcel.package_length_cm, parcel.package_width_cm, parcel.package_height_cm = weight, length, width, height
         parcel.package_dimensions = str(data.get("package_dimensions") or f"{length} x {width} x {height} cm")[:100]
         parcel.remarks = str(data.get("remarks") or "").strip() or None
@@ -3381,10 +3403,17 @@ def mobile_delivery_parcel_preparation(delivery_id, parcel_id):
             run.courier_phone = str(data.get("courier_phone") or run.courier_phone or "").strip() or None
         run.method = company.name if delivery_type == "courier" else ("Interstate transport" if delivery_type == "interstate_transport" else "Intra-city public transport")
         run.handler_origin = str(data.get("handler_origin") or "").strip() or None
-        run.route_duration_minutes = int(data["route_duration_minutes"]) if data.get("route_duration_minutes") not in (None, "") else run.route_duration_minutes
-        run.route_distance_km = Decimal(str(data["route_distance_km"])) if data.get("route_distance_km") not in (None, "") else run.route_distance_km
-        if data.get("courier_estimated_charge") not in (None, ""): parcel.courier_estimated_charge = Decimal(str(data["courier_estimated_charge"]))
-        if data.get("courier_chargeable_weight_kg") not in (None, ""): parcel.courier_chargeable_weight_kg = Decimal(str(data["courier_chargeable_weight_kg"]))
+        if data.get("route_duration_minutes") not in (None, ""):
+            run.route_duration_minutes = int(data["route_duration_minutes"])
+            if not 1 <= run.route_duration_minutes <= 2147483647:
+                raise ValueError("Route duration must be between 1 and 2,147,483,647 minutes.")
+        if data.get("route_distance_km") not in (None, ""):
+            run.route_distance_km = _validated_api_decimal(
+                data["route_distance_km"], "Route distance",
+                minimum=Decimal("0.01"), maximum=Decimal("99999999.99"), decimal_places=2,
+            )
+        # Courier charge and chargeable weight are server-calculated from the
+        # selected company's active rate card; never trust client overrides.
         record_audit("delivery.parcel.preparation", target_type="delivery_parcel", target_id=parcel.id,
             details={"delivery_id": run.id, "phone_confirmed": confirmed, "sale_ids": [s.id for s in parcel.sales]}, user=g.api_user)
         db.session.commit()
