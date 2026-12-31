@@ -25,6 +25,17 @@ void main() {
         hasUnownedPending: false, hasForeignPending: true,
       ), isFalse);
     });
+    test('adopts legacy ownerless rows only for the previously verified account', () {
+      expect(SyncPolicy.isPreviouslyVerifiedAccount(
+        storedAccountId: 42, targetAccountId: 42,
+      ), isTrue);
+      expect(SyncPolicy.isPreviouslyVerifiedAccount(
+        storedAccountId: 41, targetAccountId: 42,
+      ), isFalse);
+      expect(SyncPolicy.isPreviouslyVerifiedAccount(
+        storedAccountId: null, targetAccountId: 42,
+      ), isFalse);
+    });
     test('allows a scope switch only when every unresolved operation belongs to the verified account', () {
       // No unresolved rows, or rows already stamped with the target account,
       // are safe to retain while replacing the old server-owned cache.
