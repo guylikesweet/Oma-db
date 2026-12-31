@@ -148,6 +148,58 @@ def test_mixed_legacy_and_new_lots_do_not_compound_catalogue_cost(app, monkeypat
         assert product.selling_price == Decimal("250.00")
 
 
+def test_mixed_legacy_and_lot_sales_use_the_correct_cogs_per_source(app, monkeypatch):
+    from app.services import sales as sales_service, stock_costing
+
+    monkeypatch.setattr(stock_costing, "get_air_rate_for_month", lambda _date, rate_type="normal": Decimal("200"))
+    monkeypatch.setattr(sales_service, "get_rate_for_month", lambda _date: Decimal("500"))
+    monkeypatch.setattr(sales_service, "get_air_rate_for_month", lambda _date, rate_type="normal": Decimal("200"))
+    monkeypatch.setattr(sales_service, "get_rate_per_kg", lambda: Decimal("0"))
+
+    with app.app_context():
+        user = User(username="mixed-cogs-admin", password_hash="x", role="admin")
+        product = Product(
+            name="Mixed COGS product", stock=5, cost=Decimal("100"),
+            supplier_cost=Decimal("80"), inbound_shipping_cost=Decimal("20"),
+            actual_weight_kg=Decimal("1"), length_cm=Decimal("10"),
+            width_cm=Decimal("10"), height_cm=Decimal("10"),
+            target_margin_percent=Decimal("20"),
+        )
+        db.session.add_all([user, product])
+        db.session.commit()
+
+        purchase = create_stock_purchase({
+            "supplier_name": "Supplier", "currency": "NGN", "exchange_rate": 1,
+            "items": [{
+                "product_id": product.id, "quantity_ordered": 5,
+                "supplier_unit_cost": 100, "shipping_method": "normal",
+            }],
+        }, user.id)
+        receipt = receive_stock(purchase, {
+            "purchase_item_id": purchase.items[0].id, "quantity_received": 5,
+        }, user.id)
+        mark_stock_sale_ready(purchase, receipt.id, {"quantity": 5}, user.id)
+        db.session.commit()
+
+        first = sales_service.create_sale(
+            "Customer", "08000000000", "", "", "Paid", "",
+            [{"product_id": product.id, "qty": 2, "unit_price": Decimal("500")}],
+            sale_type=sales_service.SALE_TYPE_STOCK,
+        )
+        assert first.items[0].unit_cost == Decimal("100.00")
+        assert product.cost == Decimal("225.00")
+        assert product.legacy_cost_snapshot == Decimal("100.00")
+
+        second = sales_service.create_sale(
+            "Customer", "08000000000", "", "", "Paid", "",
+            [{"product_id": product.id, "qty": 4, "unit_price": Decimal("500")}],
+            sale_type=sales_service.SALE_TYPE_STOCK,
+        )
+        assert second.items[0].unit_cost == Decimal("150.00")
+        assert product.cost == Decimal("300.00")
+        assert product.legacy_cost_snapshot is None
+
+
 def test_progressive_stock_purchase_and_costing(app):
     with app.app_context():
         user = User(username="stockadmin", password_hash="x", role="admin")
