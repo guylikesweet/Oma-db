@@ -71,7 +71,7 @@ def replace_with_supplier_barcode(product, barcode):
     from app.catalog_models import ProductCatalogItem
     catalog_conflict = ProductCatalogItem.query.filter(
         func.upper(ProductCatalogItem.sku) == normalized,
-        ProductCatalogItem.source_product_id != product.id,
+        func.coalesce(ProductCatalogItem.source_product_id, -1) != product.id,
     ).first()
     if other is not None or other_barcode is not None or catalog_conflict is not None:
         raise ValueError("This supplier barcode is already assigned to another product or catalog item.")
