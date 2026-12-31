@@ -3140,6 +3140,8 @@ def mobile_logistics_quote(company_id):
                 continue
             candidate_volumetric = (length * width * height) / divisor
             candidate_chargeable = max(weight, candidate_volumetric)
+            if not candidate_chargeable.is_finite() or candidate_chargeable > Decimal("9999999.999"):
+                raise ValueError("Courier chargeable weight exceeds the supported parcel limit.")
             if candidate_chargeable < Decimal(candidate.min_weight_kg or 0):
                 continue
             if candidate.max_weight_kg is not None and candidate_chargeable > Decimal(candidate.max_weight_kg):
@@ -3151,6 +3153,8 @@ def mobile_logistics_quote(company_id):
             matching, key=lambda item: Decimal(item[0].min_weight_kg or 0), reverse=True
         )[0]
         total = Decimal(rate.base_fee or 0) + chargeable * Decimal(rate.price_per_kg or 0)
+        if not total.is_finite() or total > Decimal("9999999999.99"):
+            raise ValueError("Courier quote exceeds the supported charge amount.")
         return jsonify({
             "company_id": company.id, "company_name": company.name, "route_type": route,
             "actual_weight_kg": float(weight), "volumetric_weight_kg": float(volumetric),
