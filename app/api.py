@@ -2018,6 +2018,23 @@ def mobile_update_product(product_id):
             "markup_percent", "target_margin_percent", "selling_price",
             "length_cm", "width_cm", "height_cm", "actual_weight_kg",
         }
+        cost_fields = {"cost", "supplier_cost", "inbound_shipping_cost", "selling_price"}
+        if cost_fields.intersection(data):
+            from app.models import InventoryLot
+            has_lot_history = InventoryLot.query.filter_by(product_id=p.id).first() is not None
+            if has_lot_history:
+                changed_cost_fields = []
+                for field in cost_fields.intersection(data):
+                    incoming = Decimal(str(data[field] if data[field] not in (None, "") else 0))
+                    current = Decimal(str(getattr(p, field) or 0))
+                    if incoming != current:
+                        changed_cost_fields.append(field)
+                if changed_cost_fields:
+                    raise ValueError(
+                        "This product has stock-intake lot history. Supplier cost, inbound shipping, "
+                        "landed cost and selling price are controlled by its inventory lots; edit "
+                        "the stock purchase or pricing margin instead."
+                    )
         if not g.api_user.is_admin and {"cost", "supplier_cost", "inbound_shipping_cost", "target_margin_percent"}.intersection(data):
             raise ValueError("Only an admin can change internal product costs.")
         barcode = str(data.get("barcode") or "").strip() or None if "barcode" in data else p.barcode
@@ -2045,6 +2062,14 @@ def mobile_update_product(product_id):
             setattr(p, f, value)
         if "barcode" in data:
             p.barcode = barcode
+        if ({"target_margin_percent", "markup_percent"} & set(data)) and "selling_price" not in data:
+            cost = Decimal(str(p.cost or 0))
+            margin = Decimal(str(p.target_margin_percent)) if p.target_margin_percent is not None else None
+            markup = Decimal(str(p.markup_percent or 0))
+            if margin is not None and Decimal("0") <= margin < Decimal("100"):
+                p.selling_price = (cost / (Decimal("1") - margin / Decimal("100"))).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+            elif markup > 0:
+                p.selling_price = (cost * (Decimal("1") + markup / Decimal("100"))).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
         record_audit("product.update", target_type="product", target_id=p.id,
                      details={"source": "api"}, user=g.api_user)
         return _mobile_finish(op, "update_product", 200, _product_json(p))
