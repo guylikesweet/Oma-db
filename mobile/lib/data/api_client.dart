@@ -373,21 +373,44 @@ class ApiClient {
   }
 
   Future<void> logout() async {
-    try {
-      final local = LocalDatabase.instance;
-      final registeredToken = await local.getMeta('fcm_registered_token');
-      if (registeredToken != null && registeredToken.isNotEmpty) {
-        await unregisterPushDevice(registeredToken);
-        await local.setMeta('fcm_registered_token', '');
-      }
-    } catch (_) {
-      // Keep the previous token locally when offline so the next successful
-      // authenticated registration can attempt a safe same-user rotation.
-    }
-    await _request(
+    // Capture the bearer token before the UI clears local credentials. Revoke
+    // the API session and unregister the device concurrently so a slow/offline
+    // network cannot hold the user on the signed-in screen.
+    final savedToken = await token();
+    if (savedToken == null || savedToken.isEmpty) return;
+
+    final revokeSession = _request(
       'POST',
       '/v1/auth/logout',
-    );
+      authTokenOverride: savedToken,
+    ).then<void>((_) {});
+
+    Future<void> unregisterDevice() async {
+      try {
+        final local = LocalDatabase.instance;
+        final registeredToken = await local.getMeta('fcm_registered_token');
+        if (registeredToken == null || registeredToken.isEmpty) return;
+        await _request(
+          'POST',
+          '/v1/notifications/unregister-device',
+          body: {'token': registeredToken},
+          authTokenOverride: savedToken,
+        );
+        await local.setMeta('fcm_registered_token', '');
+      } catch (_) {
+        // Preserve the local token so a later authenticated login can retry.
+      }
+    }
+
+    try {
+      await Future.wait<void>([
+        revokeSession,
+        unregisterDevice(),
+      ]).timeout(const Duration(seconds: 5));
+    } catch (_) {
+      // Local sign-out proceeds even when the server is sleeping or offline.
+      // Both requests retain the captured token if they finish after timeout.
+    }
   }
 
   Future<Map<String, dynamic>> registerPushDevice(
