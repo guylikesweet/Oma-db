@@ -2932,13 +2932,31 @@ def mobile_add_logistics_rate(company_id):
         route = str(data.get("route_type") or "both").strip()
         if route not in {"interstate", "intra_city", "both"}:
             raise ValueError("Choose interstate, intra-city or both routes.")
-        minimum = Decimal(str(data.get("min_weight_kg", 0)))
-        maximum = Decimal(str(data["max_weight_kg"])) if data.get("max_weight_kg") not in (None, "") else None
-        base = Decimal(str(data.get("base_fee", 0)))
-        per_kg = Decimal(str(data.get("price_per_kg", 0)))
-        divisor = Decimal(str(data.get("volumetric_divisor", 5000)))
-        if minimum < 0 or (maximum is not None and maximum <= minimum) or base < 0 or per_kg < 0 or divisor <= 0:
-            raise ValueError("Check the weight range and non-negative rate values.")
+        minimum = _validated_api_decimal(
+            data.get("min_weight_kg", 0), "Minimum weight",
+            minimum=Decimal("0"), maximum=Decimal("9999999.999"), decimal_places=3,
+        )
+        maximum = (
+            _validated_api_decimal(
+                data["max_weight_kg"], "Maximum weight",
+                minimum=Decimal("0.001"), maximum=Decimal("9999999.999"), decimal_places=3,
+            )
+            if data.get("max_weight_kg") not in (None, "") else None
+        )
+        base = _validated_api_decimal(
+            data.get("base_fee", 0), "Base fee",
+            minimum=Decimal("0"), maximum=Decimal("9999999999.99"), decimal_places=2,
+        )
+        per_kg = _validated_api_decimal(
+            data.get("price_per_kg", 0), "Price per kg",
+            minimum=Decimal("0"), maximum=Decimal("9999999999.99"), decimal_places=2,
+        )
+        divisor = _validated_api_decimal(
+            data.get("volumetric_divisor", 5000), "Volumetric divisor",
+            minimum=Decimal("0.01"), maximum=Decimal("99999999.99"), decimal_places=2,
+        )
+        if maximum is not None and maximum <= minimum:
+            raise ValueError("Maximum weight must be greater than minimum weight.")
         rate = LogisticsCompanyRate(
             company_id=company.id, route_type=route, min_weight_kg=minimum,
             max_weight_kg=maximum, base_fee=base, price_per_kg=per_kg,
@@ -2974,17 +2992,32 @@ def mobile_logistics_quote(company_id):
     data = request.get_json(silent=True) or {}
     try:
         route = str(data.get("route_type") or "").strip()
-        weight = Decimal(str(data.get("weight_kg") or "0"))
-        length = Decimal(str(data.get("length_cm") or "0"))
-        width = Decimal(str(data.get("width_cm") or "0"))
-        height = Decimal(str(data.get("height_cm") or "0"))
-        if route not in {"interstate", "intra_city"} or weight <= 0 or min(length, width, height) <= 0:
-            raise ValueError("Enter route, actual weight and all three parcel dimensions.")
+        weight = _validated_api_decimal(
+            data.get("weight_kg") or "0", "Actual weight",
+            minimum=Decimal("0.001"), maximum=Decimal("9999999.999"), decimal_places=3,
+        )
+        length = _validated_api_decimal(
+            data.get("length_cm") or "0", "Length",
+            minimum=Decimal("0.01"), maximum=Decimal("99999999.99"), decimal_places=2,
+        )
+        width = _validated_api_decimal(
+            data.get("width_cm") or "0", "Width",
+            minimum=Decimal("0.01"), maximum=Decimal("99999999.99"), decimal_places=2,
+        )
+        height = _validated_api_decimal(
+            data.get("height_cm") or "0", "Height",
+            minimum=Decimal("0.01"), maximum=Decimal("99999999.99"), decimal_places=2,
+        )
+        if route not in {"interstate", "intra_city"}:
+            raise ValueError("Choose interstate or intra-city delivery.")
         matching = []
         for candidate in company.rates:
             if candidate.route_type not in {route, "both"}:
                 continue
-            candidate_volumetric = (length * width * height) / Decimal(candidate.volumetric_divisor)
+            divisor = Decimal(candidate.volumetric_divisor or 0)
+            if not divisor.is_finite() or divisor <= 0:
+                continue
+            candidate_volumetric = (length * width * height) / divisor
             candidate_chargeable = max(weight, candidate_volumetric)
             if candidate_chargeable < Decimal(candidate.min_weight_kg or 0):
                 continue
@@ -3685,6 +3718,20 @@ def _validated_monthly_rate(raw_value, label):
         raise ValueError(f"{label} must be between 0 and 9,999,999,999.99.")
     if value.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP) != value:
         raise ValueError(f"{label} cannot have more than two decimal places.")
+    return value
+
+
+def _validated_api_decimal(raw_value, label, *, minimum, maximum, decimal_places):
+    """Validate finite decimal API input before arithmetic or database writes."""
+    try:
+        value = Decimal(str(raw_value))
+    except (InvalidOperation, TypeError, ValueError):
+        raise ValueError(f"{label} must be a valid number.")
+    if not value.is_finite() or value < minimum or value > maximum:
+        raise ValueError(f"{label} must be between {minimum} and {maximum}.")
+    quantum = Decimal(1).scaleb(-decimal_places)
+    if value.quantize(quantum, rounding=ROUND_HALF_UP) != value:
+        raise ValueError(f"{label} cannot have more than {decimal_places} decimal places.")
     return value
 
 
