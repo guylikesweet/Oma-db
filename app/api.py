@@ -3206,6 +3206,8 @@ def mobile_delivery_preparation(delivery_id):
                     continue
                 volumetric = (length_cm * width_cm * height_cm) / Decimal(tariff.volumetric_divisor)
                 chargeable = max(actual_weight, volumetric)
+                if not chargeable.is_finite() or chargeable > Decimal("9999999.999"):
+                    raise ValueError("Courier chargeable weight exceeds the supported parcel limit.")
                 if chargeable < Decimal(tariff.min_weight_kg or 0):
                     continue
                 if tariff.max_weight_kg is not None and chargeable > Decimal(tariff.max_weight_kg):
@@ -3214,10 +3216,13 @@ def mobile_delivery_preparation(delivery_id):
             if not quotes:
                 raise ValueError("This logistics company has no configured rate for this route and parcel's chargeable weight.")
             tariff, chargeable = sorted(quotes, key=lambda item: Decimal(item[0].min_weight_kg or 0), reverse=True)[0]
-            delivery.courier_chargeable_weight_kg = chargeable.quantize(Decimal("0.001"))
-            delivery.courier_estimated_charge = (
+            estimated_charge = (
                 Decimal(tariff.base_fee or 0) + chargeable * Decimal(tariff.price_per_kg or 0)
             ).quantize(Decimal("0.01"))
+            if estimated_charge > Decimal("9999999999.99"):
+                raise ValueError("Courier quote exceeds the supported charge amount.")
+            delivery.courier_chargeable_weight_kg = chargeable.quantize(Decimal("0.001"))
+            delivery.courier_estimated_charge = estimated_charge
         else:
             delivery.logistics_company_id = None
             delivery.courier_name = None
@@ -3464,13 +3469,20 @@ def mobile_delivery_parcel_preparation(delivery_id, parcel_id):
             for rate in company.rates:
                 if rate.route_type not in {route_type, "both"}: continue
                 chargeable = max(actual, (length * width * height) / Decimal(rate.volumetric_divisor))
+                if not chargeable.is_finite() or chargeable > Decimal("9999999.999"):
+                    raise ValueError("Courier chargeable weight exceeds the supported parcel limit.")
                 if chargeable < Decimal(rate.min_weight_kg or 0): continue
                 if rate.max_weight_kg is not None and chargeable > Decimal(rate.max_weight_kg): continue
                 volumetric_quotes.append((rate, chargeable))
             if not volumetric_quotes: raise ValueError("No courier rate covers this parcel's chargeable weight and route.")
             rate, chargeable = sorted(volumetric_quotes, key=lambda x: Decimal(x[0].min_weight_kg or 0), reverse=True)[0]
+            estimated_charge = (
+                Decimal(rate.base_fee or 0) + chargeable * Decimal(rate.price_per_kg or 0)
+            ).quantize(Decimal("0.01"))
+            if estimated_charge > Decimal("9999999999.99"):
+                raise ValueError("Courier quote exceeds the supported charge amount.")
             parcel.courier_chargeable_weight_kg = chargeable.quantize(Decimal("0.001"))
-            parcel.courier_estimated_charge = (Decimal(rate.base_fee or 0) + chargeable * Decimal(rate.price_per_kg or 0)).quantize(Decimal("0.01"))
+            parcel.courier_estimated_charge = estimated_charge
             run.courier_estimated_charge = sum((Decimal(p.courier_estimated_charge or 0) for p in run.parcels if p.id != parcel.id), Decimal("0")) + parcel.courier_estimated_charge
             run.courier_chargeable_weight_kg = sum((Decimal(p.courier_chargeable_weight_kg or 0) for p in run.parcels if p.id != parcel.id), Decimal("0")) + parcel.courier_chargeable_weight_kg
         else:
