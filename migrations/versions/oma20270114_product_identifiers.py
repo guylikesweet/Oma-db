@@ -37,12 +37,27 @@ def upgrade():
     identifiers = sa.Table("product_identifiers", sa.MetaData(), autoload_with=bind)
     seen = {}
     now = datetime.utcnow()
-    rows = bind.execute(sa.select(products.c.id, products.c.sku, products.c.barcode).order_by(products.c.id)).mappings()
+    rows = list(bind.execute(sa.select(products.c.id, products.c.sku, products.c.barcode).order_by(products.c.id)).mappings())
+    reserved = {
+        _normalized(value)
+        for row in rows
+        for value in (row["sku"], row["barcode"])
+        if value and str(value).strip()
+    }
     for row in rows:
         product_id = row["id"]
         old_sku = (row["sku"] or "").strip()
         barcode = (row["barcode"] or "").strip()
-        active = barcode or old_sku or f"OMA-{product_id:06d}"
+        if barcode or old_sku:
+            active = barcode or old_sku
+        else:
+            base = f"OMA-{product_id:06d}"
+            active = base
+            suffix = 1
+            while _normalized(active) in reserved or _normalized(active) in seen:
+                suffix += 1
+                active = f"{base}-{suffix}"
+            reserved.add(_normalized(active))
         values = []
         if old_sku and _normalized(old_sku) != _normalized(active):
             values.append((old_sku, "retired", "generated" if old_sku.startswith("OMA-") else "previous"))
