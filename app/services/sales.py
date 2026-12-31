@@ -6,7 +6,7 @@ At creation:
   sales.estimated_shipping_sea / _air = rough estimates, both kept because the method is only
                                    known once the sale is put in a batch:
                                      sea: sum over lines of (CBM x monthly sea rate + kg x packing rate)
-                                     air: sum over lines of (volumetric kg x monthly air rate + kg x packing rate)
+                                     air: sum over lines of (true kg x monthly air rate)
                                    (recalculated for real at batch arrival, by the batch's method)
   sales.total_amount           = subtotal_amount (goods only; shipping added once the batch arrives)
 """
@@ -38,13 +38,12 @@ def generate_order_id(sale_type=SALE_TYPE_PREORDER):
 
 
 def shipping_cost_components(mode, line_cbm, line_volumetric_kg, line_kg, volume_rate, packing_rate):
-    """Return (volume-based freight, actual-weight packing charge) separately."""
+    """Return (freight, packing). Air is true-kg freight only; Sea is CBM freight plus packing."""
     if mode in ShipmentBatch.AIR_MODES:
-        volume_part = (line_volumetric_kg or Decimal("0")) * volume_rate
-    else:
-        volume_part = (line_cbm or Decimal("0")) * volume_rate
-    weight_part = (line_kg or Decimal("0")) * packing_rate
-    return volume_part, weight_part
+        return (line_kg or Decimal("0")) * volume_rate, Decimal("0")
+    freight = (line_cbm or Decimal("0")) * volume_rate
+    packing = (line_kg or Decimal("0")) * packing_rate
+    return freight, packing
 
 
 def line_shipping_cost(mode, line_cbm, line_volumetric_kg, line_kg, volume_rate, packing_rate):
@@ -106,7 +105,7 @@ def item_weight_kg(item):
 
 
 def item_volumetric_kg(item):
-    """A line's volumetric weight: the snapshot, or the product's x qty."""
+    """Legacy volumetric-weight snapshot helper; inbound Air freight no longer uses it."""
     if item.line_volumetric_kg is not None:
         return item.line_volumetric_kg
     if item.length_cm_snapshot is not None and item.width_cm_snapshot is not None and item.height_cm_snapshot is not None:
@@ -117,16 +116,13 @@ def item_volumetric_kg(item):
 
 
 def shared_space_discount_for_line(item, mode, volume_rate):
-    """Discount only the volume-based freight component, never weight-based packing."""
-    if not getattr(item, "shared_space_eligible", False):
+    """Shared-space reductions apply only to Sea CBM freight, never weight-based charges."""
+    if mode in ShipmentBatch.AIR_MODES or not getattr(item, "shared_space_eligible", False):
         return Decimal("0")
     percent = Decimal(str(getattr(item, "shared_space_discount_percent", None) or 0))
     if percent <= 0:
         return Decimal("0")
-    if mode in ShipmentBatch.AIR_MODES:
-        volume_charge = (item_volumetric_kg(item) or Decimal("0")) * volume_rate
-    else:
-        volume_charge = (item.line_cbm or Decimal("0")) * volume_rate
+    volume_charge = (item.line_cbm or Decimal("0")) * volume_rate
     return (max(Decimal("0"), volume_charge) * percent / Decimal("100")).quantize(Decimal("0.01"))
 
 
