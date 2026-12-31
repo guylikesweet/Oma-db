@@ -294,3 +294,62 @@ def test_courier_rate_api_rejects_invalid_amounts_and_state_names(api_app):
     saved = next(row for row in readback.get_json() if row["id"] == rate_id)
     assert saved["state"] == "Lagos"
     assert saved["rate_per_cbm"] == 550000.0
+
+
+def test_logistics_rate_and_quote_endpoints_reject_nonfinite_and_out_of_range_values(api_app):
+    from app.models import LogisticsCompany, LogisticsCompanyRate
+
+    with api_app.app_context():
+        company = LogisticsCompany(name="Audit Courier")
+        db.session.add(company)
+        db.session.flush()
+        db.session.add(LogisticsCompanyRate(
+            company_id=company.id,
+            route_type="both",
+            min_weight_kg=0,
+            max_weight_kg=None,
+            base_fee=1000,
+            price_per_kg=200,
+            volumetric_divisor=5000,
+        ))
+        db.session.commit()
+        company_id = company.id
+
+    client = api_app.test_client()
+    valid = {
+        "route_type": "both",
+        "min_weight_kg": 0,
+        "base_fee": 1000,
+        "price_per_kg": 200,
+        "volumetric_divisor": 5000,
+    }
+    invalid_rates = [
+        ("min_weight_kg", "NaN"),
+        ("max_weight_kg", "Infinity"),
+        ("base_fee", "10000000000.00"),
+        ("price_per_kg", "1.234"),
+        ("volumetric_divisor", "0.003"),
+    ]
+    for index, (field, invalid) in enumerate(invalid_rates):
+        response = client.post(
+            f"/api/v1/logistics-companies/{company_id}/rates",
+            headers=_auth("admin-test-token"),
+            json={**valid, field: invalid},
+        )
+        assert response.status_code == 400, (field, invalid, response.status_code, response.get_json())
+
+    invalid_quotes = [
+        {"weight_kg": "Infinity", "length_cm": 10, "width_cm": 10, "height_cm": 10},
+        {"weight_kg": 1, "length_cm": "NaN", "width_cm": 10, "height_cm": 10},
+        {"weight_kg": 1, "length_cm": 10, "width_cm": 10, "height_cm": "100000000.00"},
+    ]
+    for payload in invalid_quotes:
+        response = client.post(
+            f"/api/v1/logistics-companies/{company_id}/quote",
+            headers=_auth("admin-test-token"),
+            json={"route_type": "interstate", **payload},
+        )
+        assert response.status_code == 400, (payload, response.status_code, response.get_json())
+
+    with api_app.app_context():
+        assert LogisticsCompanyRate.query.filter_by(company_id=company_id).count() == 1
