@@ -105,40 +105,53 @@ def record_audit(
     # installation, including the account that made the change. Authentication
     # and session housekeeping deliberately do not notify anyone. Chat and
     # specialized arrival events apply their own explicit sender exclusions.
-    notification = _change_notification_for_audit(
-        action=str(action),
-        target_type=target_type,
-        target_id=target_id,
-        details=details or {},
-        actor_id=getattr(actor, "id", None),
-    )
-    from app.services.annie import build_audit_update, post_annie_message
-    annie_update = build_audit_update(
-        str(action), target_type, target_id, details or {}
-    )
-    if annie_update is not None:
-        event_type = "batch_arrival" if str(action) == "batch.arrive" else "chat_message"
-        push_data = {}
-        if str(action) == "batch.arrive":
-            push_data["transport_mode"] = str((details or {}).get("transport_mode") or "sea")
-        post_annie_message(
-            annie_update["body"],
-            recipient_user_ids=(
-                notification.get("recipient_user_ids")
-                if notification is not None else None
-            ),
-            exclude_user_id=(
-                getattr(actor, "id", None) if str(action) == "batch.arrive" else None
-            ),
-            push_type=event_type,
-            push_data=push_data,
+    # Annie and push notifications are optional side effects. Isolate their
+    # writes in a savepoint so a notification-provider/database issue cannot
+    # abort the sale, payment, stock or delivery transaction being audited.
+    should_flush_outbox = False
+    try:
+        with db.session.begin_nested():
+            notification = _change_notification_for_audit(
+                action=str(action),
+                target_type=target_type,
+                target_id=target_id,
+                details=details or {},
+                actor_id=getattr(actor, "id", None),
+            )
+            from app.services.annie import build_audit_update, post_annie_message
+            annie_update = build_audit_update(
+                str(action), target_type, target_id, details or {}
+            )
+            if annie_update is not None:
+                event_type = "batch_arrival" if str(action) == "batch.arrive" else "chat_message"
+                push_data = {}
+                if str(action) == "batch.arrive":
+                    push_data["transport_mode"] = str((details or {}).get("transport_mode") or "sea")
+                post_annie_message(
+                    annie_update["body"],
+                    recipient_user_ids=(
+                        notification.get("recipient_user_ids")
+                        if notification is not None else None
+                    ),
+                    exclude_user_id=(
+                        getattr(actor, "id", None) if str(action) == "batch.arrive" else None
+                    ),
+                    push_type=event_type,
+                    push_data=push_data,
+                )
+                # Annie's chat update is also the push source for this event.
+                should_flush_outbox = True
+            elif notification is not None:
+                from app.services.push_notifications import queue_change_notification
+                queue_change_notification(**notification)
+                should_flush_outbox = True
+    except Exception:
+        import logging
+        logging.getLogger(__name__).exception(
+            "Optional notification side effect failed for audit action=%s target=%s:%s",
+            action, target_type, target_id,
         )
-        # Annie's chat update is also the push source for this event, avoiding
-        # a duplicate generic notification.
-        _schedule_outbox_flush()
-    elif notification is not None:
-        from app.services.push_notifications import queue_change_notification
-        queue_change_notification(**notification)
+    if should_flush_outbox:
         _schedule_outbox_flush()
 
     return row
