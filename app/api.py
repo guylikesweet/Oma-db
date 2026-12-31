@@ -1931,6 +1931,16 @@ def mobile_product_cost_calculator():
             raise ValueError("Cost, dimensions, weight or markup exceed the supported range.")
         if target_margin is not None and (target_margin < 0 or target_margin >= 100):
             raise ValueError("Target margin must be at least 0% and less than 100%.")
+        # Match the precision persisted by Product so the calculator preview
+        # and saved catalogue pricing cannot diverge after database rounding.
+        supplier_cost = supplier_cost.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+        length = length.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+        width = width.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+        height = height.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+        actual_weight = actual_weight.quantize(Decimal("0.001"), rounding=ROUND_HALF_UP)
+        markup = markup.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+        if target_margin is not None:
+            target_margin = target_margin.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
         if mode not in {"sea", "air", "air_express"}:
             raise ValueError("Shipping mode must be Sea, Normal Air, or Express Air.")
 
