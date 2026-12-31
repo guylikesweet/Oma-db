@@ -432,10 +432,10 @@ class SyncRepository {
       dependencies.add(dep);
     }
 
-    // The queue schema has one dependency slot. A delivery involving
-    // multiple unsynced sales depends on the latest parent; all earlier
-    // parents are already ordered before it in the queue and therefore must
-    // complete first.
+    // The queue schema has one explicit dependency slot. Keep the last
+    // parent there, while LocalDatabase independently rebinds every negative
+    // sale ID in sale_ids as each parent syncs. _hasUnresolvedSaleReference
+    // prevents this delivery from being sent until every parent is reconciled.
     final dependency = dependencies.isEmpty ? null : dependencies.last;
     return enqueue(
       'create_delivery',
