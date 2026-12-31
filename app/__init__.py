@@ -37,6 +37,27 @@ def create_app(config_object="config.Config"):
         g.request_id = incoming[:128] if incoming else uuid.uuid4().hex
         g.request_started_at = time.perf_counter()
 
+    @app.before_request
+    def validate_api_json_object():
+        """Reject malformed/scalar JSON before endpoint code can raise AttributeError."""
+        if (
+            not request.path.startswith("/api/")
+            or request.method not in {"POST", "PUT", "PATCH", "DELETE"}
+            or not request.is_json
+        ):
+            return None
+        raw = request.get_data(cache=True)
+        if not raw.strip():
+            return None
+        payload = request.get_json(silent=True)
+        if not isinstance(payload, dict):
+            return jsonify({
+                "error": "A JSON object is required.",
+                "message": "Send the request fields as a JSON object.",
+                "request_id": getattr(g, "request_id", "unknown"),
+            }), 400
+        return None
+
     @app.after_request
     def expose_request_id(response):
         response.headers["X-Request-ID"] = getattr(g, "request_id", "")
