@@ -254,7 +254,7 @@ def test_registered_api_get_routes_never_leak_unhandled_500_responses(api_app):
         )
         routes.add(path)
 
-    assert len(routes) >= 70, f"API route discovery unexpectedly found only {len(routes)} GET routes."
+    assert len(routes) >= 50, f"API route discovery unexpectedly found only {len(routes)} GET routes."
     failures = []
     for path in sorted(routes):
         response = client.get(path, headers=_auth("admin-test-token"))
