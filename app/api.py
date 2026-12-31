@@ -2489,12 +2489,31 @@ def _group_sales_into_delivery_parcels(sales):
 @api_bp.route("/v1/deliveries", methods=("POST",))
 @require_api_token
 def mobile_create_delivery():
-    data = request.get_json(silent=True) or {}
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify({"error": "A JSON object is required."}), 400
     try:
         op, existing = _mobile_operation(data)
         if existing: return _mobile_replay(existing)
-        ids = [int(x) for x in data.get("sale_ids") or []]
-        if not ids: raise ValueError("Select at least one sale.")
+        raw_ids = data.get("sale_ids")
+        if not isinstance(raw_ids, list) or not raw_ids:
+            raise ValueError("Select at least one sale using a list of sale IDs.")
+        if len(raw_ids) > 100:
+            raise ValueError("A single delivery can contain no more than 100 sales.")
+        if any(
+            isinstance(value, bool)
+            or not (
+                isinstance(value, int)
+                or (isinstance(value, str) and value.isdigit())
+            )
+            for value in raw_ids
+        ):
+            raise ValueError("Every sale ID must be a positive integer.")
+        ids = [int(value) for value in raw_ids]
+        if any(value <= 0 for value in ids):
+            raise ValueError("Every sale ID must be a positive integer.")
+        if len(set(ids)) != len(ids):
+            raise ValueError("A sale can only be included once in a delivery.")
         sales = Sale.query.filter(Sale.id.in_(ids)).all()
         if len(sales) != len(ids): raise ValueError("One or more sales were not found.")
         for s in sales:
