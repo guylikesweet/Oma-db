@@ -442,7 +442,7 @@ class _ProductDialogState extends State<ProductDialog> {
                   decoration: const InputDecoration(labelText: 'Inbound shipping mode'),
                   items: const [
                     DropdownMenuItem(value: 'sea', child: Text('Sea')),
-                    DropdownMenuItem(value: 'air', child: Text('Air')),
+                    DropdownMenuItem(value: 'air', child: Text('Normal Air')),
                   ],
                   onChanged: calculating ? null : (v) {
                     if (v != null) setState(() => shippingMode = v);
