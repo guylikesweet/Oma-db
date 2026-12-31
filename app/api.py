@@ -1841,6 +1841,10 @@ def mobile_product_cost_calculator():
 
         cbm = (length * width * height) / Decimal("1000000")
         volumetric_kg = (length * width * height) / Decimal("5000")
+        if mode == "sea" and cbm <= 0:
+            raise ValueError("Valid product dimensions are required for Sea shipping.")
+        if actual_weight <= 0:
+            raise ValueError("True product weight (kg) is required for shipping and Sea packing.")
         rate_month = datetime.now(ZoneInfo("Africa/Lagos")).date()
         volume_rate = (
             get_rate_for_month(rate_month)
