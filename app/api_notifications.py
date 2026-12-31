@@ -146,7 +146,7 @@ def test_push_notification():
         return jsonify({
             "sent": 0,
             "devices": 0,
-            "error": str(exc),
+            "error": "The test notification could not be sent. Check the server notification configuration and try again.",
         }), 503
 
 
