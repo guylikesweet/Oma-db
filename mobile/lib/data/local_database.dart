@@ -955,11 +955,15 @@ class LocalDatabase {
         // Rebind every queued child operation before removing the temporary
         // sale row. This is what makes "create sale offline -> change status
         // offline -> reconnect" safe: the child must use the real server ID.
+        // Scan all unresolved queue rows, not only rows whose local_sale_id
+        // points at this sale. Multi-sale deliveries and other operations can
+        // reference several temporary sale IDs in their payload without having
+        // one single local_sale_id owner.
         final queued = await txn.query(
           'sync_queue',
-          columns: ['operation_id', 'payload_json'],
-          where: 'local_sale_id = ?',
-          whereArgs: [localId],
+          columns: ['operation_id', 'payload_json', 'local_sale_id'],
+          where: "status != 'synced'",
+          orderBy: 'local_id ASC',
         );
         for (final queueRow in queued) {
           Map<String, dynamic> payload = {};
@@ -973,22 +977,19 @@ class LocalDatabase {
             continue;
           }
 
-          if (payload['sale_id'] == localId) {
-            payload['sale_id'] = serverId;
-          }
-
-          final saleIds = payload['sale_ids'];
-          if (saleIds is List) {
-            payload['sale_ids'] = saleIds
-                .map((value) => value is int && value == localId ? serverId : value)
-                .toList();
-          }
+          final rebound = SyncPolicy.rebindSaleReferences(
+            payload,
+            localId,
+            serverId,
+          );
+          final ownsLocalSale = queueRow['local_sale_id'] == localId;
+          if (!rebound && !ownsLocalSale) continue;
 
           await txn.update(
             'sync_queue',
             {
               'payload_json': jsonEncode(payload),
-              'local_sale_id': null,
+              'local_sale_id': ownsLocalSale ? null : queueRow['local_sale_id'],
               'updated_at': DateTime.now().toUtc().toIso8601String(),
             },
             where: 'operation_id = ?',
