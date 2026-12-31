@@ -566,6 +566,24 @@ def test_bulk_and_delivery_endpoints_reject_non_integer_ids_without_500():
         assert response.is_json
 
 
+def test_api_write_blueprints_reject_non_object_json_payloads():
+    client, headers = _staff_client()
+    requests = [
+        ("POST", "/api/v1/auth/login", {}, ["not", "an", "object"]),
+        ("POST", "/api/v1/notifications/register-device", headers, ["not", "an", "object"]),
+        ("POST", "/api/v1/catalog/items", headers, ["not", "an", "object"]),
+        ("POST", "/api/v1/catalog/pdfs/preview", headers, ["not", "an", "object"]),
+    ]
+    for method, path, request_headers, payload in requests:
+        response = client.open(
+            path, method=method, headers=request_headers, json=payload,
+        )
+        assert response.status_code == 400, (
+            path, response.status_code, response.get_json(),
+        )
+        assert response.get_json()["error"] == "Request body must be a JSON object."
+
+
 def test_new_stock_intake_requires_an_explicit_shipping_method():
     client, headers = _staff_client()
     response = client.post(
