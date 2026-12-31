@@ -63,6 +63,7 @@ def test_stock_intake_freezes_sea_normal_and_express_shipping_per_lot(app, monke
             "express": (Decimal("50000.00"), Decimal("51000.00")),
         }
         lots = {}
+        purchases = {}
         for method, (shipping_cost, unit_cost) in expected.items():
             purchase = create_stock_purchase({
                 "supplier_name": "Supplier", "currency": "NGN", "exchange_rate": 1,
@@ -82,6 +83,15 @@ def test_stock_intake_freezes_sea_normal_and_express_shipping_per_lot(app, monke
             assert lot.shipping_cost_total == shipping_cost
             assert lot.unit_cost == unit_cost
             lots[method] = lot
+            purchases[method] = purchase
+
+        # A later rate change must not recalculate a saved intake snapshot.
+        monkeypatch.setattr(stock_costing, "get_rate_for_month", lambda _date: Decimal("999999"))
+        monkeypatch.setattr(stock_costing, "get_air_rate_for_month", lambda _date, rate_type="normal": Decimal("999999"))
+        stock_costing._refresh_purchase_costs(purchases["sea"])
+        db.session.flush()
+        assert lots["sea"].shipping_cost_total == expected["sea"][0]
+        assert lots["sea"].unit_cost == expected["sea"][1]
 
         assert lots["sea"].unit_cost > lots["normal"].unit_cost
         assert lots["express"].unit_cost > lots["normal"].unit_cost
