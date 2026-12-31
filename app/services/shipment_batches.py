@@ -234,9 +234,18 @@ def mark_arrived(batch_id, *, commit=True):
         volume_total = Decimal("0")
         weight_total = Decimal("0")
         for item in sale.items:
+            true_weight = item_weight_kg(item) or Decimal("0")
+            if true_weight <= 0:
+                raise BatchValidationError(
+                    f"True weight (kg) is required to calculate shipping for {item.product_name_snapshot or 'a product'}."
+                )
+            if batch.transport_mode == ShipmentBatch.MODE_SEA and (item.line_cbm or Decimal("0")) <= 0:
+                raise BatchValidationError(
+                    f"Valid CBM is required to calculate Sea shipping for {item.product_name_snapshot or 'a product'}."
+                )
             volume_part, weight_part = shipping_cost_components(
                 batch.transport_mode, item.line_cbm, item_volumetric_kg(item),
-                item_weight_kg(item), volume_rate, packing_rate
+                true_weight, volume_rate, packing_rate
             )
             original = volume_part + weight_part
             discount = shared_space_discount_for_line(item, batch.transport_mode, volume_rate)
