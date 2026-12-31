@@ -275,3 +275,22 @@ def test_catalog_marketing_profile_updates_validity_date_and_staff_cannot_change
         "/api/v1/catalog/profile", json={"about_text": " "}, headers=headers,
     )
     assert blank_story.status_code == 400
+
+
+def test_catalog_rejects_numeric_overflow_as_validation_error():
+    _, client, headers = _client()
+    too_expensive = client.post(
+        "/api/v1/catalog/items",
+        json=_payload(unit_price="10000000000.00"),
+        headers=headers,
+    )
+    assert too_expensive.status_code == 400
+    assert "unit price" in too_expensive.get_json()["error"].lower()
+
+    too_large = client.post(
+        "/api/v1/catalog/items",
+        json=_payload(length_cm="100000000.00"),
+        headers=headers,
+    )
+    assert too_large.status_code == 400
+    assert "length" in too_large.get_json()["error"].lower()
