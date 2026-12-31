@@ -9,6 +9,7 @@ from flask_limiter.util import get_remote_address
 from app.csrf import init_csrf
 from datetime import timedelta
 from sqlalchemy import text as sa_text
+from sqlalchemy.exc import DataError, IntegrityError, OperationalError
 from werkzeug.exceptions import HTTPException
 import os
 import time
@@ -218,6 +219,61 @@ def create_app(config_object="config.Config"):
                 "request_id": getattr(g, "request_id", "unknown"),
             }), error.code
         return error
+
+    @app.errorhandler(DataError)
+    def handle_api_data_error(error):
+        """Translate invalid/out-of-range persisted values into a client error."""
+        if request.path.startswith("/api/"):
+            db.session.rollback()
+            current_app.logger.warning(
+                "API data constraint rejected request_id=%s",
+                getattr(g, "request_id", "unknown"),
+                exc_info=True,
+            )
+            return jsonify({
+                "error": "One or more values exceed the supported limits.",
+                "message": "Check amounts, quantities, dimensions and text lengths.",
+                "request_id": getattr(g, "request_id", "unknown"),
+            }), 400
+        current_app.logger.exception("Database data error request_id=%s", getattr(g, "request_id", "unknown"))
+        return make_response("Internal Server Error", 500)
+
+    @app.errorhandler(IntegrityError)
+    def handle_api_integrity_error(error):
+        """Return a conflict for database uniqueness and relationship races."""
+        if request.path.startswith("/api/"):
+            db.session.rollback()
+            current_app.logger.warning(
+                "API integrity conflict request_id=%s",
+                getattr(g, "request_id", "unknown"),
+                exc_info=True,
+            )
+            return jsonify({
+                "error": "This change conflicts with existing records.",
+                "message": "Refresh the record and try again.",
+                "request_id": getattr(g, "request_id", "unknown"),
+            }), 409
+        current_app.logger.exception("Database integrity error request_id=%s", getattr(g, "request_id", "unknown"))
+        return make_response("Internal Server Error", 500)
+
+    @app.errorhandler(OperationalError)
+    def handle_api_database_unavailable(error):
+        """Report transient database failures as service unavailable."""
+        if request.path.startswith("/api/"):
+            db.session.rollback()
+            current_app.logger.exception(
+                "API database unavailable request_id=%s",
+                getattr(g, "request_id", "unknown"),
+            )
+            response = jsonify({
+                "error": "Database temporarily unavailable.",
+                "message": "Please retry this request shortly.",
+                "request_id": getattr(g, "request_id", "unknown"),
+            })
+            response.headers["Retry-After"] = "5"
+            return response, 503
+        current_app.logger.exception("Database unavailable request_id=%s", getattr(g, "request_id", "unknown"))
+        return make_response("Internal Server Error", 500)
 
     @app.errorhandler(Exception)
     def handle_unexpected_error(error):
