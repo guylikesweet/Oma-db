@@ -2267,7 +2267,7 @@ def mobile_create_batch():
             commit=False,
         )
         return _mobile_finish(op, "create_batch", 201, _batch_json(batch))
-    except (ValueError, BatchValidationError) as e:
+    except (TypeError, ValueError, BatchValidationError) as e:
         db.session.rollback()
         return jsonify({"error": str(e)}), 400
 
@@ -2316,7 +2316,7 @@ def mobile_batch_sales_bulk(batch_id):
             200,
             _batch_json(batch),
         )
-    except (ValueError, BatchValidationError) as e:
+    except (TypeError, ValueError, BatchValidationError) as e:
         db.session.rollback()
         return jsonify({"error": str(e)}), 400
 
@@ -2469,7 +2469,7 @@ def mobile_create_delivery():
             user=g.api_user,
         )
         return _mobile_finish(op,"create_delivery",201,_delivery_json(d))
-    except ValueError as e:
+    except (TypeError, ValueError) as e:
         db.session.rollback(); return jsonify({"error":str(e)}),400
 
 
@@ -3499,7 +3499,7 @@ def mobile_update_journey():
             )
         payload = {"updated": updated, "unchanged": unchanged, "skipped": skipped, "sales": [_journey_json(s) for s in sales]}
         return _mobile_finish(op, "update_journey", 200, payload)
-    except (ValueError, JourneyError) as e:
+    except (TypeError, ValueError, JourneyError) as e:
         db.session.rollback()
         return jsonify({"error": str(e)}), 400
 
@@ -3530,7 +3530,7 @@ def mobile_create_shipping():
         record_audit("shipping.create", target_type="shipping", target_id=s.id,
                      details={"sale_id": sale.id, "source": "api"}, user=g.api_user)
         return _mobile_finish(op,'create_shipping',201,_shipping_json(s))
-    except (ValueError,KeyError) as e:
+    except (TypeError, ValueError, KeyError) as e:
         db.session.rollback();return jsonify({'error':str(e)}),400
 
 
@@ -4685,12 +4685,16 @@ def mobile_chat_audio(message_id):
             payload = serializer.loads(token, max_age=300)
         except (BadSignature, SignatureExpired):
             return jsonify({"error": "This audio link has expired."}), 401
-        if (
-            not isinstance(payload, dict)
-            or int(payload.get("message_id") or 0) != message.id
-        ):
+        if not isinstance(payload, dict):
             return jsonify({"error": "This audio link is invalid."}), 401
-        user = User.query.get(int(payload.get("user_id") or 0))
+        try:
+            token_message_id = int(payload.get("message_id") or 0)
+            token_user_id = int(payload.get("user_id") or 0)
+        except (TypeError, ValueError, OverflowError):
+            return jsonify({"error": "This audio link is invalid."}), 401
+        if token_message_id != message.id or token_user_id <= 0 or token_user_id > 2147483647:
+            return jsonify({"error": "This audio link is invalid."}), 401
+        user = User.query.get(token_user_id)
         if user is None or not user.is_active:
             return jsonify({"error": "This audio link is no longer valid."}), 401
 
