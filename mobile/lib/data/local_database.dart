@@ -357,7 +357,7 @@ class LocalDatabase {
       await database.execute('ALTER TABLE products ADD COLUMN barcode TEXT');
       await database.execute('CREATE UNIQUE INDEX IF NOT EXISTS idx_products_barcode ON products(barcode) WHERE barcode IS NOT NULL AND barcode != \'\'');
     }
-  }
+    if (oldVersion < 20) {\n      await database.execute("ALTER TABLE products ADD COLUMN retired_skus_json TEXT NOT NULL DEFAULT '[]'");\n    }\n  }
 
   Future<void> _create(Database database, int version) async {
     await database.execute('''CREATE TABLE products (
