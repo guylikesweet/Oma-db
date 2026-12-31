@@ -201,8 +201,11 @@ class _WebProductsPageState extends State<WebProductsPage> {
                         const SizedBox(height: 12),
                         TextField(
                           controller: supplierCost,
+                          readOnly: old != null,
                           keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                          decoration: const InputDecoration(labelText: 'Supplier cost'),
+                          decoration: InputDecoration(
+                            labelText: old == null ? 'Supplier cost' : 'Supplier cost (managed by stock intake)',
+                          ),
                         ),
                         const SizedBox(height: 10),
                         TextField(
@@ -211,30 +214,33 @@ class _WebProductsPageState extends State<WebProductsPage> {
                           decoration: const InputDecoration(labelText: 'Target margin %'),
                         ),
                         const SizedBox(height: 10),
-                        DropdownButtonFormField<String>(
-                          initialValue: shippingMode,
-                          decoration: const InputDecoration(labelText: 'Inbound shipping mode'),
-                          items: const [
-                            DropdownMenuItem(value: 'sea', child: Text('Sea')),
-                            DropdownMenuItem(value: 'air', child: Text('Normal Air')),
-                          ],
-                          onChanged: calculating
-                              ? null
-                              : (value) {
-                                  if (value != null) {
-                                    setDialogState(() => shippingMode = value);
-                                  }
-                                },
-                        ),
-                        const SizedBox(height: 10),
-                        FilledButton.icon(
-                          onPressed: calculating ? null : calculate,
-                          icon: calculating
-                              ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
-                              : const Icon(Icons.calculate_rounded),
-                          label: Text(calculating ? 'Calculating...' : 'Calculate true cost'),
-                        ),
-                        const SizedBox(height: 10),
+                        if (old == null) ...[
+                          DropdownButtonFormField<String>(
+                            initialValue: shippingMode,
+                            decoration: const InputDecoration(labelText: 'Inbound shipping mode'),
+                            items: const [
+                              DropdownMenuItem(value: 'sea', child: Text('Sea')),
+                              DropdownMenuItem(value: 'air', child: Text('Normal Air')),
+                            ],
+                            onChanged: calculating
+                                ? null
+                                : (value) {
+                                    if (value != null) {
+                                      setDialogState(() => shippingMode = value);
+                                    }
+                                  },
+                          ),
+                          const SizedBox(height: 10),
+                          FilledButton.icon(
+                            onPressed: calculating ? null : calculate,
+                            icon: calculating
+                                ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                                : const Icon(Icons.calculate_rounded),
+                            label: Text(calculating ? 'Calculating...' : 'Calculate true cost'),
+                          ),
+                          const SizedBox(height: 10),
+  
+                        ],
                         TextField(
                           controller: landedCost,
                           readOnly: true,
@@ -331,7 +337,7 @@ class _WebProductsPageState extends State<WebProductsPage> {
         return;
       }
 
-      if (landedCost.text.trim().isEmpty) {
+      if (old == null && landedCost.text.trim().isEmpty) {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
@@ -354,11 +360,7 @@ class _WebProductsPageState extends State<WebProductsPage> {
       final data = <String, dynamic>{
         'name': name.text.trim(),
         'sku': sku.text.trim().isEmpty ? null : sku.text.trim(),
-        'cost': double.tryParse(landedCost.text.trim()) ?? 0,
-        'supplier_cost': double.tryParse(supplierCost.text.trim()),
-        'inbound_shipping_cost': double.tryParse(shippingCost.text.trim()),
         'target_margin_percent': double.tryParse(markup.text.trim()),
-        'selling_price': double.tryParse(sellingPrice.text.trim()),
         'length_cm': double.tryParse(length.text.trim()),
         'width_cm': double.tryParse(width.text.trim()),
         'height_cm': double.tryParse(height.text.trim()),
@@ -367,9 +369,18 @@ class _WebProductsPageState extends State<WebProductsPage> {
 
       Map<String, dynamic> saved;
       if (old == null) {
-        data['stock'] = int.tryParse(stock.text.trim()) ?? 0;
+        data.addAll({
+          'cost': double.tryParse(landedCost.text.trim()) ?? 0,
+          'supplier_cost': double.tryParse(supplierCost.text.trim()),
+          'inbound_shipping_cost': double.tryParse(shippingCost.text.trim()),
+          'selling_price': double.tryParse(sellingPrice.text.trim()),
+          'stock': int.tryParse(stock.text.trim()) ?? 0,
+        });
         saved = await widget.api.createProduct(data);
       } else {
+        // Inventory-lot costs are immutable snapshots. Editing a product's
+        // descriptive fields or target margin must not overwrite its weighted
+        // average cost or the shipping snapshot of any existing stock.
         saved = await widget.api.updateProduct(old['id'] as int, data);
       }
       final savedId = (saved['id'] ?? old?['id']) as int?;
