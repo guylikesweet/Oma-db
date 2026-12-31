@@ -2094,7 +2094,7 @@ def mobile_create_product():
             raise ValueError("Stock must be a whole number between 0 and 2,147,483,647.")
 
         p = Product(
-            name=name, sku=barcode, barcode=barcode,
+            name=name, sku=None, barcode=barcode,
             cost=cost, supplier_cost=supplier_cost,
             inbound_shipping_cost=inbound_shipping_cost,
             markup_percent=markup, target_margin_percent=target_margin,
