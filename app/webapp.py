@@ -51,7 +51,11 @@ def serve_webapp(subpath=""):
             ):
                 response.headers["Cache-Control"] = "no-cache"
             else:
-                response.headers.setdefault("Cache-Control", "public, max-age=86400")
+                # send_from_directory may already set Cache-Control: no-cache
+                # when Flask's SEND_FILE_MAX_AGE_DEFAULT is unset. Override it
+                # explicitly for normal assets; setdefault() would preserve that
+                # default and defeat the intended cache lifetime.
+                response.headers["Cache-Control"] = "public, max-age=86400"
             return response
 
     response = send_from_directory(WEBAPP_DIR, "index.html")
