@@ -1,4 +1,6 @@
 
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 
 import '../../brand_loader.dart';
@@ -383,9 +385,19 @@ class _ProductsPageState extends State<ProductsPage> {
           final sku = (product['sku'] ?? '').toString().toLowerCase();
           final barcode = (product['barcode'] ?? '').toString().toLowerCase();
           final id = (product['id'] ?? '').toString().toLowerCase();
+          List<String> retired = [];
+          if (product['retired_skus'] is List) {
+            retired = (product['retired_skus'] as List).map((value) => value.toString().toLowerCase()).toList();
+          } else {
+            try {
+              final decoded = jsonDecode((product['retired_skus_json'] ?? '[]').toString());
+              if (decoded is List) retired = decoded.map((value) => value.toString().toLowerCase()).toList();
+            } catch (_) {}
+          }
           return name.contains(l) ||
               sku.contains(l) ||
               barcode.contains(l) ||
+              retired.any((value) => value.contains(l)) ||
               id == l;
         })
         .toList();
