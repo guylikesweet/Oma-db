@@ -8,6 +8,7 @@ from app.models import (
     Product, StockPurchase, StockPurchaseItem, StockPurchasePayment,
     StockPurchaseExpense, StockPurchaseEvent, StockReceipt, InventoryLot,
 )
+from app.services.rates import get_rate_for_month, get_air_rate_for_month, get_rate_per_kg
 
 CENT = Decimal("0.01")
 ZERO = Decimal("0")
@@ -52,6 +53,77 @@ def _datetime(value, label, default=None):
 
 def _ngn(amount, rate):
     return (amount * rate).quantize(CENT, rounding=ROUND_HALF_UP)
+
+
+def _shipping_snapshot(product, data, purchase_date):
+    """Calculate and freeze one stock line's inbound shipping cost in NGN."""
+    method = str(data.get("shipping_method") or "sea").strip().lower()
+    aliases = {"normal_air": "normal", "air": "normal", "express_air": "express"}
+    method = aliases.get(method, method)
+    if method not in {"sea", "normal", "express"}:
+        raise StockCostingError("Choose Sea, Normal Air or Express Air for this product.")
+    quantity = int(data.get("quantity_ordered") or 0)
+    weight = _decimal(data.get("shipping_weight_kg", product.actual_weight_kg or 0),
+                      "true product weight (kg)", minimum=ZERO) * quantity
+    cbm = _decimal(data.get("shipping_cbm", product.cbm or 0),
+                   "product CBM", minimum=ZERO) * quantity
+    if method == "sea":
+        if cbm <= 0:
+            raise StockCostingError(f"Add valid dimensions/CBM to {product.name} before selecting Sea shipping.")
+        freight_rate = Decimal(str(get_rate_for_month(purchase_date)))
+        packing_rate = Decimal(str(get_rate_per_kg()))
+        total = cbm * freight_rate + weight * packing_rate
+    else:
+        if weight <= 0:
+            raise StockCostingError(f"Add the true weight (kg) to {product.name} before selecting Air shipping.")
+        rate_type = "express" if method == "express" else "normal"
+        freight_rate_value = get_air_rate_for_month(purchase_date, rate_type=rate_type)
+        if freight_rate_value is None:
+            label = "Express Air" if method == "express" else "Normal Air"
+            raise StockCostingError(f"No {label} rate is available for the purchase month.")
+        freight_rate = Decimal(str(freight_rate_value))
+        packing_rate = ZERO
+        total = weight * freight_rate
+    return {
+        "shipping_method": method, "shipping_weight_kg": weight,
+        "shipping_cbm": cbm, "shipping_rate": freight_rate,
+        "packing_rate": packing_rate,
+        "shipping_cost_total": total.quantize(CENT, rounding=ROUND_HALF_UP),
+    }
+
+
+def refresh_product_inventory_cost(product):
+    """Refresh catalogue cost from remaining lot layers without flattening lot costs."""
+    lots = InventoryLot.query.filter_by(product_id=product.id).filter(
+        InventoryLot.remaining_quantity > 0
+    ).all()
+    layered_quantity = sum(lot.remaining_quantity for lot in lots)
+    legacy_quantity = max(0, int(product.stock or 0) - layered_quantity)
+    total_quantity = layered_quantity + legacy_quantity
+    if total_quantity <= 0 or not lots:
+        return
+    cost_total = sum((Decimal(lot.unit_cost or 0) * lot.remaining_quantity for lot in lots), ZERO)
+    supplier_total = sum((
+        Decimal(lot.supplier_cost_total or 0) / Decimal(lot.received_quantity)
+        * lot.remaining_quantity for lot in lots if lot.received_quantity
+    ), ZERO)
+    shipping_total = sum((
+        Decimal(lot.shipping_cost_total or 0) / Decimal(lot.received_quantity)
+        * lot.remaining_quantity for lot in lots if lot.received_quantity
+    ), ZERO)
+    if legacy_quantity:
+        cost_total += Decimal(product.cost or 0) * legacy_quantity
+        supplier_total += Decimal(product.supplier_cost or 0) * legacy_quantity
+        shipping_total += Decimal(product.inbound_shipping_cost or 0) * legacy_quantity
+    product.cost = (cost_total / Decimal(total_quantity)).quantize(CENT, rounding=ROUND_HALF_UP)
+    product.supplier_cost = (supplier_total / Decimal(total_quantity)).quantize(CENT, rounding=ROUND_HALF_UP)
+    product.inbound_shipping_cost = (shipping_total / Decimal(total_quantity)).quantize(CENT, rounding=ROUND_HALF_UP)
+    margin = Decimal(str(product.target_margin_percent)) if product.target_margin_percent is not None else None
+    markup = Decimal(str(product.markup_percent or 0))
+    if margin is not None and ZERO <= margin < Decimal("100"):
+        product.selling_price = (product.cost / (Decimal("1") - margin / Decimal("100"))).quantize(CENT, rounding=ROUND_HALF_UP)
+    elif markup > ZERO:
+        product.selling_price = (product.cost * (Decimal("1") + markup / Decimal("100"))).quantize(CENT, rounding=ROUND_HALF_UP)
 
 
 def _refresh_purchase_status(purchase):
@@ -107,6 +179,7 @@ def add_stock_purchase_item(purchase, data, actor_id):
     if quantity <= 0:
         raise StockCostingError("Quantity must be greater than zero.")
     unit_cost = _decimal(data.get("supplier_unit_cost"), "supplier unit cost", minimum=ZERO)
+    shipping = _shipping_snapshot(product, data, purchase.purchase_date)
     storage_rate = _decimal(data.get("storage_rate_per_cbm_day", 0), "storage rate", minimum=ZERO)
     grace = int(data.get("storage_grace_days", 0) or 0)
     if grace < 0:
@@ -119,7 +192,7 @@ def add_stock_purchase_item(purchase, data, actor_id):
         purchase_id=purchase.id, product_id=product.id,
         product_name_snapshot=product.name, quantity_ordered=quantity,
         supplier_unit_cost=unit_cost, storage_rate_per_cbm_day=storage_rate,
-        storage_grace_days=grace,
+        storage_grace_days=grace, **shipping,
     )
     purchase.items.append(item)
     purchase.updated_at = datetime.utcnow()
@@ -175,6 +248,7 @@ def create_stock_purchase(data, actor_id):
             raise StockCostingError("Add each product once per purchase; combine its quantity.")
         seen.add(product_id)
         unit_cost = _decimal(row.get("supplier_unit_cost"), "supplier unit cost", minimum=ZERO)
+        shipping = _shipping_snapshot(product, row, purchase.purchase_date)
         storage_rate = _decimal(row.get("storage_rate_per_cbm_day", 0), "storage rate", minimum=ZERO)
         grace = int(row.get("storage_grace_days", 0) or 0)
         if grace < 0:
@@ -185,7 +259,7 @@ def create_stock_purchase(data, actor_id):
             purchase_id=purchase.id, product_id=product.id,
             product_name_snapshot=product.name, quantity_ordered=qty,
             supplier_unit_cost=unit_cost, storage_rate_per_cbm_day=storage_rate,
-            storage_grace_days=grace,
+            storage_grace_days=grace, **shipping,
         ))
     purchase.status = "in_progress"
     db.session.flush()
@@ -345,6 +419,10 @@ def _refresh_purchase_costs(purchase):
         share = (item_supplier / weight_total) if total_supplier > 0 else (Decimal(item.quantity_ordered) / weight_total)
         allocated = sum((Decimal(e.amount_ngn) * share for e in cost_expenses), ZERO)
         lot.supplier_cost_total = (Decimal(item.supplier_unit_cost) * purchase.exchange_rate * lot.received_quantity).quantize(CENT)
+        lot.shipping_cost_total = (
+            Decimal(item.shipping_cost_total or 0) * Decimal(lot.received_quantity)
+            / Decimal(item.quantity_ordered)
+        ).quantize(CENT)
         lot.allocated_expense_total = (allocated * Decimal(lot.received_quantity) / Decimal(item.quantity_ordered)).quantize(CENT)
         capital = ZERO
         if purchase.capital_rate_percent and purchase.capital_rate_percent > 0:
@@ -376,10 +454,14 @@ def _refresh_purchase_costs(purchase):
                     )
         lot.storage_cost_total = storage.quantize(CENT)
         lot.landed_cost_total = (
-            lot.supplier_cost_total + lot.allocated_expense_total
+            lot.supplier_cost_total + lot.shipping_cost_total + lot.allocated_expense_total
             + lot.capital_cost_total + lot.storage_cost_total
         ).quantize(CENT)
         lot.unit_cost = (lot.landed_cost_total / Decimal(lot.received_quantity)).quantize(CENT) if lot.received_quantity else ZERO
+    for product_id in {lot.product_id for lot in InventoryLot.query.filter_by(purchase_id=purchase.id).all()}:
+        product = Product.query.filter_by(id=product_id).with_for_update().first()
+        if product:
+            refresh_product_inventory_cost(product)
 
 
 def mark_stock_sale_ready(purchase, receipt_id, data, actor_id):
@@ -427,6 +509,7 @@ def stock_purchase_json(purchase):
         "supplier_balance": max(ZERO, supplier_total - supplier_paid),
         "supplier_credit": max(ZERO, supplier_paid - supplier_total),
         "supplier_cost": sum((Decimal(l.supplier_cost_total or 0) for l in lots), ZERO),
+        "shipping": sum((Decimal(l.shipping_cost_total or 0) for l in lots), ZERO),
         "other_expenses": sum((Decimal(l.allocated_expense_total or 0) for l in lots), ZERO),
         "capital_locking": sum((Decimal(l.capital_cost_total or 0) for l in lots), ZERO),
         "storage": sum((Decimal(l.storage_cost_total or 0) for l in lots), ZERO),
@@ -444,6 +527,12 @@ def stock_purchase_json(purchase):
         "items": [{
             "id": i.id, "product_id": i.product_id, "product_name": i.product_name_snapshot,
             "quantity_ordered": i.quantity_ordered, "supplier_unit_cost": float(i.supplier_unit_cost),
+            "shipping_method": i.shipping_method,
+            "shipping_weight_kg": float(i.shipping_weight_kg or 0),
+            "shipping_cbm": float(i.shipping_cbm or 0),
+            "shipping_rate": float(i.shipping_rate or 0),
+            "packing_rate": float(i.packing_rate or 0),
+            "shipping_cost_total": float(i.shipping_cost_total or 0),
             "quantity_received": sum(r.quantity_received for r in purchase.receipts if r.purchase_item_id == i.id),
             "quantity_sale_ready": sum(r.quantity_sale_ready for r in purchase.receipts if r.purchase_item_id == i.id),
             "storage_rate_per_cbm_day": float(i.storage_rate_per_cbm_day),
@@ -497,6 +586,7 @@ def inventory_lots_json(lots):
         "received_quantity": lot.received_quantity, "remaining_quantity": lot.remaining_quantity,
         "received_at": lot.received_at.isoformat(), "sale_ready_at": lot.sale_ready_at.isoformat(),
         "supplier_cost_total": float(lot.supplier_cost_total),
+        "shipping_cost_total": float(lot.shipping_cost_total or 0),
         "allocated_expense_total": float(lot.allocated_expense_total),
         "capital_cost_total": float(lot.capital_cost_total),
         "storage_cost_total": float(lot.storage_cost_total),
