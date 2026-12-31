@@ -237,7 +237,7 @@ def mark_arrived(batch_id, *, commit=True):
             true_weight = item_weight_kg(item) or Decimal("0")
             if true_weight <= 0:
                 raise BatchValidationError(
-                    f"True weight (kg) is required to calculate shipping for {item.product_name_snapshot or 'a product'}."
+                    f"True weight (kg) is required to calculate shipping for {getattr(item, 'product_name_snapshot', None) or 'a product'}."
                 )
             if batch.transport_mode == ShipmentBatch.MODE_SEA and (item.line_cbm or Decimal("0")) <= 0:
                 raise BatchValidationError(
