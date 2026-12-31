@@ -977,7 +977,7 @@ class LocalDatabase {
             continue;
           }
 
-          final rebound = SyncPolicy.rebindSaleReferences(
+          final rebound = SyncQueuePolicy.rebindSaleReferences(
             payload,
             localId,
             serverId,
