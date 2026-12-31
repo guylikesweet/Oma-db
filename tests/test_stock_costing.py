@@ -94,7 +94,9 @@ def test_stock_intake_freezes_sea_normal_and_express_shipping_per_lot(app, monke
         assert product.selling_price == (
             product.cost / Decimal("0.8")
         ).quantize(Decimal("0.01"))
-\n\ndef test_progressive_stock_purchase_and_costing(app):
+
+
+def test_progressive_stock_purchase_and_costing(app):
     with app.app_context():
         user = User(username="stockadmin", password_hash="x", role="admin")
         product = Product(name="Test product", cost=0, supplier_cost=0, stock=0,
