@@ -924,7 +924,7 @@ class LocalDatabase {
 
   Future<void> _upsertProduct(Transaction txn, Map<String, dynamic> p) async {
     await txn.insert('products', {
-      'id': p['id'], 'name': p['name'] ?? '', 'sku': p['sku'], 'cost': p['cost']?.toString(),
+      'id': p['id'], 'name': p['name'] ?? '', 'sku': p['sku'], 'barcode': p['barcode'], 'cost': p['cost']?.toString(),
       'supplier_cost': p['supplier_cost']?.toString() ?? p['cost']?.toString(),
       'inbound_shipping_cost': p['inbound_shipping_cost']?.toString() ?? '0',
       'markup_percent': p['markup_percent']?.toString() ?? '0',
