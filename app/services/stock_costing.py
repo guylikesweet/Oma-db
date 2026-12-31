@@ -78,6 +78,8 @@ def _shipping_snapshot(product, data, purchase_date):
     if method == "sea":
         if cbm <= 0:
             raise StockCostingError(f"Add valid dimensions/CBM to {product.name} before selecting Sea shipping.")
+        if weight <= 0:
+            raise StockCostingError(f"Add the true weight (kg) to {product.name} so Sea packing can be calculated.")
         freight_rate = Decimal(str(get_rate_for_month(purchase_date)))
         packing_rate = Decimal(str(get_rate_per_kg()))
         total = cbm * freight_rate + weight * packing_rate
