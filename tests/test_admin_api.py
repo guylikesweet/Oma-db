@@ -372,6 +372,19 @@ def test_product_update_rejects_nonfinite_and_out_of_range_numeric_values(api_ap
         )
         assert response.status_code == 400, (field, response.get_json())
 
+    expensive = client.post(
+        "/api/v1/products",
+        headers=_auth("admin-test-token"),
+        json={"name": "High cost product", "sku": "HIGH-COST-PRODUCT", "cost": "9999999999.99"},
+    )
+    assert expensive.status_code == 201, expensive.get_json()
+    overflow_price = client.patch(
+        f"/api/v1/products/{expensive.get_json()['id']}",
+        headers=_auth("admin-test-token"),
+        json={"target_margin_percent": "99.99"},
+    )
+    assert overflow_price.status_code == 400, overflow_price.get_json()
+
 
 @pytest.mark.parametrize(
     "raw_value",
