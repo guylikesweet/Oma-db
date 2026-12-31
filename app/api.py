@@ -2283,7 +2283,7 @@ def mobile_batch_undo_arrival(batch_id):
         batch = mark_unarrived(batch_id, user_id=g.api_user.id, commit=False)
         payload = _batch_json(batch)
         return _mobile_finish(op, "batch_undo_arrival", 200, payload)
-    except BatchValidationError as e:
+    except (ValueError, BatchValidationError) as e:
         db.session.rollback()
         return jsonify({"error": str(e)}), 400
 
