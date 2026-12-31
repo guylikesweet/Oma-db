@@ -343,12 +343,10 @@ class _SettingsPageState
                 ),
                 const SizedBox(height: 4),
                 const Text(
-                  'Added to every shipment: weight in kg × this packing rate, '
-                  'on top of the volume charge (Sea: CBM × the monthly Sea '
-                  'rate, Air: volumetric kg × the monthly Air rate — both set '
-                  'on the Rates page). Change it here when the rate changes; '
-                  'it applies to new estimates and to batches that arrive '
-                  'from now on.',
+                  'Sea shipping only: true weight in kg × this packing rate, '
+                  'added to CBM freight (CBM × the monthly Sea rate). Normal '
+                  'and Express Air use true kg × their own Air rate and never '
+                  'add this packing charge. Air rates are managed on the Rates page.',
                 ),
                 const SizedBox(height: 14),
                 TextField(
