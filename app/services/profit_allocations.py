@@ -1,7 +1,7 @@
 """Period-based profit allocation and two-stage transfer/dispensation ledger."""
 import calendar
 from datetime import date, datetime
-from decimal import Decimal, ROUND_HALF_UP
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from zoneinfo import ZoneInfo
 
 from sqlalchemy.orm import joinedload, selectinload
