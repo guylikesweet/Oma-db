@@ -8,7 +8,7 @@ void main() {
     sqfliteFfiInit();
   });
 
-  test('upgrades a version 1 database to version 18 without losing rows', () async {
+  test('upgrades a version 1 database to version 19 without losing rows', () async {
     final database = await databaseFactoryFfi.openDatabase(inMemoryDatabasePath);
     try {
       await database.execute('''
@@ -111,7 +111,7 @@ void main() {
         'updated_at': '2026-01-01T00:00:00Z',
       });
 
-      await LocalDatabase.instance.upgradeSchema(database, 1, 18);
+      await LocalDatabase.instance.upgradeSchema(database, 1, 19);
 
       Future<Set<String>> columns(String table) async {
         final rows = await database.rawQuery('PRAGMA table_info($table)');
@@ -129,6 +129,7 @@ void main() {
           'target_margin_percent',
           'selling_price',
           'has_image',
+          'barcode',
         ]),
       );
       final saleColumns = await columns('sales');
@@ -218,6 +219,7 @@ void main() {
         indexNames,
         containsAll([
           'idx_products_stock',
+          'idx_products_barcode',
           'idx_sales_sale_date',
           'idx_sales_order_status',
           'idx_sales_batch_id',
