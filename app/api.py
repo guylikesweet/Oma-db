@@ -2054,26 +2054,25 @@ def mobile_update_product(product_id):
             "length_cm", "width_cm", "height_cm", "actual_weight_kg",
         }
         cost_fields = {"cost", "supplier_cost", "inbound_shipping_cost", "selling_price"}
-        if cost_fields.intersection(data):
-            from app.models import InventoryLot
-            has_lot_history = InventoryLot.query.filter_by(product_id=p.id).first() is not None
-            if has_lot_history:
-                # Rebuild the catalogue aggregate from authoritative remaining
-                # lots before comparing or recalculating any product pricing.
-                from app.services.stock_costing import refresh_product_inventory_cost
-                refresh_product_inventory_cost(p)
-                changed_cost_fields = []
-                for field in cost_fields.intersection(data):
-                    incoming = Decimal(str(data[field] if data[field] not in (None, "") else 0))
-                    current = Decimal(str(getattr(p, field) or 0))
-                    if incoming != current:
-                        changed_cost_fields.append(field)
-                if changed_cost_fields:
-                    raise ValueError(
-                        "This product has stock-intake lot history. Supplier cost, inbound shipping, "
-                        "landed cost and selling price are controlled by its inventory lots; edit "
-                        "the stock purchase or pricing margin instead."
-                    )
+        from app.models import InventoryLot
+        has_lot_history = InventoryLot.query.filter_by(product_id=p.id).first() is not None
+        if has_lot_history:
+            # Rebuild the catalogue aggregate from authoritative remaining lots
+            # before displaying, comparing or recalculating any product pricing.
+            from app.services.stock_costing import refresh_product_inventory_cost
+            refresh_product_inventory_cost(p)
+            changed_cost_fields = []
+            for field in cost_fields.intersection(data):
+                incoming = Decimal(str(data[field] if data[field] not in (None, "") else 0))
+                current = Decimal(str(getattr(p, field) or 0))
+                if incoming != current:
+                    changed_cost_fields.append(field)
+            if changed_cost_fields:
+                raise ValueError(
+                    "This product has stock-intake lot history. Supplier cost, inbound shipping, "
+                    "landed cost and selling price are controlled by its inventory lots; edit "
+                    "the stock purchase or pricing margin instead."
+                )
         if not g.api_user.is_admin and {"cost", "supplier_cost", "inbound_shipping_cost", "target_margin_percent"}.intersection(data):
             raise ValueError("Only an admin can change internal product costs.")
         barcode = str(data.get("barcode") or "").strip() or None if "barcode" in data else p.barcode
