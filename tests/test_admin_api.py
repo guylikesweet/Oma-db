@@ -471,5 +471,15 @@ def test_logistics_rate_and_quote_endpoints_reject_nonfinite_and_out_of_range_va
         )
         assert response.status_code == 400, (payload, response.status_code, response.get_json())
 
+    overflow_quote = client.post(
+        f"/api/v1/logistics-companies/{company_id}/quote",
+        headers=_auth("admin-test-token"),
+        json={
+            "route_type": "interstate", "weight_kg": "1",
+            "length_cm": "10000", "width_cm": "10000", "height_cm": "10000",
+        },
+    )
+    assert overflow_quote.status_code == 400, overflow_quote.get_json()
+
     with api_app.app_context():
         assert LogisticsCompanyRate.query.filter_by(company_id=company_id).count() == 1
