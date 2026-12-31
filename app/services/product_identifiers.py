@@ -38,20 +38,20 @@ def ensure_product_sku(product):
     """Assign an Oma SKU after insert unless a supplier barcode is already active."""
     if product.id is None:
         db.session.flush()
+    if not product.sku:
+        base = f"OMA-{product.id:06d}"
+        candidate = base
+        suffix = 1
+        while Product.query.filter(Product.sku == candidate, Product.id != product.id).first() or ProductIdentifier.query.filter_by(normalized_value=normalize_identifier(candidate)).first():
+            suffix += 1
+            candidate = f"{base}-{suffix}"
+        product.sku = candidate
+        _record(product, candidate, status="active", source="generated")
+    else:
+        _record(product, product.sku, status="active", source="legacy")
     if product.barcode:
         return replace_with_supplier_barcode(product, product.barcode)
-    if product.sku:
-        _record(product, product.sku, status="active", source="manual")
-        return product.sku
-    base = f"OMA-{product.id:06d}"
-    candidate = base
-    suffix = 1
-    while Product.query.filter(Product.sku == candidate, Product.id != product.id).first() or ProductIdentifier.query.filter_by(normalized_value=normalize_identifier(candidate)).first():
-        suffix += 1
-        candidate = f"{base}-{suffix}"
-    product.sku = candidate
-    _record(product, candidate, status="active", source="generated")
-    return candidate
+    return product.sku
 
 
 def replace_with_supplier_barcode(product, barcode):
