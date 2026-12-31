@@ -194,7 +194,7 @@ class _CatalogPageState extends State<CatalogPage> {
 
   Future<void> editItem([Map<String, dynamic>? item]) async {
     final name = TextEditingController(text: '${item?['name'] ?? ''}');
-    final sku = TextEditingController(text: '${item?['sku'] ?? ''}');
+    final sku = TextEditingController(text: '${item?['sku'] ?? 'Auto-generated on save'}');
     final moq = TextEditingController(text: '${item?['moq'] ?? 1}');
     final price = TextEditingController(text: '${item?['unit_price'] ?? ''}');
     final length = TextEditingController(text: '${item?['length_cm'] ?? ''}');
@@ -214,7 +214,7 @@ class _CatalogPageState extends State<CatalogPage> {
             mainAxisSize: MainAxisSize.min,
             children: [
               TextField(controller: name, decoration: const InputDecoration(labelText: 'Product name *')),
-              TextField(controller: sku, decoration: const InputDecoration(labelText: 'SKU *')),
+              TextField(controller: sku, readOnly: true, decoration: const InputDecoration(labelText: 'SKU (automatic)', helperText: 'OmaSales assigns a unique catalog SKU when saved.')),
               Row(children: [
                 Expanded(child: TextField(controller: moq, keyboardType: TextInputType.number,
                     decoration: const InputDecoration(labelText: 'MOQ *'))),
@@ -257,7 +257,7 @@ class _CatalogPageState extends State<CatalogPage> {
           actions: [
             TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
             FilledButton(onPressed: () {
-              if ([name, sku, moq, price, length, width, height].any((c) => c.text.trim().isEmpty)) {
+              if ([name, moq, price, length, width, height].any((c) => c.text.trim().isEmpty)) {
                 update(() => formError = 'Complete all required fields.');
                 return;
               }
@@ -273,7 +273,7 @@ class _CatalogPageState extends State<CatalogPage> {
       if (save != true) return;
       setState(() => busy = true);
       final payload = <String, dynamic>{
-        'name': name.text.trim(), 'sku': sku.text.trim(),
+        'name': name.text.trim(),
         'moq': int.tryParse(moq.text) ?? 0, 'unit_price': price.text.trim(),
         'length_cm': length.text.trim(), 'width_cm': width.text.trim(),
         'height_cm': height.text.trim(), 'description': description.text.trim(),
