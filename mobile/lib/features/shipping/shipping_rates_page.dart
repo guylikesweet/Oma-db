@@ -101,7 +101,7 @@ class RatesPage extends StatelessWidget {
   }
 }
 
-/// Monthly rates: Sea (NGN per CBM) and Air (NGN per volumetric kg) are
+/// Monthly rates: Sea (NGN per CBM) and Air (NGN per true kg) are
 /// both set here, one list each.
 class _MonthlyRates extends StatefulWidget {
   const _MonthlyRates({required this.api, this.isAdmin = false});
@@ -140,7 +140,7 @@ class _MonthlyRatesState extends State<_MonthlyRates> {
           child: Text(
             selectedRate == 'sea'
                 ? 'Sea freight · ₦ per CBM'
-                : (selectedRate == 'express' ? 'Express Air' : 'Normal Air') + ' · ₦ per volumetric kg',
+                : (selectedRate == 'express' ? 'Express Air' : 'Normal Air') + ' · ₦ per true kg',
             style: const TextStyle(color: Colors.grey, fontSize: 12),
           ),
         ),
@@ -172,7 +172,7 @@ class _RateList extends StatefulWidget {
   final ApiClient api;
   final bool courier;
 
-  /// Monthly AIR rates (₦ per volumetric kg). false = courier or monthly SEA (₦ per CBM).
+  /// Monthly AIR rates (₦ per true kg). false = courier or monthly SEA (₦ per CBM).
   final bool air;
   final String airType;
   final bool isAdmin;
@@ -255,7 +255,7 @@ class _RateListState extends State<_RateList> {
                 decoration:
                     InputDecoration(
                   labelText: widget.air
-                      ? 'Rate per volumetric kg'
+                      ? 'Rate per true kg'
                       : 'Rate per CBM',
                 ),
               ),
@@ -368,7 +368,7 @@ class _RateListState extends State<_RateList> {
                 decoration:
                     InputDecoration(
                   labelText: widget.air
-                      ? 'Rate per volumetric kg'
+                      ? 'Rate per true kg'
                       : 'Rate per CBM',
                 ),
               ),
