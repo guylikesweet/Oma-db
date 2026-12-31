@@ -341,7 +341,12 @@ def create_sale(customer_name, customer_phone, customer_address, customer_state,
             layered_qty = sum(lot.remaining_quantity for lot in lots)
             legacy_qty = max(0, (product.stock or 0) - layered_qty)
             legacy_used = min(qty, legacy_qty)
-            cost_total = Decimal(legacy_used) * Decimal(str(product.cost or 0))
+            legacy_unit_cost = (
+                Decimal(str(product.legacy_cost_snapshot))
+                if product.legacy_cost_snapshot is not None
+                else Decimal(str(product.cost or 0))
+            )
+            cost_total = Decimal(legacy_used) * legacy_unit_cost
             remaining_to_allocate = qty - legacy_used
             if remaining_to_allocate:
                 db.session.flush()
