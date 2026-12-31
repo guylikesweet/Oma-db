@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import 'stock_intake_page.dart';
+import 'stock_intake_page.dart' show StockIntakePage;
 
 import '../../brand_loader.dart';
 import '../../core/network_errors.dart';
