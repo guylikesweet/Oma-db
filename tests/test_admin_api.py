@@ -330,6 +330,50 @@ def test_courier_rate_api_rejects_invalid_amounts_and_state_names(api_app):
 
 
 @pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("cost", "NaN"),
+        ("supplier_cost", "Infinity"),
+        ("selling_price", "1e9999"),
+        ("actual_weight_kg", "10000000.000"),
+        ("markup_percent", "-0.01"),
+        ("stock", "1.5"),
+    ],
+)
+def test_product_create_rejects_invalid_numeric_values(api_app, field, value):
+    response = api_app.test_client().post(
+        "/api/v1/products",
+        headers=_auth("admin-test-token"),
+        json={"name": "Invalid product payload", "sku": f"INVALID-{field}", field: value},
+    )
+    assert response.status_code == 400, response.get_json()
+
+
+def test_product_update_rejects_nonfinite_and_out_of_range_numeric_values(api_app):
+    client = api_app.test_client()
+    created = client.post(
+        "/api/v1/products",
+        headers=_auth("admin-test-token"),
+        json={"name": "Validated product", "sku": "VALIDATED-PRODUCT"},
+    )
+    assert created.status_code == 201, created.get_json()
+    product_id = created.get_json()["id"]
+    for field, value in (
+        ("cost", "NaN"),
+        ("actual_weight_kg", "Infinity"),
+        ("length_cm", "100000000.00"),
+        ("target_margin_percent", "100"),
+        ("selling_price", "1.001"),
+    ):
+        response = client.patch(
+            f"/api/v1/products/{product_id}",
+            headers=_auth("admin-test-token"),
+            json={field: value},
+        )
+        assert response.status_code == 400, (field, response.get_json())
+
+
+@pytest.mark.parametrize(
     "raw_value",
     ["NaN", "Infinity", "-Infinity", "-0.01", "100000000.00", "1.001", "1e9999"],
 )
