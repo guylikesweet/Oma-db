@@ -1657,13 +1657,25 @@ def mobile_void_sale_payment(sale_id, payment_id):
     payment.voided_at = datetime.utcnow()
     payment.voided_by_user_id = g.api_user.id
     payment.void_reason = reason
+    # If this payment created an overpayment deposit, void that linked ledger
+    # entry as part of the same transaction. Otherwise a reversed bank receipt
+    # would leave spendable customer credit behind.
+    deposit_reference = f"SALE-OVERPAY-{sale.id}-{payment.id}"
+    overpayment_deposit = CustomerLedgerEntry.query.filter_by(
+        reference=deposit_reference, customer_id=sale.customer_id,
+    ).with_for_update().first() if sale.customer_id else None
+    if overpayment_deposit is not None and overpayment_deposit.voided_at is None:
+        overpayment_deposit.voided_at = payment.voided_at
+        overpayment_deposit.voided_by_user_id = g.api_user.id
+        overpayment_deposit.void_reason = f"Linked sale payment voided: {reason}"
     paid, balance = _payment_totals(sale)
     sale.payment_status = "Paid" if balance <= 0 else ("Partially Paid" if paid > 0 else "Pending")
     record_audit(
         "sale.payment.voided", target_type="sale", target_id=sale.id,
         details={"payment_id": payment.id, "amount": str(payment.amount),
                  "reason": reason, "amount_paid_after": str(paid),
-                 "outstanding_after": str(balance)},
+                 "outstanding_after": str(balance),
+                 "customer_deposit_voided": bool(overpayment_deposit and overpayment_deposit.voided_at)},
         user=g.api_user,
     )
     db.session.commit()
