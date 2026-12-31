@@ -790,7 +790,7 @@ class _StockPurchaseDetailsState extends State<_StockPurchaseDetails> {
               contentPadding: EdgeInsets.zero,
               title: Text(i['product_name'].toString()),
               subtitle: Text(i['quantity_ordered'].toString() + ' ordered • ' + i['quantity_received'].toString() + ' received • ' + i['quantity_sale_ready'].toString() + ' sale-ready\\n' +
-                (i['shipping_method'] ?? 'sea').toString().toUpperCase() + ' shipping • ₦' + (i['shipping_cost_total'] ?? 0).toString()),
+                (i['shipping_method'] ?? 'sea').toString().toUpperCase() + ' shipping • rate ₦' + (i['shipping_rate'] ?? 0).toString() + (i['shipping_method'] == 'sea' ? '/CBM' : '/true kg') + ' • total ₦' + (i['shipping_cost_total'] ?? 0).toString()),
               trailing: Text('₦' + ((double.tryParse(i['supplier_unit_cost'].toString()) ?? 0) * (double.tryParse(p['exchange_rate'].toString()) ?? 1)).toStringAsFixed(2)),
             )),
             const Divider(),
@@ -814,7 +814,7 @@ class _StockPurchaseDetailsState extends State<_StockPurchaseDetails> {
                 dense: true,
                 contentPadding: EdgeInsets.zero,
                 title: Text(lot['product_name'].toString() + ' • ' + lot['remaining_quantity'].toString() + ' available'),
-                subtitle: Text('Ready ' + lot['sale_ready_at'].toString()),
+                subtitle: Text('Ready ' + lot['sale_ready_at'].toString() + ' • ' + (lot['shipping_method'] ?? 'sea').toString().toUpperCase() + ' shipping • ₦' + (lot['shipping_cost_total'] ?? lot['shipping_cost'] ?? 0).toString()),
                 trailing: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.end, children: [
                   Text('₦' + lot['unit_cost'].toString() + '/unit'),
                   if (lot['suggested_selling_price'] != null)
