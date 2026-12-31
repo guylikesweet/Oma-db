@@ -624,6 +624,18 @@ class ApiClient {
     );
   }
 
+
+  Future<Map<String, dynamic>> generateOmaSku(
+    int id, {
+    required String operationId,
+  }) {
+    return _map(
+      'POST',
+      '/v1/products/$id/generate-oma-sku',
+      body: {'operation_id': operationId},
+    );
+  }
+
   Future<Map<String, dynamic>> deleteProduct(
     int id, [
     Map<String, dynamic>? payload,
