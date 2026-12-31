@@ -614,6 +614,13 @@ def test_product_api_cannot_overwrite_stock_intake_lot_costs_but_can_change_marg
         mark_stock_sale_ready(purchase, receipt.id, {"quantity": 1}, user_id)
         db.session.commit()
         authoritative_cost = Decimal(str(product.cost))
+        # Simulate a stale catalogue aggregate from the former product-level
+        # calculator. The lot records must restore the authoritative average.
+        product.cost = Decimal("9999.00")
+        product.supplier_cost = Decimal("8888.00")
+        product.inbound_shipping_cost = Decimal("7777.00")
+        product.selling_price = Decimal("12000.00")
+        db.session.commit()
 
     rejected = client.patch(
         f"/api/v1/products/{product_id}",
