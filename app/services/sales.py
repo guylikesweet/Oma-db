@@ -138,7 +138,7 @@ def shipping_cost_for_items(items, mode, volume_rate, packing_rate=None):
     total = Decimal("0")
     for item in items:
         total += line_shipping_cost(
-            mode, item.line_cbm, item_volumetric_kg(item), item_weight_kg(item),
+            mode, item.line_cbm, None, item_weight_kg(item),
             volume_rate, packing_rate,
         )
     return total
