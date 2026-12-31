@@ -153,6 +153,11 @@ def _change_notification_for_audit(
     actor_id,
 ):
     """Translate audit actions into safe, human-readable mobile notifications."""
+    if "repric" in str(action or "").lower():
+        # Keep the audit row, but retired repricing jobs must not generate
+        # push notifications or success alerts.
+        return None
+
     if action in {
         "login", "login.biometric", "logout", "logout.timeout",
         "security.password_verify",
