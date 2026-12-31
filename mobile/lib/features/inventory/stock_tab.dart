@@ -1,4 +1,6 @@
-import 'dart:convert';\n\nimport 'package:flutter/material.dart';
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
 
 import 'stock_intake_page.dart' show StockIntakePage;
 
