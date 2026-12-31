@@ -1790,6 +1790,7 @@ def mobile_stock_adjust():
             if remaining_to_remove:
                 raise ValueError("Stock layers do not reconcile with the available quantity. Reconcile inventory before adjusting.")
         product.stock += change
+        refresh_product_inventory_cost(product)
         db.session.add(StockLog(product_id=product.id, change_qty=change, reason=reason))
         # Same audit event the website records, so a mobile stock adjustment is
         # audited and notifies the other users exactly like a web one.
@@ -2050,7 +2051,13 @@ def mobile_sale_status(sale_id):
                         .first()
                     )
                     if product:
+                        consumptions = InventoryLotConsumption.query.filter_by(sale_item_id=item.id).all()
+                        for consumption in consumptions:
+                            lot = InventoryLot.query.filter_by(id=consumption.inventory_lot_id).with_for_update().first()
+                            if lot:
+                                lot.remaining_quantity += consumption.quantity
                         product.stock += item.qty
+                        refresh_product_inventory_cost(product)
                         db.session.add(StockLog(product_id=product.id, change_qty=item.qty, reason=f"Sale #{sale.id} Cancelled"))
             old_status = sale.order_status
             sale.order_status = status
@@ -5011,6 +5018,7 @@ from app.services.stock_costing import (
     create_stock_purchase, add_stock_purchase_item, update_stock_purchase, record_stock_payment,
     record_stock_expense, receive_stock, mark_stock_sale_ready,
     stock_purchase_json, inventory_lots_json, StockCostingError,
+    refresh_product_inventory_cost,
 )
 
 
