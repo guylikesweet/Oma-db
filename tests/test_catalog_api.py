@@ -294,3 +294,33 @@ def test_catalog_rejects_numeric_overflow_as_validation_error():
     )
     assert too_large.status_code == 400
     assert "length" in too_large.get_json()["error"].lower()
+
+
+def test_catalog_rejects_non_finite_moq_without_server_error():
+    app, client, headers = _client()
+    created = client.post(
+        "/api/v1/catalog/items",
+        json=_payload(),
+        headers=headers,
+    )
+    assert created.status_code == 201, created.get_json()
+    item_id = created.get_json()["id"]
+
+    for value in (float("inf"), float("-inf"), float("nan")):
+        rejected_create = client.post(
+            "/api/v1/catalog/items",
+            json=_payload(sku=f"BAD-{str(value)}", moq=value),
+            headers=headers,
+        )
+        assert rejected_create.status_code == 400, rejected_create.get_json()
+
+        rejected_update = client.patch(
+            f"/api/v1/catalog/items/{item_id}",
+            json={"moq": value},
+            headers=headers,
+        )
+        assert rejected_update.status_code == 400, rejected_update.get_json()
+
+    with app.app_context():
+        item = db.session.get(ProductCatalogItem, item_id)
+        assert item.moq == 2
