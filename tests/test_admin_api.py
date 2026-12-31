@@ -236,3 +236,29 @@ def test_monthly_rate_endpoints_reject_negative_nonfinite_and_overflow_values(ap
         readback = client.get(path, headers=_auth("admin-test-token"))
         saved = next(row for row in readback.get_json() if row["id"] == rate_id)
         assert saved[field] == original
+
+
+def test_registered_api_get_routes_never_leak_unhandled_500_responses(api_app):
+    """Smoke every registered API GET route against an empty, migrated test DB."""
+    import re
+
+    client = api_app.test_client()
+    routes = set()
+    for rule in api_app.url_map.iter_rules():
+        if not rule.rule.startswith("/api/") or "GET" not in rule.methods:
+            continue
+        path = re.sub(
+            r"<(?:(?:int|float|string|path|uuid):)?([^>]+)>",
+            lambda match: "2147483647" if "int:" in match.group(0) else "audit-smoke",
+            rule.rule,
+        )
+        routes.add(path)
+
+    assert len(routes) >= 70, f"API route discovery unexpectedly found only {len(routes)} GET routes."
+    failures = []
+    for path in sorted(routes):
+        response = client.get(path, headers=_auth("admin-test-token"))
+        if response.status_code >= 500:
+            failures.append((path, response.status_code, response.get_data(as_text=True)[:500]))
+
+    assert not failures, f"API GET routes returned unhandled server errors: {failures}"
