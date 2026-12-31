@@ -16,6 +16,7 @@ def _normalized(value):
 
 def upgrade():
     op.alter_column("products", "sku", existing_type=sa.String(length=100), type_=sa.String(length=128), existing_nullable=True)
+    op.alter_column("product_catalog_items", "sku", existing_type=sa.String(length=100), type_=sa.String(length=128), existing_nullable=False)
     op.create_table(
         "product_identifiers",
         sa.Column("id", sa.Integer(), primary_key=True),
@@ -84,4 +85,5 @@ def downgrade():
     op.drop_index("ix_product_identifiers_product_status", table_name="product_identifiers")
     op.drop_index("ix_product_identifiers_product_id", table_name="product_identifiers")
     op.drop_table("product_identifiers")
+    op.alter_column("product_catalog_items", "sku", existing_type=sa.String(length=128), type_=sa.String(length=100), existing_nullable=False)
     op.alter_column("products", "sku", existing_type=sa.String(length=128), type_=sa.String(length=100), existing_nullable=True)
