@@ -1899,6 +1899,8 @@ def mobile_create_product():
         if not g.api_user.is_admin and any(key in data for key in ("cost", "landed_cost", "supplier_cost", "inbound_shipping_cost", "target_margin_percent")):
             raise ValueError("Only an admin can set internal product costs.")
         barcode = str(data.get("barcode") or "").strip() or None
+        if barcode and len(barcode) > 128:
+            raise ValueError("Barcode cannot exceed 128 characters.")
         if barcode and Product.query.filter_by(barcode=barcode).first():
             raise ValueError("This barcode is already assigned to another product.")
         p = Product(name=name, sku=(str(data.get("sku") or "").strip() or None), barcode=barcode,
@@ -1938,6 +1940,8 @@ def mobile_update_product(product_id):
         if not g.api_user.is_admin and {"cost", "supplier_cost", "inbound_shipping_cost", "target_margin_percent"}.intersection(data):
             raise ValueError("Only an admin can change internal product costs.")
         barcode = str(data.get("barcode") or "").strip() or None if "barcode" in data else p.barcode
+        if barcode and len(barcode) > 128:
+            raise ValueError("Barcode cannot exceed 128 characters.")
         if "barcode" in data and barcode and Product.query.filter(Product.barcode == barcode, Product.id != p.id).first():
             raise ValueError("This barcode is already assigned to another product.")
         for f in ("name", "sku", *numeric_fields):
