@@ -8,7 +8,7 @@ from werkzeug.security import generate_password_hash
 from markupsafe import Markup
 from sqlalchemy import inspect
 from wtforms import PasswordField, FileField
-from wtforms.validators import Optional, Length
+from wtforms.validators import Optional, Length, NumberRange
 
 from app import db
 from app.access import admin_required, password_recently_confirmed, reauth_url
@@ -403,6 +403,12 @@ class AuditLogView(AdminOnlyModelView):
 class MonthlyShippingRateView(AdminOnlyModelView):
     column_list = ("id", "month", "rate_per_cbm")
     form_columns = ("month", "rate_per_cbm")
+    form_args = {
+        "rate_per_cbm": {
+            "validators": [NumberRange(min=0, max=9999999999.99,
+                                       message="Sea rate must be between 0 and 9,999,999,999.99.")],
+        },
+    }
     column_sortable_list = ("month",)
     column_default_sort = ("month", True)
 
@@ -425,6 +431,12 @@ class MonthlyShippingRateView(AdminOnlyModelView):
 class MonthlyAirRateView(AdminOnlyModelView):
     column_list = ("id", "month", "rate_per_kg")
     form_columns = ("month", "rate_per_kg")
+    form_args = {
+        "rate_per_kg": {
+            "validators": [NumberRange(min=0, max=9999999999.99,
+                                       message="Air rate must be between 0 and 9,999,999,999.99.")],
+        },
+    }
     column_sortable_list = ("month",)
     column_default_sort = ("month", True)
 
