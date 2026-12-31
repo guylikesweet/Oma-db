@@ -16,6 +16,15 @@ from app.models import Product
 from app.catalog_models import ProductCatalog, ProductCatalogItem, ProductCatalogImage
 
 catalog_bp = Blueprint("catalog_api", __name__, url_prefix="/api/v1/catalog")
+@catalog_bp.before_request
+def catalog_mutations_require_json_objects():
+    """Catalog write routes accept object payloads, not top-level arrays/scalars."""
+    if request.method in {"POST", "PUT", "PATCH", "DELETE"} and request.is_json:
+        payload = request.get_json(silent=True)
+        if not isinstance(payload, dict):
+            return jsonify({"error": "Request body must be a JSON object."}), 400
+
+
 MAX_IMAGE_BYTES = 8 * 1024 * 1024
 MAX_IMAGES_PER_ITEM = 12
 
