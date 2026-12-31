@@ -20,6 +20,7 @@ def test_mark_arrived_can_leave_commit_to_mobile_idempotency_transaction(monkeyp
     with app.app_context():
         item = SimpleNamespace(
             line_cbm=Decimal("1"),
+            product_name_snapshot="Arrival transaction product",
             shipping_cost_before_discount=None,
             shipping_discount_amount=Decimal("0"),
             actual_shipping_cost=None,
@@ -59,7 +60,7 @@ def test_mark_arrived_can_leave_commit_to_mobile_idempotency_transaction(monkeyp
         import app.services.sales as sales_service
         monkeypatch.setattr(sales_service, "line_shipping_cost", lambda *args: Decimal("500"))
         monkeypatch.setattr(sales_service, "item_volumetric_kg", lambda item: Decimal("0"))
-        monkeypatch.setattr(sales_service, "item_weight_kg", lambda item: Decimal("0"))
+        monkeypatch.setattr(sales_service, "item_weight_kg", lambda item: Decimal("1"))
         monkeypatch.setattr(sales_service, "shared_space_discount_for_line", lambda *args: Decimal("0"))
 
         commits = []
