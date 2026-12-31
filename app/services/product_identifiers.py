@@ -62,6 +62,40 @@ def ensure_product_sku(product):
     return product.sku
 
 
+
+def generate_oma_sku(product):
+    """Replace a manually assigned SKU with a collision-safe Oma system SKU."""
+    if product.barcode:
+        raise ValueError("A supplier barcode is already the active SKU and cannot be replaced.")
+    if product.id is None:
+        db.session.flush()
+    current = (product.sku or "").strip()
+    if current.upper().startswith("OMA-"):
+        raise ValueError("This product already has an Oma system SKU.")
+    from app.catalog_models import ProductCatalogItem
+    base = f"OMA-{product.id:06d}"
+    candidate = base
+    suffix = 1
+    while (
+        Product.query.filter(Product.sku == candidate, Product.id != product.id).first()
+        or ProductIdentifier.query.filter_by(normalized_value=normalize_identifier(candidate)).first()
+        or ProductCatalogItem.query.filter(
+            func.upper(ProductCatalogItem.sku) == normalize_identifier(candidate),
+            func.coalesce(ProductCatalogItem.source_product_id, -1) != product.id,
+        ).first()
+    ):
+        suffix += 1
+        candidate = f"{base}-{suffix}"
+    if current and normalize_identifier(current) != normalize_identifier(candidate):
+        _record(
+            product, current, status="retired",
+            source="generated" if current.upper().startswith("OMA-") else "previous",
+        )
+    _record(product, candidate, status="active", source="generated")
+    product.sku = candidate
+    return candidate
+
+
 def replace_with_supplier_barcode(product, barcode):
     """Make the supplier barcode the active SKU and retain every former SKU as an alias."""
     value = str(barcode or "").strip()
