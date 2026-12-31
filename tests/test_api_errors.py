@@ -91,3 +91,35 @@ def test_api_rejects_malformed_json_body_as_client_error_not_internal_error():
     assert response.status_code == 400
     assert response.is_json
     assert response.get_json()["request_id"]
+
+
+def test_api_database_constraint_errors_are_not_reported_as_internal_server_errors():
+    from sqlalchemy.exc import DataError, IntegrityError, OperationalError
+
+    app = make_app()
+
+    @app.route("/api/test-data-error")
+    def api_test_data_error():
+        raise DataError("statement", {}, ValueError("numeric value out of range"))
+
+    @app.route("/api/test-integrity-error")
+    def api_test_integrity_error():
+        raise IntegrityError("statement", {}, ValueError("unique constraint"))
+
+    @app.route("/api/test-operational-error")
+    def api_test_operational_error():
+        raise OperationalError("statement", {}, ValueError("database unavailable"))
+
+    client = app.test_client()
+    data_error = client.get("/api/test-data-error")
+    assert data_error.status_code == 400
+    assert data_error.get_json()["request_id"]
+
+    integrity_error = client.get("/api/test-integrity-error")
+    assert integrity_error.status_code == 409
+    assert integrity_error.get_json()["request_id"]
+
+    operational_error = client.get("/api/test-operational-error")
+    assert operational_error.status_code == 503
+    assert operational_error.headers["Retry-After"] == "5"
+    assert operational_error.get_json()["request_id"]
