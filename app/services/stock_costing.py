@@ -103,15 +103,42 @@ def _shipping_snapshot(product, data, purchase_date):
 
 
 def refresh_product_inventory_cost(product):
-    """Refresh catalogue cost from remaining lot layers without flattening lot costs."""
+    """Refresh catalogue averages while preserving stable costs for legacy stock."""
     lots = InventoryLot.query.filter_by(product_id=product.id).filter(
         InventoryLot.remaining_quantity > 0
     ).all()
     layered_quantity = sum(lot.remaining_quantity for lot in lots)
     legacy_quantity = max(0, int(product.stock or 0) - layered_quantity)
     total_quantity = layered_quantity + legacy_quantity
-    if total_quantity <= 0 or not lots:
+
+    def _refresh_selling_price():
+        margin = Decimal(str(product.target_margin_percent)) if product.target_margin_percent is not None else None
+        markup = Decimal(str(product.markup_percent or 0))
+        if margin is not None and ZERO <= margin < Decimal("100"):
+            product.selling_price = (
+                product.cost / (Decimal("1") - margin / Decimal("100"))
+            ).quantize(CENT, rounding=ROUND_HALF_UP)
+        elif markup > ZERO:
+            product.selling_price = (
+                product.cost * (Decimal("1") + markup / Decimal("100"))
+            ).quantize(CENT, rounding=ROUND_HALF_UP)
+
+    if total_quantity <= 0:
+        product.legacy_cost_snapshot = None
+        product.legacy_supplier_cost_snapshot = None
+        product.legacy_inbound_shipping_cost_snapshot = None
         return
+
+    if not lots:
+        # Once the last lot is consumed, revert the catalogue to the remaining
+        # legacy stock baseline rather than leaving a stale mixed-stock average.
+        if legacy_quantity and product.legacy_cost_snapshot is not None:
+            product.cost = Decimal(product.legacy_cost_snapshot)
+            product.supplier_cost = Decimal(product.legacy_supplier_cost_snapshot or 0)
+            product.inbound_shipping_cost = Decimal(product.legacy_inbound_shipping_cost_snapshot or 0)
+            _refresh_selling_price()
+        return
+
     cost_total = sum((Decimal(lot.unit_cost or 0) * lot.remaining_quantity for lot in lots), ZERO)
     supplier_total = sum((
         Decimal(lot.supplier_cost_total or 0) / Decimal(lot.received_quantity)
@@ -121,20 +148,26 @@ def refresh_product_inventory_cost(product):
         Decimal(lot.shipping_cost_total or 0) / Decimal(lot.received_quantity)
         * lot.remaining_quantity for lot in lots if lot.received_quantity
     ), ZERO)
+
     if legacy_quantity:
-        cost_total += Decimal(product.cost or 0) * legacy_quantity
-        supplier_total += Decimal(product.supplier_cost or 0) * legacy_quantity
-        shipping_total += Decimal(product.inbound_shipping_cost or 0) * legacy_quantity
+        # Snapshot the pre-lot catalogue cost once. Never use the already
+        # averaged Product.cost as the baseline on subsequent refreshes.
+        if product.legacy_cost_snapshot is None:
+            product.legacy_cost_snapshot = Decimal(product.cost or 0)
+            product.legacy_supplier_cost_snapshot = Decimal(product.supplier_cost or 0)
+            product.legacy_inbound_shipping_cost_snapshot = Decimal(product.inbound_shipping_cost or 0)
+        cost_total += Decimal(product.legacy_cost_snapshot or 0) * legacy_quantity
+        supplier_total += Decimal(product.legacy_supplier_cost_snapshot or 0) * legacy_quantity
+        shipping_total += Decimal(product.legacy_inbound_shipping_cost_snapshot or 0) * legacy_quantity
+    else:
+        product.legacy_cost_snapshot = None
+        product.legacy_supplier_cost_snapshot = None
+        product.legacy_inbound_shipping_cost_snapshot = None
+
     product.cost = (cost_total / Decimal(total_quantity)).quantize(CENT, rounding=ROUND_HALF_UP)
     product.supplier_cost = (supplier_total / Decimal(total_quantity)).quantize(CENT, rounding=ROUND_HALF_UP)
     product.inbound_shipping_cost = (shipping_total / Decimal(total_quantity)).quantize(CENT, rounding=ROUND_HALF_UP)
-    margin = Decimal(str(product.target_margin_percent)) if product.target_margin_percent is not None else None
-    markup = Decimal(str(product.markup_percent or 0))
-    if margin is not None and ZERO <= margin < Decimal("100"):
-        product.selling_price = (product.cost / (Decimal("1") - margin / Decimal("100"))).quantize(CENT, rounding=ROUND_HALF_UP)
-    elif markup > ZERO:
-        product.selling_price = (product.cost * (Decimal("1") + markup / Decimal("100"))).quantize(CENT, rounding=ROUND_HALF_UP)
-
+    _refresh_selling_price()
 
 def _refresh_purchase_status(purchase):
     items = list(purchase.items)
