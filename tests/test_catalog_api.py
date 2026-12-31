@@ -75,6 +75,19 @@ def test_catalog_item_create_and_update_are_independent_from_inventory():
         assert item.images[0].is_thumbnail
 
 
+def test_manual_catalog_items_receive_unique_automatic_skus():
+    _, client, headers = _client()
+    first = client.post("/api/v1/catalog/items", json=_payload(sku=""), headers=headers)
+    second = client.post("/api/v1/catalog/items", json=_payload(sku=""), headers=headers)
+    assert first.status_code == 201, first.get_json()
+    assert second.status_code == 201, second.get_json()
+    first_sku = first.get_json()["sku"]
+    second_sku = second.get_json()["sku"]
+    assert first_sku.startswith("OMA-CAT-")
+    assert second_sku.startswith("OMA-CAT-")
+    assert first_sku != second_sku
+
+
 def test_catalog_rejects_item_without_image_and_preserves_last_image():
     _, client, headers = _client()
     no_image = client.post("/api/v1/catalog/items", json=_payload(images=[]), headers=headers)
