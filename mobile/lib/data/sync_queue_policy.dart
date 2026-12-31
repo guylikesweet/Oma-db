@@ -27,4 +27,30 @@ class SyncQueuePolicy {
     required int targetAccountId,
   }) =>
       storedAccountId != null && storedAccountId == targetAccountId;
+  /// Replaces one temporary offline sale ID in every queued sale reference.
+  /// This remains API-client independent so LocalDatabase can use it safely.
+  static bool rebindSaleReferences(
+    Map<String, dynamic> payload,
+    int localSaleId,
+    int serverSaleId,
+  ) {
+    var changed = false;
+    final directSaleId = int.tryParse('${payload['sale_id'] ?? ''}');
+    if (directSaleId == localSaleId) {
+      payload['sale_id'] = serverSaleId;
+      changed = true;
+    }
+    final saleIds = payload['sale_ids'];
+    if (saleIds is List) {
+      final rebound = saleIds.map((value) {
+        if (int.tryParse('$value') == localSaleId) {
+          changed = true;
+          return serverSaleId;
+        }
+        return value;
+      }).toList();
+      if (changed) payload['sale_ids'] = rebound;
+    }
+    return changed;
+  }
 }
