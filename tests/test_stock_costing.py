@@ -627,8 +627,10 @@ def test_monthly_shipping_rate_change_never_reprices_existing_inventory_lots(app
             name="Phase 3 rate isolation product",
             cost=0,
             supplier_cost=0,
+            length_cm=Decimal("100"),
+            width_cm=Decimal("100"),
+            height_cm=Decimal("50"),
             actual_weight_kg=Decimal("2"),
-            cbm=Decimal("0.5"),
             stock=0,
         )
         month = datetime.now().date().replace(day=1)
