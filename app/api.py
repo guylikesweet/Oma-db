@@ -1908,8 +1908,27 @@ def mobile_product_cost_calculator():
         target_margin = Decimal(str(target_raw)) if target_raw not in (None, "") else None
         mode = str(data.get("mode") or "sea").lower()
 
-        if supplier_cost < 0 or length < 0 or width < 0 or height < 0 or actual_weight < 0 or markup < 0:
-            raise ValueError("Costs, dimensions, weight and markup cannot be negative.")
+        numeric_values = {
+            "supplier cost": supplier_cost,
+            "length": length,
+            "width": width,
+            "height": height,
+            "actual weight": actual_weight,
+            "markup": markup,
+        }
+        if target_margin is not None:
+            numeric_values["target margin"] = target_margin
+        if any(not value.is_finite() for value in numeric_values.values()):
+            raise ValueError("Enter finite numeric values for cost, dimensions, weight and pricing.")
+        if (
+            supplier_cost < 0 or supplier_cost > Decimal("9999999999.99")
+            or length < 0 or length > Decimal("99999999.99")
+            or width < 0 or width > Decimal("99999999.99")
+            or height < 0 or height > Decimal("99999999.99")
+            or actual_weight < 0 or actual_weight > Decimal("9999999.999")
+            or markup < 0 or markup > Decimal("999999.99")
+        ):
+            raise ValueError("Cost, dimensions, weight or markup exceed the supported range.")
         if target_margin is not None and (target_margin < 0 or target_margin >= 100):
             raise ValueError("Target margin must be at least 0% and less than 100%.")
         if mode not in {"sea", "air", "air_express"}:
