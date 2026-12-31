@@ -417,7 +417,14 @@ def _refresh_purchase_costs(purchase):
     total_supplier = sum((Decimal(i.supplier_unit_cost or 0) * Decimal(i.quantity_ordered) * purchase.exchange_rate for i in items), ZERO)
     weight_total = total_supplier if total_supplier > 0 else sum((Decimal(i.quantity_ordered) for i in items), ZERO)
     expenses = [e for e in purchase.expenses if not e.is_estimate]
-    cost_expenses = [e for e in expenses if not (purchase.storage_mode == "actual" and e.category == "storage")]
+    has_line_shipping_snapshot = any(Decimal(item.shipping_rate or 0) > ZERO for item in items)
+    cost_expenses = [
+        e for e in expenses
+        if not (purchase.storage_mode == "actual" and e.category == "storage")
+        # New intakes already carry their per-line shipping calculation. Do not
+        # allocate the generic purchase shipping expense a second time.
+        and not (has_line_shipping_snapshot and e.category == "shipping")
+    ]
     # Estimates are planning figures, not cash outflows. Only payments and
     # actually-paid expenses can accrue capital-locking charges.
     all_funded = list(purchase.payments) + [e for e in expenses if not e.is_estimate and e.paid_at is not None]
