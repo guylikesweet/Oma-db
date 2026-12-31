@@ -451,6 +451,7 @@ def update_sale_status(sale_id, new_status):
                     if lot:
                         lot.remaining_quantity += consumption.quantity
                 product.stock += item.qty
+                refresh_product_inventory_cost(product)
                 db.session.add(StockLog(
                     product_id=product.id, change_qty=item.qty, reason=f"Sale #{sale.id} Cancelled"
                 ))
