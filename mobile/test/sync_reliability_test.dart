@@ -93,7 +93,6 @@ void main() {
       expect(SyncPolicy.retryDelay(100), const Duration(minutes: 15));
     });
   });
-}
 
   group('offline sale reference reconciliation', () {
     test('rebinds a single sale reference in queued operations', () {
@@ -122,3 +121,4 @@ void main() {
       expect(payload['sale_ids'], [21, 22]);
     });
   });
+}
