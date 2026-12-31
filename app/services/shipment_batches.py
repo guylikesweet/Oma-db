@@ -226,7 +226,7 @@ def mark_arrived(batch_id, *, commit=True):
         raise BatchValidationError(str(e))
     packing_rate = get_rate_per_kg()
 
-    from app.services.sales import shipping_cost_components, item_volumetric_kg, item_weight_kg, shared_space_discount_for_line
+    from app.services.sales import shipping_cost_components, item_weight_kg, shared_space_discount_for_line
     for sale in batch.sales:
         original_total = Decimal("0")
         discount_total = Decimal("0")
@@ -244,7 +244,7 @@ def mark_arrived(batch_id, *, commit=True):
                     f"Valid CBM is required to calculate Sea shipping for {item.product_name_snapshot or 'a product'}."
                 )
             volume_part, weight_part = shipping_cost_components(
-                batch.transport_mode, item.line_cbm, item_volumetric_kg(item),
+                batch.transport_mode, item.line_cbm, None,
                 true_weight, volume_rate, packing_rate
             )
             original = volume_part + weight_part
