@@ -32,11 +32,12 @@ from app import db, limiter
 from app.services.journey import journey_public, flow_for, manual_stages_for, stage_label, set_manual_stage_bulk, JourneyError
 from app.access import require_admin_api
 from app.models import (
-    User, ApiSession, DeviceBiometricCredential, Product, Sale, SaleItem, SalePayment, CustomerAccount, CustomerLedgerEntry, Shipping, Delivery, DeliveryParcel, DeliveryNotification, DeliveryParcelStatusEvent, DeliveryStatusEvent, ShipmentBatch,
+    User, ApiSession, DeviceBiometricCredential, Product, ProductIdentifier, Sale, SaleItem, SalePayment, CustomerAccount, CustomerLedgerEntry, Shipping, Delivery, DeliveryParcel, DeliveryNotification, DeliveryParcelStatusEvent, DeliveryStatusEvent, ShipmentBatch,
     LogisticsCompany, LogisticsCompanyRate, CourierRate, MonthlyShippingRate, MonthlyAirRate, StockLog, MobileOperation, MobileChange, AuditLog, PushDevice,
     ChatMessage, ChatMention, ChatReaction, ChatReadCursor, NotificationOutbox, AnniePrivateMessage, AnnieReplyTask,
 )
 from app.services.sales import create_sale, SaleValidationError, shipping_cost_for_items, refresh_sale_profit
+from app.services.product_identifiers import ensure_product_sku, replace_with_supplier_barcode, identifier_aliases
 from app.services.rates import get_rate_for_month, get_air_rate_for_month, get_volume_rate, get_rate_per_kg, RateMissingError
 from app.services.delivery import check_consolidation, find_consolidation_groups
 from app.services.audit import record_audit, _schedule_outbox_flush
@@ -526,7 +527,7 @@ def _product_json(p):
         "has_image": bool(p.image_data),
         "image_url": f"/api/v1/products/{p.id}/image" if p.image_data else None,
         "sku": p.sku,
-        "barcode": p.barcode,
+        "barcode": p.barcode,\n        "retired_skus": identifier_aliases(p),
         "cost": float(p.cost) if g.api_user.is_admin and p.cost is not None else None,
         "supplier_cost": float(p.supplier_cost) if g.api_user.is_admin and p.supplier_cost is not None else None,
         "inbound_shipping_cost": float(p.inbound_shipping_cost) if g.api_user.is_admin and p.inbound_shipping_cost is not None else None,
@@ -1060,6 +1061,7 @@ def v1_products():
                 Product.name.ilike(pattern),
                 Product.sku.ilike(pattern),
                 Product.barcode.ilike(pattern),
+                Product.identifiers.any(ProductIdentifier.value.ilike(pattern)),
             )
         )
     query = query.order_by(Product.name.asc(), Product.id.asc())
@@ -1073,6 +1075,19 @@ def v1_products():
 
 @api_bp.route("/v1/products/<int:product_id>/image", methods=("GET",))
 @require_api_token
+@api_bp.route("/v1/products/<int:product_id>/barcode.png", methods=("GET",))
+@require_api_token
+def product_barcode_image(product_id):
+    product = Product.query.get_or_404(product_id)
+    if not product.sku:
+        return jsonify({"error": "This product does not have an active SKU yet."}), 409
+    from app.services.barcodes import generate_barcode_png
+    response = current_app.response_class(generate_barcode_png(product.sku), mimetype="image/png")
+    response.headers["Content-Disposition"] = f'inline; filename="oma-product-{product.id}-barcode.png"'
+    response.headers["Cache-Control"] = "private, no-store"
+    return response
+
+
 def product_image(product_id):
     product = Product.query.get_or_404(product_id)
     if not product.image_data or not product.image_mimetype:
@@ -2034,12 +2049,9 @@ def mobile_create_product():
             raise ValueError("Only an admin can set internal product costs.")
         barcode = str(data.get("barcode") or "").strip() or None
         if barcode and len(barcode) > 128:
-            raise ValueError("Barcode cannot exceed 128 characters.")
-        if barcode and Product.query.filter_by(barcode=barcode).first():
-            raise ValueError("This barcode is already assigned to another product.")
-        sku = str(data.get("sku") or "").strip() or None
-        if len(name) > 255 or (sku is not None and len(sku) > 100):
-            raise ValueError("Product name must be 255 characters or fewer and SKU must be 100 characters or fewer.")
+            raise ValueError("Supplier barcode cannot exceed 128 characters.")
+        if len(name) > 255:
+            raise ValueError("Product name must be 255 characters or fewer.")
 
         def product_decimal(field, fallback="0", maximum=Decimal("9999999999.99"), places=2):
             raw = data.get(field, fallback)
@@ -2082,7 +2094,7 @@ def mobile_create_product():
             raise ValueError("Stock must be a whole number between 0 and 2,147,483,647.")
 
         p = Product(
-            name=name, sku=sku, barcode=barcode,
+            name=name, sku=barcode, barcode=barcode,
             cost=cost, supplier_cost=supplier_cost,
             inbound_shipping_cost=inbound_shipping_cost,
             markup_percent=markup, target_margin_percent=target_margin,
@@ -2137,12 +2149,12 @@ def mobile_update_product(product_id):
                 )
         if not g.api_user.is_admin and {"cost", "supplier_cost", "inbound_shipping_cost", "target_margin_percent"}.intersection(data):
             raise ValueError("Only an admin can change internal product costs.")
-        barcode = str(data.get("barcode") or "").strip() or None if "barcode" in data else p.barcode
+        barcode = str(data.get("barcode") or "").strip() if "barcode" in data else p.barcode
+        if "barcode" in data and not barcode and p.barcode:
+            raise ValueError("A supplier barcode cannot be removed. Replace it with another barcode instead.")
         if barcode and len(barcode) > 128:
-            raise ValueError("Barcode cannot exceed 128 characters.")
-        if "barcode" in data and barcode and Product.query.filter(Product.barcode == barcode, Product.id != p.id).first():
-            raise ValueError("This barcode is already assigned to another product.")
-        for f in ("name", "sku", *numeric_fields):
+            raise ValueError("Supplier barcode cannot exceed 128 characters.")
+        for f in ("name", *numeric_fields):
             if f not in data:
                 continue
             value = data[f]
