@@ -62,8 +62,7 @@ class _ProductDialogState extends State<ProductDialog> {
   String shippingMode = 'sea';
   bool calculating = false;
   Map<String, dynamic>? costResult;
-  Uint8List? generatedBarcode;
-  bool barcodeLoading = false;
+  bool skuLoading = false;
 
   late final l = TextEditingController(
     text: widget.product?['length_cm']?.toString() ?? '',
@@ -126,17 +125,24 @@ class _ProductDialogState extends State<ProductDialog> {
     });
   }
 
-  Future<void> generateBarcode() async {
+  Future<void> generateOmaSku() async {
     final id = widget.product?['id'] as int?;
     if (id == null) return;
-    setState(() { barcodeLoading = true; error = null; });
+    setState(() { skuLoading = true; error = null; });
     try {
-      final image = await widget.api.productBarcodeImage(id);
-      if (mounted) setState(() => generatedBarcode = image);
+      final updated = await widget.repo.generateOmaSkuOnline(id);
+      if (!mounted) return;
+      setState(() {
+        sku.text = updated['sku']?.toString() ?? sku.text;
+        error = null;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Oma SKU assigned: ${sku.text}')),
+      );
     } catch (e) {
       if (mounted) setState(() => error = userFacingError(e));
     } finally {
-      if (mounted) setState(() => barcodeLoading = false);
+      if (mounted) setState(() => skuLoading = false);
     }
   }
 
@@ -313,6 +319,7 @@ class _ProductDialogState extends State<ProductDialog> {
                     labelText: 'Supplier barcode (optional)',
                     hintText: 'Scan or enter the supplier barcode',
                     prefixIcon: const Icon(Icons.qr_code_2_rounded),
+                    onChanged: (_) => setState(() {}),
                     suffixIcon: IconButton(
                       tooltip: 'Scan barcode',
                       icon: const Icon(Icons.document_scanner_rounded),
@@ -320,28 +327,27 @@ class _ProductDialogState extends State<ProductDialog> {
                     ),
                   ),
                 ),
-                if (widget.product != null) ...[
+                if (widget.product != null &&
+                    barcode.text.trim().isEmpty &&
+                    !sku.text.trim().toUpperCase().startsWith('OMA-')) ...[
                   const SizedBox(height: 8),
                   Align(
                     alignment: Alignment.centerLeft,
                     child: OutlinedButton.icon(
-                      onPressed: busy || calculating || barcodeLoading ? null : generateBarcode,
-                      icon: barcodeLoading
+                      onPressed: busy || calculating || skuLoading ? null : generateOmaSku,
+                      icon: skuLoading
                           ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
-                          : const Icon(Icons.qr_code_2_rounded),
-                      label: Text(barcodeLoading ? 'Generating…' : 'Generate product barcode'),
+                          : const Icon(Icons.auto_awesome_rounded),
+                      label: Text(skuLoading ? 'Generating Oma SKU…' : 'Generate Oma SKU'),
                     ),
                   ),
-                  if (generatedBarcode != null)
-                    Container(
-                      margin: const EdgeInsets.only(top: 8, bottom: 8),
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        color: Theme.of(context).colorScheme.surfaceContainerHighest,
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Image.memory(generatedBarcode!, height: 86, fit: BoxFit.contain),
+                  const Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      'Replaces a manually assigned SKU. The previous SKU remains searchable as a retired alias.',
+                      style: TextStyle(fontSize: 12),
                     ),
+                  ),
                 ],
                 const SizedBox(height: 10),
                 Row(
