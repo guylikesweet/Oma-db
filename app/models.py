@@ -70,6 +70,11 @@ class Product(db.Model):
     cost = db.Column(db.Numeric(12, 2), default=0.00)
     supplier_cost = db.Column(db.Numeric(12, 2), default=0.00)
     inbound_shipping_cost = db.Column(db.Numeric(12, 2), default=0.00)
+    # Stable baseline costs for legacy stock not represented by InventoryLot rows.
+    # These prevent weighted catalogue costing from recursively averaging its own prior result.
+    legacy_cost_snapshot = db.Column(db.Numeric(12, 2), nullable=True)
+    legacy_supplier_cost_snapshot = db.Column(db.Numeric(12, 2), nullable=True)
+    legacy_inbound_shipping_cost_snapshot = db.Column(db.Numeric(12, 2), nullable=True)
     markup_percent = db.Column(db.Numeric(8, 2), default=0.00)
     target_margin_percent = db.Column(db.Numeric(8, 2), nullable=True)
     selling_price = db.Column(db.Numeric(12, 2), default=0.00)
