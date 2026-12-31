@@ -2146,8 +2146,14 @@ def mobile_update_product(product_id):
             if f not in data:
                 continue
             value = data[f]
-            if f == "sku":
+            if f == "name":
+                value = str(value or "").strip()
+                if not value or len(value) > 255:
+                    raise ValueError("Product name is required and must be 255 characters or fewer.")
+            elif f == "sku":
                 value = str(value or "").strip() or None
+                if value is not None and len(value) > 100:
+                    raise ValueError("SKU must be 100 characters or fewer.")
             elif f in numeric_fields:
                 # Optional numeric fields may arrive as an empty string when
                 # the client is only changing product media/details.
