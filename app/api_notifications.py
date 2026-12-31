@@ -15,6 +15,15 @@ notifications_bp = Blueprint(
     url_prefix="/api",
 )
 
+@notifications_bp.before_request
+def notifications_mutations_require_json_objects():
+    """Keep malformed JSON shapes from reaching handlers that call dict methods."""
+    if request.method in {"POST", "PUT", "PATCH", "DELETE"} and request.is_json:
+        payload = request.get_json(silent=True)
+        if not isinstance(payload, dict):
+            return jsonify({"error": "Request body must be a JSON object."}), 400
+
+
 
 @notifications_bp.errorhandler(RequestEntityTooLarge)
 def notifications_request_too_large(error):
