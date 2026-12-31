@@ -553,6 +553,18 @@ def test_bulk_and_delivery_endpoints_reject_non_integer_ids_without_500():
         assert response.status_code == 400, (path, response.status_code, response.get_json())
         assert response.is_json
 
+    malformed_delivery_payloads = [
+        "12",
+        {"operation_id": "delivery-string-ids-01", "sale_ids": "12", "method": "Courier"},
+        {"operation_id": "delivery-duplicate-ids", "sale_ids": [1, 1], "method": "Courier"},
+        {"operation_id": "delivery-too-many-ids", "sale_ids": list(range(1, 102)), "method": "Courier"},
+        {"operation_id": "delivery-bool-id-0001", "sale_ids": [True], "method": "Courier"},
+    ]
+    for payload in malformed_delivery_payloads:
+        response = client.post("/api/v1/deliveries", headers=headers, json=payload)
+        assert response.status_code == 400, (payload, response.status_code, response.get_json())
+        assert response.is_json
+
 
 def test_new_stock_intake_requires_an_explicit_shipping_method():
     client, headers = _staff_client()
