@@ -67,3 +67,27 @@ def test_non_api_internal_error_keeps_html_response():
     assert response.status_code == 500
     assert not response.is_json
     assert b"Internal Server Error" in response.data
+
+
+def test_api_rejects_non_object_json_as_client_error_not_internal_error():
+    client = make_app().test_client()
+
+    for body in ([1, 2, 3], "not-an-object", 42):
+        response = client.post("/api/v1/auth/login", json=body)
+        assert response.status_code == 400
+        assert response.is_json
+        payload = response.get_json()
+        assert payload["error"] == "A JSON object is required."
+        assert payload["request_id"]
+
+
+def test_api_rejects_malformed_json_body_as_client_error_not_internal_error():
+    client = make_app().test_client()
+    response = client.post(
+        "/api/v1/auth/login",
+        data="[",
+        content_type="application/json",
+    )
+    assert response.status_code == 400
+    assert response.is_json
+    assert response.get_json()["request_id"]
