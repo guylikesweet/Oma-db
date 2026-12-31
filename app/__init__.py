@@ -224,7 +224,10 @@ def create_app(config_object="config.Config"):
     def handle_api_data_error(error):
         """Translate invalid/out-of-range persisted values into a client error."""
         if request.path.startswith("/api/"):
-            db.session.rollback()
+            try:
+                db.session.rollback()
+            except Exception:
+                current_app.logger.exception("API data-error rollback failed request_id=%s", getattr(g, "request_id", "unknown"))
             current_app.logger.warning(
                 "API data constraint rejected request_id=%s",
                 getattr(g, "request_id", "unknown"),
@@ -242,7 +245,10 @@ def create_app(config_object="config.Config"):
     def handle_api_integrity_error(error):
         """Return a conflict for database uniqueness and relationship races."""
         if request.path.startswith("/api/"):
-            db.session.rollback()
+            try:
+                db.session.rollback()
+            except Exception:
+                current_app.logger.exception("API integrity-error rollback failed request_id=%s", getattr(g, "request_id", "unknown"))
             current_app.logger.warning(
                 "API integrity conflict request_id=%s",
                 getattr(g, "request_id", "unknown"),
@@ -260,7 +266,10 @@ def create_app(config_object="config.Config"):
     def handle_api_database_unavailable(error):
         """Report transient database failures as service unavailable."""
         if request.path.startswith("/api/"):
-            db.session.rollback()
+            try:
+                db.session.rollback()
+            except Exception:
+                current_app.logger.exception("API database-error rollback failed request_id=%s", getattr(g, "request_id", "unknown"))
             current_app.logger.exception(
                 "API database unavailable request_id=%s",
                 getattr(g, "request_id", "unknown"),
@@ -283,7 +292,10 @@ def create_app(config_object="config.Config"):
                 "Unhandled application exception request_id=%s",
                 getattr(g, "request_id", "unknown"),
             )
-            db.session.rollback()
+            try:
+                db.session.rollback()
+            except Exception:
+                current_app.logger.exception("API error rollback failed request_id=%s", getattr(g, "request_id", "unknown"))
             return jsonify({
                 "error": "Internal server error.",
                 "message": "The server could not complete this request.",
