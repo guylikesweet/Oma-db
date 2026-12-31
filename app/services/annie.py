@@ -74,7 +74,13 @@ def post_annie_message(
     """Create one durable Annie chat message and matching push outbox rows."""
     bot = User.query.filter_by(is_system=True).first()
     if bot is None:
-        raise RuntimeError("Annie's system account has not been installed by the database migration.")
+        # Annie is an optional notification side effect. A missing system
+        # account must never roll back the business action or its audit row.
+        from flask import current_app
+        current_app.logger.error(
+            "Annie system account is missing; skipping chat notification."
+        )
+        return None, False
 
     event_key = (event_key or ("annie-" + secrets.token_hex(20)))[:100]
     existing = ChatMessage.query.filter_by(client_operation_id=event_key).first()
