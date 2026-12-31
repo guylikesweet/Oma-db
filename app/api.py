@@ -2189,9 +2189,19 @@ def mobile_update_product(product_id):
             margin = Decimal(str(p.target_margin_percent)) if p.target_margin_percent is not None else None
             markup = Decimal(str(p.markup_percent or 0))
             if margin is not None and Decimal("0") <= margin < Decimal("100"):
-                p.selling_price = (cost / (Decimal("1") - margin / Decimal("100"))).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+                calculated_price = (
+                    cost / (Decimal("1") - margin / Decimal("100"))
+                ).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
             elif markup > 0:
-                p.selling_price = (cost * (Decimal("1") + markup / Decimal("100"))).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+                calculated_price = (
+                    cost * (Decimal("1") + markup / Decimal("100"))
+                ).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+            else:
+                calculated_price = None
+            if calculated_price is not None:
+                if calculated_price > Decimal("9999999999.99"):
+                    raise ValueError("Calculated selling price exceeds the supported product amount range.")
+                p.selling_price = calculated_price
         record_audit("product.update", target_type="product", target_id=p.id,
                      details={"source": "api"}, user=g.api_user)
         return _mobile_finish(op, "update_product", 200, _product_json(p))
