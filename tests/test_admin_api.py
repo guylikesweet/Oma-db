@@ -263,6 +263,39 @@ def test_registered_api_get_routes_never_leak_unhandled_500_responses(api_app):
 
     assert not failures, f"API GET routes returned unhandled server errors: {failures}"
 
+    # Every API mutation must reject a JSON array before endpoint code assumes
+    # a mapping. Exercise every registered write method, not only selected routes.
+    write_routes = set()
+    for rule in api_app.url_map.iter_rules():
+        if not rule.rule.startswith("/api/"):
+            continue
+        path = re.sub(
+            r"<(?:(?:int|float|string|path|uuid):)?([^>]+)>",
+            lambda match: "2147483647" if "int:" in match.group(0) else "audit-smoke",
+            rule.rule,
+        )
+        for method in rule.methods.intersection({"POST", "PUT", "PATCH", "DELETE"}):
+            write_routes.add((method, path))
+
+    assert len(write_routes) >= 40, (
+        f"API route discovery unexpectedly found only {len(write_routes)} write routes."
+    )
+    malformed_failures = []
+    for method, path in sorted(write_routes):
+        response = client.open(
+            path, method=method, headers=_auth("admin-test-token"),
+            json=["malformed", "top-level", "array"],
+        )
+        if response.status_code != 400:
+            malformed_failures.append(
+                (method, path, response.status_code, response.get_data(as_text=True)[:300])
+            )
+
+    assert not malformed_failures, (
+        "API write routes did not consistently reject malformed JSON objects: "
+        f"{malformed_failures}"
+    )
+
 
 def test_courier_rate_api_rejects_invalid_amounts_and_state_names(api_app):
     client = api_app.test_client()
