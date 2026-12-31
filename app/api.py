@@ -2107,6 +2107,7 @@ def mobile_create_product():
             raise ValueError("Target margin must be at least 0% and less than 100%.")
         if p.stock < 0: raise ValueError("Stock cannot be negative.")
         db.session.add(p); db.session.flush()
+        ensure_product_sku(p)
         record_audit("product.create", target_type="product", target_id=p.id,
                      details={"name": p.name, "source": "api"}, user=g.api_user)
         return _mobile_finish(op, "create_product", 201, _product_json(p))
