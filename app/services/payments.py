@@ -117,7 +117,7 @@ def build_batch_payment_reminders(batch, now=None):
         notices.append({"phone": phone, "customer_name": name, "sale_ids": [s.id for s in sales],
                         "piece_count": pieces, "product_outstanding": float(outstanding),
                         "estimated_shipping": float(estimate),
-                        "transport_mode": batch.transport_mode,
+                        "transport_mode": getattr(batch, "transport_mode", "sea"),
                         "estimated_shipping_volume": float(estimate_volume) if estimate_volume is not None else None,
                         "estimated_shipping_weight": float(estimate_weight) if estimate_weight is not None else None,
                         "estimated_shipping_discount": float(discount_estimate), "estimated_shipping_after_discount": float(max(Decimal("0"), estimate - discount_estimate)), "daily_demurrage": pieces * 150,
