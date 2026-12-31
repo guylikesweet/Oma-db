@@ -5,7 +5,8 @@ A batch is an inbound consignment containing many customers' sales,
 arriving together. It travels by SEA or AIR (chosen when it is created), and
 that decides how each sale's shipping is priced when it arrives:
   sea: (CBM x monthly sea rate)          + (actual kg x packing rate)
-  air: (volumetric kg x monthly air rate) + (actual kg x packing rate)
+  normal air: (actual kg x normal monthly air rate)
+  express air: (actual kg x express monthly air rate)
 When it arrives, EVERY sale in it gets its actual_shipping_cost calculated
 at once, using that month's rate (the month of arrival). Settling a sale's shipping payment afterward is
 just a confirmation flag — it doesn't recalculate anything — and it's
