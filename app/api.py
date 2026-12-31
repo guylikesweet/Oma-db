@@ -1848,9 +1848,11 @@ def mobile_product_cost_calculator():
         )
         if volume_rate is None:
             raise RateMissingError("No shipping rate is configured for this month.")
-        packing_rate = get_rate_per_kg()
-        volume_charge = (cbm if mode == "sea" else volumetric_kg) * volume_rate
-        weight_charge = actual_weight * packing_rate
+        packing_rate = get_rate_per_kg() if mode == "sea" else Decimal("0")
+        # Sea freight is CBM plus its separate packing charge. Both air modes
+        # use true product weight only and never add packing or volumetric kg.
+        volume_charge = (cbm if mode == "sea" else actual_weight) * volume_rate
+        weight_charge = actual_weight * packing_rate if mode == "sea" else Decimal("0")
         shipping = volume_charge + weight_charge
         landed = supplier_cost + shipping
         if target_margin is not None:
