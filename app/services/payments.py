@@ -79,14 +79,12 @@ def build_batch_payment_reminders(batch, now=None):
         discount_estimate = Decimal("0")
         for sale in sales:
             for item in sale.items:
+                if batch.is_air:
+                    # Shared-space reductions apply only to Sea CBM freight.
+                    continue
                 if not getattr(item, "shared_space_eligible", False) or getattr(item, "shared_space_discount_percent", None) is None:
                     continue
-                if batch.is_air and getattr(batch, "transport_mode", "air") == "air_express":
-                    volume_charge = (item_volumetric_kg(item) or Decimal("0")) * express_rate
-                elif batch.is_air:
-                    volume_charge = getattr(item, "line_shipping_volume_estimate_air", None)
-                else:
-                    volume_charge = getattr(item, "line_shipping_volume_estimate_sea", None)
+                volume_charge = getattr(item, "line_shipping_volume_estimate_sea", None)
                 if volume_charge is None:
                     continue
                 discount_estimate += (
@@ -97,11 +95,16 @@ def build_batch_payment_reminders(batch, now=None):
         outstanding = sum((_balance(s) for s in sales), Decimal("0"))
         pieces = sum((_pieces(s) for s in sales), 0)
         orders = "\n".join(f"• {s.order_id or '#'+str(s.id)} — {', '.join((i.product.name if i.product else 'Product') + (' x'+str(i.qty) if i.qty > 1 else '') for i in s.items)}" for s in sales)
-        component_text = (
-            f"Volume freight (CBM/volumetric): NGN {estimate_volume:,.2f}\n"
-            f"Actual-weight packing: NGN {estimate_weight:,.2f}\n"
-            if component_breakdown_available else ""
-        )
+        if component_breakdown_available:
+            if batch.is_air:
+                component_text = f"True-weight Air freight: NGN {estimate_volume:,.2f}\n"
+            else:
+                component_text = (
+                    f"CBM freight: NGN {estimate_volume:,.2f}\n"
+                    f"Sea packing: NGN {estimate_weight:,.2f}\n"
+                )
+        else:
+            component_text = ""
         message = (f"Hello {name},\n\nA quick update: your shipment is still in transit. "
                    f"Please prepare for its arrival.\n\nOrders:\n{orders}\n\n"
                    f"Outstanding product balance: NGN {outstanding:,.2f}\n"
