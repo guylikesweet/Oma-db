@@ -10,7 +10,7 @@ from app.models import (
 )
 from app.services.sales import create_sale, update_sale_status, refresh_sale_profit
 from app.services.stock_costing import (
-    create_stock_purchase, add_stock_purchase_item, record_stock_payment, record_stock_expense,
+    create_stock_purchase, add_stock_purchase_item, update_stock_purchase, record_stock_payment, record_stock_expense,
     receive_stock, mark_stock_sale_ready, StockCostingError,
 )
 
@@ -543,3 +543,65 @@ def test_stock_purchase_rejects_capital_rate_that_exceeds_database_precision(app
             }, user.id)
 
         assert StockPurchase.query.count() == 0
+
+
+def test_stock_purchase_rejects_malformed_item_and_grace_values_without_value_errors(app):
+    with app.app_context():
+        user = User(username="stock-input-admin", password_hash="x", role="admin")
+        product = Product(name="Input validation product", stock=0, cost=0)
+        db.session.add_all([user, product])
+        db.session.commit()
+
+        with pytest.raises(StockCostingError, match="valid product entry"):
+            create_stock_purchase({
+                "supplier_name": "Supplier", "exchange_rate": 1,
+                "items": [None],
+            }, user.id)
+
+        with pytest.raises(StockCostingError, match="storage grace days"):
+            create_stock_purchase({
+                "supplier_name": "Supplier", "exchange_rate": 1,
+                "items": [{
+                    "product_id": product.id, "quantity_ordered": 1,
+                    "supplier_unit_cost": 100, "storage_grace_days": "not-a-number",
+                }],
+            }, user.id)
+
+
+def test_stock_purchase_update_rejects_capital_rate_outside_database_precision(app):
+    with app.app_context():
+        user = User(username="stock-capital-admin", password_hash="x", role="admin")
+        product = Product(name="Capital precision product", stock=0, cost=0)
+        db.session.add_all([user, product])
+        db.session.commit()
+        purchase = create_stock_purchase({
+            "supplier_name": "Supplier", "exchange_rate": 1,
+            "items": [{
+                "product_id": product.id, "quantity_ordered": 1,
+                "supplier_unit_cost": 100,
+            }],
+        }, user.id)
+
+        with pytest.raises(StockCostingError, match="annual capital rate"):
+            update_stock_purchase(purchase, {"capital_rate_percent": "10000"}, user.id)
+
+
+def test_stock_expense_rejects_invalid_estimate_reference_as_validation_error(app):
+    with app.app_context():
+        user = User(username="stock-expense-admin", password_hash="x", role="admin")
+        product = Product(name="Expense validation product", stock=0, cost=0)
+        db.session.add_all([user, product])
+        db.session.commit()
+        purchase = create_stock_purchase({
+            "supplier_name": "Supplier", "exchange_rate": 1,
+            "items": [{
+                "product_id": product.id, "quantity_ordered": 1,
+                "supplier_unit_cost": 100,
+            }],
+        }, user.id)
+
+        with pytest.raises(StockCostingError, match="estimate reference"):
+            record_stock_expense(purchase, {
+                "category": "other", "amount": 10,
+                "actualizes_expense_id": "not-an-id",
+            }, user.id)
