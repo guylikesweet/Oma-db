@@ -2,6 +2,7 @@
 import base64
 import binascii
 import io
+import secrets
 from datetime import datetime
 from decimal import Decimal, InvalidOperation
 
@@ -179,7 +180,7 @@ def create_catalog_item():
         prepared = [_image_bytes(raw) for raw in raw_images]
         catalog = _catalog()
         item = ProductCatalogItem(
-            catalog=catalog, name=name, sku="PENDING", moq=moq,
+            catalog=catalog, name=name, sku=f"PENDING-{secrets.token_hex(8)}", moq=moq,
             description=str(payload.get("description") or "").strip() or None,
             unit_price=price, length_cm=length, width_cm=width, height_cm=height,
             sort_order=max([row.sort_order for row in catalog.items], default=-1) + 1,
