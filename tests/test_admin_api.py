@@ -203,3 +203,36 @@ def test_profit_allocation_period_is_admin_only(api_app):
     )
     assert admin_response.status_code == 200
     assert admin_response.get_json()["totals"]["eligible_profit"] == 0
+
+
+@pytest.mark.parametrize("path,payload,field", [
+    ("/api/v1/monthly-shipping-rates", {"rate_per_cbm": 600000}, "rate_per_cbm"),
+    ("/api/v1/monthly-air-rates", {"rate_type": "normal", "rate_per_kg": 3000}, "rate_per_kg"),
+])
+def test_monthly_rate_endpoints_reject_negative_nonfinite_and_overflow_values(api_app, path, payload, field):
+    client = api_app.test_client()
+    created = client.post(
+        path, headers=_auth("admin-test-token"),
+        json={"operation_id": "valid-monthly-rate-create", **payload},
+    )
+    assert created.status_code in (200, 201), created.get_json()
+    rate_id = created.get_json()["id"]
+    original = created.get_json()[field]
+
+    invalid_values = [-1, "NaN", "Infinity", "10000000000.00", "1.234"]
+    for index, invalid in enumerate(invalid_values):
+        response = client.patch(
+            f"{path}/{rate_id}",
+            headers=_auth("admin-test-token"),
+            json={"operation_id": f"invalid-rate-update-{index:02d}", field: invalid},
+        )
+        assert response.status_code == 400, (invalid, response.status_code, response.get_json())
+
+    if field == "rate_per_cbm":
+        readback = client.get(path, headers=_auth("admin-test-token"))
+        saved = next(row for row in readback.get_json() if row["id"] == rate_id)
+        assert saved[field] == original
+    else:
+        readback = client.get(path, headers=_auth("admin-test-token"))
+        saved = next(row for row in readback.get_json() if row["id"] == rate_id)
+        assert saved[field] == original
