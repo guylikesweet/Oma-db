@@ -336,6 +336,7 @@ def test_courier_rate_api_rejects_invalid_amounts_and_state_names(api_app):
         ("supplier_cost", "Infinity"),
         ("selling_price", "1e9999"),
         ("actual_weight_kg", "10000000.000"),
+        ("length_cm", "10000.00"),
         ("markup_percent", "-0.01"),
         ("stock", "1.5"),
     ],
@@ -361,7 +362,7 @@ def test_product_update_rejects_nonfinite_and_out_of_range_numeric_values(api_ap
     for field, value in (
         ("cost", "NaN"),
         ("actual_weight_kg", "Infinity"),
-        ("length_cm", "100000000.00"),
+        ("length_cm", "10000.00"),
         ("target_margin_percent", "100"),
         ("selling_price", "1.001"),
     ):
