@@ -115,6 +115,29 @@ class Product(db.Model):
         return f"<Product {self.sku or self.name}>"
 
 
+
+
+class ProductIdentifier(db.Model):
+    """Current and retired product identifiers; values resolve to immutable products."""
+    __tablename__ = "product_identifiers"
+    __table_args__ = (
+        db.UniqueConstraint("normalized_value", name="uq_product_identifier_normalized_value"),
+        db.Index("ix_product_identifiers_product_status", "product_id", "status"),
+        db.CheckConstraint("status IN ('active', 'retired')", name="ck_product_identifier_status"),
+    )
+
+    id = db.Column(db.Integer, primary_key=True)
+    product_id = db.Column(db.Integer, db.ForeignKey("products.id", ondelete="CASCADE"), nullable=False, index=True)
+    value = db.Column(db.String(128), nullable=False)
+    normalized_value = db.Column(db.String(128), nullable=False)
+    status = db.Column(db.String(12), nullable=False, default="active", server_default="active")
+    source = db.Column(db.String(20), nullable=False, default="generated", server_default="generated")
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+    retired_at = db.Column(db.DateTime, nullable=True)
+
+    product = db.relationship("Product", backref=db.backref("identifiers", lazy="selectin", cascade="all, delete-orphan"))
+
+
 # ---------------------------------------------------------------------------
 # 3. COURIER_RATES
 # ---------------------------------------------------------------------------
