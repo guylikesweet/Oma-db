@@ -78,8 +78,9 @@ class ApiClient {
     String path, {
     Map<String, dynamic>? body,
     Map<String, String>? query,
+    String? authTokenOverride,
   }) async {
-    final savedToken = await token();
+    final savedToken = authTokenOverride ?? await token();
 
     final headers = <String, String>{
       'Accept': 'application/json',
