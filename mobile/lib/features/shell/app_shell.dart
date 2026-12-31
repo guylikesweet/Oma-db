@@ -112,10 +112,6 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     } catch (_) {
       // Preserve same-account offline access, but never switch or adopt queue
       // ownership without a fresh server-verified identity.
-      final cachedAccountId = AppSession.userId ??
-          int.tryParse(await local.getMeta('sync_account_id') ?? '');
-      final storedAccountId =
-          int.tryParse(await local.getMeta('sync_account_id') ?? '');
       if (mounted) {
         setState(() {
           _accountScopeReady = true;
