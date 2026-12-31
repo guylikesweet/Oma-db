@@ -582,7 +582,7 @@ def test_stock_purchase_update_rejects_capital_rate_outside_database_precision(a
             }],
         }, user.id)
 
-        with pytest.raises(StockCostingError, match="annual capital rate"):
+        with pytest.raises(StockCostingError, match="(?i)annual capital rate"):
             update_stock_purchase(purchase, {"capital_rate_percent": "10000"}, user.id)
 
 
