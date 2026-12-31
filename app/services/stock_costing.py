@@ -17,13 +17,15 @@ class StockCostingError(ValueError):
     pass
 
 
-def _decimal(value, label, *, minimum=None, allow_zero=True):
+def _decimal(value, label, *, minimum=None, maximum=None, allow_zero=True):
     try:
         result = Decimal(str(value))
     except (InvalidOperation, TypeError, ValueError):
         raise StockCostingError(f"Enter a valid {label}.")
     if not result.is_finite() or (minimum is not None and result < minimum):
         raise StockCostingError(f"Enter a valid {label}.")
+    if maximum is not None and result > maximum:
+        raise StockCostingError(f"{label.capitalize()} cannot exceed {maximum}.")
     if not allow_zero and result <= 0:
         raise StockCostingError(f"{label.capitalize()} must be greater than zero.")
     return result
@@ -136,7 +138,7 @@ def create_stock_purchase(data, actor_id):
     if len(currency) > 8:
         raise StockCostingError("Invalid currency.")
     rate = _decimal(data.get("exchange_rate", 1), "exchange rate", minimum=Decimal("0.000001"), allow_zero=False)
-    capital_rate = _decimal(data.get("capital_rate_percent", 0), "annual capital rate", minimum=ZERO)
+    capital_rate = _decimal(data.get("capital_rate_percent", 0), "annual capital rate", minimum=ZERO, maximum=Decimal("9999.9999"))
     storage_mode = str(data.get("storage_mode") or "actual").lower()
     if storage_mode not in ("actual", "rate"):
         raise StockCostingError("Storage mode must be actual or rate.")
