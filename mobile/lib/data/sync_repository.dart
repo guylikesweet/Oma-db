@@ -567,6 +567,23 @@ class SyncRepository {
     return result;
   }
 
+
+  Future<Map<String, dynamic>> generateOmaSkuOnline(int id) async {
+    final result = await api.generateOmaSku(
+      id,
+      operationId: _uuid.v4(),
+    );
+    await local.applyChanges([
+      {
+        'entity_type': 'product',
+        'entity_id': result['id']?.toString() ?? '',
+        'operation': 'upsert',
+        'payload': result,
+      },
+    ]);
+    return result;
+  }
+
   Future<void> recoverServerConfirmedUnownedOperations(int accountId) async {
     final db = await local.db;
     while (true) {
