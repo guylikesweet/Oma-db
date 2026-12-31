@@ -594,9 +594,14 @@ def stock_purchase_json(purchase):
             "capital_cost": float(lot.capital_cost_total), "storage_cost": float(lot.storage_cost_total),
             "landed_cost": float(lot.landed_cost_total),
             "target_margin_percent": float(lot.product.target_margin_percent) if lot.product.target_margin_percent is not None else None,
-            "suggested_selling_price": float(
-                (lot.unit_cost / (Decimal("1") - Decimal(lot.product.target_margin_percent) / Decimal("100"))).quantize(CENT)
-            ) if lot.product.target_margin_percent is not None and Decimal(lot.product.target_margin_percent) < Decimal("100") else None,
+            "suggested_selling_price": (
+                float((lot.unit_cost / (Decimal("1") - Decimal(lot.product.target_margin_percent) / Decimal("100"))).quantize(CENT))
+                if lot.product.target_margin_percent is not None and Decimal(lot.product.target_margin_percent) < Decimal("100")
+                else (
+                    float((lot.unit_cost * (Decimal("1") + Decimal(lot.product.markup_percent or 0) / Decimal("100"))).quantize(CENT))
+                    if Decimal(lot.product.markup_percent or 0) > ZERO else None
+                )
+            ),
         } for lot in lots],
         "created_at": purchase.created_at.isoformat(), "updated_at": purchase.updated_at.isoformat(),
     }
