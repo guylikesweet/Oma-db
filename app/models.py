@@ -141,7 +141,7 @@ class MonthlyShippingRate(db.Model):
 
 
 # ---------------------------------------------------------------------------
-# MONTHLY_AIR_RATES — monthly AIR shipping rate per volumetric kg.
+# MONTHLY_AIR_RATES — monthly AIR shipping rate per true kg.
 # ---------------------------------------------------------------------------
 class MonthlyAirRate(db.Model):
     __tablename__ = "monthly_air_rates"
