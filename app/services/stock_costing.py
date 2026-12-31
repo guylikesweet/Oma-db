@@ -61,6 +61,10 @@ def _ngn(amount, rate):
 def _integer(value, label, *, default=0, minimum=0, maximum=2147483647):
     if value in (None, ""):
         value = default
+    if isinstance(value, bool):
+        raise StockCostingError(f"Enter a valid {label}.")
+    if isinstance(value, float) and not value.is_integer():
+        raise StockCostingError(f"Enter a valid {label}.")
     try:
         result = int(value)
     except (TypeError, ValueError, OverflowError):
@@ -235,8 +239,8 @@ def add_stock_purchase_item(purchase, data, actor_id):
     if purchase.status == "cancelled":
         raise StockCostingError("Cancelled purchases cannot be changed.")
     try:
-        product_id = int(data.get("product_id"))
-        quantity = int(data.get("quantity_ordered"))
+        product_id = _integer(data.get("product_id"), "product", minimum=1)
+        quantity = _integer(data.get("quantity_ordered"), "ordered quantity", minimum=1)
     except (TypeError, ValueError):
         raise StockCostingError("Choose a product and enter its ordered quantity.")
     product = Product.query.filter_by(id=product_id).with_for_update().first()
@@ -357,7 +361,11 @@ def update_stock_purchase(purchase, data, actor_id=None):
     if "purchase_date" in data:
         purchase.purchase_date = _date(data["purchase_date"], "purchase", purchase.purchase_date)
     if "exchange_rate" in data:
-        purchase.exchange_rate = _decimal(data["exchange_rate"], "exchange rate", minimum=Decimal("0.000001"), allow_zero=False)
+        purchase.exchange_rate = _decimal(
+            data["exchange_rate"], "exchange rate",
+            minimum=Decimal("0.000001"), maximum=Decimal("99999999.999999"),
+            allow_zero=False,
+        )
     if "capital_rate_percent" in data:
         purchase.capital_rate_percent = _decimal(
             data["capital_rate_percent"], "annual capital rate",
@@ -574,10 +582,7 @@ def mark_stock_sale_ready(purchase, receipt_id, data, actor_id):
     receipt = StockReceipt.query.filter_by(id=receipt_id, purchase_id=purchase.id).with_for_update().first()
     if not receipt:
         raise StockCostingError("Receipt not found.")
-    try:
-        quantity = int(data.get("quantity"))
-    except (TypeError, ValueError):
-        raise StockCostingError("Enter the quantity becoming sale-ready.")
+    quantity = _integer(data.get("quantity"), "sale-ready quantity", minimum=1)
     available = receipt.quantity_received - receipt.quantity_damaged - receipt.quantity_sale_ready
     if quantity <= 0 or quantity > available:
         raise StockCostingError("Sale-ready quantity exceeds the received, undamaged quantity.")
