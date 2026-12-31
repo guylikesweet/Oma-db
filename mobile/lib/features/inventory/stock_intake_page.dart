@@ -348,6 +348,25 @@ class _StockPurchaseDetailsState extends State<_StockPurchaseDetails> {
     future = _loadPurchase();
   }
 
+  Future<int?> _scanProductId(List<Map<String, dynamic>> products) async {
+    final code = await Navigator.of(context).push<String>(
+      MaterialPageRoute(builder: (_) => const BarcodeScannerPage()),
+    );
+    if (!mounted || code == null || code.trim().isEmpty) return null;
+    final normalized = code.trim().toLowerCase();
+    for (final product in products) {
+      final barcode = (product['barcode'] ?? '').toString().trim().toLowerCase();
+      final sku = (product['sku'] ?? '').toString().trim().toLowerCase();
+      if (normalized == barcode || normalized == sku) {
+        return product['id'] as int?;
+      }
+    }
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('No product matches scanned code "$code".')),
+    );
+    return null;
+  }
+
   Future<Map<String, dynamic>> _loadPurchase() async {
     try {
       final purchase = await widget.api.stockPurchase(widget.purchaseId);
