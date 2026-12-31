@@ -5179,7 +5179,7 @@ def _require_stock_shipping_method(item):
         raise StockCostingError("Each stock item must be a valid product entry.")
     method = str(item.get("shipping_method") or "").strip().lower()
     if method not in {"sea", "normal", "express", "normal_air", "express_air", "air"}:
-        raise StockCostingError("Choose Sea, Normal Air or Express Air for every new stock item.")
+        raise StockCostingError("Choose a shipping method: Sea, Normal Air or Express Air for every new stock item.")
 
 
 @api_bp.route("/v1/stock-purchases", methods=("GET", "POST"))
