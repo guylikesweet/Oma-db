@@ -1472,7 +1472,7 @@ class ApiClient {
   }
 
   // ============================================================
-  // MONTHLY AIR RATES (NGN per volumetric kg) — the Sea rate is the
+  // MONTHLY AIR RATES (NGN per true kg) — the Sea rate is the
   // monthly shipping rate above (NGN per CBM)
   // ============================================================
 
