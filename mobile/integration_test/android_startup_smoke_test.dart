@@ -42,7 +42,7 @@ void main() {
     expect(integrity.first.values.first.toString().toLowerCase(), 'ok');
 
     final version = await database.rawQuery('PRAGMA user_version');
-    expect((version.first.values.first as num).toInt(), 19);
+    expect((version.first.values.first as num).toInt(), 20);
 
     final productColumns = await database.rawQuery('PRAGMA table_info(products)');
     expect(
