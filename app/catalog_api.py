@@ -201,7 +201,7 @@ def import_product():
     payload = _json_body()
     try:
         product_id = int(payload.get("product_id"))
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return jsonify({"error": "Choose a valid product to import."}), 400
     product = db.session.get(Product, product_id)
     if product is None:
