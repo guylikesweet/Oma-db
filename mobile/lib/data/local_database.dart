@@ -54,7 +54,7 @@ class LocalDatabase {
     return databaseFactory.openDatabase(
       path,
       options: OpenDatabaseOptions(
-        version: 19,
+        version: 20,
         onCreate: _create,
         onUpgrade: upgradeSchema,
       ),
@@ -107,7 +107,7 @@ class LocalDatabase {
         database = await sqlcipher.openDatabase(
           path,
           password: key,
-          version: 19,
+          version: 20,
           onConfigure: (db) async {
             // A foreground UI read must not be blocked by a background sync
             // writer (and vice versa). SQLCipher encrypts the WAL as well as
@@ -361,7 +361,7 @@ class LocalDatabase {
 
   Future<void> _create(Database database, int version) async {
     await database.execute('''CREATE TABLE products (
-      id INTEGER PRIMARY KEY, name TEXT NOT NULL, sku TEXT, barcode TEXT, cost TEXT,
+      id INTEGER PRIMARY KEY, name TEXT NOT NULL, sku TEXT, barcode TEXT, retired_skus_json TEXT NOT NULL DEFAULT '[]', cost TEXT,
       supplier_cost TEXT, inbound_shipping_cost TEXT, markup_percent TEXT, target_margin_percent TEXT, selling_price TEXT,
       length_cm REAL, width_cm REAL, height_cm REAL, cbm REAL,
       volumetric_kg REAL, actual_weight_kg REAL, stock INTEGER NOT NULL DEFAULT 0,
@@ -924,7 +924,7 @@ class LocalDatabase {
 
   Future<void> _upsertProduct(Transaction txn, Map<String, dynamic> p) async {
     await txn.insert('products', {
-      'id': p['id'], 'name': p['name'] ?? '', 'sku': p['sku'], 'barcode': p['barcode'], 'cost': p['cost']?.toString(),
+      'id': p['id'], 'name': p['name'] ?? '', 'sku': p['sku'], 'barcode': p['barcode'],\n      'retired_skus_json': jsonEncode((p['retired_skus'] as List? ?? const []).map((value) => value.toString()).toList()),\n      'cost': p['cost']?.toString(),
       'supplier_cost': p['supplier_cost']?.toString() ?? p['cost']?.toString(),
       'inbound_shipping_cost': p['inbound_shipping_cost']?.toString() ?? '0',
       'markup_percent': p['markup_percent']?.toString() ?? '0',
