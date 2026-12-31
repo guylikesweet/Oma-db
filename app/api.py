@@ -1960,6 +1960,12 @@ def mobile_product_cost_calculator():
         else:
             selling = landed * (Decimal("1") + markup / Decimal("100"))
             pricing_method = "markup"
+        if (
+            shipping > Decimal("9999999999.99")
+            or landed > Decimal("9999999999.99")
+            or selling > Decimal("9999999999.99")
+        ):
+            raise ValueError("Calculated cost or selling price exceeds the supported product amount range.")
         gross_profit = selling - landed
         gross_margin = (gross_profit / selling * Decimal("100")) if selling else Decimal("0")
 
