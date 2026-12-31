@@ -62,6 +62,8 @@ class _ProductDialogState extends State<ProductDialog> {
   String shippingMode = 'sea';
   bool calculating = false;
   Map<String, dynamic>? costResult;
+  Uint8List? generatedBarcode;
+  bool barcodeLoading = false;
 
   late final l = TextEditingController(
     text: widget.product?['length_cm']?.toString() ?? '',
