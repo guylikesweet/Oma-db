@@ -1886,13 +1886,6 @@ class ApiClient {
   // ADMIN / TEST DATA
   // ============================================================
 
-  Future<Map<String, dynamic>> clearTestDataInfo() {
-    return _map(
-      'GET',
-      '/v1/admin/clear-test-data',
-    );
-  }
-
   Future<Map<String, dynamic>> clearTestData({
     String confirmation = '',
   }) {
