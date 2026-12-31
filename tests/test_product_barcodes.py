@@ -6,6 +6,7 @@ from werkzeug.security import generate_password_hash
 
 from app import create_app, db
 from app.models import ApiSession, Product, ProductIdentifier, User
+from app.catalog_models import ProductCatalog, ProductCatalogItem
 
 
 class BarcodeTestConfig:
@@ -151,6 +152,34 @@ def test_supplier_barcode_and_retired_alias_cannot_be_claimed_by_another_product
     )
     assert duplicate_alias.status_code == 400
     assert "already assigned" in duplicate_alias.get_json()["error"]
+
+
+def test_supplier_barcode_replacement_updates_linked_wholesale_catalog_sku():
+    app, client, headers = _client()
+    created = client.post("/api/v1/products", json=_product("Catalog-linked"), headers=headers).get_json()
+    with app.app_context():
+        product = db.session.get(Product, created["id"])
+        catalog = ProductCatalog(slug="barcode-linked-test", name="Test catalog")
+        db.session.add(catalog)
+        db.session.flush()
+        item = ProductCatalogItem(
+            catalog=catalog, source_product_id=product.id,
+            name=product.name, sku=product.sku, moq=1,
+            unit_price=100, length_cm=1, width_cm=1, height_cm=1,
+        )
+        db.session.add(item)
+        db.session.commit()
+        item_id = item.id
+
+    changed = client.patch(
+        f"/api/v1/products/{created['id']}",
+        json={"barcode": "5901234123457"},
+        headers=headers,
+    )
+    assert changed.status_code == 200, changed.get_json()
+    with app.app_context():
+        item = db.session.get(ProductCatalogItem, item_id)
+        assert item.sku == "5901234123457"
 
 
 def test_supplier_barcode_is_not_silently_cleared():
