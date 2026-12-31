@@ -5,6 +5,7 @@ import '../../brand_loader.dart';
 import '../../core/network_errors.dart';
 import '../../data/api_client.dart';
 import '../../data/local_database.dart';
+import 'barcode_scanner_page.dart';
 
 class StockIntakePage extends StatefulWidget {
   const StockIntakePage({super.key, required this.api});
@@ -37,6 +38,25 @@ class _StockIntakePageState extends State<StockIntakePage> {
       if (cached.isEmpty) rethrow;
       return {'purchases': cached, 'offline_cache': true};
     }
+  }
+
+  Future<int?> _scanProductId(List<Map<String, dynamic>> products) async {
+    final code = await Navigator.of(context).push<String>(
+      MaterialPageRoute(builder: (_) => const BarcodeScannerPage()),
+    );
+    if (!mounted || code == null || code.trim().isEmpty) return null;
+    final normalized = code.trim().toLowerCase();
+    for (final product in products) {
+      final barcode = (product['barcode'] ?? '').toString().trim().toLowerCase();
+      final sku = (product['sku'] ?? '').toString().trim().toLowerCase();
+      if (normalized == barcode || normalized == sku) {
+        return product['id'] as int?;
+      }
+    }
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('No product matches scanned code "$code".')),
+    );
+    return null;
   }
 
   Future<void> _loadProducts() async {
@@ -135,6 +155,14 @@ class _StockIntakePageState extends State<StockIntakePage> {
                               )).toList(),
                               onChanged: (v) => setDialog(() => draft.productId = v ?? draft.productId),
                             )),
+                            IconButton(
+                              tooltip: 'Scan to select product',
+                              onPressed: () async {
+                                final id = await _scanProductId(_products);
+                                if (id != null) setDialog(() => draft.productId = id);
+                              },
+                              icon: const Icon(Icons.document_scanner_outlined),
+                            ),
                             if (itemDrafts.length > 1)
                               IconButton(
                                 onPressed: () => setDialog(() => itemDrafts.removeAt(index)),
@@ -351,15 +379,26 @@ class _StockPurchaseDetailsState extends State<_StockPurchaseDetails> {
       builder: (dialog) => StatefulBuilder(builder: (context, setDialog) => AlertDialog(
         title: const Text('Add purchase item'),
         content: Column(mainAxisSize: MainAxisSize.min, children: [
-          DropdownButtonFormField<int>(
-            initialValue: productId,
-            isExpanded: true,
-            decoration: const InputDecoration(labelText: 'Product'),
-            items: products.map((x) => DropdownMenuItem<int>(
-              value: x['id'] as int, child: Text(x['name'].toString()),
-            )).toList(),
-            onChanged: (v) => setDialog(() => productId = v ?? productId),
-          ),
+          Row(children: [
+            Expanded(child: DropdownButtonFormField<int>(
+              initialValue: productId,
+              isExpanded: true,
+              decoration: const InputDecoration(labelText: 'Product'),
+              items: products.map((x) => DropdownMenuItem<int>(
+                value: x['id'] as int, child: Text(x['name'].toString()),
+              )).toList(),
+              onChanged: (v) => setDialog(() => productId = v ?? productId),
+            )),
+            IconButton(
+              tooltip: 'Scan to select product',
+              onPressed: () async {
+                final rows = products.map((x) => Map<String, dynamic>.from(x as Map)).toList();
+                final id = await _scanProductId(rows);
+                if (id != null) setDialog(() => productId = id);
+              },
+              icon: const Icon(Icons.document_scanner_outlined),
+            ),
+          ]),
           TextField(controller: quantity, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Quantity')),
           TextField(controller: unitCost, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Unit cost')),
           if (p['storage_mode'] == 'rate')
