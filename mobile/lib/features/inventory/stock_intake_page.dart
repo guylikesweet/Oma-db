@@ -123,7 +123,24 @@ class _StockIntakePageState extends State<StockIntakePage> {
                     keyboardType: const TextInputType.numberWithOptions(decimal: true),
                     inputFormatters: [
                       TextInputFormatter.withFunction((oldValue, newValue) {
-                        return RegExp(r'^\d{0,4}(\.\d{0,4})?
+                        final text = newValue.text;
+                        if (text.isEmpty) return newValue;
+                        final parts = text.split('.');
+                        final value = double.tryParse(text);
+                        if (value == null || value > 9999.9999 ||
+                            parts.length > 2 || parts.first.length > 4 ||
+                            (parts.length == 2 && parts.last.length > 4)) {
+                          return oldValue;
+                        }
+                        return newValue;
+                      }),
+                    ],
+                    decoration: const InputDecoration(
+                      labelText: 'Annual capital rate (%)',
+                      helperText: '0–9,999.9999%',
+                    ),
+                  ),
+                  DropdownButtonFormField<String>(
                     value: storageMode,
                     decoration: const InputDecoration(labelText: 'Storage method'),
                     items: const [
