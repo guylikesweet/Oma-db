@@ -52,7 +52,10 @@ def _datetime(value, label, default=None):
 
 
 def _ngn(amount, rate):
-    return (amount * rate).quantize(CENT, rounding=ROUND_HALF_UP)
+    result = (amount * rate).quantize(CENT, rounding=ROUND_HALF_UP)
+    if result > Decimal("999999999999.99"):
+        raise StockCostingError("The converted NGN amount exceeds the supported database range.")
+    return result
 
 
 def _integer(value, label, *, default=0, minimum=0, maximum=2147483647):
@@ -82,18 +85,24 @@ def _shipping_snapshot(product, data, purchase_date):
     method = aliases.get(method, method)
     if method not in {"sea", "normal", "express"}:
         raise StockCostingError("Choose Sea, Normal Air or Express Air for this product.")
-    quantity = int(data.get("quantity_ordered") or 0)
-    weight = _decimal(data.get("shipping_weight_kg", product.actual_weight_kg or 0),
-                      "true product weight (kg)", minimum=ZERO) * quantity
-    cbm = _decimal(data.get("shipping_cbm", product.cbm or 0),
-                   "product CBM", minimum=ZERO) * quantity
+    quantity = _integer(data.get("quantity_ordered"), "ordered quantity", minimum=1)
+    weight = _decimal(
+        data.get("shipping_weight_kg", product.actual_weight_kg or 0),
+        "true product weight (kg)", minimum=ZERO, maximum=Decimal("99999999.999"),
+    ) * quantity
+    cbm = _decimal(
+        data.get("shipping_cbm", product.cbm or 0),
+        "product CBM", minimum=ZERO, maximum=Decimal("99999999.999999"),
+    ) * quantity
+    if weight > Decimal("99999999999.999") or cbm > Decimal("99999999.999999"):
+        raise StockCostingError("The total shipping weight or CBM exceeds the supported database range.")
     if method == "sea":
         if cbm <= 0:
             raise StockCostingError(f"Add valid dimensions/CBM to {product.name} before selecting Sea shipping.")
         if weight <= 0:
             raise StockCostingError(f"Add the true weight (kg) to {product.name} so Sea packing can be calculated.")
-        freight_rate = Decimal(str(get_rate_for_month(purchase_date)))
-        packing_rate = Decimal(str(get_rate_per_kg()))
+        freight_rate = _decimal(get_rate_for_month(purchase_date), "Sea rate", minimum=ZERO, maximum=Decimal("999999999999.99"))
+        packing_rate = _decimal(get_rate_per_kg(), "Sea packing rate", minimum=ZERO, maximum=Decimal("999999999999.99"))
         total = cbm * freight_rate + weight * packing_rate
     else:
         if weight <= 0:
@@ -103,9 +112,11 @@ def _shipping_snapshot(product, data, purchase_date):
         if freight_rate_value is None:
             label = "Express Air" if method == "express" else "Normal Air"
             raise StockCostingError(f"No {label} rate is available for the purchase month.")
-        freight_rate = Decimal(str(freight_rate_value))
+        freight_rate = _decimal(freight_rate_value, "Air rate", minimum=ZERO, maximum=Decimal("999999999999.99"))
         packing_rate = ZERO
         total = weight * freight_rate
+    if total > Decimal("999999999999.99"):
+        raise StockCostingError("The calculated shipping cost exceeds the supported database range.")
     return {
         "shipping_method": method, "shipping_weight_kg": weight,
         "shipping_cbm": cbm, "shipping_rate": freight_rate,
@@ -233,9 +244,9 @@ def add_stock_purchase_item(purchase, data, actor_id):
         raise StockCostingError("The selected product no longer exists.")
     if quantity <= 0:
         raise StockCostingError("Quantity must be greater than zero.")
-    unit_cost = _decimal(data.get("supplier_unit_cost"), "supplier unit cost", minimum=ZERO)
+    unit_cost = _decimal(data.get("supplier_unit_cost"), "supplier unit cost", minimum=ZERO, maximum=Decimal("9999999999.9999"))
     shipping = _shipping_snapshot(product, data, purchase.purchase_date)
-    storage_rate = _decimal(data.get("storage_rate_per_cbm_day", 0), "storage rate", minimum=ZERO)
+    storage_rate = _decimal(data.get("storage_rate_per_cbm_day", 0), "storage rate", minimum=ZERO, maximum=Decimal("9999999999.9999"))
     grace = _integer(data.get("storage_grace_days", 0), "storage grace days")
     if purchase.storage_mode == "rate" and storage_rate > 0 and not product.cbm:
         raise StockCostingError(f"Add dimensions to {product.name} before using CBM-based storage.")
@@ -268,7 +279,7 @@ def create_stock_purchase(data, actor_id):
     currency = str(data.get("currency") or "CNY").upper().strip()
     if not currency or len(currency) > 8:
         raise StockCostingError("Enter a valid currency code of 8 characters or fewer.")
-    rate = _decimal(data.get("exchange_rate", 1), "exchange rate", minimum=Decimal("0.000001"), allow_zero=False)
+    rate = _decimal(data.get("exchange_rate", 1), "exchange rate", minimum=Decimal("0.000001"), maximum=Decimal("99999999.999999"), allow_zero=False)
     capital_rate = _decimal(data.get("capital_rate_percent", 0), "annual capital rate", minimum=ZERO, maximum=Decimal("9999.9999"))
     storage_mode = str(data.get("storage_mode") or "actual").lower()
     if storage_mode not in ("actual", "rate"):
@@ -295,8 +306,8 @@ def create_stock_purchase(data, actor_id):
         if not isinstance(row, dict):
             raise StockCostingError("Each stock item must be a valid product entry.")
         try:
-            product_id = int(row.get("product_id"))
-            qty = int(row.get("quantity_ordered"))
+            product_id = _integer(row.get("product_id"), "product", minimum=1)
+            qty = _integer(row.get("quantity_ordered"), "ordered quantity", minimum=1)
         except (TypeError, ValueError):
             raise StockCostingError("Each stock item needs a valid product and quantity.")
         product = Product.query.filter_by(id=product_id).with_for_update().first()
@@ -307,9 +318,9 @@ def create_stock_purchase(data, actor_id):
         if product_id in seen:
             raise StockCostingError("Add each product once per purchase; combine its quantity.")
         seen.add(product_id)
-        unit_cost = _decimal(row.get("supplier_unit_cost"), "supplier unit cost", minimum=ZERO)
+        unit_cost = _decimal(row.get("supplier_unit_cost"), "supplier unit cost", minimum=ZERO, maximum=Decimal("9999999999.9999"))
         shipping = _shipping_snapshot(product, row, purchase.purchase_date)
-        storage_rate = _decimal(row.get("storage_rate_per_cbm_day", 0), "storage rate", minimum=ZERO)
+        storage_rate = _decimal(row.get("storage_rate_per_cbm_day", 0), "storage rate", minimum=ZERO, maximum=Decimal("9999999999.9999"))
         grace = _integer(row.get("storage_grace_days", 0), "storage grace days")
         if storage_mode == "rate" and storage_rate > 0 and not product.cbm:
             raise StockCostingError(f"Add dimensions to {product.name} before using CBM-based storage.")
@@ -363,8 +374,8 @@ def update_stock_purchase(purchase, data, actor_id=None):
 
 
 def record_stock_payment(purchase, data, actor_id):
-    original = _decimal(data.get("amount"), "payment amount", minimum=ZERO, allow_zero=False)
-    rate = _decimal(data.get("exchange_rate", purchase.exchange_rate), "exchange rate", minimum=Decimal("0.000001"), allow_zero=False)
+    original = _decimal(data.get("amount"), "payment amount", minimum=ZERO, maximum=Decimal("999999999999.99"), allow_zero=False)
+    rate = _decimal(data.get("exchange_rate", purchase.exchange_rate), "exchange rate", minimum=Decimal("0.000001"), maximum=Decimal("99999999.999999"), allow_zero=False)
     currency = str(data.get("currency") or purchase.currency).upper().strip()
     if not currency or len(currency) > 8:
         raise StockCostingError("Enter a valid currency code of 8 characters or fewer.")
@@ -411,8 +422,8 @@ def record_stock_expense(purchase, data, actor_id):
         raise StockCostingError("Storage invoices need a valid service start and end date.")
     if category != "storage" and purchase.storage_mode == "rate" and category == "other" and "storage" in str(data.get("description") or "").lower():
         raise StockCostingError("Storage is already calculated from the configured daily rate.")
-    original = _decimal(data.get("amount"), "expense amount", minimum=ZERO, allow_zero=False)
-    rate = _decimal(data.get("exchange_rate", purchase.exchange_rate), "exchange rate", minimum=Decimal("0.000001"), allow_zero=False)
+    original = _decimal(data.get("amount"), "expense amount", minimum=ZERO, maximum=Decimal("999999999999.99"), allow_zero=False)
+    rate = _decimal(data.get("exchange_rate", purchase.exchange_rate), "exchange rate", minimum=Decimal("0.000001"), maximum=Decimal("99999999.999999"), allow_zero=False)
     source = str(data.get("funding_source") or "business").lower()
     if source not in ("business", "other"):
         raise StockCostingError("Funding source must be business or other.")
