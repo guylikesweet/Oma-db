@@ -1191,13 +1191,22 @@ def mobile_create_customer():
     existing = CustomerAccount.query.filter_by(normalized_name=normalized).first()
     if existing:
         return jsonify(_customer_account_json(existing)), 200
+    phone = str(data.get("phone") or "").strip() or None
+    city = str(data.get("city") or "").strip() or None
+    state = str(data.get("state") or "").strip() or None
+    if phone and len(phone) > 50:
+        return jsonify({"error": "Customer phone must be 50 characters or fewer."}), 400
+    if city and len(city) > 100:
+        return jsonify({"error": "Customer city must be 100 characters or fewer."}), 400
+    if state and len(state) > 100:
+        return jsonify({"error": "Customer state must be 100 characters or fewer."}), 400
     customer = CustomerAccount(
         name=name,
         normalized_name=normalized,
-        phone=str(data.get("phone") or "").strip() or None,
+        phone=phone,
         address=str(data.get("address") or "").strip() or None,
-        city=str(data.get("city") or "").strip() or None,
-        state=str(data.get("state") or "").strip() or None,
+        city=city,
+        state=state,
     )
     db.session.add(customer)
     db.session.flush()
@@ -1221,8 +1230,13 @@ def mobile_add_customer_ledger_entry(customer_id):
         amount = Decimal(str(data.get("amount")))
     except (InvalidOperation, TypeError, ValueError):
         return jsonify({"error": "Enter a valid amount."}), 400
-    if not amount.is_finite() or amount <= 0 or amount.quantize(Decimal("0.01")) != amount:
-        return jsonify({"error": "Amount must be positive with no more than two decimal places."}), 400
+    if (
+        not amount.is_finite()
+        or amount <= 0
+        or amount > Decimal("9999999999.99")
+        or amount.quantize(Decimal("0.01")) != amount
+    ):
+        return jsonify({"error": "Amount must be positive, within the supported limit, and have no more than two decimal places."}), 400
     reference = str(data.get("reference") or "").strip() or f"CUST-{customer.id}-{secrets.token_hex(8)}"
     if len(reference) > 160:
         return jsonify({"error": "Reference is too long."}), 400
