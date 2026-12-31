@@ -87,7 +87,13 @@ def api_rate_limited(error):
 def api_internal_server_error(error):
     request_id = getattr(g, "request_id", "unknown")
     current_app.logger.exception("Unhandled API exception request_id=%s", request_id)
-    db.session.rollback()
+    try:
+        db.session.rollback()
+    except Exception:
+        current_app.logger.exception(
+            "Database rollback failed while handling API error request_id=%s",
+            request_id,
+        )
     return jsonify({
         "error": "Internal server error.",
         "message": "The server could not complete this request.",
