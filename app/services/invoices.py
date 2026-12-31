@@ -244,8 +244,7 @@ def _notice_paragraphs(sale):
         air_weight = getattr(sale, "estimated_shipping_air_weight", None)
         if air_volume is not None and air_weight is not None:
             paras.append([
-                ("Normal Air estimate: volumetric freight ", False), (f"NGN {_money(air_volume)}", True),
-                (" + actual-weight charge ", False), (f"NGN {_money(air_weight)}", True),
+                ("Normal Air estimate: true-weight freight ", False), (f"NGN {_money(air_volume)}", True),
                 (" = ", False), (f"NGN {_money(sale.estimated_shipping_air)}", True), (".", False),
             ])
         paras.append([
