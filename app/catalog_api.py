@@ -286,8 +286,8 @@ def update_catalog_item(item_id):
         sku = str(payload.get("sku", item.sku) or "").strip()
         if not name or not sku:
             raise ValueError("Product name and SKU are required.")
-        if len(name) > 255 or len(sku) > 100:
-            raise ValueError("Product name must be 255 characters or fewer and SKU 100 characters or fewer.")
+        if len(name) > 255 or len(sku) > 128:
+            raise ValueError("Product name must be 255 characters or fewer and SKU 128 characters or fewer.")
         if len(str(payload.get("description", item.description or "") or "")) > 2000:
             raise ValueError("Description must be 2,000 characters or fewer.")
         moq = int(payload.get("moq", item.moq))
