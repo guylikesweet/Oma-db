@@ -527,3 +527,28 @@ def test_batch_undo_rejects_invalid_idempotency_key_without_internal_error():
     )
     assert response.status_code == 400
     assert "operation_id" in response.get_json()["error"]
+
+
+def test_bulk_and_delivery_endpoints_reject_non_integer_ids_without_500():
+    client, headers = _staff_client()
+
+    requests = [
+        ("POST", "/api/v1/batches/1/sales/bulk", {
+            "operation_id": "bulk-invalid-id-001", "add_sale_ids": [None],
+        }),
+        ("POST", "/api/v1/deliveries", {
+            "operation_id": "delivery-invalid-id-01", "sale_ids": [None],
+            "method": "Courier",
+        }),
+        ("POST", "/api/v1/sales/journey", {
+            "operation_id": "journey-invalid-id-01", "sale_ids": [None],
+            "stage": "packing",
+        }),
+        ("POST", "/api/v1/shipping", {
+            "operation_id": "shipping-invalid-id-01", "sale_id": None,
+        }),
+    ]
+    for method, path, payload in requests:
+        response = client.open(path, method=method, json=payload, headers=headers)
+        assert response.status_code == 400, (path, response.status_code, response.get_json())
+        assert response.is_json
