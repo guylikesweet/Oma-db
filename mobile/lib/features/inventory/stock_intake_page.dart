@@ -790,7 +790,12 @@ class _StockPurchaseDetailsState extends State<_StockPurchaseDetails> {
               contentPadding: EdgeInsets.zero,
               title: Text(i['product_name'].toString()),
               subtitle: Text(i['quantity_ordered'].toString() + ' ordered • ' + i['quantity_received'].toString() + ' received • ' + i['quantity_sale_ready'].toString() + ' sale-ready\\n' +
-                (i['shipping_method'] ?? 'sea').toString().toUpperCase() + ' shipping • rate ₦' + (i['shipping_rate'] ?? 0).toString() + (i['shipping_method'] == 'sea' ? '/CBM' : '/true kg') + ' • total ₦' + (i['shipping_cost_total'] ?? 0).toString()),
+                (i['shipping_method'] ?? 'sea').toString().toUpperCase() + ' shipping • ' +
+                (i['shipping_method'] == 'sea' ? (i['shipping_cbm'] ?? 0).toString() + ' CBM' : (i['shipping_weight_kg'] ?? 0).toString() + ' true kg') +
+                ' • rate ₦' + (i['shipping_rate'] ?? 0).toString() + (i['shipping_method'] == 'sea' ? '/CBM' : '/true kg') +
+                ' • freight ₦' + (i['freight_cost_total'] ?? i['shipping_cost_total'] ?? 0).toString() +
+                (i['shipping_method'] == 'sea' ? ' • packing ₦' + (i['packing_cost_total'] ?? 0).toString() : '') +
+                ' • total ₦' + (i['shipping_cost_total'] ?? 0).toString()),
               trailing: Text('₦' + ((double.tryParse(i['supplier_unit_cost'].toString()) ?? 0) * (double.tryParse(p['exchange_rate'].toString()) ?? 1)).toStringAsFixed(2)),
             )),
             const Divider(),
