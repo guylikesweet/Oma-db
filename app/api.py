@@ -5114,6 +5114,14 @@ def _stock_operation(data):
         raise StockCostingError(str(exc))
 
 
+def _require_stock_shipping_method(item):
+    if not isinstance(item, dict):
+        raise StockCostingError("Each stock item must be a valid product entry.")
+    method = str(item.get("shipping_method") or "").strip().lower()
+    if method not in {"sea", "normal", "express", "normal_air", "express_air", "air"}:
+        raise StockCostingError("Choose Sea, Normal Air or Express Air for every new stock item.")
+
+
 @api_bp.route("/v1/stock-purchases", methods=("GET", "POST"))
 @require_api_token
 def mobile_stock_purchases():
@@ -5128,6 +5136,10 @@ def mobile_stock_purchases():
         op, existing = _stock_operation(data)
         if existing:
             return _mobile_replay(existing)
+        items = data.get("items") or []
+        if isinstance(items, list):
+            for item in items:
+                _require_stock_shipping_method(item)
         purchase = create_stock_purchase(data, g.api_user.id)
         record_audit("stock_purchase.create", target_type="stock_purchase", target_id=purchase.id,
                      details={"reference": purchase.reference}, user=g.api_user)
@@ -5167,6 +5179,7 @@ def mobile_stock_purchase_add_item(purchase_id):
         op, existing = _stock_operation(data)
         if existing:
             return _mobile_replay(existing)
+        _require_stock_shipping_method(data)
         purchase = StockPurchase.query.filter_by(id=purchase_id).with_for_update().first_or_404()
         item = add_stock_purchase_item(purchase, data, g.api_user.id)
         record_audit("stock_purchase.item_added", target_type="stock_purchase",
