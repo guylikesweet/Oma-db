@@ -3634,7 +3634,13 @@ def mobile_create_courier_rate():
     try:
         op,existing=_mobile_operation(data)
         if existing:return _mobile_replay(existing)
-        r=CourierRate(state=str(data.get('state') or '').strip(),rate_per_cbm=Decimal(str(data.get('rate_per_cbm'))));db.session.add(r);db.session.flush()
+        state = str(data.get("state") or "").strip()
+        if not state or len(state) > 100:
+            raise ValueError("Enter a state or territory name of no more than 100 characters.")
+        rate = _validated_monthly_rate(data.get("rate_per_cbm"), "Courier rate")
+        r = CourierRate(state=state, rate_per_cbm=rate)
+        db.session.add(r)
+        db.session.flush()
         record_audit("rate.courier.create", target_type="courier_rate", target_id=r.id,
                      details={"state": r.state, "source": "api"}, user=g.api_user)
         return _mobile_finish(op,'create_courier_rate',201,_rate_json(r))
@@ -3654,8 +3660,13 @@ def mobile_update_courier_rate(rate_id):
                          details={"state": r.state, "source": "api"}, user=g.api_user)
             db.session.delete(r);payload={'ok':True,'id':rate_id}
         else:
-            if 'state' in data:r.state=str(data['state']).strip()
-            if 'rate_per_cbm' in data:r.rate_per_cbm=_validated_monthly_rate(data['rate_per_cbm'], 'Sea rate')
+            if "state" in data:
+                state = str(data["state"] or "").strip()
+                if not state or len(state) > 100:
+                    raise ValueError("Enter a state or territory name of no more than 100 characters.")
+                r.state = state
+            if "rate_per_cbm" in data:
+                r.rate_per_cbm = _validated_monthly_rate(data["rate_per_cbm"], "Courier rate")
             record_audit("rate.courier.update", target_type="courier_rate", target_id=r.id,
                          details={"state": r.state, "source": "api"}, user=g.api_user)
             payload=_rate_json(r)
