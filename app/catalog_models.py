@@ -48,7 +48,7 @@ class ProductCatalogItem(db.Model):
     catalog_id = db.Column(db.Integer, db.ForeignKey("product_catalogs.id", ondelete="CASCADE"), nullable=False, index=True)
     source_product_id = db.Column(db.Integer, db.ForeignKey("products.id", ondelete="SET NULL"), nullable=True, index=True)
     name = db.Column(db.String(255), nullable=False)
-    sku = db.Column(db.String(100), nullable=False)
+    sku = db.Column(db.String(128), nullable=False)
     moq = db.Column(db.Integer, nullable=False, default=1)
     description = db.Column(db.Text)
     unit_price = db.Column(db.Numeric(12, 2), nullable=False)
