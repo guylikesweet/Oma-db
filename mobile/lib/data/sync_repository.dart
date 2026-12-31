@@ -650,10 +650,13 @@ class SyncRepository {
 
     final accountReady = await local.ensureAccountScope(accountId);
     if (!accountReady) {
+      // Keep this account's workspace usable. Do not sync or bootstrap over
+      // ambiguous queued work, and never delete/reassign those records here.
+      // The sign-in lockout was removed in AppShell; this is now a sync-only
+      // safety boundary rather than an authentication or navigation blocker.
       throw StateError(
-        'This device has unsynced work that cannot be safely attributed to the signed-in staff account. '
-        'Sign in with the original account to sync it, or contact the administrator for recovery. '
-        'Do not clear app data while this warning is present.',
+        'Background sync is paused because some queued work needs account ownership review. '
+        'Your local records have been retained. Contact the administrator to reconcile the queue.',
       );
     }
     await bootstrapIfNeeded();
