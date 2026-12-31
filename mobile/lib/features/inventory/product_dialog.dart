@@ -315,11 +315,11 @@ class _ProductDialogState extends State<ProductDialog> {
                 TextField(
                   controller: barcode,
                   keyboardType: TextInputType.text,
+                  onChanged: (_) => setState(() {}),
                   decoration: InputDecoration(
                     labelText: 'Supplier barcode (optional)',
                     hintText: 'Scan or enter the supplier barcode',
                     prefixIcon: const Icon(Icons.qr_code_2_rounded),
-                    onChanged: (_) => setState(() {}),
                     suffixIcon: IconButton(
                       tooltip: 'Scan barcode',
                       icon: const Icon(Icons.document_scanner_rounded),
