@@ -244,6 +244,6 @@ def test_batch_reminder_shows_saved_volume_and_weight_components_and_volume_only
     assert notice["estimated_shipping"] == 1500
     assert notice["estimated_shipping_discount"] == 200
     assert notice["estimated_shipping_after_discount"] == 1300
-    assert "Volume freight (CBM/volumetric): NGN 1,000.00" in notice["message"]
-    assert "Actual-weight packing: NGN 500.00" in notice["message"]
+    assert "CBM freight: NGN 1,000.00" in notice["message"]
+    assert "Sea packing: NGN 500.00" in notice["message"]
     assert "weight charges are unchanged" in notice["message"]
