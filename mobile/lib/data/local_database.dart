@@ -54,7 +54,7 @@ class LocalDatabase {
     return databaseFactory.openDatabase(
       path,
       options: OpenDatabaseOptions(
-        version: 18,
+        version: 19,
         onCreate: _create,
         onUpgrade: upgradeSchema,
       ),
@@ -107,7 +107,7 @@ class LocalDatabase {
         database = await sqlcipher.openDatabase(
           path,
           password: key,
-          version: 18,
+          version: 19,
           onConfigure: (db) async {
             // A foreground UI read must not be blocked by a background sync
             // writer (and vice versa). SQLCipher encrypts the WAL as well as
@@ -353,11 +353,15 @@ class LocalDatabase {
       await database.execute('ALTER TABLE sale_items ADD COLUMN shared_space_usable_space_percent TEXT');
       await database.execute('ALTER TABLE sale_items ADD COLUMN shared_space_discount_reason TEXT');
     }
+    if (oldVersion < 19) {
+      await database.execute('ALTER TABLE products ADD COLUMN barcode TEXT');
+      await database.execute('CREATE UNIQUE INDEX IF NOT EXISTS idx_products_barcode ON products(barcode) WHERE barcode IS NOT NULL AND barcode != \'\'');
+    }
   }
 
   Future<void> _create(Database database, int version) async {
     await database.execute('''CREATE TABLE products (
-      id INTEGER PRIMARY KEY, name TEXT NOT NULL, sku TEXT, cost TEXT,
+      id INTEGER PRIMARY KEY, name TEXT NOT NULL, sku TEXT, barcode TEXT, cost TEXT,
       supplier_cost TEXT, inbound_shipping_cost TEXT, markup_percent TEXT, target_margin_percent TEXT, selling_price TEXT,
       length_cm REAL, width_cm REAL, height_cm REAL, cbm REAL,
       volumetric_kg REAL, actual_weight_kg REAL, stock INTEGER NOT NULL DEFAULT 0,
