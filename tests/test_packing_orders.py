@@ -102,6 +102,50 @@ def test_handler_can_force_outlier_intake_to_verified_majority_mode(app, monkeyp
         assert packing_order_json(order)["transport_mode"] == "sea"
 
 
+def test_air_packing_order_expenses_allocate_by_true_weight(app, monkeypatch):
+    from app.services import stock_costing
+    monkeypatch.setattr(stock_costing, "get_rate_for_month", lambda _date: Decimal("0"))
+    monkeypatch.setattr(stock_costing, "get_rate_per_kg", lambda: Decimal("0"))
+
+    with app.app_context():
+        user = User(username="packing-air-admin", password_hash="x", role="admin")
+        products = [
+            Product(name="Air heavy", stock=0, actual_weight_kg=2, length_cm=100, width_cm=100, height_cm=100),
+            Product(name="Air light", stock=0, actual_weight_kg=1, length_cm=50, width_cm=100, height_cm=100),
+        ]
+        db.session.add_all([user, *products])
+        db.session.commit()
+        purchases = []
+        for product, supplier, weight in zip(products, ("Air Supplier A", "Air Supplier B"), (4, 2)):
+            purchases.append(create_stock_purchase({
+                "supplier_name": supplier,
+                "currency": "NGN",
+                "exchange_rate": 1,
+                "items": [{
+                    "product_id": product.id,
+                    "quantity_ordered": 1,
+                    "supplier_unit_cost": 100,
+                    "shipping_method": "normal",
+                    "shipping_weight_kg": weight,
+                    "shipping_cbm": "0.1",
+                }],
+            }, user.id))
+        order = create_packing_order({
+            "name": "Air true-weight allocation",
+            "purchase_ids": [purchase.id for purchase in purchases],
+        }, user.id)
+        expense = record_packing_order_expense(order, {
+            "amount_ngn": "300",
+            "description": "Air consolidation handling",
+            "allocation_basis": "weight",
+            "funding_source": "business",
+        }, user.id)
+        allocations = {row.purchase_item_id: row.amount_ngn for row in expense.allocations}
+        assert allocations[purchases[0].items[0].id] == Decimal("200.00")
+        assert allocations[purchases[1].items[0].id] == Decimal("100.00")
+        assert sum(allocations.values()) == Decimal("300.00")
+
+
 def test_shared_packing_expense_allocates_by_cbm_to_item_landed_cost(app, monkeypatch):
     from app.services import stock_costing
     monkeypatch.setattr(stock_costing, "get_rate_for_month", lambda _date: Decimal("0"))
