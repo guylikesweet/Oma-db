@@ -361,6 +361,26 @@ class _PackingOrderDetailPageState extends State<_PackingOrderDetailPage> {
     });
   }
 
+  Future<void> _removePurchase(int purchaseId, String reference) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: const Text('Remove stock intake?'),
+        content: Text(
+          'This will remove $reference from this draft packing order without deleting the stock intake. If it was genuinely intended for another transport mode, check your off-platform records first, then place it in a separate packing order.',
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialog, false), child: const Text('Keep here')),
+          FilledButton(onPressed: () => Navigator.pop(dialog, true), child: const Text('Remove from order')),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    await _perform(() async {
+      await widget.api.removePackingOrderPurchase(widget.orderId, purchaseId);
+    });
+  }
+
   Future<void> _markPacked() async {
     final confirmed = await showDialog<bool>(
       context: context,
@@ -423,6 +443,16 @@ class _PackingOrderDetailPageState extends State<_PackingOrderDetailPage> {
                 contentPadding: EdgeInsets.zero,
                 title: Text('${purchase['reference']} • ${purchase['supplier_name']}'),
                 subtitle: Text('${purchase['total_weight_kg']} kg • ${purchase['total_cbm']} CBM • ${purchase['item_count']} product lines'),
+                trailing: !packed
+                    ? IconButton(
+                        tooltip: 'Remove from this packing order',
+                        onPressed: _busy ? null : () => _removePurchase(
+                          (purchase['id'] as num).toInt(),
+                          purchase['reference'].toString(),
+                        ),
+                        icon: const Icon(Icons.remove_circle_outline),
+                      )
+                    : null,
               );
             }),
             if ((order['sales'] as List? ?? []).isNotEmpty) ...[
