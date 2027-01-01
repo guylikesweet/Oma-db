@@ -5861,6 +5861,33 @@ def mobile_packing_order_remove_purchase(order_id, purchase_id):
         return jsonify({"error": str(exc)}), 400
 
 
+
+@api_bp.route("/v1/packing-orders/<int:order_id>/payments", methods=("POST",))
+@require_api_token
+def mobile_packing_order_payment(order_id):
+    from app.models import PackingOrder
+    from app.services.packing_orders import record_packing_order_payment, packing_order_json, PackingOrderError
+    data = request.get_json(silent=True) or {}
+    try:
+        op, existing = _stock_operation(data)
+        if existing:
+            return _mobile_replay(existing)
+        order = PackingOrder.query.filter_by(id=order_id).with_for_update().first_or_404()
+        result = record_packing_order_payment(order, data, g.api_user.id)
+        record_audit(
+            "packing_order.payment", target_type="packing_order", target_id=order.id,
+            details={"amount_ngn": result["amount_ngn"], "allocations": result["allocations"]},
+            user=g.api_user,
+        )
+        db.session.flush()
+        return _mobile_finish(op, "packing_order_payment", 201, {
+            "payment": result, "packing_order": packing_order_json(order),
+        })
+    except PackingOrderError as exc:
+        db.session.rollback()
+        return jsonify({"error": str(exc)}), 400
+
+
 @api_bp.route("/v1/packing-orders/<int:order_id>/expenses", methods=("POST",))
 @require_api_token
 def mobile_packing_order_expense(order_id):
