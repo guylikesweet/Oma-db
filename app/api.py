@@ -5603,6 +5603,123 @@ def mobile_stock_sale_ready(purchase_id, receipt_id):
         return jsonify({"error": str(exc)}), 400
 
 
+
+# ---------------------------------------------------------------------------
+# STOCK INTAKE PACKING ORDERS — consolidate intakes and share packing costs.
+# ---------------------------------------------------------------------------
+@api_bp.route("/v1/packing-orders", methods=("GET", "POST"))
+@require_api_token
+def mobile_packing_orders():
+    from app.services.packing_orders import (
+        create_packing_order, list_packing_orders, packing_order_json, PackingOrderError,
+    )
+    if request.method == "GET":
+        return jsonify({"packing_orders": list_packing_orders()})
+    data = request.get_json(silent=True) or {}
+    try:
+        op, existing = _stock_operation(data)
+        if existing:
+            return _mobile_replay(existing)
+        order = create_packing_order(data, g.api_user.id)
+        record_audit("packing_order.create", target_type="packing_order", target_id=order.id,
+                     details={"reference": order.reference}, user=g.api_user)
+        db.session.flush()
+        return _mobile_finish(op, "packing_order_create", 201, packing_order_json(order))
+    except PackingOrderError as exc:
+        db.session.rollback()
+        return jsonify({"error": str(exc)}), 400
+
+
+@api_bp.route("/v1/packing-orders/<int:order_id>", methods=("GET",))
+@require_api_token
+def mobile_packing_order(order_id):
+    from app.models import PackingOrder
+    from app.services.packing_orders import packing_order_json
+    order = PackingOrder.query.get_or_404(order_id)
+    return jsonify(packing_order_json(order))
+
+
+@api_bp.route("/v1/packing-orders/<int:order_id>/purchases", methods=("POST",))
+@require_api_token
+def mobile_packing_order_add_purchase(order_id):
+    from app.models import PackingOrder
+    from app.services.packing_orders import add_purchase_to_packing_order, packing_order_json, PackingOrderError
+    data = request.get_json(silent=True) or {}
+    try:
+        op, existing = _stock_operation(data)
+        if existing:
+            return _mobile_replay(existing)
+        purchase_id = int(data.get("purchase_id"))
+        order = PackingOrder.query.filter_by(id=order_id).with_for_update().first_or_404()
+        updated = add_purchase_to_packing_order(order, purchase_id, g.api_user.id)
+        record_audit("packing_order.purchase_added", target_type="packing_order", target_id=order.id,
+                     details={"purchase_id": purchase_id}, user=g.api_user)
+        db.session.flush()
+        return _mobile_finish(op, "packing_order_purchase_add", 200, packing_order_json(updated))
+    except (PackingOrderError, TypeError, ValueError) as exc:
+        db.session.rollback()
+        return jsonify({"error": str(exc)}), 400
+
+
+@api_bp.route("/v1/packing-orders/<int:order_id>/purchases/<int:purchase_id>", methods=("DELETE",))
+@require_api_token
+def mobile_packing_order_remove_purchase(order_id, purchase_id):
+    from app.models import PackingOrder
+    from app.services.packing_orders import remove_purchase_from_packing_order, packing_order_json, PackingOrderError
+    try:
+        order = PackingOrder.query.filter_by(id=order_id).with_for_update().first_or_404()
+        updated = remove_purchase_from_packing_order(order, purchase_id, g.api_user.id)
+        record_audit("packing_order.purchase_removed", target_type="packing_order", target_id=order.id,
+                     details={"purchase_id": purchase_id}, user=g.api_user)
+        db.session.commit()
+        return jsonify(packing_order_json(updated))
+    except PackingOrderError as exc:
+        db.session.rollback()
+        return jsonify({"error": str(exc)}), 400
+
+
+@api_bp.route("/v1/packing-orders/<int:order_id>/expenses", methods=("POST",))
+@require_api_token
+def mobile_packing_order_expense(order_id):
+    from app.models import PackingOrder
+    from app.services.packing_orders import record_packing_order_expense, packing_order_json, PackingOrderError
+    data = request.get_json(silent=True) or {}
+    try:
+        op, existing = _stock_operation(data)
+        if existing:
+            return _mobile_replay(existing)
+        order = PackingOrder.query.filter_by(id=order_id).with_for_update().first_or_404()
+        expense = record_packing_order_expense(order, data, g.api_user.id)
+        record_audit("packing_order.expense", target_type="packing_order", target_id=order.id,
+                     details={"expense_id": expense.id, "amount_ngn": str(expense.amount_ngn)}, user=g.api_user)
+        db.session.flush()
+        return _mobile_finish(op, "packing_order_expense", 201, packing_order_json(order))
+    except PackingOrderError as exc:
+        db.session.rollback()
+        return jsonify({"error": str(exc)}), 400
+
+
+@api_bp.route("/v1/packing-orders/<int:order_id>/packed", methods=("POST",))
+@require_api_token
+def mobile_packing_order_mark_packed(order_id):
+    from app.models import PackingOrder
+    from app.services.packing_orders import mark_packing_order_packed, packing_order_json, PackingOrderError
+    data = request.get_json(silent=True) or {}
+    try:
+        op, existing = _stock_operation(data)
+        if existing:
+            return _mobile_replay(existing)
+        order = PackingOrder.query.filter_by(id=order_id).with_for_update().first_or_404()
+        mark_packing_order_packed(order, g.api_user.id)
+        record_audit("packing_order.packed", target_type="packing_order", target_id=order.id,
+                     details={"reference": order.reference}, user=g.api_user)
+        db.session.flush()
+        return _mobile_finish(op, "packing_order_packed", 200, packing_order_json(order))
+    except PackingOrderError as exc:
+        db.session.rollback()
+        return jsonify({"error": str(exc)}), 400
+
+
 @api_bp.route("/v1/inventory/lots", methods=("GET",))
 @require_api_token
 def mobile_inventory_lots():
