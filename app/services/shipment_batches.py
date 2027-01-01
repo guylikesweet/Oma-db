@@ -400,7 +400,10 @@ def mark_arrived(batch_id, *, commit=True):
         )
     except RateMissingError as e:
         raise BatchValidationError(str(e))
-    packing_rate = get_rate_per_kg()
+    # Stock-only batches never need the preorder packing-weight rate. Apart
+    # from avoiding an irrelevant lookup, this keeps a stock arrival valid when
+    # no preorder freight tariff has been configured for the current month.
+    packing_rate = get_rate_per_kg() if batch.sales else Decimal("0")
 
     old_stock_sale_profits = _capture_stock_sale_profits(stock_purchases)
     changed_stock_purchases = []
