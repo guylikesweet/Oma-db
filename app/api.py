@@ -5639,7 +5639,10 @@ def mobile_stock_purchase_shipping_mode(purchase_id):
             raise PackingOrderError("Explicit handler confirmation is required before changing a stock intake's shipment mode.")
         purchase = StockPurchase.query.filter_by(id=purchase_id).with_for_update().first_or_404()
         old_mode = sorted({str(item.shipping_method or "sea") for item in purchase.items})
-        updated = force_stock_intake_mode(purchase, data.get("target_mode"), g.api_user.id)
+        updated = force_stock_intake_mode(
+            purchase, data.get("target_mode"), g.api_user.id,
+            data.get("peer_purchase_ids") or [],
+        )
         record_audit(
             "stock_purchase.shipping_mode_corrected",
             target_type="stock_purchase", target_id=updated.id,
