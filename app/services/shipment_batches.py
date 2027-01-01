@@ -158,6 +158,23 @@ def create_batch(
                 )
 
     for sale in sales:
+        order_links = PackingOrderSale.query.filter_by(sale_id=sale.id).all()
+        for link in order_links:
+            order = PackingOrder.query.get(link.packing_order_id)
+            if order is None or order.status != "packed":
+                raise BatchValidationError(
+                    f"Packing order {order.reference if order else ''} must be marked packed before shipment."
+                )
+            order_purchase_ids = {
+                row.purchase_id for row in PackingOrderPurchase.query.filter_by(packing_order_id=order.id).all()
+            }
+            order_sale_ids = {
+                row.sale_id for row in PackingOrderSale.query.filter_by(packing_order_id=order.id).all()
+            }
+            if not order_purchase_ids.issubset(set(stock_ids)) or not order_sale_ids.issubset(set(ids)):
+                raise BatchValidationError(
+                    f"Include every stock intake and preorder sale from packing order {order.reference} in this shipment batch."
+                )
         if sale.order_status == "Cancelled":
             raise BatchValidationError(f"Sale #{sale.id} is cancelled and cannot be shipped.")
         if sale.is_stock_sale:
