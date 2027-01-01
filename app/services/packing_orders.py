@@ -166,6 +166,13 @@ def force_stock_intake_mode(purchase, target_mode, actor_id, peer_purchase_ids):
     peers = StockPurchase.query.filter(StockPurchase.id.in_(peer_ids)).order_by(StockPurchase.id.asc()).all() if peer_ids else []
     if len(peers) < 2 or len(peers) != len(peer_ids):
         raise PackingOrderError("At least two other selected stock intakes are required to establish a majority mode.")
+    if any(
+        peer.status == "cancelled"
+        or peer.shipment_batch_id is not None
+        or PackingOrderPurchase.query.filter_by(purchase_id=peer.id).first()
+        for peer in peers
+    ):
+        raise PackingOrderError("Only active, unassigned stock intakes can establish the majority mode.")
     peer_modes = [_purchase_mode(peer) for peer in peers]
     if any(mode is None for mode in peer_modes):
         raise PackingOrderError("The peer stock intakes contain mixed product-line modes. Correct their records first.")
