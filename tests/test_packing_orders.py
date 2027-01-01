@@ -8,7 +8,7 @@ from app.services.stock_costing import create_stock_purchase, receive_stock, mar
 from app.services.packing_orders import (
     create_packing_order, record_packing_order_expense,
     mark_packing_order_packed, add_purchase_to_packing_order, remove_purchase_from_packing_order,
-    packing_order_json, PackingOrderError, force_stock_intake_mode,
+    packing_order_json, PackingOrderError, force_stock_intake_mode, record_packing_order_payment,
 )
 
 
@@ -52,6 +52,38 @@ def _intake(user, product, supplier, quantity, weight, cbm, unit_cost=1000):
     mark_stock_sale_ready(purchase, receipt.id, {"quantity": quantity}, user.id)
     db.session.flush()
     return purchase
+
+
+
+def test_consolidated_payment_is_proportionally_recorded_against_each_supplier(app):
+    with app.app_context():
+        user = User(username="packing-payment-admin", password_hash="x", role="admin")
+        first = Product(name="Payment stock A", stock=0, actual_weight_kg=1)
+        second = Product(name="Payment stock B", stock=0, actual_weight_kg=1)
+        db.session.add_all([user, first, second])
+        db.session.commit()
+        p1 = _intake(user, first, "Supplier A", 2, "2", "0.2", unit_cost=1000)
+        p2 = _intake(user, second, "Supplier B", 1, "1", "0.1", unit_cost=1000)
+        order = create_packing_order({
+            "name": "Consolidated supplier payment",
+            "purchase_ids": [p1.id, p2.id],
+        }, user.id)
+        result = record_packing_order_payment(order, {
+            "amount_ngn": "1500.00",
+            "payment_method": "bank_transfer",
+            "funding_source": "business",
+            "transaction_reference": "PACKING-PAY-001",
+            "paid_at": "2027-01-01T12:00:00",
+        }, user.id)
+        db.session.flush()
+        assert result["amount_ngn"] == 1500.0
+        allocations = {row["purchase_id"]: Decimal(str(row["amount_ngn"])) for row in result["allocations"]}
+        assert allocations[p1.id] == Decimal("1000.0")
+        assert allocations[p2.id] == Decimal("500.0")
+        assert sum((Decimal(str(row["amount_ngn"])) for row in result["allocations"]), Decimal("0")) == Decimal("1500.0")
+        assert sum((payment.amount_ngn for payment in p1.payments), Decimal("0")) == Decimal("1000.00")
+        assert sum((payment.amount_ngn for payment in p2.payments), Decimal("0")) == Decimal("500.00")
+        assert all(payment.currency == "NGN" for purchase in (p1, p2) for payment in purchase.payments)
 
 
 def test_handler_can_force_outlier_intake_to_verified_majority_mode(app, monkeypatch):
