@@ -685,6 +685,24 @@ class ApiClient {
     return _map('POST', '/v1/stock-purchases/$id/items', body: payload);
   }
 
+  Future<Map<String, dynamic>> updateStockPurchaseItem(
+    int purchaseId, int itemId, Map<String, dynamic> payload,
+  ) {
+    return _map('PATCH', '/v1/stock-purchases/$purchaseId/items/$itemId', body: payload);
+  }
+
+  Future<Map<String, dynamic>> updateStockPurchase(
+    int id, Map<String, dynamic> payload,
+  ) {
+    return _map('PATCH', '/v1/stock-purchases/$id', body: payload);
+  }
+
+  Future<Map<String, dynamic>> deleteStockPurchase(
+    int id, Map<String, dynamic> payload,
+  ) {
+    return _map('DELETE', '/v1/stock-purchases/$id', body: payload);
+  }
+
   Future<Map<String, dynamic>> recordStockPurchasePayment(int id, Map<String, dynamic> payload) {
     return _map('POST', '/v1/stock-purchases/$id/payments', body: payload);
   }
