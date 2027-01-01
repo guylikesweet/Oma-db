@@ -230,7 +230,7 @@ class EditorialCover(Flowable):
 
 
 class ProductGridPage(Flowable):
-    """A two-column, two-row editorial product spread."""
+    """A two-column, three-row editorial product spread."""
     def __init__(self, items, width, height, start_number):
         super().__init__()
         self.items, self.width, self.height = items, width, height
@@ -246,8 +246,8 @@ class ProductGridPage(Flowable):
         c.setLineWidth(0.65)
         c.roundRect(x, y, cw, ch, 10, fill=1, stroke=1)
 
-        image_x, image_y = x + 8, y + ch * 0.38
-        image_w, image_h = cw - 16, ch * 0.60
+        image_x, image_y = x + 8, y + ch * 0.48
+        image_w, image_h = cw - 16, ch * 0.48
         c.setFillColor(PALE)
         c.roundRect(image_x, image_y, image_w, image_h, 7, fill=1, stroke=0)
         if photos:
@@ -278,7 +278,7 @@ class ProductGridPage(Flowable):
 
         name = str(item.name or "Untitled product").strip()
         name_style = ParagraphStyle(
-            "gridProductName", fontName="Times-Bold", fontSize=15, leading=17,
+            "gridProductName", fontName="Times-Bold", fontSize=12.5, leading=14,
             textColor=NAVY_DARK,
         )
         name_p = Paragraph(escape(name), name_style)
@@ -289,7 +289,7 @@ class ProductGridPage(Flowable):
         if len(desc) > 120:
             desc = desc[:117].rsplit(" ", 1)[0] + "..."
         desc_style = ParagraphStyle(
-            "gridProductDesc", fontName="Helvetica", fontSize=7.2, leading=9.5,
+            "gridProductDesc", fontName="Helvetica", fontSize=6.6, leading=8,
             textColor=MUTED,
         )
         desc_p = Paragraph(escape(desc) if desc else "Product details available on request.", desc_style)
@@ -298,7 +298,7 @@ class ProductGridPage(Flowable):
         desc_p.drawOn(c, x + 12, desc_y)
 
         # Commercial details: high-contrast price and MOQ.
-        detail_y = y + 60
+        detail_y = y + 37
         c.setFillColor(PALE)
         c.roundRect(x + 10, detail_y - 25, cw - 20, 34, 5, fill=1, stroke=0)
         split = x + cw * 0.58
@@ -318,9 +318,9 @@ class ProductGridPage(Flowable):
         )
         c.setFillColor(MUTED)
         c.setFont("Helvetica", 6.5)
-        c.drawString(x + 12, y + 14, f"UNIT DIMENSIONS  {dimensions}")
+        c.drawString(x + 12, y + 10, f"UNIT DIMENSIONS  {dimensions}")
         c.setFillColor(ORANGE)
-        c.circle(x + cw - 15, y + 16, 2.2, fill=1, stroke=0)
+        c.circle(x + cw - 15, y + 12, 2.2, fill=1, stroke=0)
 
     def draw(self):
         c, w, h = self.canv, self.width, self.height
@@ -329,10 +329,12 @@ class ProductGridPage(Flowable):
         c.rect(0, 0, w, h, fill=1, stroke=0)
         gap = 12
         cw = (w - gap) / 2
-        ch = (h - gap) / 2
+        ch = (h - gap * 2) / 3
         positions = [
             (0, h - ch),
             (cw + gap, h - ch),
+            (0, h - ch * 2 - gap),
+            (cw + gap, h - ch * 2 - gap),
             (0, 0),
             (cw + gap, 0),
         ]
@@ -380,8 +382,8 @@ def render_catalog_pdf(catalog, settings, valid_as_of=None):
         subject=f"Wholesale product catalogue current as of {_date(valid_as_of)}",
     )
     story = [EditorialCover(doc.width, doc.height, catalog, settings, valid_as_of, logo, items)]
-    for offset in range(0, len(items), 4):
+    for offset in range(0, len(items), 6):
         story.append(PageBreak())
-        story.append(ProductGridPage(items[offset:offset + 4], doc.width, doc.height, offset + 1))
+        story.append(ProductGridPage(items[offset:offset + 6], doc.width, doc.height, offset + 1))
     doc.build(story, onFirstPage=_page_chrome, onLaterPages=_page_chrome)
     return output.getvalue(), valid_as_of
