@@ -29,6 +29,7 @@ class ProductPhoto extends StatefulWidget {
   final double borderRadius;
 
   static final Map<int, Uint8List> _memory = {};
+  static final Map<int, String> _memoryVersions = {};
   static final Map<int, Future<Uint8List?>> _inFlight = {};
   static final Map<int, int> _versions = {};
   static Future<Directory>? _directoryFuture;
@@ -56,7 +57,12 @@ class ProductPhoto extends StatefulWidget {
   ) async {
     final queue = products.where((p) {
       final id = int.tryParse('${p['id']}');
-      return id != null && id > 0 && _truthy(p['has_image']);
+      if (id == null || id <= 0) return false;
+      if (!_truthy(p['has_image'])) {
+        invalidate(id);
+        return false;
+      }
+      return true;
     }).toList(growable: false);
     var cursor = 0;
     Future<void> worker() async {
@@ -81,6 +87,7 @@ class ProductPhoto extends StatefulWidget {
   /// Invalidate after an image upload/removal performed on this device.
   static void invalidate(int productId) {
     _memory.remove(productId);
+    _memoryVersions.remove(productId);
     _versions[productId] = (_versions[productId] ?? 0) + 1;
     unawaited(() async {
       try {
@@ -124,6 +131,7 @@ class ProductPhoto extends StatefulWidget {
 
     if (cached != null && (version.isEmpty || cachedVersion == version)) {
       _memory[id] = cached;
+      _memoryVersions[id] = version;
       return cached;
     }
 
@@ -154,12 +162,14 @@ class ProductPhoto extends StatefulWidget {
         await revisionFile.delete();
       }
       _memory[id] = compressed;
+      _memoryVersions[id] = version;
       return compressed;
     } catch (_) {
       // Keep the last good local photo available if the connection is down or
       // a replacement upload is temporarily unavailable.
       if (cached != null) {
         _memory[id] = cached;
+        _memoryVersions[id] = cachedVersion ?? '';
         return cached;
       }
       return null;
@@ -197,7 +207,10 @@ class _ProductPhotoState extends State<ProductPhoto> {
 
   Future<Uint8List?> _load({bool force = false}) async {
     if (!widget.hasImage) return null;
-    if (!force && ProductPhoto._memory.containsKey(widget.productId)) {
+    final version = widget.imageVersion ?? '';
+    if (!force &&
+        ProductPhoto._memory.containsKey(widget.productId) &&
+        ProductPhoto._memoryVersions[widget.productId] == version) {
       return ProductPhoto._memory[widget.productId];
     }
     return ProductPhoto._loadCachedOrDownload(
