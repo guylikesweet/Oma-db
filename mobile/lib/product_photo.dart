@@ -15,6 +15,9 @@ class ProductPhoto extends StatefulWidget {
     required this.hasImage,
     this.imageVersion,
     this.size = 64,
+    this.width,
+    this.height,
+    this.fit = BoxFit.cover,
     this.borderRadius = 16,
   });
 
@@ -23,6 +26,9 @@ class ProductPhoto extends StatefulWidget {
   final bool hasImage;
   final String? imageVersion;
   final double size;
+  final double? width;
+  final double? height;
+  final BoxFit fit;
   final double borderRadius;
 
   static final Map<int, Uint8List> _memory = {};
@@ -233,8 +239,8 @@ class _ProductPhotoState extends State<ProductPhoto> {
     return ClipRRect(
       borderRadius: BorderRadius.circular(widget.borderRadius),
       child: Container(
-        width: widget.size,
-        height: widget.size,
+        width: widget.width ?? widget.size,
+        height: widget.height ?? widget.size,
         decoration: BoxDecoration(
           gradient: LinearGradient(
             begin: Alignment.topLeft,
@@ -254,9 +260,9 @@ class _ProductPhotoState extends State<ProductPhoto> {
             if (snapshot.data != null) {
               return Image.memory(
                 snapshot.data!,
-                width: widget.size,
-                height: widget.size,
-                fit: BoxFit.cover,
+                width: widget.width?.isFinite == true ? widget.width : null,
+                height: widget.height?.isFinite == true ? widget.height : null,
+                fit: widget.fit,
                 filterQuality: FilterQuality.high,
                 errorBuilder: (_, __, ___) => _retryPlaceholder(scheme),
               );
