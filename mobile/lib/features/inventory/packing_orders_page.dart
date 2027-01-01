@@ -92,6 +92,78 @@ class _PackingOrdersPageState extends State<PackingOrdersPage> {
       )),
     );
     if (result == null) return;
+
+    // A packing order is one physical shipment mode. Detect outlier intakes
+    // before creation and require the handler to approve any correction.
+    final selectedIds = result['purchase_ids'] ?? <int>[];
+    final selectedPurchases = purchases.where((row) => selectedIds.contains((row['id'] as num).toInt())).toList();
+    String? modeOf(Map<String, dynamic> purchase) {
+      final items = (purchase['items'] as List? ?? []);
+      final modes = <String>{};
+      for (final raw in items) {
+        final rawMode = (raw as Map)['shipping_method']?.toString().toLowerCase() ?? 'sea';
+        modes.add(switch (rawMode) {
+          'normal_air' || 'air' => 'normal',
+          'express_air' => 'express',
+          _ => rawMode,
+        });
+      }
+      return modes.length == 1 ? modes.first : null;
+    }
+
+    final modeCounts = <String, int>{};
+    for (final purchase in selectedPurchases) {
+      final mode = modeOf(purchase);
+      if (mode != null) modeCounts[mode] = (modeCounts[mode] ?? 0) + 1;
+    }
+    if (modeCounts.isNotEmpty) {
+      final rankedModes = modeCounts.entries.toList()..sort((a, b) => b.value.compareTo(a.value));
+      final hasMajority = rankedModes.length == 1 || rankedModes[0].value > rankedModes[1].value;
+      if (!hasMajority) {
+        await showDialog<void>(
+          context: context,
+          builder: (dialog) => AlertDialog(
+            title: const Text('No shipment-mode majority'),
+            content: const Text('The selected stock intakes are split across transport modes, so there is no safe majority to apply. Check your off-platform records and move the intake(s) intended for another mode into a separate packing order.'),
+            actions: [TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('Okay'))],
+          ),
+        );
+        return;
+      }
+      final majority = rankedModes.first.key;
+      final outliers = selectedPurchases.where((purchase) => modeOf(purchase) != majority).toList();
+      if (outliers.isNotEmpty) {
+        final force = await showDialog<bool>(
+          context: context,
+          builder: (dialog) => AlertDialog(
+            title: Text('Mixed shipment modes detected'),
+            content: Text(
+              'Majority mode: ${majority == 'sea' ? 'Sea' : majority == 'normal' ? 'Normal Air' : 'Express Air'}.\n\n'
+              'Outlier intakes:\n${outliers.map((p) => '• ${p['reference']}').join('\n')}\n\n'
+              'Only force these intakes to the majority mode if your off-platform records confirm the difference was a data-entry error. Otherwise, keep them out and create a separate packing order.',
+            ),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(dialog, false), child: const Text('Keep separate')),
+              FilledButton(onPressed: () => Navigator.pop(dialog, true), child: const Text('Force to majority mode')),
+            ],
+          ),
+        );
+        if (force != true) return;
+        await _perform(() async {
+          for (final purchase in outliers) {
+            await widget.api.forceStockPurchaseMode(
+              (purchase['id'] as num).toInt(),
+              {
+                'operation_id': _uuid.v4(),
+                'target_mode': majority,
+                'confirm_majority_mode': true,
+              },
+            );
+          }
+        });
+      }
+    }
+
     await _perform(() async {
       await widget.api.createPackingOrder({'operation_id': _uuid.v4(), 'name': name.text.trim(), 'purchase_ids': result['purchase_ids'], 'sale_ids': result['sale_ids']});
     });
@@ -218,9 +290,12 @@ class _PackingOrderDetailPageState extends State<_PackingOrderDetailPage> {
   }
 
   Future<void> _expense() async {
+    final orderSnapshot = await _future;
+    final mode = (orderSnapshot['transport_mode'] ?? 'sea').toString();
+    final basis = mode == 'sea' ? 'cbm' : 'weight';
+    final hasPreorders = (orderSnapshot['sales'] as List? ?? []).isNotEmpty;
     final amount = TextEditingController();
     final description = TextEditingController(text: 'Shared packing expense');
-    String basis = 'weight';
     String funding = 'business';
     final values = await showDialog<Map<String, String>>(
       context: context,
@@ -229,30 +304,28 @@ class _PackingOrderDetailPageState extends State<_PackingOrderDetailPage> {
         content: Column(mainAxisSize: MainAxisSize.min, children: [
           TextField(controller: description, decoration: const InputDecoration(labelText: 'Description')),
           TextField(controller: amount, keyboardType: const TextInputType.numberWithOptions(decimal: true), onChanged: (_) => setDialog(() {}), decoration: const InputDecoration(labelText: 'Total amount (₦)')),
-          DropdownButtonFormField<String>(
-            value: basis, decoration: const InputDecoration(labelText: 'Share cost by'),
-            items: const [
-              DropdownMenuItem(value: 'weight', child: Text('Actual weight')),
-              DropdownMenuItem(value: 'cbm', child: Text('CBM')),
-              DropdownMenuItem(value: 'equal', child: Text('Equally per intake')),
-            ],
-            onChanged: (value) => setDialog(() => basis = value ?? basis),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: Text('Automatically allocated by ${basis == 'cbm' ? 'CBM' : 'true weight (kg)'} across stock and preorder contents.'),
           ),
-          DropdownButtonFormField<String>(
-            value: funding, decoration: const InputDecoration(labelText: 'Paid by'),
-            items: const [
-              DropdownMenuItem(value: 'business', child: Text('Company')),
-              DropdownMenuItem(value: 'other', child: Text('Other')),
-            ],
-            onChanged: (value) => setDialog(() => funding = value ?? funding),
-          ),
+          if (!hasPreorders)
+            DropdownButtonFormField<String>(
+              value: funding, decoration: const InputDecoration(labelText: 'Paid by'),
+              items: const [
+                DropdownMenuItem(value: 'business', child: Text('Company')),
+                DropdownMenuItem(value: 'other', child: Text('Other')),
+              ],
+              onChanged: (value) => setDialog(() => funding = value ?? funding),
+            )
+          else
+            const Align(alignment: Alignment.centerLeft, child: Text('Company-funded: the preorder share will be recovered through each customer’s shipping settlement.')),
         ]),
         actions: [
           TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('Cancel')),
           FilledButton(
             onPressed: amount.text.trim().isEmpty || (double.tryParse(amount.text.trim()) ?? 0) <= 0 ? null : () => Navigator.pop(dialog, {
               'amount_ngn': amount.text.trim(), 'description': description.text.trim(),
-              'allocation_basis': basis, 'funding_source': funding,
+              'allocation_basis': basis, 'funding_source': hasPreorders ? 'business' : funding,
             }),
             child: const Text('Allocate cost'),
           ),
@@ -348,7 +421,11 @@ class _PackingOrderDetailPageState extends State<_PackingOrderDetailPage> {
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text(expense['description'].toString(), style: const TextStyle(fontWeight: FontWeight.w800)),
                   Text('₦${expense['amount_ngn']} • allocated by ${expense['allocation_basis']}'),
-                  ...allocations.map((entry) => Text('  ${entry['supplier_name']} • ${entry['product_name']}: ₦${entry['amount_ngn']}')),
+                  ...allocations.map((entry) => Text(
+                    entry['kind'] == 'preorder'
+                        ? '  Preorder ${entry['order_id']} • ${entry['customer_name']} • ${entry['product_name']}: ₦${entry['amount_ngn']} (recoverable at shipping settlement)'
+                        : '  Stock • ${entry['supplier_name']} • ${entry['product_name']}: ₦${entry['amount_ngn']}',
+                  )),
                 ]),
               ));
             }),
