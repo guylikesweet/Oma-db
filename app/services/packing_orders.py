@@ -9,7 +9,7 @@ from app.models import (
     PackingOrderExpenseAllocation, PackingOrderSale, StockPurchase, StockPurchaseExpense,
     StockPurchaseEvent, Sale, SaleItem, InventoryLot, InventoryLotConsumption,
 )
-from app.services.stock_costing import _refresh_purchase_costs, record_stock_payment
+from app.services.stock_costing import _refresh_purchase_costs
 
 CENT = Decimal("0.01")
 ZERO = Decimal("0")
@@ -394,80 +394,6 @@ def remove_purchase_from_packing_order(order, purchase_id, actor_id):
     return order
 
 
-
-def record_packing_order_payment(order, data, actor_id):
-    """Record one NGN payment and allocate it across every supplier balance in the order."""
-    if order.status not in ("draft", "packed"):
-        raise PackingOrderError("Payments can only be recorded while the packing order is active.")
-    links = (
-        PackingOrderPurchase.query.filter_by(packing_order_id=order.id)
-        .order_by(PackingOrderPurchase.purchase_id.asc()).all()
-    )
-    purchases = [link.purchase for link in links]
-    if len(purchases) < 2:
-        raise PackingOrderError("This packing order has no complete stock-intake payment group.")
-    try:
-        amount = Decimal(str(data.get("amount_ngn")))
-    except (InvalidOperation, TypeError, ValueError):
-        raise PackingOrderError("Enter the total payment amount in naira.")
-    if not amount.is_finite() or amount <= ZERO:
-        raise PackingOrderError("Payment amount must be greater than zero.")
-    amount = amount.quantize(CENT, rounding=ROUND_HALF_UP)
-    balances = []
-    for purchase in purchases:
-        invoice = sum(
-            (Decimal(item.supplier_unit_cost or 0) * Decimal(purchase.exchange_rate or 1)
-             * Decimal(item.quantity_ordered) for item in purchase.items), ZERO
-        ).quantize(CENT, rounding=ROUND_HALF_UP)
-        paid = sum((Decimal(payment.amount_ngn or 0) for payment in purchase.payments), ZERO)
-        balances.append(max(ZERO, invoice - paid).quantize(CENT, rounding=ROUND_HALF_UP))
-    total_balance = sum(balances, ZERO).quantize(CENT, rounding=ROUND_HALF_UP)
-    if total_balance <= ZERO:
-        raise PackingOrderError("All supplier balances in this packing order are already settled.")
-    if amount > total_balance:
-        raise PackingOrderError(
-            f"Payment exceeds the combined outstanding supplier balance of ₦{total_balance:,.2f}."
-        )
-    exact = [(amount * balance / total_balance) if total_balance else ZERO for balance in balances]
-    allocations = [value.quantize(CENT, rounding=ROUND_FLOOR) for value in exact]
-    remainder = int((amount - sum(allocations, ZERO)) / CENT)
-    order_indices = sorted(
-        range(len(exact)),
-        key=lambda index: (exact[index] - allocations[index], balances[index], -index),
-        reverse=True,
-    )
-    for index in order_indices[:remainder]:
-        allocations[index] += CENT
-    paid_at = data.get("paid_at") or datetime.utcnow().isoformat()
-    method = str(data.get("payment_method") or "bank_transfer").strip().lower()
-    funding = str(data.get("funding_source") or "business").strip().lower()
-    reference = str(data.get("transaction_reference") or "").strip() or None
-    note = str(data.get("note") or "").strip()
-    if len(note) > 500 or (reference and len(reference) > 160):
-        raise PackingOrderError("Payment note or transaction reference is too long.")
-    records = []
-    for purchase, allocated in zip(purchases, allocations):
-        if allocated <= ZERO:
-            continue
-        payment = record_stock_payment(purchase, {
-            "amount": str(allocated),
-            "currency": "NGN",
-            "exchange_rate": "1",
-            "funding_source": funding,
-            "payment_method": method,
-            "transaction_reference": reference,
-            "paid_at": paid_at,
-            "note": (f"Packing order {order.reference}" + (f" • {note}" if note else ""))[:500],
-        }, actor_id)
-        records.append({
-            "purchase_id": purchase.id,
-            "purchase_reference": purchase.reference,
-            "supplier_name": purchase.supplier_name,
-            "amount_ngn": float(allocated),
-            "payment_id": payment.id,
-        })
-    db.session.flush()
-    return {"amount_ngn": float(amount), "allocations": records}
 
 def record_packing_order_expense(order, data, actor_id):
     if order.status != "draft":
