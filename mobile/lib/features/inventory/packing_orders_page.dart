@@ -458,6 +458,27 @@ class _PackingOrderDetailPageState extends State<_PackingOrderDetailPage> {
                 trailing: Text('Due ₦${purchase['supplier_balance_ngn']}', style: const TextStyle(fontWeight: FontWeight.w800)),
               );
             }),
+            ...purchases.expand((raw) {
+              final purchase = raw as Map;
+              final payments = (purchase['payments'] as List? ?? []);
+              if (payments.isEmpty) return <Widget>[];
+              return <Widget>[
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Text(
+                    '${purchase['reference']} payment history',
+                    style: const TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                ),
+                ...payments.map((entry) => ListTile(
+                  dense: true,
+                  contentPadding: const EdgeInsets.only(left: 12),
+                  leading: const Icon(Icons.receipt_long_outlined, size: 18),
+                  title: Text('₦${entry['amount_ngn']} • ${entry['payment_method']}'),
+                  subtitle: Text('${entry['paid_at']} • ${entry['transaction_reference'] ?? 'No reference'}'),
+                )),
+              ];
+            }),
             const SizedBox(height: 14),
             const Text('Included stock intakes', style: TextStyle(fontWeight: FontWeight.w900)),
             ...purchases.map((raw) {
