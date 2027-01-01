@@ -7,7 +7,8 @@ from app.models import User, Product, InventoryLot
 from app.services.stock_costing import create_stock_purchase, receive_stock, mark_stock_sale_ready
 from app.services.packing_orders import (
     create_packing_order, record_packing_order_expense,
-    mark_packing_order_packed, add_purchase_to_packing_order, PackingOrderError,
+    mark_packing_order_packed, add_purchase_to_packing_order, remove_purchase_from_packing_order,
+    packing_order_json, PackingOrderError,
 )
 
 
@@ -161,3 +162,80 @@ def test_packed_order_is_locked_against_cost_or_membership_changes(app, monkeypa
                 "amount_ngn": 100, "allocation_basis": "weight",
                 "description": "Late cost",
             }, user.id)
+
+
+def test_removing_intake_reverses_its_shared_cost_and_reallocates_remaining_intake(app, monkeypatch):
+    from app.services import stock_costing
+    monkeypatch.setattr(stock_costing, "get_rate_for_month", lambda _date: Decimal("0"))
+    monkeypatch.setattr(stock_costing, "get_rate_per_kg", lambda: Decimal("0"))
+
+    with app.app_context():
+        user = User(username="packing-remove-admin", password_hash="x", role="admin")
+        products = [
+            Product(name="Remove A", stock=0, actual_weight_kg=1, length_cm=100, width_cm=100, height_cm=100),
+            Product(name="Remove B", stock=0, actual_weight_kg=1, length_cm=100, width_cm=100, height_cm=100),
+        ]
+        db.session.add_all([user, *products])
+        db.session.commit()
+        p1 = _intake(user, products[0], "Supplier A", 1, 1, "0.1")
+        p2 = _intake(user, products[1], "Supplier B", 1, 2, "0.2")
+        order = create_packing_order({"name": "Editable draft", "purchase_ids": [p1.id, p2.id]}, user.id)
+        record_packing_order_expense(order, {
+            "amount_ngn": 300, "allocation_basis": "weight",
+            "description": "Shared cartons",
+        }, user.id)
+        db.session.flush()
+        lot1 = InventoryLot.query.filter_by(purchase_id=p1.id).one()
+        lot2 = InventoryLot.query.filter_by(purchase_id=p2.id).one()
+        assert lot1.allocated_expense_total == Decimal("100.00")
+        assert lot2.allocated_expense_total == Decimal("200.00")
+
+        remove_purchase_from_packing_order(order, p2.id, user.id)
+        db.session.flush()
+        db.session.expire(lot1, ["allocated_expense_total"])
+        db.session.expire(lot2, ["allocated_expense_total"])
+        assert lot1.allocated_expense_total == Decimal("300.00")
+        assert lot2.allocated_expense_total == Decimal("0.00")
+
+
+def test_preorder_sales_can_share_physical_packing_order_without_changing_freight_estimate(app, monkeypatch):
+    from app.services import stock_costing
+    from app.services.sales import create_sale
+    monkeypatch.setattr(stock_costing, "get_rate_for_month", lambda _date: Decimal("500000"))
+    monkeypatch.setattr(stock_costing, "get_rate_per_kg", lambda: Decimal("1000"))
+
+    with app.app_context():
+        user = User(username="packing-preorder-admin", password_hash="x", role="admin")
+        products = [
+            Product(name="Preorder stock A", stock=0, actual_weight_kg=1, length_cm=100, width_cm=100, height_cm=100),
+            Product(name="Preorder stock B", stock=0, actual_weight_kg=1, length_cm=100, width_cm=100, height_cm=100),
+            Product(name="Preorder sale item", stock=0, actual_weight_kg=2, length_cm=100, width_cm=100, height_cm=100),
+        ]
+        db.session.add_all([user, *products])
+        db.session.commit()
+        p1 = _intake(user, products[0], "Supplier A", 1, 1, "0.1")
+        p2 = _intake(user, products[1], "Supplier B", 1, 1, "0.1")
+        sale = create_sale(
+            customer_name="Preorder Customer",
+            customer_phone="08000000000",
+            customer_address="Lagos",
+            customer_state="Lagos",
+            payment_status="Paid",
+            notes="",
+            line_items=[{"product_id": products[2].id, "qty": 1, "unit_price": Decimal("5000")}],
+            commit=False,
+            sale_type="preorder",
+        )
+        db.session.flush()
+        original_estimate = sale.estimated_shipping_sea
+
+        order = create_packing_order({
+            "name": "Mixed physical packing",
+            "purchase_ids": [p1.id, p2.id],
+            "sale_ids": [sale.id],
+        }, user.id)
+        result = packing_order_json(order)
+        assert len(result["sales"]) == 1
+        assert result["sales"][0]["id"] == sale.id
+        assert result["sales"][0]["order_id"] == sale.order_id
+        assert sale.estimated_shipping_sea == original_estimate
