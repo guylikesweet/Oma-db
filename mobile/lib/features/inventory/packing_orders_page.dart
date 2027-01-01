@@ -195,7 +195,7 @@ class _PackingOrderDetailPageState extends State<_PackingOrderDetailPage> {
         title: const Text('Add shared packing expense'),
         content: Column(mainAxisSize: MainAxisSize.min, children: [
           TextField(controller: description, decoration: const InputDecoration(labelText: 'Description')),
-          TextField(controller: amount, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Total amount (₦)')),
+          TextField(controller: amount, keyboardType: const TextInputType.numberWithOptions(decimal: true), onChanged: (_) => setDialog(() {}), decoration: const InputDecoration(labelText: 'Total amount (₦)')),
           DropdownButtonFormField<String>(
             value: basis, decoration: const InputDecoration(labelText: 'Share cost by'),
             items: const [
