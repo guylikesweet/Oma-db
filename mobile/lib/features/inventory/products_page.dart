@@ -10,6 +10,7 @@ import '../../core/network_errors.dart';
 import '../../data/api_client.dart';
 import '../../data/local_database.dart';
 import '../../data/sync_repository.dart';
+import '../../product_photo.dart';
 import '../../widgets/feature_hero.dart';
 
 class WebProductsPage extends StatefulWidget {
@@ -171,10 +172,17 @@ class _WebProductsPageState extends State<WebProductsPage> {
                     child: Column(
                       children: [
                         if (old != null && (old['has_image'] == true || old['has_image'] == 1) && pickedImageBytes == null && !removeImage)
-                          FutureBuilder<Uint8List>(future: widget.api.productImage(old['id'] as int), builder: (context, snapshot) {
-                            if (!snapshot.hasData) return const SizedBox(height: 100, child: Center(child: Icon(Icons.image_outlined, size: 42)));
-                            return ClipRRect(borderRadius: BorderRadius.circular(14), child: Image.memory(snapshot.data!, height: 150, width: double.infinity, fit: BoxFit.cover));
-                          })
+                          ProductPhoto(
+                            api: widget.api,
+                            productId: old['id'] as int,
+                            hasImage: true,
+                            imageVersion: old['image_updated_at']?.toString(),
+                            size: 150,
+                            width: double.infinity,
+                            height: 150,
+                            fit: BoxFit.cover,
+                            borderRadius: 14,
+                          )
                         else if (pickedImageBytes != null)
                           ClipRRect(borderRadius: BorderRadius.circular(14), child: Image.memory(pickedImageBytes!, height: 150, width: double.infinity, fit: BoxFit.cover))
                         else
@@ -739,6 +747,28 @@ class ProductDetailsPage extends StatelessWidget {
     // Always ask the authenticated server for the photo. The local has_image flag
     // can be stale on devices that synced before an image was added or replaced.
     final imageId = product['id'] as int?;
+    Future<void> openFullImage() async {
+      if (imageId == null) return;
+      try {
+        final bytes = await api.productImage(imageId);
+        if (!context.mounted) return;
+        await showDialog<void>(
+          context: context,
+          builder: (_) => Dialog(
+            child: InteractiveViewer(
+              minScale: 0.8,
+              maxScale: 4,
+              child: Image.memory(bytes, fit: BoxFit.contain),
+            ),
+          ),
+        );
+      } catch (_) {
+        if (!context.mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Could not load the full-resolution photo.')),
+        );
+      }
+    }
     return Scaffold(
       appBar: AppBar(
         title: Text('${product['name'] ?? 'Product'}'),
@@ -775,47 +805,19 @@ class ProductDetailsPage extends StatelessWidget {
           Card(
             clipBehavior: Clip.antiAlias,
             child: imageId != null
-                ? FutureBuilder<Uint8List>(
-                    future: api.productImage(imageId),
-                    builder: (context, snapshot) {
-                      if (snapshot.hasError) {
-                        return const SizedBox(
-                          height: 260,
-                          child: Center(
-                            child: Icon(Icons.broken_image_outlined, size: 64),
-                          ),
-                        );
-                      }
-                      if (!snapshot.hasData) {
-                        return const SizedBox(
-                          height: 260,
-                          child: Center(child: BrandLoader()),
-                        );
-                      }
-                      return GestureDetector(
-                        onTap: () => showDialog<void>(
-                          context: context,
-                          builder: (_) => Dialog(
-                            child: InteractiveViewer(
-                              minScale: 0.8,
-                              maxScale: 4,
-                              child: Image.memory(
-                                snapshot.data!,
-                                fit: BoxFit.contain,
-                              ),
-                            ),
-                          ),
-                        ),
-                        child: SizedBox(
-                          height: 300,
-                          width: double.infinity,
-                          child: Image.memory(
-                            snapshot.data!,
-                            fit: BoxFit.contain,
-                          ),
-                        ),
-                      );
-                    },
+                ? GestureDetector(
+                    onTap: openFullImage,
+                    child: ProductPhoto(
+                      api: api,
+                      productId: imageId,
+                      hasImage: true,
+                      imageVersion: product['image_updated_at']?.toString(),
+                      size: 300,
+                      width: double.infinity,
+                      height: 300,
+                      fit: BoxFit.contain,
+                      borderRadius: 0,
+                    ),
                   )
                 : const SizedBox(
                     height: 220,
@@ -871,13 +873,15 @@ class _ProductThumb extends StatelessWidget {
   final Map<String, dynamic> product;
   @override
   Widget build(BuildContext context) {
-    // Do not gate the request on SQLite's has_image flag: it is only metadata and
-    // can be stale. A 404 from the image endpoint is handled as the placeholder.
-    return FutureBuilder<Uint8List>(future: api.productImage(product['id'] as int), builder: (context, snapshot) {
-      if (snapshot.hasError || (snapshot.connectionState == ConnectionState.done && !snapshot.hasData)) return const CircleAvatar(child: Icon(Icons.inventory_2_outlined));
-      if (!snapshot.hasData) return const CircleAvatar(child: Icon(Icons.image_outlined));
-      return ClipRRect(borderRadius: BorderRadius.circular(10), child: Image.memory(snapshot.data!, width: 52, height: 52, fit: BoxFit.cover));
-    });
+    // Always check the authenticated server revision; a 404 is a safe placeholder.
+    return ProductPhoto(
+      api: api,
+      productId: product['id'] as int,
+      hasImage: true,
+      imageVersion: product['image_updated_at']?.toString(),
+      size: 52,
+      borderRadius: 10,
+    );
   }
 }
 
