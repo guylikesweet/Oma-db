@@ -741,6 +741,10 @@ class ApiClient {
     return _map('POST', '/v1/packing-orders/$id/purchases', body: payload);
   }
 
+  Future<Map<String, dynamic>> removePackingOrderPurchase(int orderId, int purchaseId) {
+    return _map('DELETE', '/v1/packing-orders/$orderId/purchases/$purchaseId');
+  }
+
   Future<Map<String, dynamic>> recordPackingOrderExpense(int id, Map<String, dynamic> payload) {
     return _map('POST', '/v1/packing-orders/$id/expenses', body: payload);
   }
