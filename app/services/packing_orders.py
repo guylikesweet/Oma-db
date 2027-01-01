@@ -97,7 +97,7 @@ def _rebuild_expense_allocations(order, expense):
     from app.services.sales import item_weight_kg
     for link in sale_links:
         sale = link.sale
-        if sale.shipping_payment_settled or sale.delivery_id is not None or sale.batch_id is not None:
+        if sale.order_status == "Cancelled" or sale.shipping_payment_settled or sale.delivery_id is not None or sale.batch_id is not None:
             raise PackingOrderError(
                 f"Preorder {sale.order_id} is already shipped, settled or assigned to delivery; its packing allocation is locked."
             )
