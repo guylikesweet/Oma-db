@@ -40,8 +40,8 @@ def _intake(user, product, supplier, quantity, weight, cbm, unit_cost=1000):
             "quantity_ordered": quantity,
             "supplier_unit_cost": unit_cost,
             "shipping_method": "sea",
-            "shipping_weight_kg": weight,
-            "shipping_cbm": cbm,
+            "shipping_weight_kg": Decimal(str(weight)) / Decimal(quantity),
+            "shipping_cbm": Decimal(str(cbm)) / Decimal(quantity),
         }],
     }, user.id)
     receipt = receive_stock(purchase, {
