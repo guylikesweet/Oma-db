@@ -18,6 +18,7 @@ import 'core/theme_controller.dart';
 import 'core/biometric_guard.dart';
 import 'core/push_notifications.dart';
 import 'features/shell/app_shell.dart';
+import 'product_photo.dart';
 import 'features/auth/login_page.dart';
 import 'features/shipping/shipping_cost_calculator_page.dart';
 import 'presentation/controllers/session_controller.dart';
@@ -444,6 +445,27 @@ class _AuthenticatedShell extends StatefulWidget {
 }
 
 class _AuthenticatedShellState extends State<_AuthenticatedShell> {
+  @override
+  void initState() {
+    super.initState();
+    if (!kIsWeb) {
+      // Warm every product thumbnail after the first authenticated frame.
+      // This runs in the background and never blocks login or first paint.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        unawaited(_prefetchProductThumbnails());
+      });
+    }
+  }
+
+  Future<void> _prefetchProductThumbnails() async {
+    try {
+      final products = await widget.api.products(limit: 500);
+      await ProductPhoto.prefetchAll(widget.api, products);
+    } catch (error) {
+      debugPrint('OmaStartup: product thumbnail prefetch deferred: $error');
+    }
+  }
+
   @override
   Widget build(BuildContext context) => AppShell(api: widget.api);
 }
