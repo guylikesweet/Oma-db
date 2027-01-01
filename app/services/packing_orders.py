@@ -283,6 +283,10 @@ def add_purchase_to_packing_order(order, purchase_id, actor_id):
         raise PackingOrderError("A stock intake already assigned to a shipment batch cannot be added to a packing order.")
     if PackingOrderPurchase.query.filter_by(purchase_id=purchase.id).first():
         raise PackingOrderError("This stock intake already belongs to a packing order.")
+    existing_modes = {_purchase_mode(member) for member in _purchases(order)}
+    new_mode = _purchase_mode(purchase)
+    if new_mode is None or (existing_modes and existing_modes != {new_mode}):
+        raise PackingOrderError("This stock intake has a different or mixed shipment mode. Check off-platform records and place it in a separate packing order unless the handler explicitly corrects it to the majority mode.")
     _assert_costs_not_consumed([p.id for p in _purchases(order)] + [purchase.id])
     db.session.add(PackingOrderPurchase(packing_order_id=order.id, purchase_id=purchase.id))
     db.session.flush()
