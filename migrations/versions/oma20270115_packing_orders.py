@@ -39,6 +39,18 @@ def upgrade():
     op.create_index("ix_packing_order_purchases_purchase_id", "packing_order_purchases", ["purchase_id"])
 
     op.create_table(
+        "packing_order_sales",
+        sa.Column("id", sa.Integer(), primary_key=True),
+        sa.Column("packing_order_id", sa.Integer(), sa.ForeignKey("packing_orders.id", ondelete="CASCADE"), nullable=False),
+        sa.Column("sale_id", sa.Integer(), sa.ForeignKey("sales.id", ondelete="RESTRICT"), nullable=False),
+        sa.Column("created_at", sa.DateTime(), nullable=False, server_default=sa.func.now()),
+        sa.UniqueConstraint("packing_order_id", "sale_id", name="uq_packing_order_sale"),
+        sa.UniqueConstraint("sale_id", name="uq_sale_packing_order"),
+    )
+    op.create_index("ix_packing_order_sales_packing_order_id", "packing_order_sales", ["packing_order_id"])
+    op.create_index("ix_packing_order_sales_sale_id", "packing_order_sales", ["sale_id"])
+
+    op.create_table(
         "packing_order_expenses",
         sa.Column("id", sa.Integer(), primary_key=True),
         sa.Column("packing_order_id", sa.Integer(), sa.ForeignKey("packing_orders.id", ondelete="CASCADE"), nullable=False),
@@ -87,6 +99,9 @@ def downgrade():
     op.drop_column("stock_purchase_expenses", "packing_order_expense_id")
     op.drop_column("stock_purchase_expenses", "purchase_item_id")
     op.drop_table("packing_order_expense_allocations")
+    op.drop_index("ix_packing_order_sales_sale_id", table_name="packing_order_sales")
+    op.drop_index("ix_packing_order_sales_packing_order_id", table_name="packing_order_sales")
+    op.drop_table("packing_order_sales")
     op.drop_table("packing_order_expenses")
     op.drop_table("packing_order_purchases")
     op.drop_index("ix_packing_orders_reference", table_name="packing_orders")
