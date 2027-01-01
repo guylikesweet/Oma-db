@@ -93,7 +93,7 @@ class _PackingOrdersPageState extends State<PackingOrdersPage> {
     );
     if (result == null) return;
     await _perform(() async {
-      await widget.api.createPackingOrder({'operation_id': _uuid.v4(), 'name': name.text.trim(), 'purchase_ids': result});
+      await widget.api.createPackingOrder({'operation_id': _uuid.v4(), 'name': name.text.trim(), 'purchase_ids': result['purchase_ids'], 'sale_ids': result['sale_ids']});
     });
   }
 
