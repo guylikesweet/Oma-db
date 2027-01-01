@@ -343,10 +343,37 @@ def remove_purchase_from_packing_order(order, purchase_id, actor_id):
     purchase = link.purchase
     db.session.delete(link)
     db.session.flush()
-    for expense in order.expenses:
-        _rebuild_expense_allocations(order, expense)
-    db.session.expire(purchase, ["expenses"])
-    _refresh_purchase_costs(purchase)
+
+    remaining = _purchases(order)
+    try:
+        mode = _order_mode(order)
+    except PackingOrderError:
+        mode = None
+
+    if mode is None:
+        # A legacy mixed-mode draft cannot have a valid proportional allocation
+        # until its mode is resolved. Reverse derived stock costs temporarily;
+        # mark-packed will rebuild every expense using the final mode.
+        affected = list({p.id: p for p in [*remaining, purchase]}.values())
+        for expense in order.expenses:
+            StockPurchaseExpense.query.filter_by(
+                packing_order_expense_id=expense.id
+            ).delete(synchronize_session=False)
+            PackingOrderExpenseAllocation.query.filter_by(
+                expense_id=expense.id
+            ).delete(synchronize_session=False)
+        db.session.flush()
+        for member in affected:
+            db.session.expire(member, ["expenses"])
+            _refresh_purchase_costs(member)
+    else:
+        expected_basis = "cbm" if mode == "sea" else "weight"
+        for expense in order.expenses:
+            expense.allocation_basis = expected_basis
+            _rebuild_expense_allocations(order, expense)
+        db.session.expire(purchase, ["expenses"])
+        _refresh_purchase_costs(purchase)
+
     purchase.events.append(StockPurchaseEvent(
         event_type="packing_order_removed", event_at=datetime.utcnow(),
         details=f"Removed from packing order {order.reference}", actor_user_id=actor_id,
@@ -400,9 +427,15 @@ def record_packing_order_expense(order, data, actor_id):
 def mark_packing_order_packed(order, actor_id):
     if order.status != "draft":
         raise PackingOrderError("This packing order is already packed.")
-    _order_mode(order)
+    mode = _order_mode(order)
     if len(order.purchases) < 2:
         raise PackingOrderError("A packing order needs at least two stock intakes.")
+    expected_basis = "cbm" if mode == "sea" else "weight"
+    for expense in order.expenses:
+        # Mode is authoritative: rebuild any draft/legacy allocation against
+        # every physical content line before locking the packing order.
+        expense.allocation_basis = expected_basis
+        _rebuild_expense_allocations(order, expense)
     order.status = "packed"
     order.updated_at = datetime.utcnow()
     for purchase in _purchases(order):
