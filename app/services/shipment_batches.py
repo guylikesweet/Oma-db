@@ -383,7 +383,8 @@ def mark_arrived(batch_id, *, commit=True):
         raise BatchValidationError("Batch not found.")
     if batch.status != ShipmentBatch.STATUS_IN_TRANSIT:
         raise BatchValidationError(f"Batch must be 'In Transit' to mark arrived (currently '{batch.status}').")
-    if not batch.sales and not batch.stock_purchases:
+    stock_purchases = list(getattr(batch, "stock_purchases", []) or [])
+    if not batch.sales and not stock_purchases:
         raise BatchValidationError("Batch has no sales or stock intakes assigned.")
 
     arrival_date = datetime.now(ZoneInfo('Africa/Lagos')).date()
@@ -394,16 +395,16 @@ def mark_arrived(batch_id, *, commit=True):
         volume_rate = get_volume_rate(batch.transport_mode, arrival_date) if batch.sales else Decimal("0")
         stock_cbm_rate = (
             get_rate_for_month(arrival_date)
-            if any(item.batch_freight_pending for purchase in batch.stock_purchases for item in purchase.items)
+            if any(item.batch_freight_pending for purchase in stock_purchases for item in purchase.items)
             else Decimal("0")
         )
     except RateMissingError as e:
         raise BatchValidationError(str(e))
     packing_rate = get_rate_per_kg()
 
-    old_stock_sale_profits = _capture_stock_sale_profits(batch.stock_purchases)
+    old_stock_sale_profits = _capture_stock_sale_profits(stock_purchases)
     changed_stock_purchases = []
-    for purchase in batch.stock_purchases:
+    for purchase in stock_purchases:
         pending_items = [item for item in purchase.items if item.batch_freight_pending]
         for item in pending_items:
             cbm = Decimal(item.shipping_cbm or 0)
@@ -509,9 +510,10 @@ def mark_unarrived(batch_id, user_id=None, *, commit=True):
         raise BatchValidationError(
             "Arrival cannot be undone after a sale in this batch has been assigned to a delivery."
         )
-    old_stock_sale_profits = _capture_stock_sale_profits(batch.stock_purchases)
+    stock_purchases = list(getattr(batch, "stock_purchases", []) or [])
+    old_stock_sale_profits = _capture_stock_sale_profits(stock_purchases)
     reversed_stock_purchases = []
-    for purchase in batch.stock_purchases:
+    for purchase in stock_purchases:
         changed = False
         for item in purchase.items:
             if item.batch_freight_recorded_at is not None:
