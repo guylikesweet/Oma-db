@@ -118,6 +118,7 @@ def _rebuild_expense_allocations(order, expense):
                 actor_user_id=expense.created_by_user_id,
             ))
     db.session.flush()
+    db.session.expire(expense, ["allocations"])
     for purchase in purchases:
         db.session.expire(purchase, ["expenses"])
         _refresh_purchase_costs(purchase)
@@ -215,6 +216,8 @@ def remove_purchase_from_packing_order(order, purchase_id, actor_id):
     db.session.flush()
     for expense in order.expenses:
         _rebuild_expense_allocations(order, expense)
+    db.session.expire(purchase, ["expenses"])
+    _refresh_purchase_costs(purchase)
     purchase.events.append(StockPurchaseEvent(
         event_type="packing_order_removed", event_at=datetime.utcnow(),
         details=f"Removed from packing order {order.reference}", actor_user_id=actor_id,
