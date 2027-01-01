@@ -435,9 +435,15 @@ def packing_order_json(order):
             "funding_source": expense.funding_source,
             "paid_at": expense.paid_at.isoformat(), "allocations": allocations,
         })
+    order_modes = {_purchase_mode(purchase) for purchase in purchases}
+    transport_mode = (
+        next(iter(order_modes))
+        if order_modes and None not in order_modes and len(order_modes) == 1
+        else "mixed"
+    )
     return {
         "id": order.id, "reference": order.reference, "name": order.name,
-        "status": order.status, "notes": order.notes, "transport_mode": _order_mode(order),
+        "status": order.status, "notes": order.notes, "transport_mode": transport_mode,
         "created_at": order.created_at.isoformat(), "updated_at": order.updated_at.isoformat(),
         "purchases": [{
             "id": purchase.id, "reference": purchase.reference,
