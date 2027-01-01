@@ -173,9 +173,9 @@ def force_stock_intake_mode(purchase, target_mode, actor_id, peer_purchase_ids):
         for peer in peers
     ):
         raise PackingOrderError("Only active, unassigned stock intakes can establish the majority mode.")
-    peer_modes = [_purchase_mode(peer) for peer in peers]
-    if any(mode is None for mode in peer_modes):
-        raise PackingOrderError("The peer stock intakes contain mixed product-line modes. Correct their records first.")
+    peer_modes = [mode for mode in (_purchase_mode(peer) for peer in peers) if mode is not None]
+    if not peer_modes:
+        raise PackingOrderError("The other selected intakes do not establish a shipment-mode majority.")
     counts = {}
     for mode in peer_modes:
         counts[mode] = counts.get(mode, 0) + 1
