@@ -490,6 +490,8 @@ class _PackingOrderDetailPageState extends State<_PackingOrderDetailPage> {
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text(expense['description'].toString(), style: const TextStyle(fontWeight: FontWeight.w800)),
                   Text('₦${expense['amount_ngn']} • allocated by ${expense['allocation_basis']}'),
+                  if (allocations.isEmpty)
+                    const Text('Allocation pending until this packing order has one confirmed shipment mode.'),
                   ...allocations.map((entry) => Text(
                     entry['kind'] == 'preorder'
                         ? '  Preorder ${entry['order_id']} • ${entry['customer_name']} • ${entry['product_name']}: ₦${entry['amount_ngn']} (recoverable at shipping settlement)'
