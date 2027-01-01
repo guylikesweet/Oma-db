@@ -221,6 +221,7 @@ class ShipmentBatch(db.Model):
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
 
     sales = db.relationship("Sale", backref="batch", lazy=True)
+    stock_purchases = db.relationship("StockPurchase", backref="batch", lazy=True)
 
     @property
     def is_air(self):
@@ -1337,6 +1338,7 @@ class StockPurchase(db.Model):
     capital_rate_percent = db.Column(db.Numeric(8, 4), nullable=False, default=0, server_default="0")
     storage_mode = db.Column(db.String(16), nullable=False, default="actual", server_default="actual")
     status = db.Column(db.String(24), nullable=False, default="draft", server_default="draft", index=True)
+    shipment_batch_id = db.Column(db.Integer, db.ForeignKey("shipment_batches.id", ondelete="RESTRICT"), nullable=True, index=True)
     notes = db.Column(db.Text)
     created_by_user_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="SET NULL"))
     created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
@@ -1368,6 +1370,12 @@ class StockPurchaseItem(db.Model):
     shipping_rate = db.Column(db.Numeric(14, 2), nullable=False, default=0, server_default="0")
     packing_rate = db.Column(db.Numeric(14, 2), nullable=False, default=0, server_default="0")
     shipping_cost_total = db.Column(db.Numeric(14, 2), nullable=False, default=0, server_default="0")
+    # New intakes pay packing-weight cost at intake; CBM freight is settled once at batch arrival.
+    # False is the legacy default so pre-existing freight snapshots are never charged twice.
+    batch_freight_pending = db.Column(db.Boolean, nullable=False, default=False, server_default="false")
+    batch_freight_rate = db.Column(db.Numeric(14, 2), nullable=False, default=0, server_default="0")
+    batch_freight_cost_total = db.Column(db.Numeric(14, 2), nullable=False, default=0, server_default="0")
+    batch_freight_recorded_at = db.Column(db.DateTime, nullable=True)
     created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
     product = db.relationship("Product")
 
