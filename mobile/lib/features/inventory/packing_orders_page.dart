@@ -24,7 +24,7 @@ class _PackingOrdersPageState extends State<PackingOrdersPage> {
   }
 
   Future<Map<String, dynamic>> _load() async {
-    final values = await Future.wait([widget.api.packingOrders(), widget.api.stockPurchases(), widget.api.preorderSales()]);
+    final values = await Future.wait<dynamic>([widget.api.packingOrders(), widget.api.stockPurchases(), widget.api.preorderSales()]);
     return {'packing_orders': values[0]['packing_orders'] ?? [], 'purchases': values[1]['purchases'] ?? [], 'sales': values[2]};
   }
 
