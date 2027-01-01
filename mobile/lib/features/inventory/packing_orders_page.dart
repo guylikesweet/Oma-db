@@ -510,7 +510,7 @@ class _PackingOrderDetailPageState extends State<_PackingOrderDetailPage> {
                   subtitle: Text('${sale['item_count']} product lines • ${sale['status']}'),
                 );
               })),
-              const Text('Carrier freight follows the existing shipment-batch rules. Any company-funded packing-order share is added separately to the customer's shipping fee at arrival.', style: TextStyle(fontSize: 12)),
+              const Text("Carrier freight follows the existing shipment-batch rules. Any company-funded packing-order share is added separately to the customer's shipping fee at arrival.", style: TextStyle(fontSize: 12)),
             ],
             const Divider(),
             const Text('Shared packing-order expenses', style: TextStyle(fontWeight: FontWeight.w900)),
