@@ -298,7 +298,7 @@ class ProductGridPage(Flowable):
         desc_p.drawOn(c, x + 12, desc_y)
 
         # Commercial details: high-contrast price and MOQ.
-        detail_y = y + 37
+        detail_y = y + 60
         c.setFillColor(PALE)
         c.roundRect(x + 10, detail_y - 25, cw - 20, 34, 5, fill=1, stroke=0)
         split = x + cw * 0.58
