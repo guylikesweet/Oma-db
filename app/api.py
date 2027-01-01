@@ -779,6 +779,23 @@ def _batch_json(b):
         "notes": b.notes,
         "created_at": b.created_at.isoformat() if b.created_at else None,
         "sale_ids": [sale.id for sale in b.sales],
+        "stock_purchase_ids": [purchase.id for purchase in b.stock_purchases],
+        "stock_purchases": [{
+            "id": purchase.id,
+            "reference": purchase.reference,
+            "supplier_name": purchase.supplier_name,
+            "status": purchase.status,
+            "pending_cbm_freight": any(item.batch_freight_pending for item in purchase.items),
+            "cbm_freight_cost": float(sum(
+                (Decimal(item.batch_freight_cost_total or 0) for item in purchase.items),
+                Decimal("0"),
+            )),
+            "item_count": len(purchase.items),
+            "total_cbm": float(sum(
+                (Decimal(item.shipping_cbm or 0) for item in purchase.items),
+                Decimal("0"),
+            )),
+        } for purchase in b.stock_purchases],
     }
 
 
@@ -2424,7 +2441,7 @@ def mobile_invoice_pdf(sale_id):
 def mobile_batches():
     rows = (
         ShipmentBatch.query
-        .options(selectinload(ShipmentBatch.sales))
+        .options(selectinload(ShipmentBatch.sales), selectinload(ShipmentBatch.stock_purchases))
         .order_by(ShipmentBatch.id.desc())
         .all()
     )
@@ -2434,7 +2451,9 @@ def mobile_batches():
 @api_bp.route("/v1/batches/<int:batch_id>", methods=("GET",))
 @require_api_token
 def mobile_batch_detail(batch_id):
-    return jsonify(_batch_json(ShipmentBatch.query.options(selectinload(ShipmentBatch.sales)).get_or_404(batch_id)))
+    return jsonify(_batch_json(ShipmentBatch.query.options(
+        selectinload(ShipmentBatch.sales), selectinload(ShipmentBatch.stock_purchases)
+    ).get_or_404(batch_id)))
 
 
 @api_bp.route("/v1/batches", methods=("POST",))
@@ -2459,6 +2478,7 @@ def mobile_create_batch():
             notes=str(data.get("notes") or "").strip() or None,
             transport_mode=str(data.get("transport_mode") or ShipmentBatch.MODE_SEA).strip().lower(),
             sale_ids=data.get("sale_ids") or [],
+            purchase_ids=data.get("purchase_ids") or [],
             shared_space_discounts=shared_space_discounts,
             shared_space_usable_space=shared_space_usable_space,
             shared_space_discount_reasons=shared_space_discount_reasons,
