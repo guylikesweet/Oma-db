@@ -4,11 +4,10 @@ import 'package:sqflite_common/sqlite_api.dart';
 
 import 'data/local_database.dart';
 
-Future<Database>? _databaseFuture;
 Future<void>? _tableReady;
 
 Future<Database> _database() async {
-  final database = await (_databaseFuture ??= LocalDatabase.instance.db);
+  final database = await LocalDatabase.instance.db;
   final ready = _tableReady ??= database.execute('''
     CREATE TABLE IF NOT EXISTS product_thumbnails_cache (
       product_id INTEGER PRIMARY KEY,
