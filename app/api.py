@@ -5448,7 +5448,8 @@ from app.models import (
     StockReceipt, InventoryLot, InventoryLotConsumption, InventoryLotAdjustment,
 )
 from app.services.stock_costing import (
-    create_stock_purchase, add_stock_purchase_item, update_stock_purchase, record_stock_payment,
+    create_stock_purchase, add_stock_purchase_item, update_stock_purchase,
+    update_stock_purchase_item, delete_stock_purchase, record_stock_payment,
     record_stock_expense, receive_stock, mark_stock_sale_ready,
     stock_purchase_json, inventory_lots_json, StockCostingError,
     refresh_product_inventory_cost,
@@ -5501,7 +5502,7 @@ def mobile_stock_purchases():
         return jsonify({"error": str(exc)}), 400
 
 
-@api_bp.route("/v1/stock-purchases/<int:purchase_id>", methods=("GET", "PATCH"))
+@api_bp.route("/v1/stock-purchases/<int:purchase_id>", methods=("GET", "PATCH", "DELETE"))
 @require_api_token
 def mobile_stock_purchase(purchase_id):
     purchase = StockPurchase.query.get_or_404(purchase_id)
@@ -5512,6 +5513,16 @@ def mobile_stock_purchase(purchase_id):
         op, existing = _stock_operation(data)
         if existing:
             return _mobile_replay(existing)
+        if request.method == "DELETE":
+            if not g.api_user.is_admin:
+                return jsonify({"error": "Only an admin can delete a stock intake."}), 403
+            reference = purchase.reference
+            deleted = delete_stock_purchase(purchase, g.api_user.id)
+            record_audit(
+                "stock_purchase.delete", target_type="stock_purchase",
+                target_id=deleted["id"], details={"reference": reference}, user=g.api_user,
+            )
+            return _mobile_finish(op, "stock_purchase_delete", 200, {"ok": True, **deleted})
         update_stock_purchase(purchase, data, g.api_user.id)
         record_audit("stock_purchase.update", target_type="stock_purchase", target_id=purchase.id,
                      details={"reference": purchase.reference}, user=g.api_user)
@@ -5537,6 +5548,29 @@ def mobile_stock_purchase_add_item(purchase_id):
                      target_id=purchase.id, details={"item_id": item.id}, user=g.api_user)
         db.session.flush()
         return _mobile_finish(op, "stock_purchase_add_item", 201, stock_purchase_json(purchase))
+    except StockCostingError as exc:
+        db.session.rollback()
+        return jsonify({"error": str(exc)}), 400
+
+
+@api_bp.route("/v1/stock-purchases/<int:purchase_id>/items/<int:item_id>", methods=("PATCH",))
+@require_api_token
+def mobile_stock_purchase_update_item(purchase_id, item_id):
+    data = request.get_json(silent=True) or {}
+    try:
+        op, existing = _stock_operation(data)
+        if existing:
+            return _mobile_replay(existing)
+        if "shipping_method" in data:
+            _require_stock_shipping_method(data)
+        purchase = StockPurchase.query.filter_by(id=purchase_id).with_for_update().first_or_404()
+        item = update_stock_purchase_item(purchase, item_id, data, g.api_user.id)
+        record_audit(
+            "stock_purchase.item_corrected", target_type="stock_purchase",
+            target_id=purchase.id, details={"item_id": item.id}, user=g.api_user,
+        )
+        db.session.flush()
+        return _mobile_finish(op, "stock_purchase_item_update", 200, stock_purchase_json(purchase))
     except StockCostingError as exc:
         db.session.rollback()
         return jsonify({"error": str(exc)}), 400
