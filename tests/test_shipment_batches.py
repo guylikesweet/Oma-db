@@ -149,3 +149,129 @@ def test_batch_creation_persists_shared_space_approval_snapshot_per_sale_item():
         assert persisted_no_discount.shared_space_discount_percent == Decimal("0.00")
         assert persisted_no_discount.shared_space_usable_space_percent is None
         assert persisted_no_discount.shared_space_discount_reason is None
+
+
+def test_mixed_batch_charges_stock_cbm_only_and_preorders_cbm_plus_packing(monkeypatch):
+    from datetime import date
+    from decimal import Decimal
+
+    from app import create_app, db
+    from app.models import (
+        User, Product, Sale, SaleItem, InventoryLot, StockPurchaseItem,
+    )
+    from app.services import stock_costing
+    from app.services.stock_costing import create_stock_purchase, receive_stock, mark_stock_sale_ready
+
+    class TestConfig:
+        SECRET_KEY = "unified-shipping-batch-test"
+        SQLALCHEMY_DATABASE_URI = "sqlite:///:memory:"
+        SQLALCHEMY_TRACK_MODIFICATIONS = False
+        TESTING = True
+
+    app = create_app(TestConfig)
+    monkeypatch.setattr(stock_costing, "get_rate_for_month", lambda _date: Decimal("600000"))
+    monkeypatch.setattr(stock_costing, "get_rate_per_kg", lambda: Decimal("1115"))
+    monkeypatch.setattr(shipment_batches, "get_rate_for_month", lambda _date: Decimal("600000"))
+    monkeypatch.setattr(shipment_batches, "get_volume_rate", lambda _mode, _date: Decimal("600000"))
+    monkeypatch.setattr(shipment_batches, "get_rate_per_kg", lambda: Decimal("1115"))
+
+    with app.app_context():
+        db.create_all()
+        db.session.info["_recording_sync_changes"] = True
+        user = User(
+            username="unified-shipping-admin",
+            password_hash="x",
+            role="admin",
+        )
+        product = Product(
+            name="Unified shipment stock",
+            stock=0,
+            actual_weight_kg=Decimal("1.5"),
+            length_cm=Decimal("100"),
+            width_cm=Decimal("100"),
+            height_cm=Decimal("100"),
+        )
+        db.session.add_all([user, product])
+        db.session.commit()
+
+        purchase = create_stock_purchase({
+            "supplier_name": "Supplier A",
+            "currency": "NGN",
+            "exchange_rate": 1,
+            "items": [{
+                "product_id": product.id,
+                "quantity_ordered": 2,
+                "supplier_unit_cost": 1000,
+                "shipping_method": "sea",
+                "shipping_weight_kg": "1.5",
+                "shipping_cbm": "0.2",
+            }],
+        }, user.id)
+        stock_item = purchase.items[0]
+        assert stock_item.shipping_cost_total == Decimal("3345.00")
+        assert stock_item.batch_freight_pending is True
+        receipt = receive_stock(purchase, {
+            "purchase_item_id": stock_item.id,
+            "quantity_received": 2,
+        }, user.id)
+        mark_stock_sale_ready(purchase, receipt.id, {"quantity": 2}, user.id)
+        db.session.flush()
+        lot = InventoryLot.query.filter_by(purchase_id=purchase.id).one()
+        assert lot.shipping_cost_total == Decimal("3345.00")
+
+        sale = Sale(
+            sale_date=date(2027, 1, 1),
+            customer_name="Preorder customer",
+            order_status="New",
+            sale_type="preorder",
+            subtotal_amount=Decimal("1000.00"),
+            total_amount=Decimal("1000.00"),
+            payment_status="Pending",
+        )
+        sale.items.append(SaleItem(
+            qty=1,
+            product_name_snapshot="Preorder cabinet",
+            unit_cost=Decimal("500.00"),
+            unit_price=Decimal("1000.00"),
+            line_cbm=Decimal("0.1"),
+            line_weight_kg=Decimal("2"),
+        ))
+        db.session.add(sale)
+        db.session.commit()
+
+        batch = shipment_batches.create_batch(
+            "Mixed stock and preorder",
+            sale_ids=[sale.id],
+            purchase_ids=[purchase.id],
+            commit=False,
+        )
+        db.session.flush()
+        assert purchase.shipment_batch_id == batch.id
+        assert sale.batch_id == batch.id
+        assert batch.stock_purchases == [purchase]
+
+        shipment_batches.mark_arrived(batch.id, commit=False)
+        db.session.flush()
+
+        # Stock: intake packing weight was already paid; batch arrival adds
+        # CBM x NGN/CBM only, with no second weight charge.
+        assert stock_item.batch_freight_cost_total == Decimal("240000.00")
+        assert stock_item.batch_freight_pending is False
+        assert lot.shipping_cost_total == Decimal("243345.00")
+        assert lot.unit_cost == Decimal("122672.50")
+
+        # Preorder: the existing sea formula remains CBM plus packing weight.
+        preorder_item = sale.items[0]
+        assert preorder_item.shipping_cost_before_discount == Decimal("62230.00")
+        assert preorder_item.actual_shipping_cost == Decimal("62230.00")
+        assert sale.actual_shipping_volume_cost == Decimal("60000.00")
+        assert sale.actual_shipping_weight_cost == Decimal("2230.00")
+
+        shipment_batches.mark_unarrived(batch.id, user_id=user.id, commit=False)
+        db.session.flush()
+        assert stock_item.batch_freight_pending is True
+        assert stock_item.batch_freight_cost_total == Decimal("0")
+        assert lot.shipping_cost_total == Decimal("3345.00")
+        assert sale.actual_shipping_cost is None
+        db.session.rollback()
+        db.drop_all()
