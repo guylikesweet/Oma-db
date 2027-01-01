@@ -697,6 +697,12 @@ class ApiClient {
     return _map('PATCH', '/v1/stock-purchases/$id', body: payload);
   }
 
+  Future<Map<String, dynamic>> forceStockPurchaseMode(
+    int id, Map<String, dynamic> payload,
+  ) {
+    return _map('POST', '/v1/stock-purchases/$id/shipping-mode', body: payload);
+  }
+
   Future<Map<String, dynamic>> deleteStockPurchase(
     int id, Map<String, dynamic> payload,
   ) {
