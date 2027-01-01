@@ -219,6 +219,14 @@ def test_mixed_batch_charges_stock_cbm_only_and_preorders_cbm_plus_packing(monke
         lot = InventoryLot.query.filter_by(purchase_id=purchase.id).one()
         assert lot.shipping_cost_total == Decimal("3345.00")
 
+        from app.services.sales import create_sale, SALE_TYPE_STOCK
+        stock_sale = create_sale(
+            "Local stock customer", "08000000001", "", "", "Paid", "",
+            [{"product_id": product.id, "qty": 1, "unit_price": Decimal("5000")}],
+            sale_type=SALE_TYPE_STOCK,
+        )
+        assert stock_sale.items[0].unit_cost == Decimal("2672.50")
+
         sale = Sale(
             sale_date=date(2027, 1, 1),
             customer_name="Preorder customer",
@@ -259,6 +267,10 @@ def test_mixed_batch_charges_stock_cbm_only_and_preorders_cbm_plus_packing(monke
         assert stock_item.batch_freight_pending is False
         assert lot.shipping_cost_total == Decimal("243345.00")
         assert lot.unit_cost == Decimal("122672.50")
+        # A FIFO stock sale made before the freight invoice was locked receives
+        # the new per-unit landed-cost delta, and its profit is reconciled.
+        assert stock_sale.items[0].unit_cost == Decimal("122672.50")
+        assert stock_sale.profit == Decimal("5000.00") - Decimal("122672.50")
 
         # Preorder: the existing sea formula remains CBM plus packing weight.
         preorder_item = sale.items[0]
@@ -272,6 +284,7 @@ def test_mixed_batch_charges_stock_cbm_only_and_preorders_cbm_plus_packing(monke
         assert stock_item.batch_freight_pending is True
         assert stock_item.batch_freight_cost_total == Decimal("0")
         assert lot.shipping_cost_total == Decimal("3345.00")
+        assert stock_sale.items[0].unit_cost == Decimal("2672.50")
         assert sale.actual_shipping_cost is None
         db.session.rollback()
         db.drop_all()
