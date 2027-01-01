@@ -170,7 +170,10 @@ def _refresh_batch_stock_costs(purchases, batch_id, direction, old_profit_by_sal
         owner, growth, tax = _split_profit(delta_profit)
         db.session.add(ProfitAllocationAdjustment(
             period_id=target_period.id,
-            source_key=f"batch-cost-{direction}:{batch_id}:sale:{sale.id}",
+            source_key=(
+                f"batch-cost-{direction}:{batch_id}:"
+                f"{datetime.utcnow().strftime('%Y%m%d%H%M%S%f')}:sale:{sale.id}"
+            ),
             sale_order_id=sale.order_id,
             customer_name=sale.customer_name,
             reason="cost_adjustment",
