@@ -201,7 +201,7 @@ class _StockIntakePageState extends State<StockIntakePage> {
                             value: draft.shippingMethod,
                             decoration: const InputDecoration(labelText: 'Shipping method'),
                             items: const [
-                              DropdownMenuItem(value: 'sea', child: Text('Sea · CBM + packing')),
+                              DropdownMenuItem(value: 'sea', child: Text('Sea · packing now + CBM at batch')),
                               DropdownMenuItem(value: 'normal', child: Text('Normal Air · true kg')),
                               DropdownMenuItem(value: 'express', child: Text('Express Air · true kg')),
                             ],
@@ -480,7 +480,7 @@ class _StockPurchaseDetailsState extends State<_StockPurchaseDetails> {
             ],
             onChanged: (v) => setDialog(() => shippingMethod = v ?? 'sea'),
           ),
-          const Text('Uses catalogue CBM and true weight. Air has no packing charge.',
+          const Text('Uses catalogue CBM and true weight. Packing is charged at intake; CBM freight is charged once when the shipment batch arrives.',
             style: TextStyle(fontSize: 11, color: Colors.grey)),
           if (p['storage_mode'] == 'rate')
             TextField(controller: storageRate, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Storage / CBM / day')),
