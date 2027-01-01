@@ -65,6 +65,9 @@ class Product(db.Model):
     image_mimetype = db.Column(db.String(50), nullable=True)
     image_filename = db.Column(db.String(255), nullable=True)
     image_updated_at = db.Column(db.DateTime, nullable=True)
+    # Precomputed 768px JPEG thumbnail for low-bandwidth app downloads.
+    thumbnail_data = db.Column(db.LargeBinary, nullable=True)
+    thumbnail_image_updated_at = db.Column(db.DateTime, nullable=True)
 
     # cost is the current landed/true inventory cost used for COGS.
     cost = db.Column(db.Numeric(12, 2), default=0.00)
