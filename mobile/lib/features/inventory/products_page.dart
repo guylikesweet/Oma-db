@@ -392,14 +392,18 @@ class _WebProductsPageState extends State<WebProductsPage> {
         saved = await widget.api.updateProduct(old['id'] as int, data);
       }
       final savedId = (saved['id'] ?? old?['id']) as int?;
+      var imageChanged = false;
       if (savedId != null) {
         if (removeImage && old?['has_image'] == true) {
           await widget.api.deleteProductImage(savedId);
+          imageChanged = true;
         } else if (pickedImageBytes != null && pickedImage != null) {
           final filename = pickedImage!.name.toLowerCase();
           final mimetype = filename.endsWith('.png') ? 'image/png' : filename.endsWith('.webp') ? 'image/webp' : 'image/jpeg';
           await widget.api.uploadProductImage(savedId, pickedImageBytes!, mimetype: mimetype, filename: pickedImage!.name);
+          imageChanged = true;
         }
+        if (imageChanged) ProductPhoto.invalidate(savedId);
       }
 
       await load();
@@ -810,7 +814,7 @@ class ProductDetailsPage extends StatelessWidget {
                     child: ProductPhoto(
                       api: api,
                       productId: imageId,
-                      hasImage: true,
+                      hasImage: product['has_image'] == true || product['has_image'] == 1,
                       imageVersion: product['image_updated_at']?.toString(),
                       size: 300,
                       width: double.infinity,
@@ -877,7 +881,7 @@ class _ProductThumb extends StatelessWidget {
     return ProductPhoto(
       api: api,
       productId: product['id'] as int,
-      hasImage: true,
+      hasImage: product['has_image'] == true || product['has_image'] == 1,
       imageVersion: product['image_updated_at']?.toString(),
       size: 52,
       borderRadius: 10,
