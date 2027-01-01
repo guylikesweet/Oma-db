@@ -364,6 +364,17 @@ class _ProductDialogState extends State<ProductDialog> {
                         ),
                       )
                     else if (widget.product?['has_image'] == true && !removeImage)
+                      ProductPhoto(
+                        api: widget.api,
+                        productId: widget.product!['id'] as int,
+                        hasImage: true,
+                        imageVersion: widget.product?['image_updated_at']?.toString(),
+                        size: 64,
+                        borderRadius: 10,
+                      )
+                    /* Legacy network-only photo loader removed: ProductPhoto
+                       now uses the compressed persistent thumbnail cache. */
+                    else if (false)
                       FutureBuilder<Uint8List>(
                         future: widget.api.productImage(widget.product!['id'] as int),
                         builder: (context, snapshot) {
