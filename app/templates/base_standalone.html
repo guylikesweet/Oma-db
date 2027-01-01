@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <link rel="stylesheet" href="{{ url_for('static', filename='oma-theme.css') }}">
   <title>{% block title %}Sales{% endblock %}</title>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/bootstrap/4.6.2/css/bootstrap.min.css">
@@ -122,7 +123,11 @@
       function hideLoader(){
         document.body.classList.add('oma-page-ready');
       }
-      window.addEventListener('load', hideLoader);
+      // These pages are server-rendered. Do not keep a full-screen loader
+      // waiting for optional third-party CSS/CDN requests to finish.
+      document.addEventListener('DOMContentLoaded', hideLoader, {once:true});
+      window.addEventListener('load', hideLoader, {once:true});
+      window.setTimeout(hideLoader, 2500);
       document.addEventListener('DOMContentLoaded', function(){
         document.querySelectorAll('a[href],button[type="submit"],input[type="submit"]').forEach(function(el){
           el.addEventListener('click', function(){
