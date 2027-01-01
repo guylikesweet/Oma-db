@@ -5514,8 +5514,6 @@ def mobile_stock_purchase(purchase_id):
         if existing:
             return _mobile_replay(existing)
         if request.method == "DELETE":
-            if not g.api_user.is_admin:
-                return jsonify({"error": "Only an admin can delete a stock intake."}), 403
             reference = purchase.reference
             deleted = delete_stock_purchase(purchase, g.api_user.id)
             record_audit(
