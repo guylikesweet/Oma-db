@@ -129,4 +129,11 @@ def replace_with_supplier_barcode(product, barcode):
 
 
 def identifier_aliases(product):
-    return [row.value for row in product.identifiers if row.status == "retired"]
+    # Query the persisted registry instead of relying on an already-loaded
+    # relationship collection, which can be stale when an identifier was
+    # added earlier in the same request.
+    return [
+        row.value for row in ProductIdentifier.query.filter_by(
+            product_id=product.id, status="retired"
+        ).order_by(ProductIdentifier.id.asc()).all()
+    ]
