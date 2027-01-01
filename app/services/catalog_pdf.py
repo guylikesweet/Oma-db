@@ -384,6 +384,6 @@ def render_catalog_pdf(catalog, settings, valid_as_of=None):
     story = [EditorialCover(doc.width - 12, doc.height - 12, catalog, settings, valid_as_of, logo, items)]
     for offset in range(0, len(items), 6):
         story.append(PageBreak())
-        story.append(ProductGridPage(items[offset:offset + 6], doc.width, doc.height, offset + 1))
+        story.append(ProductGridPage(items[offset:offset + 6], doc.width - 12, doc.height - 12, offset + 1))
     doc.build(story, onFirstPage=_page_chrome, onLaterPages=_page_chrome)
     return output.getvalue(), valid_as_of
