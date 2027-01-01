@@ -805,6 +805,23 @@ class ApiClient {
     return all;
   }
 
+  Future<List<dynamic>> preorderSales() async {
+    final all = <dynamic>[];
+    const pageSize = 500;
+    var offset = 0;
+    while (true) {
+      final page = await _list(
+        'GET',
+        '/v1/sales',
+        query: {'sale_type': 'preorder', 'limit': '$pageSize', 'offset': '$offset'},
+      );
+      all.addAll(page);
+      if (page.length < pageSize) break;
+      offset += page.length;
+    }
+    return all;
+  }
+
   Future<Map<String, dynamic>> createSale(
     Map<String, dynamic> payload,
   ) {
