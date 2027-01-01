@@ -459,7 +459,10 @@ class _AuthenticatedShellState extends State<_AuthenticatedShell> {
 
   Future<void> _prefetchProductThumbnails() async {
     try {
-      final products = await widget.api.products(limit: 500);
+      final products = (await widget.api.products(limit: 500))
+          .whereType<Map>()
+          .map((row) => Map<String, dynamic>.from(row))
+          .toList(growable: false);
       await ProductPhoto.prefetchAll(widget.api, products);
     } catch (error) {
       debugPrint('OmaStartup: product thumbnail prefetch deferred: $error');
