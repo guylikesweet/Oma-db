@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <link rel="stylesheet" href="{{ url_for('static', filename='oma-theme.css') }}">
   <title>Home</title>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/bootstrap/4.6.2/css/bootstrap.min.css">
@@ -27,6 +28,8 @@
     .action-btn.danger { background:#fff5f5; border-color:#f5c2c2; color:#b02a2a; }
     .logout-row { text-align:right; margin-top:24px; }
     .logout-row a { color:#888; font-size:13px; text-decoration:none; }
+    @media(max-width:900px){.kpi-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}}
+    @media(max-width:520px){.kpi-grid{grid-template-columns:1fr!important}.home-wrap{padding:24px 10px}}
   </style>
 </head>
 <body>
@@ -87,8 +90,3 @@
   <script src="{{ url_for('static', filename='oma-theme.js') }}"></script>
 </body>
 </html>
-
-<style>
-@media(max-width:900px){.kpi-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}}
-@media(max-width:520px){.kpi-grid{grid-template-columns:1fr!important}.home-wrap{padding:24px 10px}}
-</style>
