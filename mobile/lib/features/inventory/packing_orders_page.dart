@@ -167,6 +167,7 @@ class _PackingOrdersPageState extends State<PackingOrdersPage> {
               {
                 'operation_id': _uuid.v4(),
                 'target_mode': majority,
+                'peer_purchase_ids': selectedIds,
                 'confirm_majority_mode': true,
               },
             );
