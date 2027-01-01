@@ -526,10 +526,14 @@ def _refresh_purchase_costs(purchase):
         item = lot.purchase_item
         item_supplier = Decimal(item.supplier_unit_cost or 0) * purchase.exchange_rate * Decimal(item.quantity_ordered)
         share = (item_supplier / weight_total) if total_supplier > 0 else (Decimal(item.quantity_ordered) / weight_total)
-        allocated = sum((Decimal(e.amount_ngn) * share for e in cost_expenses), ZERO)
-        # A line with its own saved shipping-rate snapshot must not also absorb
-        # the generic purchase shipping expense. Legacy lines without a
-        # snapshot keep their original expense allocation.
+        generic_expenses = [e for e in cost_expenses if not getattr(e, "purchase_item_id", None)]
+        item_expenses = [e for e in cost_expenses if getattr(e, "purchase_item_id", None) == item.id]
+        allocated = (
+            sum((Decimal(e.amount_ngn) * share for e in generic_expenses), ZERO)
+            + sum((Decimal(e.amount_ngn) for e in item_expenses), ZERO)
+        )
+        # Saved freight snapshots replace generic shipping expense allocation.
+        # Shared packing-order allocations are item-specific and remain separate.
         if Decimal(item.shipping_rate or 0) > ZERO or Decimal(item.shipping_cost_total or 0) > ZERO:
             allocated -= total_generic_shipping * share
         lot.supplier_cost_total = (Decimal(item.supplier_unit_cost) * purchase.exchange_rate * lot.received_quantity).quantize(CENT)
@@ -544,7 +548,12 @@ def _refresh_purchase_costs(purchase):
                 if outflow.funding_source != "business":
                     continue
                 days = max(0, (lot.sale_ready_at.date() - outflow.paid_at.date()).days)
-                allocated_outflow = Decimal(outflow.amount_ngn) * share * Decimal(lot.received_quantity) / Decimal(item.quantity_ordered)
+                if getattr(outflow, "purchase_item_id", None):
+                    if outflow.purchase_item_id != item.id:
+                        continue
+                    allocated_outflow = Decimal(outflow.amount_ngn) * Decimal(lot.received_quantity) / Decimal(item.quantity_ordered)
+                else:
+                    allocated_outflow = Decimal(outflow.amount_ngn) * share * Decimal(lot.received_quantity) / Decimal(item.quantity_ordered)
                 capital += allocated_outflow * purchase.capital_rate_percent / Decimal("100") * Decimal(days) / Decimal("365")
         lot.capital_cost_total = capital.quantize(CENT)
         storage = ZERO
