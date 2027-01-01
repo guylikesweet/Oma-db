@@ -557,7 +557,7 @@ class _BatchesPageState extends State<BatchesPage> {
       builder: (dialogContext) => AlertDialog(
         title: const Text('Undo batch arrival?'),
         content: const Text(
-          'This clears preorder arrival freight and reverses stock-intake CBM freight, returning it to pending. It is only allowed before shipping is settled, stock is consumed or a delivery is assigned.',
+          'This clears preorder arrival freight and reverses the mode-specific stock freight, returning it to pending. It is only allowed before shipping is settled, stock is consumed or a delivery is assigned.',
         ),
         actions: [
           TextButton(
