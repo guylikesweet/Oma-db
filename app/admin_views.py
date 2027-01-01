@@ -198,6 +198,9 @@ class ProductView(SecureModelView):
             model.image_filename = getattr(upload.data, "filename", None)
             from datetime import datetime
             model.image_updated_at = datetime.utcnow()
+            from app.services.product_images import make_product_thumbnail
+            model.thumbnail_data = make_product_thumbnail(raw)
+            model.thumbnail_image_updated_at = model.image_updated_at
         record_audit(
             "product.create" if is_created else "product.update",
             target_type="product",
