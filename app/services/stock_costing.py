@@ -725,6 +725,8 @@ def mark_stock_sale_ready(purchase, receipt_id, data, actor_id):
 
 
 def stock_purchase_json(purchase):
+    from app.models import PackingOrderPurchase
+    in_packing_order = PackingOrderPurchase.query.filter_by(purchase_id=purchase.id).first() is not None
     lots = InventoryLot.query.filter_by(purchase_id=purchase.id).order_by(InventoryLot.sale_ready_at.asc(), InventoryLot.id.asc()).all()
     supplier_total = sum((Decimal(i.supplier_unit_cost or 0) * purchase.exchange_rate * Decimal(i.quantity_ordered) for i in purchase.items), ZERO)
     supplier_paid = sum((Decimal(p.amount_ngn or 0) for p in purchase.payments), ZERO)
@@ -749,6 +751,7 @@ def stock_purchase_json(purchase):
         "capital_rate_percent": float(purchase.capital_rate_percent), "storage_mode": purchase.storage_mode,
         "status": purchase.status, "notes": purchase.notes,
         "shipment_batch_id": purchase.shipment_batch_id,
+        "is_in_packing_order": in_packing_order,
         "cost_summary": {key: float(value) if isinstance(value, Decimal) else value for key, value in summary.items()},
         "items": [{
             "id": i.id, "product_id": i.product_id, "product_name": i.product_name_snapshot,
