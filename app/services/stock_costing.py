@@ -83,6 +83,7 @@ def _shipping_snapshot(product, data, purchase_date):
             "shipping_method": "sea", "shipping_weight_kg": ZERO,
             "shipping_cbm": ZERO, "shipping_rate": ZERO,
             "packing_rate": ZERO, "shipping_cost_total": ZERO,
+            "batch_freight_pending": False,
         }
     method = str(data.get("shipping_method") or "").strip().lower()
     aliases = {"normal_air": "normal", "air": "normal", "express_air": "express"}
@@ -100,17 +101,18 @@ def _shipping_snapshot(product, data, purchase_date):
     ) * quantity
     if weight > Decimal("99999999999.999") or cbm > Decimal("99999999.999999"):
         raise StockCostingError("The total shipping weight or CBM exceeds the supported database range.")
+    if cbm <= 0:
+        raise StockCostingError(f"Add valid dimensions/CBM to {product.name} before selecting a shipping batch.")
+    if weight <= 0:
+        raise StockCostingError(f"Add the true weight (kg) to {product.name} so packing can be calculated.")
     if method == "sea":
-        if cbm <= 0:
-            raise StockCostingError(f"Add valid dimensions/CBM to {product.name} before selecting Sea shipping.")
-        if weight <= 0:
-            raise StockCostingError(f"Add the true weight (kg) to {product.name} so Sea packing can be calculated.")
         freight_rate = _decimal(get_rate_for_month(purchase_date), "Sea rate", minimum=ZERO, maximum=Decimal("999999999999.99"))
         packing_rate = _decimal(get_rate_per_kg(), "Sea packing rate", minimum=ZERO, maximum=Decimal("999999999999.99"))
-        total = cbm * freight_rate + weight * packing_rate
+        # Packing weight is paid at stock-intake time. CBM freight is deferred
+        # until the unified shipment batch arrives, when its arrival-month rate
+        # is known. This keeps the two charges separate and prevents duplicates.
+        total = weight * packing_rate
     else:
-        if weight <= 0:
-            raise StockCostingError(f"Add the true weight (kg) to {product.name} before selecting Air shipping.")
         rate_type = "express" if method == "express" else "normal"
         freight_rate_value = get_air_rate_for_month(purchase_date, rate_type=rate_type)
         if freight_rate_value is None:
@@ -118,7 +120,8 @@ def _shipping_snapshot(product, data, purchase_date):
             raise StockCostingError(f"No {label} rate is available for the purchase month.")
         freight_rate = _decimal(freight_rate_value, "Air rate", minimum=ZERO, maximum=Decimal("999999999999.99"))
         packing_rate = ZERO
-        total = weight * freight_rate
+        # Stock intake freight is consistently CBM-only at batch arrival.
+        total = ZERO
     if total > Decimal("999999999999.99"):
         raise StockCostingError("The calculated shipping cost exceeds the supported database range.")
     return {
@@ -126,6 +129,7 @@ def _shipping_snapshot(product, data, purchase_date):
         "shipping_cbm": cbm, "shipping_rate": freight_rate,
         "packing_rate": packing_rate,
         "shipping_cost_total": total.quantize(CENT, rounding=ROUND_HALF_UP),
+        "batch_freight_pending": True,
     }
 
 
@@ -538,8 +542,9 @@ def _refresh_purchase_costs(purchase):
             allocated -= total_generic_shipping * share
         lot.supplier_cost_total = (Decimal(item.supplier_unit_cost) * purchase.exchange_rate * lot.received_quantity).quantize(CENT)
         lot.shipping_cost_total = (
-            Decimal(item.shipping_cost_total or 0) * Decimal(lot.received_quantity)
-            / Decimal(item.quantity_ordered)
+            (Decimal(item.shipping_cost_total or 0)
+             + Decimal(item.batch_freight_cost_total or 0))
+            * Decimal(lot.received_quantity) / Decimal(item.quantity_ordered)
         ).quantize(CENT)
         lot.allocated_expense_total = (allocated * Decimal(lot.received_quantity) / Decimal(item.quantity_ordered)).quantize(CENT)
         capital = ZERO
