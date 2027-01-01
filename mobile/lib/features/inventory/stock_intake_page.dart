@@ -939,9 +939,13 @@ class _StockPurchaseDetailsState extends State<_StockPurchaseDetails> {
               title: Text(i['product_name'].toString()),
               subtitle: Text(i['quantity_ordered'].toString() + ' ordered • ' + i['quantity_received'].toString() + ' received • ' + i['quantity_sale_ready'].toString() + ' sale-ready\\n' +
                 (i['shipping_method'] == 'sea' ? 'Sea' : i['shipping_method'] == 'express' ? 'Express Air' : 'Normal Air') + ' shipping • ' +
-                (i['shipping_method'] == 'sea' ? (i['shipping_cbm'] ?? 0).toString() + ' CBM' : (i['shipping_weight_kg'] ?? 0).toString() + ' true kg') +
-                ' • rate is set at batch arrival +
-                (i['batch_freight_pending'] == true ? ' • CBM freight pending at batch' : (i['batch_freight_applied'] == true ? ' • CBM freight ₦' + (i['batch_freight_cost_total'] ?? 0).toString() + ' at ₦' + (i['batch_freight_rate'] ?? 0).toString() + '/CBM' : ' • historical freight ₦' + (i['freight_cost_total'] ?? 0).toString())) +
+                (i['shipping_cbm'] ?? 0).toString() + ' CBM • ' +
+                (i['shipping_weight_kg'] ?? 0).toString() + ' kg true weight' +
+                (i['batch_freight_pending'] == true
+                    ? ' • CBM freight pending at batch'
+                    : (i['batch_freight_applied'] == true
+                        ? ' • CBM freight ₦' + (i['batch_freight_cost_total'] ?? 0).toString() + ' at ₦' + (i['batch_freight_rate'] ?? 0).toString() + '/CBM'
+                        : ' • historical freight ₦' + (i['freight_cost_total'] ?? 0).toString())) +
                 (i['shipping_method'] == 'sea' ? ' • packing ₦' + (i['packing_cost_total'] ?? 0).toString() : '') +
                 ' • total shipping ₦' + (i['shipping_cost_total'] ?? 0).toString()),
               trailing: Row(
