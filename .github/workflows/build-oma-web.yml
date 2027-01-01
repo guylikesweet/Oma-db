@@ -223,6 +223,41 @@ jobs:
           # otherwise a page refresh on any route but "/" 404s.
           cp build/web/index.html build/web/404.html
 
+      - name: Verify compiled Flutter web bundle and offline database assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+
+          root = Path("build/web")
+          required = (
+              "index.html",
+              "404.html",
+              "flutter.js",
+              "flutter_bootstrap.js",
+              "flutter_service_worker.js",
+              "main.dart.js",
+              "version.json",
+              "manifest.json",
+              "sqlite3.wasm",
+              "sqflite_sw.js",
+              "firebase-messaging-sw.js",
+              "assets/AssetManifest.bin",
+              "canvaskit/canvaskit.wasm",
+          )
+          missing = [name for name in required if not (root / name).is_file()]
+          if missing:
+              raise SystemExit("Flutter web bundle is incomplete; missing: " + ", ".join(missing))
+
+          html = (root / "index.html").read_text(encoding="utf-8")
+          if '<base href="/webapp/">' not in html:
+              raise SystemExit("Flutter web entrypoint has the wrong /webapp/ base href.")
+          if 'name="viewport"' not in html:
+              raise SystemExit("Flutter web entrypoint is missing its mobile viewport.")
+          print("Flutter web entrypoint, routing base, CanvasKit, SQLite WASM and service workers verified.")
+          PY
+
       # ------------------------------------------------------------
       # 6. UPLOAD BUILD ARTIFACT (downloadable zip, as before)
       # ------------------------------------------------------------
