@@ -789,13 +789,22 @@ def _batch_json(b):
             "supplier_name": purchase.supplier_name,
             "status": purchase.status,
             "pending_cbm_freight": any(item.batch_freight_pending for item in purchase.items),
+            "pending_freight": any(item.batch_freight_pending for item in purchase.items),
             "cbm_freight_cost": float(sum(
+                (Decimal(item.batch_freight_cost_total or 0) for item in purchase.items),
+                Decimal("0"),
+            )),
+            "freight_cost": float(sum(
                 (Decimal(item.batch_freight_cost_total or 0) for item in purchase.items),
                 Decimal("0"),
             )),
             "item_count": len(purchase.items),
             "total_cbm": float(sum(
                 (Decimal(item.shipping_cbm or 0) for item in purchase.items),
+                Decimal("0"),
+            )),
+            "total_true_weight_kg": float(sum(
+                (Decimal(item.shipping_weight_kg or 0) for item in purchase.items),
                 Decimal("0"),
             )),
         } for purchase in b.stock_purchases],
