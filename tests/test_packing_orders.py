@@ -84,12 +84,22 @@ def test_handler_can_force_outlier_intake_to_verified_majority_mode(app, monkeyp
             }],
         }, user.id)
 
+        with pytest.raises(PackingOrderError, match="Mixed shipment modes"):
+            create_packing_order({
+                "name": "Mixed modes must be corrected",
+                "purchase_ids": [sea_a.id, sea_b.id, air_outlier.id],
+            }, user.id)
         with pytest.raises(PackingOrderError, match="At least two other"):
             force_stock_intake_mode(air_outlier, "sea", user.id, [sea_a.id])
         force_stock_intake_mode(air_outlier, "sea", user.id, [sea_a.id, sea_b.id])
         assert {item.shipping_method for item in air_outlier.items} == {"sea"}
         assert air_outlier.items[0].batch_freight_pending is True
         assert air_outlier.items[0].shipping_cost_total == Decimal("50.00")
+        order = create_packing_order({
+            "name": "Corrected majority mode",
+            "purchase_ids": [sea_a.id, sea_b.id, air_outlier.id],
+        }, user.id)
+        assert packing_order_json(order)["transport_mode"] == "sea"
 
 
 def test_shared_packing_expense_allocates_by_cbm_to_item_landed_cost(app, monkeypatch):
