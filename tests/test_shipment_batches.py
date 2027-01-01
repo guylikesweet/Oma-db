@@ -327,3 +327,82 @@ def test_mixed_batch_charges_stock_cbm_only_and_preorders_cbm_plus_packing(monke
 
         db.session.rollback()
         db.drop_all()
+
+
+def test_air_batch_allocates_stock_freight_by_true_weight_only(monkeypatch):
+    from decimal import Decimal
+
+    from app import create_app, db
+    from app.models import User, Product, ShipmentBatch
+    from app.services import stock_costing
+    from app.services.stock_costing import create_stock_purchase
+
+    class TestConfig:
+        SECRET_KEY = "air-stock-freight-test"
+        SQLALCHEMY_DATABASE_URI = "sqlite:///:memory:"
+        SQLALCHEMY_TRACK_MODIFICATIONS = False
+        TESTING = True
+
+    app = create_app(TestConfig)
+    monkeypatch.setattr(
+        stock_costing, "get_rate_per_kg",
+        lambda: (_ for _ in ()).throw(AssertionError(
+            "Air stock freight must not charge or look up Sea packing weight"
+        )),
+    )
+    monkeypatch.setattr(
+        shipment_batches, "get_volume_rate",
+        lambda mode, _date: (
+            Decimal("2500") if mode == ShipmentBatch.MODE_AIR
+            else Decimal("3500")
+        ),
+    )
+
+    with app.app_context():
+        db.create_all()
+        db.session.info["_recording_sync_changes"] = True
+        user = User(username="air-freight-admin", password_hash="x", role="admin")
+        product = Product(name="Air stock item", stock=0, actual_weight_kg=Decimal("2"))
+        db.session.add_all([user, product])
+        db.session.commit()
+
+        purchase = create_stock_purchase({
+            "supplier_name": "Air supplier",
+            "currency": "NGN",
+            "exchange_rate": 1,
+            "items": [{
+                "product_id": product.id,
+                "quantity_ordered": 3,
+                "supplier_unit_cost": 1000,
+                "shipping_method": "normal",
+                "shipping_weight_kg": "2",
+                "shipping_cbm": "0",
+            }],
+        }, user.id)
+        item = purchase.items[0]
+        assert item.shipping_weight_kg == Decimal("6.000")
+        assert item.shipping_cbm == Decimal("0")
+        assert item.shipping_cost_total == Decimal("0.00")
+        assert item.batch_freight_pending is True
+
+        batch = shipment_batches.create_batch(
+            "Normal air stock intake",
+            transport_mode=ShipmentBatch.MODE_AIR,
+            purchase_ids=[purchase.id],
+            commit=False,
+        )
+        shipment_batches.mark_arrived(batch.id, commit=False)
+        db.session.flush()
+
+        # Air uses total true kg x the monthly Air NGN/kg rate.
+        assert item.batch_freight_rate == Decimal("2500")
+        assert item.batch_freight_cost_total == Decimal("15000.00")
+        assert item.batch_freight_pending is False
+
+        shipment_batches.mark_unarrived(batch.id, user_id=user.id, commit=False)
+        db.session.flush()
+        assert item.batch_freight_cost_total == Decimal("0")
+        assert item.batch_freight_pending is True
+
+        db.session.rollback()
+        db.drop_all()
