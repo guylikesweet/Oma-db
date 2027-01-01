@@ -180,7 +180,10 @@ class _GlobalChatLauncherState extends State<GlobalChatLauncher>
     try {
       final stored = await LocalDatabase.instance.getMeta(_lastReadKey);
       final lastRead = int.tryParse(stored ?? '');
-      final summary = await widget.api.chatUnreadSummary(afterId: lastRead);
+      // On the first empty poll, keep the latest observed id in memory so the
+      // first message arriving later is counted even before a disk cursor exists.
+      final cursor = lastRead ?? (_initialised ? _latestMessageId : null);
+      final summary = await widget.api.chatUnreadSummary(afterId: cursor);
       _consecutivePollFailures = 0;
       final latest = int.tryParse('${summary['latest_message_id']?.toString() ?? ''}') ?? 0;
       final nextCount = int.tryParse('${summary['unread_count']?.toString() ?? ''}') ?? 0;
