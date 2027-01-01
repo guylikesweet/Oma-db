@@ -99,7 +99,7 @@ class ProductPhoto extends StatefulWidget {
     bool retainInMemory = true,
   }) {
     final generation = _versions[id] ?? 0;
-    final key = '$id:$version:$generation:$force:$retainInMemory';
+    final key = '$id:$version:$generation:$force';
     final existing = _inFlight[key];
     if (existing != null) return existing;
     final future = _loadImpl(
