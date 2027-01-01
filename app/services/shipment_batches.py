@@ -465,6 +465,18 @@ def mark_arrived(batch_id, *, commit=True):
 
     from app.services.sales import shipping_cost_components, item_weight_kg, shared_space_discount_for_line
     for sale in batch.sales:
+        # The company-funded share of packing-order expenses attributable to this
+        # preorder is recovered through this sale's shipping settlement. It is
+        # separate from carrier tariffs and is never subject to shared-space discounts.
+        from app.models import PackingOrderSale, PackingOrderExpenseAllocation
+        sale_packing_cost = (
+            db.session.query(db.func.coalesce(db.func.sum(PackingOrderExpenseAllocation.amount_ngn), 0))
+            .join(SaleItem, SaleItem.id == PackingOrderExpenseAllocation.sale_item_id)
+            .filter(SaleItem.sale_id == sale.id)
+            .scalar()
+        )
+        sale_packing_cost = Decimal(str(sale_packing_cost or 0)).quantize(Decimal("0.01"))
+        sale.actual_packing_cost = sale_packing_cost
         original_total = Decimal("0")
         discount_total = Decimal("0")
         final_total = Decimal("0")
@@ -494,17 +506,17 @@ def mark_arrived(batch_id, *, commit=True):
             final_total += item.actual_shipping_cost
             volume_total += volume_part
             weight_total += weight_part
-        sale.shipping_cost_before_discount = original_total
+        sale.shipping_cost_before_discount = original_total + sale_packing_cost
         sale.shipping_discount_amount = discount_total
         sale.actual_shipping_volume_cost = volume_total
         sale.actual_shipping_weight_cost = weight_total
-        sale.actual_shipping_cost = final_total
+        sale.actual_shipping_cost = final_total - discount_total + sale_packing_cost
         sale.total_amount = (sale.subtotal_amount or Decimal("0")) + sale.actual_shipping_cost
         # Recalculate net profit using the immutable landed-cost snapshots on
         # the sale items and the actual shipping cost locked at arrival.
         # Profit accounting retains the undiscounted freight expense; the discount
         # changes only what this customer is billed, not Oma's carrier cost.
-        refresh_sale_profit(sale, original_total)
+        refresh_sale_profit(sale, original_total + sale_packing_cost)
 
     batch.arrived_at = datetime.utcnow()
     batch.status = ShipmentBatch.STATUS_ARRIVED
@@ -570,6 +582,7 @@ def mark_unarrived(batch_id, user_id=None, *, commit=True):
         sale.actual_shipping_cost = None
         sale.actual_shipping_volume_cost = None
         sale.actual_shipping_weight_cost = None
+        sale.actual_packing_cost = Decimal("0")
         sale.shipping_cost_before_discount = None
         sale.shipping_discount_amount = Decimal("0")
         for item in sale.items:
