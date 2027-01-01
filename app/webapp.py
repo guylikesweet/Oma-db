@@ -7,7 +7,7 @@ Both clients authenticate directly against /api/v1 with bearer tokens.
 """
 import os
 
-from flask import Blueprint, abort, send_from_directory
+from flask import Blueprint, current_app, send_from_directory
 
 webapp_bp = Blueprint("webapp", __name__)
 
@@ -15,19 +15,9 @@ _STATIC_ROOT = os.path.join(os.path.dirname(__file__), "static")
 _USE_NEXT_WEB = os.environ.get("OMA_NEXT_WEB_ENABLED", "").strip().lower() in {"1", "true", "yes"}
 WEBAPP_DIR = os.path.join(_STATIC_ROOT, "next-web" if _USE_NEXT_WEB else "webapp")
 
-# Flutter's bootstrap, app bundle, and service worker use stable filenames.
-# They must be revalidated after a deploy; a 24-hour browser cache can otherwise
-# keep an older JavaScript bundle running against the new API. Next.js chunk
-# names are content-hashed and can retain the normal static cache lifetime.
-_FLUTTER_REVALIDATE_FILES = {
-    "flutter.js",
-    "flutter_bootstrap.js",
-    "flutter_service_worker.js",
-    "main.dart.js",
-    "version.json",
-    "manifest.json",
-    "firebase-messaging-sw.js",
-}
+# Flutter's static filenames are not all content-hashed. Every asset is
+# revalidated after a deploy; Next.js chunk names remain cacheable.
+
 
 
 @webapp_bp.route("/firebase-messaging-sw.js")
@@ -64,7 +54,9 @@ def serve_webapp(subpath=""):
         ))
         looks_like_asset = "." in basename
         if is_asset_path or looks_like_asset:
-            abort(404)
+            response = current_app.response_class("Static asset not found.", status=404)
+            response.headers["Cache-Control"] = "no-store"
+            return response
 
     response = send_from_directory(WEBAPP_DIR, "index.html")
     response.headers["Cache-Control"] = "no-cache"
