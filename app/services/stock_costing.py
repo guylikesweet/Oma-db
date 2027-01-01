@@ -8,7 +8,7 @@ from app.models import (
     Product, StockPurchase, StockPurchaseItem, StockPurchasePayment,
     StockPurchaseExpense, StockPurchaseEvent, StockReceipt, InventoryLot,
 )
-from app.services.rates import get_rate_per_kg
+from app.services.rates import get_rate_for_month, get_air_rate_for_month, get_rate_per_kg
 
 CENT = Decimal("0.01")
 ZERO = Decimal("0")
