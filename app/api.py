@@ -1188,13 +1188,14 @@ def upload_product_image(product_id):
     mimetype = str(data.get("mimetype") or "").lower()
     if mimetype not in {"image/jpeg", "image/png", "image/webp"}:
         return jsonify({"error": "Product photo must be JPG, PNG, or WebP."}), 400
+    product = Product.query.get_or_404(product_id)
     try:
         from app.services.product_images import make_product_thumbnail
         thumbnail = make_product_thumbnail(raw)
     except Exception:
         return jsonify({"error": "The uploaded image could not be processed."}), 400
 
-    product = Product.query.get_or_404(product_id)
+
     product.image_data = raw
     product.image_mimetype = mimetype
     product.image_filename = str(data.get("filename") or "")[:255] or None
