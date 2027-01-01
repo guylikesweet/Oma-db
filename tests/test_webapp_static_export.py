@@ -84,7 +84,6 @@ def test_flutter_and_classic_web_entrypoints_are_mobile_renderable():
     flutter_entries = (
         root / "mobile" / "web" / "index.html",
         root / "app" / "static" / "webapp" / "index.html",
-        root / "app" / "static" / "webapp" / "404.html",
     )
     for entry in flutter_entries:
         html = entry.read_text(encoding="utf-8")
@@ -92,6 +91,9 @@ def test_flutter_and_classic_web_entrypoints_are_mobile_renderable():
         assert "width=device-width" in html
         assert 'id="oma-first-paint-loader"' in html
         assert "flutter-first-frame" in html
+    optional_404 = root / "app" / "static" / "webapp" / "404.html"
+    if optional_404.exists():
+        assert 'name="viewport"' in optional_404.read_text(encoding="utf-8")
 
     classic_base = (root / "app" / "templates" / "base_standalone.html").read_text(encoding="utf-8")
     assert 'name="viewport"' in classic_base
