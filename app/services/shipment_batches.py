@@ -193,6 +193,7 @@ def create_batch(
     if not name or not str(name).strip():
         raise BatchValidationError("Batch needs a name.")
 
+    mode = normalize_mode(transport_mode)
     ids = list(dict.fromkeys(int(value) for value in (sale_ids or [])))
     stock_ids = list(dict.fromkeys(int(value) for value in (purchase_ids or [])))
     if not ids and not stock_ids:
@@ -221,9 +222,26 @@ def create_batch(
         if not purchase.items:
             raise BatchValidationError(f"Stock intake {purchase.reference} has no product lines.")
         for item in purchase.items:
-            if item.batch_freight_pending and (item.shipping_cbm or Decimal("0")) <= 0:
+            if not item.batch_freight_pending:
+                continue
+            expected_intake_mode = {
+                ShipmentBatch.MODE_SEA: "sea",
+                ShipmentBatch.MODE_AIR: "normal",
+                ShipmentBatch.MODE_AIR_EXPRESS: "express",
+            }[mode]
+            if (item.shipping_method or "sea").strip().lower() != expected_intake_mode:
                 raise BatchValidationError(
-                    f"Stock intake {purchase.reference}: every pending-freight line needs positive CBM."
+                    f"Stock intake {purchase.reference}, {item.product_name_snapshot}: "
+                    f"its intake shipping method must match this {mode.replace('_', ' ')} batch."
+                )
+            if mode in ShipmentBatch.AIR_MODES:
+                if Decimal(item.shipping_weight_kg or 0) <= 0:
+                    raise BatchValidationError(
+                        f"Stock intake {purchase.reference}: every pending-freight line needs positive true weight (kg) for air."
+                    )
+            elif Decimal(item.shipping_cbm or 0) <= 0:
+                raise BatchValidationError(
+                    f"Stock intake {purchase.reference}: every pending-freight line needs positive CBM for sea."
                 )
 
     # Packing orders are indivisible physical consolidations. All linked stock
@@ -280,7 +298,7 @@ def create_batch(
     batch = ShipmentBatch(
         name=str(name).strip(), notes=notes,
         status=ShipmentBatch.STATUS_IN_TRANSIT,
-        transport_mode=normalize_mode(transport_mode),
+        transport_mode=mode,
         created_at=now, departed_at=now,
     )
     db.session.add(batch)
@@ -388,35 +406,47 @@ def mark_arrived(batch_id, *, commit=True):
         raise BatchValidationError("Batch has no sales or stock intakes assigned.")
 
     arrival_date = datetime.now(ZoneInfo('Africa/Lagos')).date()
-    # Preorders retain the existing mode-specific formula. Stock intake freight
-    # is a separate CBM-only charge using the arrival-month Sea NGN/CBM rate;
-    # intake packing weight was paid earlier and is never charged here.
+    # One mode-specific tariff drives both preorder and stock freight:
+    # Sea = NGN/CBM; Normal/Express Air = NGN/true kg.
+    # Stock packing expense is paid at intake (Sea only) and is never repeated here.
+    has_pending_stock_freight = any(
+        item.batch_freight_pending
+        for purchase in stock_purchases
+        for item in purchase.items
+    )
     try:
-        volume_rate = get_volume_rate(batch.transport_mode, arrival_date) if batch.sales else Decimal("0")
-        stock_cbm_rate = (
-            get_rate_for_month(arrival_date)
-            if any(item.batch_freight_pending for purchase in stock_purchases for item in purchase.items)
+        freight_rate = (
+            get_volume_rate(batch.transport_mode, arrival_date)
+            if batch.sales or has_pending_stock_freight
             else Decimal("0")
         )
     except RateMissingError as e:
         raise BatchValidationError(str(e))
-    # Stock-only batches never need the preorder packing-weight rate. Apart
-    # from avoiding an irrelevant lookup, this keeps a stock arrival valid when
-    # no preorder freight tariff has been configured for the current month.
-    packing_rate = get_rate_per_kg() if batch.sales else Decimal("0")
+    # Preorder Sea shipments retain their separate packing-weight charge.
+    # Air and stock-only arrivals do not need this tariff lookup.
+    packing_rate = (
+        get_rate_per_kg()
+        if batch.sales and batch.transport_mode == ShipmentBatch.MODE_SEA
+        else Decimal("0")
+    )
 
     old_stock_sale_profits = _capture_stock_sale_profits(stock_purchases)
     changed_stock_purchases = []
     for purchase in stock_purchases:
         pending_items = [item for item in purchase.items if item.batch_freight_pending]
         for item in pending_items:
-            cbm = Decimal(item.shipping_cbm or 0)
-            if cbm <= 0:
+            if batch.transport_mode in ShipmentBatch.AIR_MODES:
+                basis_value = Decimal(item.shipping_weight_kg or 0)
+                basis_label = "true weight (kg)"
+            else:
+                basis_value = Decimal(item.shipping_cbm or 0)
+                basis_label = "CBM"
+            if basis_value <= 0:
                 raise BatchValidationError(
-                    f"Stock intake {purchase.reference}: valid CBM is required for every pending-freight line."
+                    f"Stock intake {purchase.reference}: valid {basis_label} is required for every pending-freight line."
                 )
-            item.batch_freight_rate = stock_cbm_rate
-            item.batch_freight_cost_total = (cbm * stock_cbm_rate).quantize(Decimal("0.01"))
+            item.batch_freight_rate = freight_rate
+            item.batch_freight_cost_total = (basis_value * freight_rate).quantize(Decimal("0.01"))
             item.batch_freight_pending = False
             item.batch_freight_recorded_at = datetime.utcnow()
         if pending_items:
@@ -425,7 +455,7 @@ def mark_arrived(batch_id, *, commit=True):
             _record_event(
                 purchase, "shipment_batch_freight_applied",
                 details=(
-                    f"Batch {batch.name}: CBM-only freight NGN "
+                    f"Batch {batch.name}: {('true-weight air' if batch.transport_mode in ShipmentBatch.AIR_MODES else 'CBM sea')} freight NGN "
                     f"{sum((Decimal(i.batch_freight_cost_total or 0) for i in pending_items), Decimal('0'))}"
                 ),
             )
@@ -530,7 +560,7 @@ def mark_unarrived(batch_id, user_id=None, *, commit=True):
             from app.services.stock_costing import _record_event
             _record_event(
                 purchase, "shipment_batch_freight_reversed",
-                details=f"Batch {batch.name} arrival reversed; CBM freight returned to pending.",
+                details=f"Batch {batch.name} arrival reversed; mode-specific stock freight returned to pending.",
             )
     _refresh_batch_stock_costs(
         reversed_stock_purchases, batch.id, "undo", old_stock_sale_profits,
