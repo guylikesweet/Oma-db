@@ -32,7 +32,7 @@ class GlobalChatLauncher extends StatefulWidget {
 
 class _GlobalChatLauncherState extends State<GlobalChatLauncher>
     with SingleTickerProviderStateMixin, WidgetsBindingObserver {
-  static const _lastReadKey = 'team_chat_last_read_id';
+  String get _lastReadKey => 'team_chat_last_read_id_${AppSession.userId ?? 0}';
 
   bool open = false;
   int unreadCount = 0;
@@ -159,13 +159,15 @@ class _GlobalChatLauncherState extends State<GlobalChatLauncher>
   void _scheduleUnreadPoll() {
     _poller?.cancel();
     if (!mounted || !_isForeground || open) return;
+    // Push notifications provide immediate alerts; polling is a lightweight
+    // fallback and should not repeatedly download the entire message history.
     final seconds = _consecutivePollFailures == 0
-        ? 4
+        ? 15
         : _consecutivePollFailures == 1
-            ? 8
+            ? 30
             : _consecutivePollFailures == 2
-                ? 16
-                : 30;
+                ? 60
+                : 120;
     _poller = Timer(Duration(seconds: seconds), () async {
       await _checkForUnreadMessages();
       _scheduleUnreadPoll();
@@ -176,26 +178,17 @@ class _GlobalChatLauncherState extends State<GlobalChatLauncher>
     if (open || !_isForeground || _pollInFlight) return;
     _pollInFlight = true;
     try {
-      final rows = (await widget.api.chatMessages(limit: 100))
-          .whereType<Map>()
-          .map((row) => Map<String, dynamic>.from(row))
-          .toList();
-      _consecutivePollFailures = 0;
-      if (!mounted || rows.isEmpty) return;
-
-      rows.sort(
-        (a, b) => (int.tryParse('${a['id']}') ?? 0)
-            .compareTo(int.tryParse('${b['id']}') ?? 0),
-      );
-
-      final latest = int.tryParse('${rows.last['id']}');
-      if (latest == null) return;
-
       final stored = await LocalDatabase.instance.getMeta(_lastReadKey);
       final lastRead = int.tryParse(stored ?? '');
+      final summary = await widget.api.chatUnreadSummary(afterId: lastRead);
+      _consecutivePollFailures = 0;
+      final latest = int.tryParse('${summary['latest_message_id']?.toString() ?? ''}') ?? 0;
+      final nextCount = int.tryParse('${summary['unread_count']?.toString() ?? ''}') ?? 0;
 
       if (!_initialised && lastRead == null) {
-        await LocalDatabase.instance.setMeta(_lastReadKey, '$latest');
+        if (latest > 0) {
+          await LocalDatabase.instance.setMeta(_lastReadKey, '$latest');
+        }
         if (!mounted) return;
         setState(() {
           _latestMessageId = latest;
@@ -205,14 +198,6 @@ class _GlobalChatLauncherState extends State<GlobalChatLauncher>
         return;
       }
 
-      final effectiveLastRead = lastRead ?? 0;
-      final unreadRows = rows.where((message) {
-        final id = int.tryParse('${message['id']}') ?? 0;
-        final senderId = int.tryParse('${message['sender_user_id']}');
-        return id > effectiveLastRead && senderId != AppSession.userId;
-      }).toList();
-
-      final nextCount = unreadRows.length;
       final hadNewerMessage = _latestMessageId != null &&
           latest > _latestMessageId!;
 
@@ -240,21 +225,16 @@ class _GlobalChatLauncherState extends State<GlobalChatLauncher>
 
   Future<void> _markChatRead() async {
     try {
-      final rows = (await widget.api.chatMessages(limit: 100))
-          .whereType<Map>()
-          .map((row) => Map<String, dynamic>.from(row))
-          .toList();
-      if (rows.isEmpty) return;
-
-      rows.sort(
-        (a, b) => (int.tryParse('${a['id']}') ?? 0)
-            .compareTo(int.tryParse('${b['id']}') ?? 0),
-      );
-
-      final latest = int.tryParse('${rows.last['id']}');
-      if (latest == null) return;
+      final summary = await widget.api.chatUnreadSummary();
+      final latest = int.tryParse('${summary['latest_message_id']?.toString() ?? ''}') ?? 0;
+      if (latest < 1) return;
 
       await LocalDatabase.instance.setMeta(_lastReadKey, '$latest');
+      try {
+        await widget.api.markChatRead(latest);
+      } catch (_) {
+        // The local cursor still prevents repeated unread badges offline.
+      }
       if (!mounted) return;
       setState(() {
         _latestMessageId = latest;
