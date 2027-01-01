@@ -338,6 +338,11 @@ def record_packing_order_expense(order, data, actor_id):
     funding = str(data.get("funding_source") or "business").lower()
     if funding not in {"business", "other"}:
         raise PackingOrderError("Funding source must be business or other.")
+    if PackingOrderSale.query.filter_by(packing_order_id=order.id).first() and funding != "business":
+        raise PackingOrderError(
+            "The company must fund a shared expense when preorder contents are included; "
+            "their allocated share is recovered through customer shipping settlement."
+        )
     raw_date = data.get("paid_at")
     try:
         paid_at = datetime.fromisoformat(str(raw_date).replace("Z", "+00:00")) if raw_date else datetime.utcnow()
@@ -360,6 +365,7 @@ def record_packing_order_expense(order, data, actor_id):
 def mark_packing_order_packed(order, actor_id):
     if order.status != "draft":
         raise PackingOrderError("This packing order is already packed.")
+    _order_mode(order)
     if len(order.purchases) < 2:
         raise PackingOrderError("A packing order needs at least two stock intakes.")
     order.status = "packed"
