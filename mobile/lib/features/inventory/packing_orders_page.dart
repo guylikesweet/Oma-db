@@ -256,10 +256,17 @@ class _PackingOrdersPageState extends State<PackingOrdersPage> {
                 final members = (order['purchases'] as List? ?? []);
                 final expenses = (order['expenses'] as List? ?? []);
                 final sales = (order['sales'] as List? ?? []);
+                final modeLabel = order['transport_mode'] == 'sea'
+                    ? 'Sea'
+                    : order['transport_mode'] == 'normal'
+                        ? 'Normal Air'
+                        : order['transport_mode'] == 'express'
+                            ? 'Express Air'
+                            : 'Mixed / needs review';
                 return Card(child: ListTile(
                   leading: const CircleAvatar(child: Icon(Icons.inventory_2_outlined)),
                   title: Text('${order['reference']} • ${order['name']}', style: const TextStyle(fontWeight: FontWeight.w800)),
-                  subtitle: Text('${members.length} stock intakes • ${sales.length} preorder sales • ${expenses.length} shared expenses • ${order['status']}'),
+                  subtitle: Text('$modeLabel • ${members.length} stock intakes • ${sales.length} preorder sales • ${expenses.length} shared expenses • ${order['status']}'),
                   trailing: const Icon(Icons.chevron_right_rounded),
                   onTap: () async {
                     await Navigator.of(context).push(MaterialPageRoute(
@@ -398,9 +405,16 @@ class _PackingOrderDetailPageState extends State<_PackingOrderDetailPage> {
           final purchases = (order['purchases'] as List? ?? []);
           final expenses = (order['expenses'] as List? ?? []);
           final packed = order['status'] == 'packed';
+          final mixedMode = order['transport_mode'] == 'mixed';
           return ListView(padding: const EdgeInsets.all(16), children: [
             Text('${order['reference']} • ${order['name']}', style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w900)),
-            Text('Status: ${order['status']}'),
+            Text('Status: ${order['status']} • Shipment mode: ${order['transport_mode']}'),
+            if (mixedMode)
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 10),
+                child: Text('This older packing order contains different shipment modes. Do not add expenses or mark it packed until the handler checks off-platform records and separates or corrects the outlier intake(s).',
+                  style: TextStyle(color: Colors.redAccent, fontWeight: FontWeight.w700)),
+              ),
             const SizedBox(height: 14),
             const Text('Included stock intakes', style: TextStyle(fontWeight: FontWeight.w900)),
             ...purchases.map((raw) {
@@ -443,7 +457,7 @@ class _PackingOrderDetailPageState extends State<_PackingOrderDetailPage> {
                 ]),
               ));
             }),
-            if (!packed) ...[
+            if (!packed && !mixedMode) ...[
               const SizedBox(height: 14),
               OutlinedButton.icon(onPressed: _busy ? null : _expense, icon: const Icon(Icons.receipt_long_outlined), label: const Text('Add shared expense')),
               FilledButton.icon(onPressed: _busy || purchases.length < 2 ? null : _markPacked, icon: const Icon(Icons.check_circle_outline), label: const Text('Mark as packed')),
