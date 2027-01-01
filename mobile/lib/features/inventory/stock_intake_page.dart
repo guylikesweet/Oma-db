@@ -7,6 +7,7 @@ import '../../core/network_errors.dart';
 import '../../data/api_client.dart';
 import '../../data/local_database.dart';
 import 'barcode_scanner_page.dart';
+import 'packing_orders_page.dart';
 
 class StockIntakePage extends StatefulWidget {
   const StockIntakePage({super.key, required this.api});
@@ -277,6 +278,16 @@ class _StockIntakePageState extends State<StockIntakePage> {
         title: const Text('Stock intake'),
         actions: [
           IconButton(onPressed: _reload, icon: const Icon(Icons.refresh_rounded)),
+          IconButton(
+            tooltip: 'Packing orders',
+            onPressed: () async {
+              await Navigator.of(context).push(MaterialPageRoute(
+                builder: (_) => PackingOrdersPage(api: widget.api),
+              ));
+              await _reload();
+            },
+            icon: const Icon(Icons.inventory_2_outlined),
+          ),
           IconButton(onPressed: _newPurchase, tooltip: 'New purchase', icon: const Icon(Icons.add_box_rounded)),
         ],
       ),
