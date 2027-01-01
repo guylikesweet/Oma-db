@@ -129,7 +129,8 @@ class _PackingOrdersPageState extends State<PackingOrdersPage> {
     }
     if (modeCounts.isNotEmpty) {
       final rankedModes = modeCounts.entries.toList()..sort((a, b) => b.value.compareTo(a.value));
-      final hasMajority = rankedModes.length == 1 || rankedModes[0].value > rankedModes[1].value;
+      final hasMajority = rankedModes[0].value * 2 > selectedPurchases.length &&
+          (rankedModes.length == 1 || rankedModes[0].value > rankedModes[1].value);
       if (!hasMajority) {
         await showDialog<void>(
           context: context,
@@ -176,6 +177,7 @@ class _PackingOrdersPageState extends State<PackingOrdersPage> {
       }
     }
 
+    if (!mounted) return;
     await _perform(() async {
       await widget.api.createPackingOrder({'operation_id': _uuid.v4(), 'name': name.text.trim(), 'purchase_ids': result['purchase_ids'], 'sale_ids': result['sale_ids']});
     });
