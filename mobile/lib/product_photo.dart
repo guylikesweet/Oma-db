@@ -43,6 +43,7 @@ class ProductPhoto extends StatefulWidget {
   }
   static final Map<int, int> _versions = {};
   static final Map<int, String> _expectedVersions = {};
+  static final Map<int, Future<void>> _pendingDeletes = {};
 
   /// Warm every catalogue thumbnail with bounded concurrency. The disk cache
   /// is authoritative; this in-memory layer is only a fast render optimization.
