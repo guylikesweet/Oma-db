@@ -7,7 +7,7 @@ Both clients authenticate directly against /api/v1 with bearer tokens.
 """
 import os
 
-from flask import Blueprint, send_from_directory
+from flask import Blueprint, abort, send_from_directory
 
 webapp_bp = Blueprint("webapp", __name__)
 
@@ -46,17 +46,25 @@ def serve_webapp(subpath=""):
             response = send_from_directory(WEBAPP_DIR, subpath)
             if subpath.lower().endswith(".wasm"):
                 response.headers["Content-Type"] = "application/wasm"
-            if subpath in _FLUTTER_REVALIDATE_FILES or (
-                not _USE_NEXT_WEB and subpath.lower().endswith(".js")
-            ):
-                response.headers["Cache-Control"] = "no-cache"
-            else:
-                # send_from_directory may already set Cache-Control: no-cache
-                # when Flask's SEND_FILE_MAX_AGE_DEFAULT is unset. Override it
-                # explicitly for normal assets; setdefault() would preserve that
-                # default and defeat the intended cache lifetime.
+            if _USE_NEXT_WEB:
+                # Next.js chunk names are content-hashed and safe to cache.
                 response.headers["Cache-Control"] = "public, max-age=86400"
+            else:
+                # Flutter's asset filenames are not all content-hashed. Revalidate
+                # every asset after deploy to avoid mixed old/new bundles.
+                response.headers["Cache-Control"] = "no-cache"
             return response
+
+        # Only application routes should fall back to index.html. A missing
+        # script/wasm/font/image must be a real 404; returning HTML with status
+        # 200 makes browsers fail later during bootstrap and leaves a spinner.
+        basename = os.path.basename(subpath)
+        is_asset_path = subpath.startswith((
+            "assets/", "canvaskit/", "icons/", "_next/", "static/",
+        ))
+        looks_like_asset = "." in basename
+        if is_asset_path or looks_like_asset:
+            abort(404)
 
     response = send_from_directory(WEBAPP_DIR, "index.html")
     response.headers["Cache-Control"] = "no-cache"
