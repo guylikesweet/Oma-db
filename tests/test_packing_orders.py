@@ -353,6 +353,11 @@ def test_preorder_sales_can_share_physical_packing_order_without_changing_freigh
         preorder_share = sum((row.amount_ngn for row in rows if row.sale_item_id is not None), Decimal("0"))
         assert stock_share + preorder_share == Decimal("1200.00")
         assert preorder_share > 0
+        stock_landed_share = sum(
+            (InventoryLot.query.filter_by(purchase_id=purchase.id).one().allocated_expense_total for purchase in (p1, p2)),
+            Decimal("0"),
+        )
+        assert stock_landed_share == stock_share
         assert all(row.purchase_item_id is None for row in rows if row.sale_item_id is not None)
         assert all(row.sale_item_id is None for row in rows if row.purchase_item_id is not None)
         assert sale.actual_packing_cost == Decimal("0")  # recovered only when the batch arrives
