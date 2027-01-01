@@ -26,6 +26,7 @@ def test_mark_arrived_can_leave_commit_to_mobile_idempotency_transaction(monkeyp
             actual_shipping_cost=None,
         )
         sale = SimpleNamespace(
+            id=101,
             items=[item],
             subtotal_amount=Decimal("1000"),
             shipping_cost_before_discount=None,
