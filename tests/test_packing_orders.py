@@ -273,7 +273,7 @@ def test_removing_intake_reverses_its_shared_cost_and_reallocates_remaining_inta
         p2 = _intake(user, products[1], "Supplier B", 1, 2, "0.2")
         order = create_packing_order({"name": "Editable draft", "purchase_ids": [p1.id, p2.id]}, user.id)
         record_packing_order_expense(order, {
-            "amount_ngn": 300, "allocation_basis": "weight",
+            "amount_ngn": 300, "allocation_basis": "cbm",
             "description": "Shared cartons",
         }, user.id)
         db.session.flush()
