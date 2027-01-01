@@ -501,6 +501,122 @@ class _StockPurchaseDetailsState extends State<_StockPurchaseDetails> {
     }));
   }
 
+  Future<void> _editPurchase(Map<String, dynamic> p) async {
+    final supplier = TextEditingController(text: p['supplier_name']?.toString() ?? '');
+    final phone = TextEditingController(text: p['supplier_phone']?.toString() ?? '');
+    final notes = TextEditingController(text: p['notes']?.toString() ?? '');
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: const Text('Correct stock intake details'),
+        content: SizedBox(width: 420, child: SingleChildScrollView(child: Column(
+          mainAxisSize: MainAxisSize.min, children: [
+            TextField(controller: supplier, decoration: const InputDecoration(labelText: 'Supplier')),
+            TextField(controller: phone, decoration: const InputDecoration(labelText: 'Supplier phone')),
+            TextField(controller: notes, maxLines: 3, decoration: const InputDecoration(labelText: 'Notes')),
+          ],
+        ))),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialog, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(dialog, true), child: const Text('Save corrections')),
+        ],
+      ),
+    );
+    if (saved != true) return;
+    await _run(() => widget.api.updateStockPurchase(widget.purchaseId, {
+      'operation_id': _uuid.v4(), 'supplier_name': supplier.text.trim(),
+      'supplier_phone': phone.text.trim(), 'notes': notes.text.trim(),
+    }));
+  }
+
+  Future<void> _editItem(Map<String, dynamic> purchase, Map<String, dynamic> item) async {
+    final quantity = TextEditingController(text: item['quantity_ordered'].toString());
+    final unitCost = TextEditingController(text: item['supplier_unit_cost'].toString());
+    final qty = (double.tryParse(quantity.text) ?? 1).clamp(1, 2147483647);
+    final weight = TextEditingController(
+      text: ((double.tryParse(item['shipping_weight_kg']?.toString() ?? '') ?? 0) / qty).toStringAsFixed(3),
+    );
+    final cbm = TextEditingController(
+      text: ((double.tryParse(item['shipping_cbm']?.toString() ?? '') ?? 0) / qty).toStringAsFixed(6),
+    );
+    String method = item['shipping_method']?.toString() ?? 'sea';
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => StatefulBuilder(builder: (context, setDialog) => AlertDialog(
+        title: Text('Correct ' + item['product_name'].toString()),
+        content: SizedBox(width: 420, child: SingleChildScrollView(child: Column(
+          mainAxisSize: MainAxisSize.min, children: [
+            TextField(controller: quantity, keyboardType: TextInputType.number,
+              decoration: const InputDecoration(labelText: 'Ordered quantity')),
+            TextField(controller: unitCost, keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              decoration: const InputDecoration(labelText: 'Supplier unit cost')),
+            DropdownButtonFormField<String>(
+              initialValue: method,
+              decoration: const InputDecoration(labelText: 'Intake shipping method'),
+              items: const [
+                DropdownMenuItem(value: 'sea', child: Text('Sea · packing now, CBM freight at batch')),
+                DropdownMenuItem(value: 'normal', child: Text('Normal Air')),
+                DropdownMenuItem(value: 'express', child: Text('Express Air')),
+              ],
+              onChanged: (value) => setDialog(() => method = value ?? method),
+            ),
+            TextField(controller: weight, keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              decoration: const InputDecoration(labelText: 'True weight per unit (kg)')),
+            TextField(controller: cbm, keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              decoration: const InputDecoration(labelText: 'CBM per unit')),
+            const SizedBox(height: 8),
+            const Text('Corrections are available only before receipts, payments, expenses, packing or shipment assignment.',
+              style: TextStyle(fontSize: 11, color: Colors.grey)),
+          ],
+        ))),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialog, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(dialog, true), child: const Text('Save correction')),
+        ],
+      )),
+    );
+    if (saved != true) return;
+    await _run(() => widget.api.updateStockPurchaseItem(widget.purchaseId, item['id'] as int, {
+      'operation_id': _uuid.v4(),
+      'quantity_ordered': int.parse(quantity.text.trim()),
+      'supplier_unit_cost': unitCost.text.trim(),
+      'shipping_method': method,
+      'shipping_weight_kg': weight.text.trim(),
+      'shipping_cbm': cbm.text.trim(),
+    }));
+  }
+
+  Future<void> _deletePurchase(Map<String, dynamic> p) async {
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: const Text('Delete this stock intake?'),
+        content: Text('Delete ' + p['reference'].toString() +
+          '? This is allowed only while it has no receipts, payments, expenses, packing order or shipment batch. Financial and inventory history is never erased.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialog, false), child: const Text('Keep intake')),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: Theme.of(context).colorScheme.error),
+            onPressed: () => Navigator.pop(dialog, true),
+            child: const Text('Delete draft intake'),
+          ),
+        ],
+      ),
+    );
+    if (confirm != true) return;
+    setState(() => busy = true);
+    try {
+      await widget.api.deleteStockPurchase(widget.purchaseId, {'operation_id': _uuid.v4()});
+      if (!mounted) return;
+      Navigator.of(context).pop();
+      await widget.onChanged();
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(userFacingError(error))));
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
   Future<void> _payment(Map<String, dynamic> p) async {
     final amount = TextEditingController();
     final exchange = TextEditingController(text: p['exchange_rate'].toString());
@@ -785,6 +901,10 @@ class _StockPurchaseDetailsState extends State<_StockPurchaseDetails> {
         final lots = (p['lots'] as List? ?? []);
         final events = (p['events'] as List? ?? []);
         final summary = Map<String, dynamic>.from(p['cost_summary'] as Map? ?? {});
+        final canCorrect = !offline &&
+            p['shipment_batch_id'] == null &&
+            p['is_in_packing_order'] != true &&
+            receipts.isEmpty && payments.isEmpty && expenses.isEmpty;
         return SizedBox(
           height: MediaQuery.sizeOf(context).height * .88,
           child: ListView(padding: const EdgeInsets.all(18), children: [
@@ -793,6 +913,23 @@ class _StockPurchaseDetailsState extends State<_StockPurchaseDetails> {
                 style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w900))),
               if (offline) const Chip(label: Text('Offline copy')),
               if (busy) const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)),
+              if (!offline)
+                PopupMenuButton<String>(
+                  tooltip: 'Stock intake actions',
+                  onSelected: (value) {
+                    if (value == 'edit') _editPurchase(p);
+                    if (value == 'delete') _deletePurchase(p);
+                  },
+                  itemBuilder: (_) => [
+                    const PopupMenuItem(value: 'edit', child: ListTile(
+                      dense: true, leading: Icon(Icons.edit_outlined), title: Text('Correct supplier details'),
+                    )),
+                    if (canCorrect)
+                      const PopupMenuItem(value: 'delete', child: ListTile(
+                        dense: true, leading: Icon(Icons.delete_outline), title: Text('Delete draft intake'),
+                      )),
+                  ],
+                ),
             ]),
             Text(p['status'].toString() + ' • ' + p['currency'].toString() + ' ' + p['exchange_rate'].toString()),
             const SizedBox(height: 14),
@@ -807,7 +944,18 @@ class _StockPurchaseDetailsState extends State<_StockPurchaseDetails> {
                 ' • freight ₦' + (i['freight_cost_total'] ?? i['shipping_cost_total'] ?? 0).toString() +
                 (i['shipping_method'] == 'sea' ? ' • packing ₦' + (i['packing_cost_total'] ?? 0).toString() : '') +
                 ' • total ₦' + (i['shipping_cost_total'] ?? 0).toString()),
-              trailing: Text('₦' + ((double.tryParse(i['supplier_unit_cost'].toString()) ?? 0) * (double.tryParse(p['exchange_rate'].toString()) ?? 1)).toStringAsFixed(2)),
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text('₦' + ((double.tryParse(i['supplier_unit_cost'].toString()) ?? 0) * (double.tryParse(p['exchange_rate'].toString()) ?? 1)).toStringAsFixed(2)),
+                  if (canCorrect)
+                    IconButton(
+                      tooltip: 'Correct product line',
+                      onPressed: busy ? null : () => _editItem(p, i),
+                      icon: const Icon(Icons.edit_outlined, size: 19),
+                    ),
+                ],
+              ),
             )),
             const Divider(),
             const Text('Cost breakdown', style: TextStyle(fontWeight: FontWeight.w900)),
