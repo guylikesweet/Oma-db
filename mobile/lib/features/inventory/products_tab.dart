@@ -1,4 +1,5 @@
 
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -269,6 +270,7 @@ class _ProductsPageState extends State<ProductsPage> {
                               ProductPhoto(
                                 api: widget.api,
                                 productId: p['id'] as int,
+                                imageVersion: p['image_updated_at']?.toString(),
                                 hasImage: p['has_image'] == true ||
                                     p['has_image'] == 1 ||
                                     '${p['has_image']}'.toLowerCase() == 'true',
@@ -361,6 +363,9 @@ class _ProductsPageState extends State<ProductsPage> {
             'payload': product,
           },
       ]);
+      // Prefetch every thumbnail in the background. The list and detail UI
+      // then render from compressed on-device files even when offline.
+      unawaited(ProductPhoto.prefetchAll(widget.api, remote));
       // Use the fresh server representation for the visible catalogue so
       // image flags/URLs are never masked by stale SQLite cache values.
       return remote;
