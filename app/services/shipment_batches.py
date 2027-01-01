@@ -482,10 +482,10 @@ def mark_arrived(batch_id, *, commit=True):
                 )
             volume_part, weight_part = shipping_cost_components(
                 batch.transport_mode, item.line_cbm, None,
-                true_weight, volume_rate, packing_rate
+                true_weight, freight_rate, packing_rate
             )
             original = volume_part + weight_part
-            discount = shared_space_discount_for_line(item, batch.transport_mode, volume_rate)
+            discount = shared_space_discount_for_line(item, batch.transport_mode, freight_rate)
             item.shipping_cost_before_discount = original
             item.shipping_discount_amount = discount
             item.actual_shipping_cost = original - discount
