@@ -578,6 +578,25 @@ def packing_order_json(order):
             "id": purchase.id, "reference": purchase.reference,
             "supplier_name": purchase.supplier_name, "status": purchase.status,
             "shipment_batch_id": purchase.shipment_batch_id,
+            "supplier_invoice_ngn": float(sum(
+                (Decimal(item.supplier_unit_cost or 0) * Decimal(purchase.exchange_rate or 1)
+                 * Decimal(item.quantity_ordered) for item in purchase.items), ZERO
+            ).quantize(CENT)),
+            "supplier_paid_ngn": float(sum((Decimal(payment.amount_ngn or 0) for payment in purchase.payments), ZERO)),
+            "supplier_balance_ngn": float(max(
+                ZERO,
+                sum((Decimal(item.supplier_unit_cost or 0) * Decimal(purchase.exchange_rate or 1)
+                     * Decimal(item.quantity_ordered) for item in purchase.items), ZERO)
+                - sum((Decimal(payment.amount_ngn or 0) for payment in purchase.payments), ZERO)
+            ).quantize(CENT)),
+            "payments": [{
+                "id": payment.id, "amount_ngn": float(payment.amount_ngn),
+                "currency": payment.currency, "funding_source": payment.funding_source,
+                "payment_method": payment.payment_method,
+                "transaction_reference": payment.transaction_reference,
+                "paid_at": payment.paid_at.isoformat(),
+                "note": payment.note,
+            } for payment in purchase.payments],
             "item_count": len(purchase.items),
             "total_weight_kg": float(sum((Decimal(i.shipping_weight_kg or 0) for i in purchase.items), ZERO)),
             "total_cbm": float(sum((Decimal(i.shipping_cbm or 0) for i in purchase.items), ZERO)),
