@@ -120,7 +120,9 @@ def test_mixed_legacy_and_new_lots_do_not_compound_catalogue_cost(app, monkeypat
         product = Product(
             name="Legacy mixed stock", stock=5, cost=Decimal("100"),
             supplier_cost=Decimal("80"), inbound_shipping_cost=Decimal("20"),
-            actual_weight_kg=Decimal("1"), target_margin_percent=Decimal("20"),
+            actual_weight_kg=Decimal("1"), length_cm=Decimal("10"),
+            width_cm=Decimal("10"), height_cm=Decimal("10"),
+            target_margin_percent=Decimal("20"),
         )
         db.session.add_all([user, product])
         db.session.commit()
