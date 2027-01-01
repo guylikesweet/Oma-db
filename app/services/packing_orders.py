@@ -154,6 +154,45 @@ def _rebuild_expense_allocations(order, expense):
         _refresh_purchase_costs(purchase)
 
 
+
+def force_stock_intake_mode(purchase, target_mode, actor_id):
+    """Explicitly correct every product line on an outlier intake to the packing-order majority mode."""
+    from app.services.stock_costing import _shipping_snapshot, _refresh_purchase_costs, _record_event
+    target_mode = _normalise_intake_mode(target_mode)
+    if purchase.status == "cancelled" or purchase.shipment_batch_id is not None:
+        raise PackingOrderError("Cancelled or shipped stock intakes cannot have their transport mode changed.")
+    if PackingOrderPurchase.query.filter_by(purchase_id=purchase.id).first():
+        raise PackingOrderError("Remove this intake from its existing draft packing order before changing its mode.")
+    _assert_costs_not_consumed([purchase.id])
+    old_modes = {_normalise_intake_mode(item.shipping_method) for item in purchase.items}
+    if old_modes == {target_mode}:
+        return purchase
+    for item in purchase.items:
+        quantity = Decimal(item.quantity_ordered)
+        payload = {
+            "shipping_method": target_mode,
+            "quantity_ordered": item.quantity_ordered,
+            "shipping_weight_kg": Decimal(item.shipping_weight_kg or 0) / quantity,
+            "shipping_cbm": Decimal(item.shipping_cbm or 0) / quantity,
+        }
+        snapshot = _shipping_snapshot(item.product, payload, purchase.purchase_date)
+        for key, value in snapshot.items():
+            setattr(item, key, value)
+    purchase.updated_at = datetime.utcnow()
+    _record_event(
+        purchase, "shipping_mode_corrected",
+        details=(
+            f"Handler explicitly changed shipment mode from "
+            f"{', '.join(sorted(old_modes)) or 'unknown'} to {target_mode} "
+            f"to match the packing-order majority. Off-platform records should be checked."
+        ),
+        actor_id=actor_id,
+    )
+    db.session.flush()
+    _refresh_purchase_costs(purchase)
+    return purchase
+
+
 def create_packing_order(data, actor_id):
     name = str(data.get("name") or "").strip()
     if not name or len(name) > 160:
