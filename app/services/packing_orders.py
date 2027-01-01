@@ -7,7 +7,7 @@ from app import db
 from app.models import (
     PackingOrder, PackingOrderPurchase, PackingOrderExpense,
     PackingOrderExpenseAllocation, PackingOrderSale, StockPurchase, StockPurchaseExpense,
-    StockPurchaseEvent, Sale, InventoryLot, InventoryLotConsumption,
+    StockPurchaseEvent, Sale, SaleItem, InventoryLot, InventoryLotConsumption,
 )
 from app.services.stock_costing import _refresh_purchase_costs
 
@@ -50,78 +50,106 @@ def _purchases(order):
     return [link.purchase for link in links]
 
 
+def _normalise_intake_mode(value):
+    mode = str(value or "").strip().lower()
+    mode = {"normal_air": "normal", "air": "normal", "express_air": "express"}.get(mode, mode)
+    if mode not in {"sea", "normal", "express"}:
+        raise PackingOrderError("Every stock-intake line must use Sea, Normal Air or Express Air.")
+    return mode
+
+
+def _purchase_mode(purchase):
+    modes = {_normalise_intake_mode(item.shipping_method) for item in purchase.items}
+    return next(iter(modes)) if len(modes) == 1 else None
+
+
+def _order_mode(order):
+    modes = {_purchase_mode(purchase) for purchase in _purchases(order)}
+    if not modes or None in modes or len(modes) != 1:
+        raise PackingOrderError("All stock intakes in a packing order must use the same shipment mode.")
+    return next(iter(modes))
+
+
 def _rebuild_expense_allocations(order, expense):
     purchases = _purchases(order)
     if not purchases:
         raise PackingOrderError("Add stock intakes before recording shared packing expenses.")
     _assert_costs_not_consumed([purchase.id for purchase in purchases])
+    mode = _order_mode(order)
+    expected_basis = "cbm" if mode == "sea" else "weight"
+    if expense.allocation_basis != expected_basis:
+        raise PackingOrderError(
+            f"{mode.replace('_', ' ').title()} packing-order expenses must be allocated by "
+            f"{'CBM' if expected_basis == 'cbm' else 'true weight (kg)'}."
+        )
 
-    StockPurchaseExpense.query.filter_by(packing_order_expense_id=expense.id).delete(synchronize_session=False)
     PackingOrderExpenseAllocation.query.filter_by(expense_id=expense.id).delete(synchronize_session=False)
+    StockPurchaseExpense.query.filter_by(packing_order_expense_id=expense.id).delete(synchronize_session=False)
     db.session.flush()
 
-    entries = [(purchase, item) for purchase in purchases for item in sorted(purchase.items, key=lambda row: row.id)]
+    entries = []
+    for purchase in purchases:
+        for item in sorted(purchase.items, key=lambda row: row.id):
+            basis = Decimal(item.shipping_cbm or 0) if expected_basis == "cbm" else Decimal(item.shipping_weight_kg or 0)
+            entries.append(("stock", purchase, item, basis))
+
+    sale_links = PackingOrderSale.query.filter_by(packing_order_id=order.id).order_by(PackingOrderSale.id.asc()).all()
+    from app.services.sales import item_weight_kg
+    for link in sale_links:
+        sale = link.sale
+        if sale.shipping_payment_settled or sale.delivery_id is not None or sale.batch_id is not None:
+            raise PackingOrderError(
+                f"Preorder {sale.order_id} is already shipped, settled or assigned to delivery; its packing allocation is locked."
+            )
+        for item in sorted(sale.items, key=lambda row: row.id):
+            basis = Decimal(item.line_cbm or 0) if expected_basis == "cbm" else Decimal(item_weight_kg(item) or 0)
+            entries.append(("sale", sale, item, basis))
+
     if not entries:
-        raise PackingOrderError("The selected stock intakes have no product lines to allocate.")
-
-    if expense.allocation_basis == "weight":
-        weights = [Decimal(item.shipping_weight_kg or 0) for _, item in entries]
-    elif expense.allocation_basis == "cbm":
-        weights = [Decimal(item.shipping_cbm or 0) for _, item in entries]
-    else:
-        per_purchase = {
-            purchase.id: [item for member, item in entries if member.id == purchase.id]
-            for purchase in purchases
-        }
-        weights = [
-            Decimal("1") / Decimal(len(purchases)) / Decimal(len(per_purchase[purchase.id]))
-            for purchase, item in entries
-        ]
-
-    label = "true weight" if expense.allocation_basis == "weight" else "CBM"
-    if expense.allocation_basis in {"weight", "cbm"} and any(value <= ZERO for value in weights):
-        raise PackingOrderError(f"Every included stock product line needs a positive {label} for this allocation basis.")
-    total_basis = sum(weights, ZERO)
-    if total_basis <= ZERO:
-        raise PackingOrderError(f"{label} must be recorded before using this allocation basis.")
-
+        raise PackingOrderError("The packing order has no measurable contents to allocate.")
+    label = "CBM" if expected_basis == "cbm" else "true weight (kg)"
+    if any(basis <= ZERO for _, _, _, basis in entries):
+        raise PackingOrderError(
+            f"Every stock and preorder product line needs a positive {label}; "
+            "the expense cannot be allocated until all contents have measurements."
+        )
+    total_basis = sum((basis for _, _, _, basis in entries), ZERO)
     total_cents = int((Decimal(expense.amount_ngn) * 100).to_integral_value(rounding=ROUND_HALF_UP))
     allocated_cents = 0
-    for index, ((purchase, item), weight) in enumerate(zip(entries, weights)):
+    refresh_purchases = {}
+    for index, (kind, owner, item, basis) in enumerate(entries):
         if index == len(entries) - 1:
             cents = total_cents - allocated_cents
         else:
-            cents = int((Decimal(total_cents) * weight / total_basis).to_integral_value(rounding=ROUND_HALF_UP))
+            cents = int((Decimal(total_cents) * basis / total_basis).to_integral_value(rounding=ROUND_HALF_UP))
             allocated_cents += cents
         allocated = (Decimal(cents) / 100).quantize(CENT)
         db.session.add(PackingOrderExpenseAllocation(
-            expense_id=expense.id, purchase_item_id=item.id, amount_ngn=allocated,
+            expense_id=expense.id,
+            purchase_item_id=item.id if kind == "stock" else None,
+            sale_item_id=item.id if kind == "sale" else None,
+            amount_ngn=allocated,
         ))
-        if allocated > ZERO:
-            derived = StockPurchaseExpense(
-                purchase_id=purchase.id,
-                purchase_item_id=item.id,
-                packing_order_expense_id=expense.id,
-                category="packing",
-                description=f"Packing order {order.reference}: {expense.description}",
-                amount_original=allocated,
-                currency="NGN",
-                exchange_rate=Decimal("1"),
-                amount_ngn=allocated,
-                funding_source=expense.funding_source,
-                paid_at=expense.paid_at,
-                created_by_user_id=expense.created_by_user_id,
-            )
-            db.session.add(derived)
-            purchase.events.append(StockPurchaseEvent(
-                event_type="shared_packing_cost_allocated",
-                event_at=expense.paid_at,
-                details=f"{order.reference}: {expense.description} • ₦{allocated}",
-                actor_user_id=expense.created_by_user_id,
-            ))
+        if kind == "stock":
+            purchase = owner
+            refresh_purchases[purchase.id] = purchase
+            if allocated > ZERO:
+                db.session.add(StockPurchaseExpense(
+                    purchase_id=purchase.id, purchase_item_id=item.id,
+                    packing_order_expense_id=expense.id, category="packing",
+                    description=f"Packing order {order.reference}: {expense.description}",
+                    amount_original=allocated, currency="NGN", exchange_rate=Decimal("1"),
+                    amount_ngn=allocated, funding_source=expense.funding_source,
+                    paid_at=expense.paid_at, created_by_user_id=expense.created_by_user_id,
+                ))
+                purchase.events.append(StockPurchaseEvent(
+                    event_type="shared_packing_cost_allocated", event_at=expense.paid_at,
+                    details=f"{order.reference}: {expense.description} • ₦{allocated}",
+                    actor_user_id=expense.created_by_user_id,
+                ))
     db.session.flush()
     db.session.expire(expense, ["allocations"])
-    for purchase in purchases:
+    for purchase in refresh_purchases.values():
         db.session.expire(purchase, ["expenses"])
         _refresh_purchase_costs(purchase)
 
@@ -144,6 +172,19 @@ def create_packing_order(data, actor_id):
         raise PackingOrderError("One or more selected stock intakes no longer exist.")
     if any(purchase.status == "cancelled" for purchase in purchases):
         raise PackingOrderError("Cancelled stock intakes cannot be packed.")
+    purchase_modes = {purchase.id: _purchase_mode(purchase) for purchase in purchases}
+    if None in purchase_modes.values():
+        raise PackingOrderError("A stock intake contains more than one shipment mode. Correct its product lines before creating this packing order.")
+    mode_counts = {}
+    for mode in purchase_modes.values():
+        mode_counts[mode] = mode_counts.get(mode, 0) + 1
+    majority_mode = max(mode_counts, key=mode_counts.get)
+    if len(mode_counts) > 1:
+        outliers = [purchase.reference for purchase in purchases if purchase_modes[purchase.id] != majority_mode]
+        raise PackingOrderError(
+            f"Mixed shipment modes detected. Majority mode: {majority_mode.replace('_', ' ').title()}. "
+            f"Outlier intake(s): {', '.join(outliers)}. Check off-platform records and correct or move the outlier before creating the order."
+        )
     if any(purchase.shipment_batch_id is not None for purchase in purchases):
         raise PackingOrderError("A stock intake already assigned to a shipment batch cannot be added to a new packing order.")
     if PackingOrderPurchase.query.filter(PackingOrderPurchase.purchase_id.in_(ids)).first():
@@ -245,8 +286,13 @@ def record_packing_order_expense(order, data, actor_id):
         raise PackingOrderError("A packed order is locked; no new costs can be added.")
     amount = _amount(data.get("amount_ngn", data.get("amount")))
     basis = str(data.get("allocation_basis") or "").strip().lower()
-    if basis not in {"weight", "cbm", "equal"}:
-        raise PackingOrderError("Choose weight, CBM or equal allocation.")
+    mode = _order_mode(order)
+    expected_basis = "cbm" if mode == "sea" else "weight"
+    if basis != expected_basis:
+        raise PackingOrderError(
+            f"This {mode.replace('_', ' ').title()} packing order must allocate shared expenses by "
+            f"{'CBM' if expected_basis == 'cbm' else 'true weight (kg)'}."
+        )
     description = str(data.get("description") or "Shared packing expense").strip()
     if not description or len(description) > 255:
         raise PackingOrderError("Expense description is required and must be 255 characters or fewer.")
@@ -295,13 +341,22 @@ def packing_order_json(order):
     for expense in expense_rows:
         allocations = []
         for allocation in expense.allocations:
-            item = allocation.purchase_item
-            allocations.append({
-                "purchase_item_id": item.id, "purchase_id": item.purchase_id,
-                "supplier_name": item.purchase.supplier_name,
-                "product_name": item.product_name_snapshot,
-                "amount_ngn": float(allocation.amount_ngn),
-            })
+            if allocation.purchase_item_id is not None:
+                item = allocation.purchase_item
+                allocations.append({
+                    "kind": "stock", "purchase_item_id": item.id, "purchase_id": item.purchase_id,
+                    "supplier_name": item.purchase.supplier_name,
+                    "product_name": item.product_name_snapshot,
+                    "amount_ngn": float(allocation.amount_ngn),
+                })
+            else:
+                item = allocation.sale_item
+                allocations.append({
+                    "kind": "preorder", "sale_item_id": item.id, "sale_id": item.sale_id,
+                    "order_id": item.sale.order_id, "customer_name": item.sale.customer_name,
+                    "product_name": item.product_name_snapshot,
+                    "amount_ngn": float(allocation.amount_ngn),
+                })
         expenses.append({
             "id": expense.id, "description": expense.description,
             "amount_ngn": float(expense.amount_ngn),
@@ -311,7 +366,7 @@ def packing_order_json(order):
         })
     return {
         "id": order.id, "reference": order.reference, "name": order.name,
-        "status": order.status, "notes": order.notes,
+        "status": order.status, "notes": order.notes, "transport_mode": _order_mode(order),
         "created_at": order.created_at.isoformat(), "updated_at": order.updated_at.isoformat(),
         "purchases": [{
             "id": purchase.id, "reference": purchase.reference,
