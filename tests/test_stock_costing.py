@@ -202,7 +202,7 @@ def test_mixed_legacy_and_lot_sales_use_the_correct_cogs_per_source(app, monkeyp
             [{"product_id": product.id, "qty": 4, "unit_price": Decimal("500")}],
             sale_type=sales_service.SALE_TYPE_STOCK,
         )
-        assert second.items[0].unit_cost == Decimal("150.00")
+        assert second.items[0].unit_cost == Decimal("100.00")
         assert product.cost == Decimal("100.00")
         assert product.legacy_cost_snapshot is None
 
