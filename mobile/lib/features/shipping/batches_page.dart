@@ -74,8 +74,17 @@ class _BatchesPageState extends State<BatchesPage> {
 
   Future<void> create() async {
     List<dynamic> allSales;
+    List<Map<String, dynamic>> allPurchases;
     try {
-      allSales = await widget.api.sales();
+      final values = await Future.wait<dynamic>([
+        widget.api.sales(),
+        widget.api.stockPurchases(),
+      ]);
+      allSales = values[0] as List<dynamic>;
+      allPurchases = (values[1]['purchases'] as List? ?? [])
+          .map((row) => Map<String, dynamic>.from(row as Map))
+          .where((purchase) => purchase['shipment_batch_id'] == null && purchase['status'] != 'cancelled')
+          .toList();
     } catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(userFacingError(e))));
       return;
@@ -89,6 +98,7 @@ class _BatchesPageState extends State<BatchesPage> {
     final name = TextEditingController();
     final notes = TextEditingController();
     final selected = <int>{};
+    final selectedPurchases = <int>{};
     final discountControllers = <int, TextEditingController>{};
     final usableSpaceControllers = <int, TextEditingController>{};
     final discountReasonControllers = <int, TextEditingController>{};
@@ -136,7 +146,7 @@ class _BatchesPageState extends State<BatchesPage> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text('Creating this batch means it has departed. Select its complete sales manifest now; sales cannot be added or removed afterwards.', style: TextStyle(color: Colors.grey)),
+                  const Text('Creating this batch means it has departed. Select every stock intake and preorder sale in the physical shipment. Contents are locked after creation.', style: TextStyle(color: Colors.grey)),
                   const SizedBox(height: 14),
                   TextField(
                     controller: name,
@@ -158,7 +168,40 @@ class _BatchesPageState extends State<BatchesPage> {
                   const SizedBox(height: 12),
                   TextField(controller: notes, decoration: const InputDecoration(labelText: 'Notes (optional)')),
                   const SizedBox(height: 18),
-                  Text('Select sales (${selected.length} selected)', style: const TextStyle(fontWeight: FontWeight.bold)),
+                  Text('Select stock intakes (${selectedPurchases.length} selected)', style: const TextStyle(fontWeight: FontWeight.bold)),
+                  const SizedBox(height: 6),
+                  if (allPurchases.isEmpty)
+                    const Text('No eligible unassigned stock intakes.', style: TextStyle(color: Colors.grey))
+                  else
+                    Container(
+                      constraints: const BoxConstraints(maxHeight: 220),
+                      decoration: BoxDecoration(border: Border.all(color: Theme.of(context).dividerColor), borderRadius: BorderRadius.circular(10)),
+                      child: ListView.builder(
+                        shrinkWrap: true,
+                        itemCount: allPurchases.length,
+                        itemBuilder: (_, index) {
+                          final purchase = allPurchases[index];
+                          final id = purchase['id'] as int;
+                          final checked = selectedPurchases.contains(id);
+                          final items = purchase['items'] as List? ?? const [];
+                          final cbm = items.fold<double>(0, (sum, raw) =>
+                            sum + ((raw as Map)['shipping_cbm'] as num? ?? 0).toDouble());
+                          return CheckboxListTile(
+                            dense: true,
+                            value: checked,
+                            onChanged: (value) => setDialogState(() {
+                              if (value == true) { selectedPurchases.add(id); } else { selectedPurchases.remove(id); }
+                            }),
+                            title: Text('${purchase['reference']} • ${purchase['supplier_name']}'),
+                            subtitle: Text('${purchase['status']} • ${items.length} product lines • ${cbm.toStringAsFixed(4)} CBM'),
+                            controlAffinity: ListTileControlAffinity.leading,
+                            contentPadding: EdgeInsets.zero,
+                          );
+                        },
+                      ),
+                    ),
+                  const SizedBox(height: 18),
+                  Text('Select preorder sales (${selected.length} selected)', style: const TextStyle(fontWeight: FontWeight.bold)),
                   const SizedBox(height: 6),
                   if (available.isEmpty)
                     const Text('No eligible unassigned preorder sales.', style: TextStyle(color: Colors.grey))
@@ -252,10 +295,11 @@ class _BatchesPageState extends State<BatchesPage> {
           actions: [
             TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancel')),
             FilledButton(
-              onPressed: name.text.trim().isNotEmpty && selected.isNotEmpty && discountsValid()
+              onPressed: name.text.trim().isNotEmpty &&
+                  (selected.isNotEmpty || selectedPurchases.isNotEmpty) && discountsValid()
                   ? () => Navigator.pop(dialogContext, true)
                   : null,
-              child: Text('Create & lock manifest (${selected.length})'),
+              child: Text('Create & lock manifest (${selected.length + selectedPurchases.length})'),
             ),
           ],
         ),
@@ -294,12 +338,13 @@ class _BatchesPageState extends State<BatchesPage> {
         'transport_mode': mode,
         'notes': notes.text.trim(),
         'sale_ids': selected.toList(),
+        'purchase_ids': selectedPurchases.toList(),
         'shared_space_discounts': sharedSpaceDiscounts,
         'shared_space_usable_space': sharedSpaceUsableSpace,
         'shared_space_discount_reasons': sharedSpaceDiscountReasons,
       });
       await load();
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Shipment batch created. Its sales manifest is now locked.')));
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Shipment batch created. Its stock and preorder manifest is now locked.')));
     } catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(userFacingError(e))));
     }
@@ -310,6 +355,8 @@ class _BatchesPageState extends State<BatchesPage> {
     if (!mounted) return;
     final saleIds = List<int>.from((batch['sale_ids'] as List? ?? const []).map((x) => x is int ? x : int.parse('${x}')));
     final assigned = allSales.where((sale) => sale['id'] is int && saleIds.contains(sale['id'] as int)).toList();
+    final stockPurchases = (batch['stock_purchases'] as List? ?? [])
+        .map((row) => Map<String, dynamic>.from(row as Map)).toList();
     final inTransit = batch['status'] == 'In Transit';
     final arrived = batch['status'] == 'Arrived - Awaiting Shipping Payment';
     final createdAt = DateTime.tryParse('${batch['created_at'] ?? ''}')?.toLocal();
@@ -348,7 +395,19 @@ class _BatchesPageState extends State<BatchesPage> {
                 const Text('Arrival messages use the actual shipping cost calculated for this batch.', style: TextStyle(color: Colors.grey, fontSize: 12)),
               ],
               const Divider(height: 28),
-              Text('Sales in this batch (${assigned.length})', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+              Text('Stock intakes in this batch (${stockPurchases.length})', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+              const SizedBox(height: 8),
+              if (stockPurchases.isEmpty) const Text('No stock intakes are assigned.')
+              else ...stockPurchases.map((purchase) => Card(child: ListTile(
+                leading: const Icon(Icons.inventory_2_outlined),
+                title: Text('${purchase['reference']} • ${purchase['supplier_name']}'),
+                subtitle: Text('${purchase['item_count']} product lines • ${(purchase['total_cbm'] as num? ?? 0).toStringAsFixed(4)} CBM • ' +
+                  ((purchase['pending_cbm_freight'] == true)
+                    ? 'CBM freight pending'
+                    : 'CBM freight ₦${_money(purchase['cbm_freight_cost'])}')),
+              ))),
+              const Divider(height: 28),
+              Text('Preorder sales in this batch (${assigned.length})', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
               const SizedBox(height: 8),
               if (assigned.isEmpty) const Text('No sales are assigned to this batch.')
               else ...assigned.map((raw) {
@@ -443,10 +502,7 @@ class _BatchesPageState extends State<BatchesPage> {
       builder: (dialogContext) => AlertDialog(
         title: const Text('Undo batch arrival?'),
         content: const Text(
-          'This returns every sale in the batch to its travel milestone '
-          '(On sea or On air), clears the arrival shipping calculation and '
-          'puts the batch back In Transit. It is only allowed before any '
-          'sale in the batch has settled shipping or entered a delivery.',
+          'This clears preorder arrival freight and reverses stock-intake CBM freight, returning it to pending. It is only allowed before shipping is settled, stock is consumed or a delivery is assigned.',
         ),
         actions: [
           TextButton(
