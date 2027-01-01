@@ -77,3 +77,28 @@ def test_flutter_stable_bundle_files_are_revalidated_after_deploy(tmp_path, monk
         assert image.status_code == 200
         assert image.headers["Cache-Control"] == "public, max-age=86400"
 
+
+
+def test_flutter_and_classic_web_entrypoints_are_mobile_renderable():
+    root = Path(__file__).resolve().parents[1]
+    flutter_entries = (
+        root / "mobile" / "web" / "index.html",
+        root / "app" / "static" / "webapp" / "index.html",
+        root / "app" / "static" / "webapp" / "404.html",
+    )
+    for entry in flutter_entries:
+        html = entry.read_text(encoding="utf-8")
+        assert 'name="viewport"' in html
+        assert "width=device-width" in html
+        assert 'id="oma-first-paint-loader"' in html
+        assert "flutter-first-frame" in html
+
+    classic_base = (root / "app" / "templates" / "base_standalone.html").read_text(encoding="utf-8")
+    assert 'name="viewport"' in classic_base
+    assert "DOMContentLoaded" in classic_base
+    assert "setTimeout(hideLoader" in classic_base
+
+    classic_home = (root / "app" / "templates" / "home.html").read_text(encoding="utf-8")
+    assert 'name="viewport"' in classic_home
+    assert classic_home.lower().rfind("</style>") < classic_home.lower().rfind("</html>")
+    assert classic_home.lower().find("</html>") > 0
