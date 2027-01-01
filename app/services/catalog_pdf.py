@@ -83,6 +83,32 @@ def _draw_image_contain(canvas, data, x, y, width, height, inset=0):
         return False
 
 
+def _draw_image_cover(canvas, data, x, y, width, height):
+    """Fill the image frame edge-to-edge by cropping, never stretching."""
+    if not data:
+        return False
+    try:
+        with Image.open(io.BytesIO(data)) as source:
+            image = ImageOps.exif_transpose(source).convert("RGB")
+            target_ratio = width / height
+            source_ratio = image.width / image.height
+            if source_ratio > target_ratio:
+                crop_width = max(1, round(image.height * target_ratio))
+                left = (image.width - crop_width) // 2
+                image = image.crop((left, 0, left + crop_width, image.height))
+            elif source_ratio < target_ratio:
+                crop_height = max(1, round(image.width / target_ratio))
+                top = (image.height - crop_height) // 2
+                image = image.crop((0, top, image.width, top + crop_height))
+            image = image.resize((max(1, round(width * 2)), max(1, round(height * 2))),
+                                 Image.Resampling.LANCZOS)
+            canvas.drawImage(ImageReader(image), x, y, width=width, height=height,
+                             preserveAspectRatio=False, mask="auto")
+        return True
+    except Exception:
+        return False
+
+
 class EditorialCover(Flowable):
     def __init__(self, width, height, catalog, settings, valid_as_of, logo, items):
         super().__init__()
@@ -175,13 +201,12 @@ class EditorialCover(Flowable):
                 break
         hero_x, hero_y = w * 0.52, h * 0.24
         hero_w, hero_h = w * 0.46, h * 0.43
-        c.setFillColor(PAPER)
-        c.roundRect(hero_x, hero_y, hero_w, hero_h, 18, fill=1, stroke=0)
+        # Edge-to-edge photography: no white mat, visible frame, or inset.
         if photos:
-            _draw_image_contain(c, photos[0], hero_x + 10, hero_y + 10, hero_w - 20, hero_h - 20, 3)
+            _draw_image_cover(c, photos[0], hero_x, hero_y, hero_w, hero_h)
         else:
             c.setFillColor(PALE)
-            c.roundRect(hero_x + 10, hero_y + 10, hero_w - 20, hero_h - 20, 12, fill=1, stroke=0)
+            c.rect(hero_x, hero_y, hero_w, hero_h, fill=1, stroke=0)
             c.setFillColor(MUTED)
             c.setFont("Helvetica", 9)
             c.drawCentredString(hero_x + hero_w / 2, hero_y + hero_h / 2, "YOUR PRODUCT COLLECTION")
@@ -190,9 +215,7 @@ class EditorialCover(Flowable):
         for index, photo in enumerate(photos[1:3]):
             tx = hero_x + 14 + index * (tile_w + 10)
             ty = hero_y + 14
-            c.setFillColor(PAPER)
-            c.roundRect(tx, ty, tile_w, tile_h, 8, fill=1, stroke=0)
-            _draw_image_contain(c, photo, tx + 4, ty + 4, tile_w - 8, tile_h - 8, 2)
+            _draw_image_cover(c, photo, tx, ty, tile_w, tile_h)
 
         # Clear buyer value proposition; avoid unsupported delivery/discount promises.
         feature_y = h * 0.205
@@ -248,12 +271,12 @@ class ProductGridPage(Flowable):
 
         image_x, image_y = x + 8, y + ch * 0.48
         image_w, image_h = cw - 16, ch * 0.48
-        c.setFillColor(PALE)
-        c.roundRect(image_x, image_y, image_w, image_h, 7, fill=1, stroke=0)
         if photos:
-            _draw_image_contain(c, photos[0], image_x + 5, image_y + 5,
-                                image_w - 10, image_h - 10, 3)
+            # Crop-to-fill the full image area so no empty bands appear.
+            _draw_image_cover(c, photos[0], image_x, image_y, image_w, image_h)
         else:
+            c.setFillColor(PALE)
+            c.rect(image_x, image_y, image_w, image_h, fill=1, stroke=0)
             c.setFillColor(MUTED)
             c.setFont("Helvetica", 8)
             c.drawCentredString(image_x + image_w / 2, image_y + image_h / 2, "IMAGE NOT PROVIDED")
@@ -264,9 +287,7 @@ class ProductGridPage(Flowable):
             for index, photo in enumerate(photos[1:4]):
                 tx = x + cw - 12 - (index + 1) * (thumb + 4)
                 ty = image_y + 7
-                c.setFillColor(PAPER)
-                c.roundRect(tx, ty, thumb, thumb, 4, fill=1, stroke=0)
-                _draw_image_contain(c, photo, tx + 2, ty + 2, thumb - 4, thumb - 4, 1)
+                _draw_image_cover(c, photo, tx, ty, thumb, thumb)
 
         content_top = image_y - 11
         c.setFillColor(ORANGE)
