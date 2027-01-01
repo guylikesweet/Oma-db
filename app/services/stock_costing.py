@@ -648,6 +648,7 @@ def stock_purchase_json(purchase):
         "currency": purchase.currency, "exchange_rate": float(purchase.exchange_rate),
         "capital_rate_percent": float(purchase.capital_rate_percent), "storage_mode": purchase.storage_mode,
         "status": purchase.status, "notes": purchase.notes,
+        "shipment_batch_id": purchase.shipment_batch_id,
         "cost_summary": {key: float(value) if isinstance(value, Decimal) else value for key, value in summary.items()},
         "items": [{
             "id": i.id, "product_id": i.product_id, "product_name": i.product_name_snapshot,
@@ -658,11 +659,15 @@ def stock_purchase_json(purchase):
             "shipping_rate": float(i.shipping_rate or 0),
             "packing_rate": float(i.packing_rate or 0),
             "packing_cost_total": float((i.shipping_weight_kg or ZERO) * (i.packing_rate or ZERO)),
+            "batch_freight_pending": bool(i.batch_freight_pending),
+            "batch_freight_rate": float(i.batch_freight_rate or 0),
+            "batch_freight_cost_total": float(i.batch_freight_cost_total or 0),
             "freight_cost_total": float(
                 (i.shipping_cost_total or ZERO)
+                + (i.batch_freight_cost_total or ZERO)
                 - ((i.shipping_weight_kg or ZERO) * (i.packing_rate or ZERO))
             ),
-            "shipping_cost_total": float(i.shipping_cost_total or 0),
+            "shipping_cost_total": float((i.shipping_cost_total or ZERO) + (i.batch_freight_cost_total or ZERO)),
             "quantity_received": sum(r.quantity_received for r in purchase.receipts if r.purchase_item_id == i.id),
             "quantity_sale_ready": sum(r.quantity_sale_ready for r in purchase.receipts if r.purchase_item_id == i.id),
             "storage_rate_per_cbm_day": float(i.storage_rate_per_cbm_day),
