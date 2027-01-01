@@ -502,6 +502,7 @@ def packing_order_json(order):
         "purchases": [{
             "id": purchase.id, "reference": purchase.reference,
             "supplier_name": purchase.supplier_name, "status": purchase.status,
+            "shipment_batch_id": purchase.shipment_batch_id,
             "item_count": len(purchase.items),
             "total_weight_kg": float(sum((Decimal(i.shipping_weight_kg or 0) for i in purchase.items), ZERO)),
             "total_cbm": float(sum((Decimal(i.shipping_cbm or 0) for i in purchase.items), ZERO)),
@@ -510,6 +511,7 @@ def packing_order_json(order):
             "id": link.sale.id, "order_id": link.sale.order_id,
             "customer_name": link.sale.customer_name,
             "sale_type": link.sale.sale_type, "status": link.sale.order_status,
+            "batch_id": link.sale.batch_id,
             "item_count": len(link.sale.items),
         } for link in sale_links],
         "expenses": expenses,
