@@ -348,6 +348,21 @@ def create_stock_purchase(data, actor_id):
 def update_stock_purchase(purchase, data, actor_id=None):
     if purchase.status == "cancelled":
         raise StockCostingError("Cancelled purchases cannot be edited.")
+    financial_fields = {"purchase_date", "exchange_rate", "capital_rate_percent", "storage_mode"}
+    if financial_fields.intersection(data):
+        from app.models import PackingOrderPurchase
+        has_receipts = bool(purchase.receipts)
+        has_packing = PackingOrderPurchase.query.filter_by(purchase_id=purchase.id).first() is not None
+        if has_receipts or has_packing or purchase.shipment_batch_id is not None:
+            raise StockCostingError(
+                "Financial intake terms are locked after goods are received, packed or assigned to a shipment batch. "
+                "Only supplier contact details and notes can still be corrected."
+            )
+        if purchase.payments or purchase.expenses:
+            raise StockCostingError(
+                "Financial intake terms cannot be changed after payments or expenses have been recorded. "
+                "Correct the original ledger entries instead."
+            )
     if "supplier_name" in data:
         value = str(data.get("supplier_name") or "").strip()
         if not value:
@@ -383,6 +398,91 @@ def update_stock_purchase(purchase, data, actor_id=None):
     purchase.updated_at = datetime.utcnow()
     _record_event(purchase, "purchase_updated", details="Purchase details updated", actor_id=actor_id)
     _refresh_purchase_costs(purchase)
+
+
+def update_stock_purchase_item(purchase, item_id, data, actor_id=None):
+    """Correct an intake line only before it enters receipts, packing or shipment."""
+    from app.models import PackingOrderPurchase
+    if purchase.status == "cancelled":
+        raise StockCostingError("Cancelled purchases cannot be edited.")
+    if purchase.shipment_batch_id is not None or PackingOrderPurchase.query.filter_by(purchase_id=purchase.id).first():
+        raise StockCostingError("Product lines are locked after packing or shipment assignment.")
+    if purchase.receipts or purchase.payments or purchase.expenses:
+        raise StockCostingError(
+            "Product lines are locked after a receipt, payment or expense exists. "
+            "Use a controlled correction so inventory and financial history remain traceable."
+        )
+    item = StockPurchaseItem.query.filter_by(id=item_id, purchase_id=purchase.id).with_for_update().first()
+    if item is None:
+        raise StockCostingError("The selected stock-intake line does not exist.")
+    product_id = _integer(data.get("product_id", item.product_id), "product", minimum=1)
+    product = Product.query.filter_by(id=product_id).with_for_update().first()
+    if product is None:
+        raise StockCostingError("The selected product no longer exists.")
+    duplicate = StockPurchaseItem.query.filter(
+        StockPurchaseItem.purchase_id == purchase.id,
+        StockPurchaseItem.product_id == product_id,
+        StockPurchaseItem.id != item.id,
+    ).first()
+    if duplicate:
+        raise StockCostingError("This product is already on the purchase. Edit its existing line instead.")
+    payload = {
+        "product_id": product_id,
+        "quantity_ordered": data.get("quantity_ordered", item.quantity_ordered),
+        "supplier_unit_cost": data.get("supplier_unit_cost", item.supplier_unit_cost),
+        "shipping_method": data.get("shipping_method", item.shipping_method),
+        "shipping_weight_kg": data.get("shipping_weight_kg", item.shipping_weight_kg),
+        "shipping_cbm": data.get("shipping_cbm", item.shipping_cbm),
+    }
+    quantity = _integer(payload["quantity_ordered"], "ordered quantity", minimum=1)
+    unit_cost = _decimal(payload["supplier_unit_cost"], "supplier unit cost", minimum=ZERO, maximum=Decimal("9999999999.9999"))
+    shipping = _shipping_snapshot(product, {**payload, "quantity_ordered": quantity}, purchase.purchase_date)
+    item.product_id = product.id
+    item.product_name_snapshot = product.name
+    item.quantity_ordered = quantity
+    item.supplier_unit_cost = unit_cost
+    for key, value in shipping.items():
+        setattr(item, key, value)
+    if "storage_rate_per_cbm_day" in data:
+        item.storage_rate_per_cbm_day = _decimal(
+            data["storage_rate_per_cbm_day"], "storage rate",
+            minimum=ZERO, maximum=Decimal("9999999999.9999"),
+        )
+    if "storage_grace_days" in data:
+        item.storage_grace_days = _integer(data["storage_grace_days"], "storage grace days")
+    purchase.updated_at = datetime.utcnow()
+    _record_event(
+        purchase, "item_corrected",
+        details=f"Corrected stock-intake line #{item.id}: {product.name}, quantity {quantity}",
+        actor_id=actor_id,
+    )
+    db.session.flush()
+    _refresh_purchase_costs(purchase)
+    return item
+
+
+def delete_stock_purchase(purchase, actor_id=None):
+    """Delete only an untouched draft; preserve every record with financial or stock history."""
+    from app.models import PackingOrderPurchase, StockPurchaseEvent
+    if purchase.status == "cancelled":
+        raise StockCostingError("Cancelled stock intakes cannot be deleted; retain the cancellation history.")
+    if purchase.shipment_batch_id is not None:
+        raise StockCostingError("A stock intake assigned to a shipment batch cannot be deleted.")
+    if PackingOrderPurchase.query.filter_by(purchase_id=purchase.id).first():
+        raise StockCostingError("Remove this stock intake from its draft packing order before deleting it.")
+    if purchase.receipts or purchase.payments or purchase.expenses:
+        raise StockCostingError(
+            "This intake has receipts, payments or expenses. It cannot be deleted because that would erase "
+            "inventory or financial history. Use a controlled cancellation/correction instead."
+        )
+    if InventoryLot.query.filter_by(purchase_id=purchase.id).first():
+        raise StockCostingError("This intake has inventory lots and cannot be deleted.")
+    reference = purchase.reference
+    purchase_id = purchase.id
+    StockPurchaseEvent.query.filter_by(purchase_id=purchase_id).delete(synchronize_session=False)
+    db.session.delete(purchase)
+    db.session.flush()
+    return {"id": purchase_id, "reference": reference}
 
 
 def record_stock_payment(purchase, data, actor_id):
