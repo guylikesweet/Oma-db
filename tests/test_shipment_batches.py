@@ -286,5 +286,44 @@ def test_mixed_batch_charges_stock_cbm_only_and_preorders_cbm_plus_packing(monke
         assert lot.shipping_cost_total == Decimal("3345.00")
         assert stock_sale.items[0].unit_cost == Decimal("2672.50")
         assert sale.actual_shipping_cost is None
+
+        # A stock-only batch must not depend on a preorder packing-weight
+        # tariff being configured: stock packing weight was paid at intake.
+        stock_only_purchase = create_stock_purchase({
+            "supplier_name": "Supplier B",
+            "currency": "NGN",
+            "exchange_rate": 1,
+            "items": [{
+                "product_id": product.id,
+                "quantity_ordered": 1,
+                "supplier_unit_cost": 1000,
+                "shipping_method": "sea",
+                "shipping_weight_kg": "1.5",
+                "shipping_cbm": "0.1",
+            }],
+        }, user.id)
+        stock_only_receipt = receive_stock(stock_only_purchase, {
+            "purchase_item_id": stock_only_purchase.items[0].id,
+            "quantity_received": 1,
+        }, user.id)
+        mark_stock_sale_ready(
+            stock_only_purchase, stock_only_receipt.id, {"quantity": 1}, user.id,
+        )
+        stock_only_batch = shipment_batches.create_batch(
+            "Stock only arrival",
+            purchase_ids=[stock_only_purchase.id],
+            commit=False,
+        )
+        monkeypatch.setattr(
+            shipment_batches,
+            "get_rate_per_kg",
+            lambda: (_ for _ in ()).throw(AssertionError(
+                "stock-only arrival must not look up preorder packing-weight rate"
+            )),
+        )
+        shipment_batches.mark_arrived(stock_only_batch.id, commit=False)
+        assert stock_only_purchase.items[0].batch_freight_pending is False
+        assert stock_only_purchase.items[0].batch_freight_cost_total == Decimal("60000.00")
+
         db.session.rollback()
         db.drop_all()
