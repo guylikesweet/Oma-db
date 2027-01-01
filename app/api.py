@@ -5146,8 +5146,8 @@ def mobile_delete_batch(batch_id):
     batch = ShipmentBatch.query.get_or_404(batch_id)
     if batch.status != ShipmentBatch.STATUS_IN_TRANSIT:
         return jsonify({"error": "Only an In Transit shipment batch can be deleted. Undo its arrival first."}), 400
-    if batch.sales:
-        return jsonify({"error": "This departed batch has a locked sales manifest and cannot be deleted."}), 400
+    if batch.sales or batch.stock_purchases:
+        return jsonify({"error": "This departed batch has a locked stock and preorder manifest and cannot be deleted."}), 400
     sale_ids = []
     record_audit(
         "batch.delete",
