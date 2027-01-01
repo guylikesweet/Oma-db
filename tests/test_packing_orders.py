@@ -3,7 +3,7 @@ from decimal import Decimal
 import pytest
 
 from app import create_app, db
-from app.models import User, Product, InventoryLot, PackingOrderExpenseAllocation
+from app.models import User, Product, InventoryLot, PackingOrderExpenseAllocation, StockPurchaseItem
 from app.services.stock_costing import create_stock_purchase, receive_stock, mark_stock_sale_ready, record_stock_payment
 from app.services.packing_orders import (
     create_packing_order, record_packing_order_expense,
@@ -46,7 +46,7 @@ def _intake(user, product, supplier, quantity, weight, cbm, unit_cost=1000):
         }],
     }, user.id)
     receipt = receive_stock(purchase, {
-        "purchase_item_id": purchase.items[0].id,
+        "purchase_item_id": StockPurchaseItem.query.filter_by(purchase_id=purchase.id).first().id,
         "quantity_received": quantity,
     }, user.id)
     mark_stock_sale_ready(purchase, receipt.id, {"quantity": quantity}, user.id)
