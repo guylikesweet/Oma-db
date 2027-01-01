@@ -431,8 +431,8 @@ def update_stock_purchase_item(purchase, item_id, data, actor_id=None):
         "quantity_ordered": data.get("quantity_ordered", item.quantity_ordered),
         "supplier_unit_cost": data.get("supplier_unit_cost", item.supplier_unit_cost),
         "shipping_method": data.get("shipping_method", item.shipping_method),
-        "shipping_weight_kg": data.get("shipping_weight_kg", item.shipping_weight_kg),
-        "shipping_cbm": data.get("shipping_cbm", item.shipping_cbm),
+        "shipping_weight_kg": data.get("shipping_weight_kg", product.actual_weight_kg or 0),
+        "shipping_cbm": data.get("shipping_cbm", product.cbm or 0),
     }
     quantity = _integer(payload["quantity_ordered"], "ordered quantity", minimum=1)
     unit_cost = _decimal(payload["supplier_unit_cost"], "supplier unit cost", minimum=ZERO, maximum=Decimal("9999999999.9999"))
