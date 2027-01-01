@@ -207,10 +207,14 @@ class _StockIntakePageState extends State<StockIntakePage> {
                             ],
                             onChanged: (v) => setDialog(() => draft.shippingMethod = v ?? 'sea'),
                           ),
-                          const Align(
+                          Align(
                             alignment: Alignment.centerLeft,
-                            child: Text('Uses saved CBM and true weight. Sea packing is paid now; CBM freight is charged once at batch arrival.',
-                              style: TextStyle(fontSize: 11, color: Colors.grey)),
+                            child: Text(
+                              draft.shippingMethod == 'sea'
+                                  ? 'Sea: true weight is used for packing paid now; CBM freight is charged once at batch arrival.'
+                                  : 'Air: true-weight freight is charged once at batch arrival. No packing-weight charge; CBM is not used for Air allocation.',
+                              style: const TextStyle(fontSize: 11, color: Colors.grey),
+                            ),
                           ),
                           if (storageMode == 'rate')
                             TextField(controller: draft.storageRate, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Storage / CBM / day')),
@@ -480,8 +484,12 @@ class _StockPurchaseDetailsState extends State<_StockPurchaseDetails> {
             ],
             onChanged: (v) => setDialog(() => shippingMethod = v ?? 'sea'),
           ),
-          const Text('Uses catalogue CBM and true weight. Packing is charged at intake; CBM freight is charged once when the shipment batch arrives.',
-            style: TextStyle(fontSize: 11, color: Colors.grey)),
+          Text(
+            shippingMethod == 'sea'
+                ? 'Sea: packing is charged at intake; CBM freight is charged once when the shipment batch arrives.'
+                : 'Air: true-weight freight is charged once when the shipment batch arrives. No packing-weight charge; CBM is not used for Air allocation.',
+            style: const TextStyle(fontSize: 11, color: Colors.grey),
+          ),
           if (p['storage_mode'] == 'rate')
             TextField(controller: storageRate, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Storage / CBM / day')),
         ]),
@@ -602,6 +610,13 @@ class _StockPurchaseDetailsState extends State<_StockPurchaseDetails> {
             TextField(controller: cbm, keyboardType: const TextInputType.numberWithOptions(decimal: true),
               decoration: const InputDecoration(labelText: 'CBM per unit')),
             const SizedBox(height: 8),
+            Text(
+              method == 'sea'
+                  ? 'Sea freight uses CBM at batch arrival; packing by true weight is paid at intake.'
+                  : 'Air freight uses true weight (kg) at batch arrival. No packing-weight charge.',
+              style: const TextStyle(fontSize: 11, color: Colors.grey),
+            ),
+            const SizedBox(height: 6),
             const Text('Corrections are available only before receipts, payments, expenses, packing or shipment assignment.',
               style: TextStyle(fontSize: 11, color: Colors.grey)),
           ],
@@ -981,9 +996,13 @@ class _StockPurchaseDetailsState extends State<_StockPurchaseDetails> {
                 (i['shipping_cbm'] ?? 0).toString() + ' CBM • ' +
                 (i['shipping_weight_kg'] ?? 0).toString() + ' kg true weight' +
                 (i['batch_freight_pending'] == true
-                    ? ' • CBM freight pending at batch'
+                    ? (i['shipping_method'] == 'sea'
+                         ? ' • CBM Sea freight pending at batch'
+                         : ' • true-weight Air freight pending at batch')
                     : (i['batch_freight_applied'] == true
-                        ? ' • CBM freight ₦' + (i['batch_freight_cost_total'] ?? 0).toString() + ' at ₦' + (i['batch_freight_rate'] ?? 0).toString() + '/CBM'
+                        ? (i['shipping_method'] == 'sea'
+                             ? ' • CBM Sea freight ₦' + (i['batch_freight_cost_total'] ?? 0).toString() + ' at ₦' + (i['batch_freight_rate'] ?? 0).toString() + '/CBM'
+                             : ' • true-weight Air freight ₦' + (i['batch_freight_cost_total'] ?? 0).toString() + ' at ₦' + (i['batch_freight_rate'] ?? 0).toString() + '/kg')
                         : ' • historical freight ₦' + (i['freight_cost_total'] ?? 0).toString())) +
                 (i['shipping_method'] == 'sea' ? ' • packing ₦' + (i['packing_cost_total'] ?? 0).toString() : '') +
                 ' • total shipping ₦' + (i['shipping_cost_total'] ?? 0).toString()),
