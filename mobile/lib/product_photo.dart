@@ -88,7 +88,13 @@ class ProductPhoto extends StatefulWidget {
     _memoryVersions.remove(productId);
     _expectedVersions.remove(productId);
     _versions[productId] = (_versions[productId] ?? 0) + 1;
-    unawaited(ProductPhotoCache.delete(productId));
+    final deletion = ProductPhotoCache.delete(productId);
+    _pendingDeletes[productId] = deletion;
+    unawaited(deletion.whenComplete(() {
+      if (identical(_pendingDeletes[productId], deletion)) {
+        _pendingDeletes.remove(productId);
+      }
+    }));
   }
 
   static Future<Uint8List?> _loadCachedOrDownload(
@@ -123,6 +129,9 @@ class ProductPhoto extends StatefulWidget {
     required bool force,
     required bool retainInMemory,
   }) async {
+    final pendingDelete = _pendingDeletes[id];
+    if (pendingDelete != null) await pendingDelete;
+
     Uint8List? cached;
     String? cachedVersion;
     try {
