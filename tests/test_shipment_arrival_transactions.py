@@ -3,7 +3,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from app import create_app
+from app import create_app, db
 from app.models import ShipmentBatch
 from app.services import shipment_batches
 
@@ -18,6 +18,7 @@ class TestConfig:
 def test_mark_arrived_can_leave_commit_to_mobile_idempotency_transaction(monkeypatch):
     app = create_app(TestConfig)
     with app.app_context():
+        db.create_all()
         item = SimpleNamespace(
             line_cbm=Decimal("1"),
             product_name_snapshot="Arrival transaction product",
