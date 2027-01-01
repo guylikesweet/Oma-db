@@ -909,6 +909,11 @@ class LocalDatabase {
     });
   }
 
+  Future<void> deleteCachedStockPurchase(int id) async {
+    final database = await db;
+    await database.delete('stock_purchases_cache', where: 'id = ?', whereArgs: [id]);
+  }
+
   Future<Map<String, dynamic>?> cachedStockPurchase(int id) async {
     final purchases = await cachedStockPurchases();
     for (final raw in purchases) {
