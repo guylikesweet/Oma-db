@@ -10,7 +10,8 @@ from app.models import (
 )
 from app.services.sales import create_sale, update_sale_status, refresh_sale_profit
 from app.services.stock_costing import (
-    create_stock_purchase, add_stock_purchase_item, update_stock_purchase, record_stock_payment, record_stock_expense,
+    create_stock_purchase, add_stock_purchase_item, update_stock_purchase,
+    update_stock_purchase_item, delete_stock_purchase, record_stock_payment, record_stock_expense,
     receive_stock, mark_stock_sale_ready, StockCostingError,
 )
 
@@ -699,3 +700,85 @@ def test_monthly_shipping_rate_change_never_reprices_existing_inventory_lots(app
         assert saved_lot.unit_cost == snapshot["unit_cost"]
         assert saved_product.cost == snapshot["product_cost"]
         assert saved_product.selling_price == snapshot["selling_price"]
+
+
+def test_stock_intake_line_correction_and_safe_draft_deletion(app, monkeypatch):
+    from app.services import stock_costing
+
+    monkeypatch.setattr(stock_costing, "get_rate_per_kg", lambda: Decimal("100"))
+    with app.app_context():
+        user = User(username="intake-edit-admin", password_hash="x", role="admin")
+        product = Product(
+            name="Editable intake product",
+            actual_weight_kg=Decimal("1"),
+            length_cm=Decimal("10"), width_cm=Decimal("10"), height_cm=Decimal("10"),
+        )
+        db.session.add_all([user, product])
+        db.session.commit()
+
+        purchase = create_stock_purchase({
+            "supplier_name": "Original supplier",
+            "currency": "NGN",
+            "exchange_rate": 1,
+            "items": [{
+                "product_id": product.id,
+                "quantity_ordered": 2,
+                "supplier_unit_cost": 100,
+                "shipping_method": "sea",
+                "shipping_weight_kg": 1,
+                "shipping_cbm": "0.001",
+            }],
+        }, user.id)
+        purchase_id = purchase.id
+        item = purchase.items[0]
+        update_stock_purchase_item(purchase, item.id, {
+            "quantity_ordered": 3,
+            "supplier_unit_cost": "125",
+            "shipping_method": "sea",
+            "shipping_weight_kg": "1.25",
+            "shipping_cbm": "0.002",
+        }, user.id)
+        assert item.quantity_ordered == 3
+        assert item.shipping_weight_kg == Decimal("3.75")
+        assert item.shipping_cbm == Decimal("0.006000")
+        assert item.shipping_cost_total == Decimal("375.00")
+
+        update_stock_purchase(purchase, {"supplier_name": "Corrected supplier"}, user.id)
+        assert purchase.supplier_name == "Corrected supplier"
+        deleted = delete_stock_purchase(purchase, user.id)
+        assert deleted["id"] == purchase_id
+        assert StockPurchase.query.get(purchase_id) is None
+
+
+def test_stock_intake_with_received_goods_cannot_be_edited_or_deleted(app, monkeypatch):
+    from app.services import stock_costing
+
+    monkeypatch.setattr(stock_costing, "get_rate_per_kg", lambda: Decimal("100"))
+    with app.app_context():
+        user = User(username="intake-lock-admin", password_hash="x", role="admin")
+        product = Product(
+            name="Received intake product",
+            actual_weight_kg=Decimal("1"),
+            length_cm=Decimal("10"), width_cm=Decimal("10"), height_cm=Decimal("10"),
+        )
+        db.session.add_all([user, product])
+        db.session.commit()
+        purchase = create_stock_purchase({
+            "supplier_name": "Supplier",
+            "currency": "NGN",
+            "exchange_rate": 1,
+            "items": [{
+                "product_id": product.id,
+                "quantity_ordered": 1,
+                "supplier_unit_cost": 100,
+                "shipping_method": "sea",
+                "shipping_weight_kg": 1,
+                "shipping_cbm": "0.001",
+            }],
+        }, user.id)
+        item = purchase.items[0]
+        receive_stock(purchase, {"purchase_item_id": item.id, "quantity_received": 1}, user.id)
+        with pytest.raises(StockCostingError, match="locked after a receipt"):
+            update_stock_purchase_item(purchase, item.id, {"quantity_ordered": 2}, user.id)
+        with pytest.raises(StockCostingError, match="receipts, payments or expenses"):
+            delete_stock_purchase(purchase, user.id)
