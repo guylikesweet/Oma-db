@@ -75,30 +75,50 @@ class _BatchesPageState extends State<BatchesPage> {
   Future<void> create() async {
     List<dynamic> allSales;
     List<Map<String, dynamic>> allPurchases;
+    List<Map<String, dynamic>> allPackingOrders;
     try {
       final values = await Future.wait<dynamic>([
         widget.api.sales(),
         widget.api.stockPurchases(),
+        widget.api.packingOrders(),
       ]);
       allSales = values[0] as List<dynamic>;
+      final orderRows = (values[2]['packing_orders'] as List? ?? [])
+          .map((row) => Map<String, dynamic>.from(row as Map)).toList();
+      allPackingOrders = orderRows.where((order) =>
+        order['status'] == 'packed' &&
+        (order['purchases'] as List? ?? []).isNotEmpty &&
+        (order['purchases'] as List? ?? []).every((raw) => (raw as Map)['shipment_batch_id'] == null) &&
+        (order['sales'] as List? ?? []).every((raw) => (raw as Map)['batch_id'] == null)
+      ).toList();
+      final groupedPurchaseIds = orderRows
+          .expand((order) => (order['purchases'] as List? ?? []).map((raw) => (raw as Map)['id'] as int))
+          .toSet();
       allPurchases = (values[1]['purchases'] as List? ?? [])
           .map((row) => Map<String, dynamic>.from(row as Map))
-          .where((purchase) => purchase['shipment_batch_id'] == null && purchase['status'] != 'cancelled')
+          .where((purchase) => purchase['shipment_batch_id'] == null &&
+              purchase['status'] != 'cancelled' &&
+              !groupedPurchaseIds.contains(purchase['id']))
           .toList();
     } catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(userFacingError(e))));
       return;
     }
     if (!mounted) return;
+    final groupedSaleIds = allPackingOrders
+        .expand((order) => (order['sales'] as List? ?? []).map((raw) => (raw as Map)['id'] as int))
+        .toSet();
     final available = allSales.where((sale) =>
       sale['id'] is int && sale['batch_id'] == null &&
       sale['order_status'] != 'Cancelled' && !isStockSale(sale) &&
-      sale['shipping_payment_settled'] != true && sale['delivery_id'] == null
+      sale['shipping_payment_settled'] != true && sale['delivery_id'] == null &&
+      !groupedSaleIds.contains(sale['id'])
     ).toList();
     final name = TextEditingController();
     final notes = TextEditingController();
     final selected = <int>{};
     final selectedPurchases = <int>{};
+    final selectedPackingOrders = <int>{};
     final discountControllers = <int, TextEditingController>{};
     final usableSpaceControllers = <int, TextEditingController>{};
     final discountReasonControllers = <int, TextEditingController>{};
@@ -195,7 +215,50 @@ class _BatchesPageState extends State<BatchesPage> {
                   const SizedBox(height: 12),
                   TextField(controller: notes, decoration: const InputDecoration(labelText: 'Notes (optional)')),
                   const SizedBox(height: 18),
-                  Text('Select stock intakes (${selectedPurchases.length} selected)', style: const TextStyle(fontWeight: FontWeight.bold)),
+                  Text('Select packed orders (${selectedPackingOrders.length} selected)', style: const TextStyle(fontWeight: FontWeight.bold)),
+                  const Text('Selecting a packing order automatically includes every stock intake and preorder sale inside it. The complete manifest travels together.', style: TextStyle(color: Colors.grey, fontSize: 12)),
+                  const SizedBox(height: 6),
+                  if (allPackingOrders.isEmpty)
+                    const Text('No packed orders are available.', style: TextStyle(color: Colors.grey))
+                  else
+                    Container(
+                      constraints: const BoxConstraints(maxHeight: 190),
+                      decoration: BoxDecoration(border: Border.all(color: Theme.of(context).dividerColor), borderRadius: BorderRadius.circular(10)),
+                      child: ListView.builder(
+                        shrinkWrap: true,
+                        itemCount: allPackingOrders.length,
+                        itemBuilder: (_, index) {
+                          final order = allPackingOrders[index];
+                          final orderId = order['id'] as int;
+                          final orderPurchases = (order['purchases'] as List? ?? []).map((raw) => Map<String, dynamic>.from(raw as Map)).toList();
+                          final orderSales = (order['sales'] as List? ?? []).map((raw) => Map<String, dynamic>.from(raw as Map)).toList();
+                          final orderMode = order['transport_mode']?.toString();
+                          final expected = mode == 'sea' ? 'sea' : mode == 'air_express' ? 'express' : 'normal';
+                          final compatible = orderMode == expected;
+                          return CheckboxListTile(
+                            dense: true,
+                            value: selectedPackingOrders.contains(orderId),
+                            onChanged: compatible ? (checked) => setDialogState(() {
+                              if (checked == true) {
+                                selectedPackingOrders.add(orderId);
+                                selectedPurchases.addAll(orderPurchases.map((row) => row['id'] as int));
+                                selected.addAll(orderSales.map((row) => row['id'] as int));
+                              } else {
+                                selectedPackingOrders.remove(orderId);
+                                for (final row in orderPurchases) { selectedPurchases.remove(row['id']); }
+                                for (final row in orderSales) { selected.remove(row['id']); }
+                              }
+                            }) : null,
+                            title: Text('${order['reference']} • ${order['name']}'),
+                            subtitle: Text('${orderMode == 'sea' ? 'Sea' : orderMode == 'normal' ? 'Normal Air' : orderMode == 'express' ? 'Express Air' : 'Mixed'} • ${orderPurchases.length} stock intakes • ${orderSales.length} preorder sales'),
+                            controlAffinity: ListTileControlAffinity.leading,
+                            contentPadding: EdgeInsets.zero,
+                          );
+                        },
+                      ),
+                    ),
+                  const SizedBox(height: 18),
+                  Text('Select individual stock intakes (${selectedPurchases.length} selected)', style: const TextStyle(fontWeight: FontWeight.bold)),
                   const SizedBox(height: 6),
                   if (allPurchases.isEmpty)
                     const Text('No eligible unassigned stock intakes.', style: TextStyle(color: Colors.grey))
@@ -385,6 +448,7 @@ class _BatchesPageState extends State<BatchesPage> {
         'notes': notes.text.trim(),
         'sale_ids': selected.toList(),
         'purchase_ids': selectedPurchases.toList(),
+        'packing_order_ids': selectedPackingOrders.toList(),
         'shared_space_discounts': sharedSpaceDiscounts,
         'shared_space_usable_space': sharedSpaceUsableSpace,
         'shared_space_discount_reasons': sharedSpaceDiscountReasons,
