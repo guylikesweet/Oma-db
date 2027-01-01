@@ -175,7 +175,7 @@ def test_shared_packing_expense_is_allocated_by_total_content_cbm(app, monkeypat
 
         order = create_packing_order({"name": "Equal split", "purchase_ids": [p1.id, p2.id]}, user.id)
         expense = record_packing_order_expense(order, {
-            "amount_ngn": 300, "allocation_basis": "equal",
+            "amount_ngn": 300, "allocation_basis": "cbm",
             "description": "Shared handling", "funding_source": "business",
         }, user.id)
         db.session.flush()
@@ -207,7 +207,7 @@ def test_packed_order_is_locked_against_cost_or_membership_changes(app, monkeypa
             add_purchase_to_packing_order(order, p3.id, user.id)
         with pytest.raises(PackingOrderError, match="locked"):
             record_packing_order_expense(order, {
-                "amount_ngn": 100, "allocation_basis": "weight",
+                "amount_ngn": 100, "allocation_basis": "cbm",
                 "description": "Late cost",
             }, user.id)
 
