@@ -139,17 +139,17 @@ def test_mixed_legacy_and_new_lots_do_not_compound_catalogue_cost(app, monkeypat
         mark_stock_sale_ready(purchase, receipt.id, {"quantity": 5}, user.id)
         db.session.commit()
 
-        assert product.cost == Decimal("200.00")
+        assert product.cost == Decimal("100.00")
         assert product.supplier_cost == Decimal("90.00")
-        assert product.inbound_shipping_cost == Decimal("110.00")
-        assert product.selling_price == Decimal("250.00")
+        assert product.inbound_shipping_cost == Decimal("10.00")
+        assert product.selling_price == Decimal("125.00")
         assert product.legacy_cost_snapshot == Decimal("100.00")
 
         # Payment/expense refreshes must reuse the original legacy baseline.
         stock_costing._refresh_purchase_costs(purchase)
         db.session.commit()
-        assert product.cost == Decimal("200.00")
-        assert product.selling_price == Decimal("250.00")
+        assert product.cost == Decimal("100.00")
+        assert product.selling_price == Decimal("125.00")
 
 
 def test_mixed_legacy_and_lot_sales_use_the_correct_cogs_per_source(app, monkeypatch):
@@ -192,7 +192,7 @@ def test_mixed_legacy_and_lot_sales_use_the_correct_cogs_per_source(app, monkeyp
             sale_type=sales_service.SALE_TYPE_STOCK,
         )
         assert first.items[0].unit_cost == Decimal("100.00")
-        assert product.cost == Decimal("225.00")
+        assert product.cost == Decimal("100.00")
         assert product.legacy_cost_snapshot == Decimal("100.00")
 
         second = sales_service.create_sale(
@@ -201,7 +201,7 @@ def test_mixed_legacy_and_lot_sales_use_the_correct_cogs_per_source(app, monkeyp
             sale_type=sales_service.SALE_TYPE_STOCK,
         )
         assert second.items[0].unit_cost == Decimal("150.00")
-        assert product.cost == Decimal("300.00")
+        assert product.cost == Decimal("100.00")
         assert product.legacy_cost_snapshot is None
 
 
