@@ -505,6 +505,14 @@ class _StockPurchaseDetailsState extends State<_StockPurchaseDetails> {
     final supplier = TextEditingController(text: p['supplier_name']?.toString() ?? '');
     final phone = TextEditingController(text: p['supplier_phone']?.toString() ?? '');
     final notes = TextEditingController(text: p['notes']?.toString() ?? '');
+    final purchaseDate = TextEditingController(text: p['purchase_date']?.toString().substring(0, 10) ?? '');
+    final exchange = TextEditingController(text: p['exchange_rate']?.toString() ?? '1');
+    final capital = TextEditingController(text: p['capital_rate_percent']?.toString() ?? '0');
+    final financialEditable = p['shipment_batch_id'] == null &&
+        p['is_in_packing_order'] != true &&
+        (p['receipts'] as List? ?? const []).isEmpty &&
+        (p['payments'] as List? ?? const []).isEmpty &&
+        (p['expenses'] as List? ?? const []).isEmpty;
     final saved = await showDialog<bool>(
       context: context,
       builder: (dialog) => AlertDialog(
@@ -514,6 +522,30 @@ class _StockPurchaseDetailsState extends State<_StockPurchaseDetails> {
             TextField(controller: supplier, decoration: const InputDecoration(labelText: 'Supplier')),
             TextField(controller: phone, decoration: const InputDecoration(labelText: 'Supplier phone')),
             TextField(controller: notes, maxLines: 3, decoration: const InputDecoration(labelText: 'Notes')),
+            const Divider(height: 24),
+            TextField(
+              controller: purchaseDate,
+              enabled: financialEditable,
+              decoration: const InputDecoration(labelText: 'Purchase date (YYYY-MM-DD)'),
+            ),
+            TextField(
+              controller: exchange,
+              enabled: financialEditable,
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              decoration: const InputDecoration(labelText: 'Exchange rate'),
+            ),
+            TextField(
+              controller: capital,
+              enabled: financialEditable,
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              decoration: const InputDecoration(labelText: 'Annual capital rate (%)'),
+            ),
+            if (!financialEditable)
+              const Padding(
+                padding: EdgeInsets.only(top: 8),
+                child: Text('Financial terms are locked after receipts, payments, expenses, packing or shipment assignment. Supplier details and notes remain editable.',
+                  style: TextStyle(fontSize: 11, color: Colors.grey)),
+              ),
           ],
         ))),
         actions: [
@@ -524,8 +556,13 @@ class _StockPurchaseDetailsState extends State<_StockPurchaseDetails> {
     );
     if (saved != true) return;
     await _run(() => widget.api.updateStockPurchase(widget.purchaseId, {
-      'operation_id': _uuid.v4(), 'supplier_name': supplier.text.trim(),
-      'supplier_phone': phone.text.trim(), 'notes': notes.text.trim(),
+      'operation_id': _uuid.v4(),
+      'supplier_name': supplier.text.trim(),
+      'supplier_phone': phone.text.trim(),
+      'notes': notes.text.trim(),
+      if (financialEditable) 'purchase_date': purchaseDate.text.trim(),
+      if (financialEditable) 'exchange_rate': exchange.text.trim(),
+      if (financialEditable) 'capital_rate_percent': capital.text.trim(),
     }));
   }
 
