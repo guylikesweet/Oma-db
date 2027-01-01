@@ -363,6 +363,8 @@ def remove_purchase_from_packing_order(order, purchase_id, actor_id):
                 expense_id=expense.id
             ).delete(synchronize_session=False)
         db.session.flush()
+        for expense in order.expenses:
+            db.session.expire(expense, ["allocations"])
         for member in affected:
             db.session.expire(member, ["expenses"])
             _refresh_purchase_costs(member)
