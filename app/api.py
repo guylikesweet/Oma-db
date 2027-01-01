@@ -1312,6 +1312,9 @@ def v1_sales():
     offset = max(request.args.get("offset", default=0, type=int), 0)
     search = (request.args.get("q") or "").strip()[:120]
     query = _sale_query_with_details()
+    sale_type = (request.args.get("sale_type") or "").strip().lower()
+    if sale_type in {"preorder", "stock"}:
+        query = query.filter(Sale.sale_type == sale_type)
     if search:
         # Apply filters before pagination and deduplicate sales with multiple
         # matching item rows so the result count/order remains deterministic.
