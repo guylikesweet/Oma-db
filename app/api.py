@@ -4493,21 +4493,27 @@ def mobile_chat_messages():
 @require_api_token
 def mobile_chat_unread_summary():
     """Return tiny unread metadata; the launcher must not download message bodies to poll."""
+    has_cursor = "after_id" in request.args
     after_id = max(0, request.args.get("after_id", default=0, type=int) or 0)
     account_created_at = g.api_user.created_at
 
     latest_query = db.session.query(db.func.max(ChatMessage.id))
-    unread_query = ChatMessage.query.filter(
-        ChatMessage.id > after_id,
-        ChatMessage.sender_user_id != g.api_user.id,
-        ChatMessage.deleted_at.is_(None),
-    )
     if account_created_at is not None:
         latest_query = latest_query.filter(ChatMessage.created_at >= account_created_at)
-        unread_query = unread_query.filter(ChatMessage.created_at >= account_created_at)
-
     latest_id = latest_query.scalar() or 0
-    unread_count = unread_query.count()
+
+    unread_count = 0
+    if has_cursor:
+        unread_query = ChatMessage.query.filter(
+            ChatMessage.id > after_id,
+            ChatMessage.sender_user_id != g.api_user.id,
+            ChatMessage.deleted_at.is_(None),
+        )
+        if account_created_at is not None:
+            unread_query = unread_query.filter(
+                ChatMessage.created_at >= account_created_at,
+            )
+        unread_count = unread_query.count()
     return jsonify({
         "latest_message_id": int(latest_id),
         "unread_count": int(unread_count),
