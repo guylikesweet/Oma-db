@@ -458,11 +458,23 @@ class _AuthenticatedShellState extends State<_AuthenticatedShell> {
 
   Future<void> _prefetchProductThumbnails() async {
     try {
-      final products = (await widget.api.products(limit: 500))
-          .whereType<Map>()
-          .map((row) => Map<String, dynamic>.from(row))
-          .toList(growable: false);
-      await ProductPhoto.prefetchAll(widget.api, products);
+      // The API caps each page at 500 products. Walk every page so even a
+      // large catalogue is available offline, not just the first 500 records.
+      const pageSize = 500;
+      var offset = 0;
+      while (true) {
+        final page = (await widget.api.products(
+          limit: pageSize,
+          offset: offset,
+        ))
+            .whereType<Map>()
+            .map((row) => Map<String, dynamic>.from(row))
+            .toList(growable: false);
+        if (page.isEmpty) break;
+        await ProductPhoto.prefetchAll(widget.api, page);
+        offset += page.length;
+        if (page.length < pageSize) break;
+      }
     } catch (error) {
       debugPrint('OmaStartup: product thumbnail prefetch deferred: $error');
     }
