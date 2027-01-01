@@ -2,8 +2,6 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
-import 'package:image/image.dart' as img;
-
 import 'data/api_client.dart';
 import 'product_photo_cache.dart';
 
@@ -145,28 +143,12 @@ class ProductPhoto extends StatefulWidget {
     }
 
     try {
-      final original = await api.productImage(id);
-      final decoded = img.decodeImage(original);
-      if (decoded == null) {
-        throw const FormatException('Unsupported product image.');
-      }
-      final oriented = img.bakeOrientation(decoded);
-      final resized = oriented.width > 768 || oriented.height > 768
-          ? img.copyResize(
-              oriented,
-              width: oriented.width >= oriented.height ? 768 : null,
-              height: oriented.height > oriented.width ? 768 : null,
-              interpolation: img.Interpolation.average,
-            )
-          : oriented;
+      // The API returns a precomputed 768px high-quality JPEG, avoiding
+      // repeated full-resolution photo downloads across staff devices.
+      final compressed = await api.productThumbnail(id);
 
-      // High-quality JPEG keeps fine product details crisp at thumbnail sizes.
-      final compressed = Uint8List.fromList(
-        img.encodeJpg(resized, quality: 88),
-      );
-
-      // A local upload/removal may have invalidated this request while it was
-      // in flight. Never let an older response overwrite the newer cache.
+      // A local upload/removal or a newer server revision may have invalidated
+      // this request while it was in flight. Never overwrite the newer cache.
       if ((_versions[id] ?? 0) != generation ||
           _expectedVersions[id] != version) {
         return null;
