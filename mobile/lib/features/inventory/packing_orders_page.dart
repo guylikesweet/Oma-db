@@ -436,11 +436,11 @@ class _PackingOrderDetailPageState extends State<_PackingOrderDetailPage> {
                   subtitle: Text('${sale['item_count']} product lines • ${sale['status']}'),
                 );
               })),
-              const Text('Preorder freight remains calculated by the existing shipping-batch rules.', style: TextStyle(fontSize: 12)),
+              const Text('Carrier freight follows the existing shipment-batch rules. Any company-funded packing-order share is added separately to the customer's shipping fee at arrival.', style: TextStyle(fontSize: 12)),
             ],
             const Divider(),
-            const Text('Shared stock-intake packing expenses', style: TextStyle(fontWeight: FontWeight.w900)),
-            if (expenses.isEmpty) const Text('No shared stock-intake packing expenses recorded.'),
+            const Text('Shared packing-order expenses', style: TextStyle(fontWeight: FontWeight.w900)),
+            if (expenses.isEmpty) const Text('No shared packing-order expenses recorded.'),
             ...expenses.map((raw) {
               final expense = raw as Map;
               final allocations = (expense['allocations'] as List? ?? []);
