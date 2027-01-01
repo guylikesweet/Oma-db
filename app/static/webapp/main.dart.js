@@ -147762,7 +147762,7 @@ $1(a){return A.aH(t.f.a(a),t.N,t.z)},
 $S:57}
 A.bd1.prototype={
 $1(a){var s=J.E(a)
-return J.f(s.h(a,"sale_type"),"preorder")&&!this.a.n(0,B.e.F(A.et(s.h(a,"id"))))},
+return J.f(s.h(a,"sale_type"),"preorder")&&s.h(a,"batch_id")==null&&!J.f(s.h(a,"order_status"),"Cancelled")&&!J.f(s.h(a,"shipping_payment_settled"),!0)&&s.h(a,"delivery_id")==null&&!this.a.n(0,B.e.F(A.et(s.h(a,"id"))))},
 $S:6}
 A.bd3.prototype={
 $2(a,b){var s,r,q=null,p=b.c
