@@ -45,6 +45,7 @@ def _intake(user, product, supplier, quantity, weight, cbm, unit_cost=1000):
             "shipping_cbm": Decimal(str(cbm)) / Decimal(quantity),
         }],
     }, user.id)
+    db.session.expire(purchase, ["items"])
     receipt = receive_stock(purchase, {
         "purchase_item_id": StockPurchaseItem.query.filter_by(purchase_id=purchase.id).first().id,
         "quantity_received": quantity,
