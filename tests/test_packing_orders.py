@@ -201,11 +201,14 @@ def test_removing_intake_reverses_its_shared_cost_and_reallocates_remaining_inta
 def test_preorder_sales_can_share_physical_packing_order_without_changing_freight_estimate(app, monkeypatch):
     from app.services import stock_costing
     from app.services import sales as sales_service
+    from app.services import shipment_batches
     from app.services.sales import create_sale
     monkeypatch.setattr(stock_costing, "get_rate_for_month", lambda _date: Decimal("500000"))
     monkeypatch.setattr(stock_costing, "get_rate_per_kg", lambda: Decimal("1000"))
     monkeypatch.setattr(sales_service, "get_rate_for_month", lambda _date: Decimal("500000"))
     monkeypatch.setattr(sales_service, "get_rate_per_kg", lambda: Decimal("1000"))
+    monkeypatch.setattr(shipment_batches, "get_volume_rate", lambda *_args: Decimal("100"))
+    monkeypatch.setattr(shipment_batches, "get_rate_per_kg", lambda: Decimal("10"))
 
     with app.app_context():
         user = User(username="packing-preorder-admin", password_hash="x", role="admin")
@@ -261,6 +264,23 @@ def test_preorder_sales_can_share_physical_packing_order_without_changing_freigh
         assert all(row.purchase_item_id is None for row in rows if row.sale_item_id is not None)
         assert all(row.sale_item_id is None for row in rows if row.purchase_item_id is not None)
         assert sale.actual_packing_cost == Decimal("0")  # recovered only when the batch arrives
+
+        from app.services.packing_orders import mark_packing_order_packed
+        from app.services.shipment_batches import create_batch, mark_arrived
+        mark_packing_order_packed(order, user.id)
+        batch = create_batch(
+            "Mixed stock/preorder arrival",
+            transport_mode="sea",
+            sale_ids=[sale.id],
+            purchase_ids=[p1.id, p2.id],
+            user=user,
+            commit=False,
+        )
+        mark_arrived(batch.id, commit=False)
+        db.session.flush()
+        assert sale.actual_packing_cost == preorder_share
+        assert sale.actual_shipping_cost >= sale.actual_packing_cost
+        assert sale.total_amount == sale.subtotal_amount + sale.actual_shipping_cost
 
 
 def test_shared_packing_expense_allocates_by_cbm_to_item_landed_cost(app, monkeypatch):
