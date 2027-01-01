@@ -18,7 +18,7 @@ from decimal import Decimal
 
 from app import db
 from app.models import (ShipmentBatch, Sale, SaleJourneyEvent, StockPurchase, PackingOrderPurchase, PackingOrderSale, PackingOrder, InventoryLot, InventoryLotConsumption, SaleItem, ProfitAllocation, ProfitAllocationAdjustment)
-from app.services.rates import get_volume_rate, get_rate_per_kg, get_rate_for_month, RateMissingError
+from app.services.rates import get_volume_rate, get_rate_per_kg, RateMissingError
 from app.services.sales import shipping_cost_for_items, refresh_sale_profit
 from app.services.push_notifications import flush_outbox
 from app.services.audit import record_audit
