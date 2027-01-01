@@ -608,6 +608,7 @@ def _sale_json(s):
         "estimated_shipping_air_weight": float(s.estimated_shipping_air_weight) if s.estimated_shipping_air_weight is not None else None,
         "actual_shipping_volume_cost": float(s.actual_shipping_volume_cost) if s.actual_shipping_volume_cost is not None else None,
         "actual_shipping_weight_cost": float(s.actual_shipping_weight_cost) if s.actual_shipping_weight_cost is not None else None,
+        "actual_packing_cost": float(s.actual_packing_cost or 0),
         "batch_transport_mode": s.batch.transport_mode if s.batch is not None else None,
         "created_at": s.created_at.isoformat() if s.created_at else None,
         "items": [
