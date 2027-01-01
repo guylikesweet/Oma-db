@@ -78,9 +78,11 @@ def _rebuild_expense_allocations(order, expense):
             for purchase, item in entries
         ]
 
+    label = "true weight" if expense.allocation_basis == "weight" else "CBM"
+    if expense.allocation_basis in {"weight", "cbm"} and any(value <= ZERO for value in weights):
+        raise PackingOrderError(f"Every included stock product line needs a positive {label} for this allocation basis.")
     total_basis = sum(weights, ZERO)
     if total_basis <= ZERO:
-        label = "true weight" if expense.allocation_basis == "weight" else "CBM"
         raise PackingOrderError(f"{label} must be recorded before using this allocation basis.")
 
     total_cents = int((Decimal(expense.amount_ngn) * 100).to_integral_value(rounding=ROUND_HALF_UP))
