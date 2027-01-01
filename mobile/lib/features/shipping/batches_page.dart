@@ -799,6 +799,9 @@ class _BatchesPageState extends State<BatchesPage> {
                       (batch['sale_ids'] as List?)
                               ?.length ??
                           0;
+                  final stockCount =
+                      (batch['stock_purchase_ids'] as List?)?.length ??
+                      (batch['stock_purchases'] as List?)?.length ?? 0;
 
                   final scheme = Theme.of(context).colorScheme;
                   final isAir = batch['transport_mode'] == 'air' || batch['transport_mode'] == 'air_express';
@@ -834,7 +837,7 @@ class _BatchesPageState extends State<BatchesPage> {
                                   child: Text(batch['transport_mode'] == 'air_express' ? 'EXPRESS AIR' : (isAir ? 'NORMAL AIR' : 'SEA'), style: TextStyle(fontSize: 9, fontWeight: FontWeight.w900, color: scheme.onSurfaceVariant)),
                                 ),
                                 Text(status, style: TextStyle(fontSize: 10, color: scheme.onSurfaceVariant, fontWeight: FontWeight.w600)),
-                                Text('• $saleCount sales', style: TextStyle(fontSize: 10, color: scheme.onSurfaceVariant)),
+                                Text('• $saleCount preorder • $stockCount stock intakes', style: TextStyle(fontSize: 10, color: scheme.onSurfaceVariant)),
                               ]),
                             ],
                           )),
