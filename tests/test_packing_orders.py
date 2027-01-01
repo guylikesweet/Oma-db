@@ -200,9 +200,12 @@ def test_removing_intake_reverses_its_shared_cost_and_reallocates_remaining_inta
 
 def test_preorder_sales_can_share_physical_packing_order_without_changing_freight_estimate(app, monkeypatch):
     from app.services import stock_costing
+    from app.services import sales as sales_service
     from app.services.sales import create_sale
     monkeypatch.setattr(stock_costing, "get_rate_for_month", lambda _date: Decimal("500000"))
     monkeypatch.setattr(stock_costing, "get_rate_per_kg", lambda: Decimal("1000"))
+    monkeypatch.setattr(sales_service, "get_rate_for_month", lambda _date: Decimal("500000"))
+    monkeypatch.setattr(sales_service, "get_rate_per_kg", lambda: Decimal("1000"))
 
     with app.app_context():
         user = User(username="packing-preorder-admin", password_hash="x", role="admin")
