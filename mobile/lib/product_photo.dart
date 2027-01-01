@@ -44,6 +44,7 @@ class ProductPhoto extends StatefulWidget {
     }
   }
   static final Map<int, int> _versions = {};
+  static final Map<int, String> _expectedVersions = {};
 
   /// Warm every catalogue thumbnail with bounded concurrency. The disk cache
   /// is authoritative; this in-memory layer is only a fast render optimization.
@@ -87,6 +88,7 @@ class ProductPhoto extends StatefulWidget {
   static void invalidate(int productId) {
     _memory.remove(productId);
     _memoryVersions.remove(productId);
+    _expectedVersions.remove(productId);
     _versions[productId] = (_versions[productId] ?? 0) + 1;
     unawaited(ProductPhotoCache.delete(productId));
   }
@@ -98,6 +100,7 @@ class ProductPhoto extends StatefulWidget {
     bool force = false,
     bool retainInMemory = true,
   }) {
+    _expectedVersions[id] = version;
     final generation = _versions[id] ?? 0;
     final key = '$id:$version:$generation:$force';
     final existing = _inFlight[key];
@@ -164,7 +167,10 @@ class ProductPhoto extends StatefulWidget {
 
       // A local upload/removal may have invalidated this request while it was
       // in flight. Never let an older response overwrite the newer cache.
-      if ((_versions[id] ?? 0) != generation) return null;
+      if ((_versions[id] ?? 0) != generation ||
+          _expectedVersions[id] != version) {
+        return null;
+      }
       await ProductPhotoCache.write(id, compressed, version);
       if (retainInMemory) _remember(id, compressed, version);
       return compressed;
