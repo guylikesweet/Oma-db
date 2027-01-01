@@ -4,6 +4,7 @@ from datetime import datetime, timedelta
 from io import BytesIO
 
 from PIL import Image
+from sqlalchemy import inspect
 from werkzeug.security import generate_password_hash
 
 from app import create_app, db
@@ -48,6 +49,11 @@ def test_product_thumbnail_is_compact_cached_and_replaced_after_server_update():
         db.session.add_all([user, product])
         db.session.commit()
         product_id = product.id
+        db.session.expunge_all()
+        catalogue_product = Product.query.get(product_id)
+        unloaded = inspect(catalogue_product).unloaded
+        assert "image_data" in unloaded
+        assert "thumbnail_data" in unloaded
 
     client = app.test_client()
     login = client.post(
