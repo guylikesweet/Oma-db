@@ -1758,6 +1758,14 @@ class ApiClient {
     );
   }
 
+  Future<Map<String, dynamic>> chatUnreadSummary({int? afterId}) {
+    return _map(
+      'GET',
+      '/v1/chat/unread-summary',
+      query: {if (afterId != null) 'after_id': '$afterId'},
+    );
+  }
+
   Future<Map<String, dynamic>> markChatRead(int lastReadMessageId) {
     return _map(
       'POST',
