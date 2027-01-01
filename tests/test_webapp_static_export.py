@@ -4,6 +4,14 @@ import app.webapp as webapp_module
 from app import create_app
 
 
+def test_service_root_redirects_to_staff_web_app():
+    app = create_app()
+    with app.test_client() as client:
+        response = client.get("/", follow_redirects=False)
+        assert response.status_code == 302
+        assert response.headers["Location"].endswith("/webapp/")
+
+
 def test_next_static_export_entrypoint_assets_and_deep_links(tmp_path, monkeypatch):
     (tmp_path / "_next" / "static" / "chunks").mkdir(parents=True)
     (tmp_path / "index.html").write_text(
