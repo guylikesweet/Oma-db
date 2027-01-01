@@ -1,0 +1,89 @@
+"""Product thumbnails are compact, revision-aware JPEGs for mobile clients."""
+
+from datetime import datetime, timedelta
+from io import BytesIO
+
+from PIL import Image
+from werkzeug.security import generate_password_hash
+
+from app import create_app, db
+from app.models import Product, User
+
+
+class TestConfig:
+    SECRET_KEY = "product-thumbnail-test"
+    SQLALCHEMY_DATABASE_URI = "sqlite:///:memory:"
+    SQLALCHEMY_TRACK_MODIFICATIONS = False
+    TESTING = True
+
+
+def _png(width, height, color):
+    output = BytesIO()
+    Image.new("RGB", (width, height), color).save(output, format="PNG")
+    return output.getvalue()
+
+
+def test_product_thumbnail_is_compact_cached_and_replaced_after_server_update():
+    app = create_app(TestConfig)
+    with app.app_context():
+        db.create_all()
+        user = User(
+            username="thumbnail-admin",
+            password_hash=generate_password_hash("thumbnail-password-123"),
+            role="admin",
+            is_primary_admin=True,
+            is_active=True,
+        )
+        product = Product(
+            name="Thumbnail test product",
+            sku="OMA-THUMB-1",
+            image_data=_png(1600, 1200, (210, 30, 30)),
+            image_mimetype="image/png",
+            image_updated_at=datetime.utcnow(),
+        )
+        db.session.add_all([user, product])
+        db.session.commit()
+        product_id = product.id
+
+    client = app.test_client()
+    login = client.post(
+        "/api/v1/auth/login",
+        json={
+            "username": "thumbnail-admin",
+            "password": "thumbnail-password-123",
+            "device_id": "thumbnail-test-device",
+            "device_name": "Thumbnail test",
+        },
+    )
+    assert login.status_code == 200
+    headers = {"Authorization": f"Bearer {login.get_json()['token']}"}
+
+    first = client.get(f"/api/v1/v1/products/{product_id}/thumbnail", headers=headers)
+    # The API blueprint is mounted at /api; product routes use /v1.
+    if first.status_code == 404:
+        first = client.get(f"/api/v1/products/{product_id}/thumbnail", headers=headers)
+    assert first.status_code == 200
+    assert first.mimetype == "image/jpeg"
+    assert len(first.data) < len(_png(1600, 1200, (210, 30, 30)))
+
+    with Image.open(BytesIO(first.data)) as thumb:
+        assert thumb.format == "JPEG"
+        assert max(thumb.size) <= 768
+        assert thumb.mode == "RGB"
+
+    with app.app_context():
+        product = db.session.get(Product, product_id)
+        assert product.thumbnail_data == first.data
+        old_revision = product.thumbnail_image_updated_at
+        product.image_data = _png(1600, 1200, (20, 40, 210))
+        product.image_updated_at = datetime.utcnow() + timedelta(seconds=2)
+        db.session.commit()
+
+    second = client.get(f"/api/v1/products/{product_id}/thumbnail", headers=headers)
+    assert second.status_code == 200
+    assert second.data != first.data
+
+    with app.app_context():
+        product = db.session.get(Product, product_id)
+        assert product.thumbnail_image_updated_at == product.image_updated_at
+        assert product.thumbnail_image_updated_at != old_revision
