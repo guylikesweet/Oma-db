@@ -162,7 +162,12 @@ class ProductPhoto extends StatefulWidget {
           _expectedVersions[id] != version) {
         return null;
       }
-      await ProductPhotoCache.write(id, compressed, version);
+      try {
+        await ProductPhotoCache.write(id, compressed, version);
+      } catch (_) {
+        // Storage pressure must not prevent the freshly downloaded photo
+        // from rendering; the cache can be retried on the next refresh.
+      }
       if (retainInMemory) _remember(id, compressed, version);
       return compressed;
     } catch (_) {
