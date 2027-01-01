@@ -30,6 +30,19 @@ class ProductPhoto extends StatefulWidget {
   static final Map<int, Uint8List> _memory = {};
   static final Map<int, String> _memoryVersions = {};
   static final Map<String, Future<Uint8List?>> _inFlight = {};
+  static const int _maxMemoryThumbnails = 64;
+
+  static void _remember(int id, Uint8List bytes, String version) {
+    _memory.remove(id);
+    _memoryVersions.remove(id);
+    _memory[id] = bytes;
+    _memoryVersions[id] = version;
+    while (_memory.length > _maxMemoryThumbnails) {
+      final oldestId = _memory.keys.first;
+      _memory.remove(oldestId);
+      _memoryVersions.remove(oldestId);
+    }
+  }
   static final Map<int, int> _versions = {};
 
   /// Warm every catalogue thumbnail with bounded concurrency. The disk cache
@@ -56,7 +69,9 @@ class ProductPhoto extends StatefulWidget {
         final product = queue[index];
         final id = int.parse('${product['id']}');
         final version = '${product['image_updated_at'] ?? ''}';
-        await _loadCachedOrDownload(api, id, version);
+        await _loadCachedOrDownload(
+          api, id, version, retainInMemory: false,
+        );
       }
     }
 
@@ -81,9 +96,10 @@ class ProductPhoto extends StatefulWidget {
     int id,
     String version, {
     bool force = false,
+    bool retainInMemory = true,
   }) {
     final generation = _versions[id] ?? 0;
-    final key = '$id:$version:$generation:$force';
+    final key = '$id:$version:$generation:$force:$retainInMemory';
     final existing = _inFlight[key];
     if (existing != null) return existing;
     final future = _loadImpl(
@@ -92,6 +108,7 @@ class ProductPhoto extends StatefulWidget {
       version,
       generation: generation,
       force: force,
+      retainInMemory: retainInMemory,
     );
     _inFlight[key] = future;
     return future.whenComplete(() => _inFlight.remove(key));
@@ -103,6 +120,7 @@ class ProductPhoto extends StatefulWidget {
     String version, {
     required int generation,
     required bool force,
+    required bool retainInMemory,
   }) async {
     Uint8List? cached;
     String? cachedVersion;
@@ -119,8 +137,7 @@ class ProductPhoto extends StatefulWidget {
 
     if (!force && cached != null &&
         (version.isEmpty || cachedVersion == version)) {
-      _memory[id] = cached;
-      _memoryVersions[id] = version;
+      if (retainInMemory) _remember(id, cached, version);
       return cached;
     }
 
@@ -149,15 +166,13 @@ class ProductPhoto extends StatefulWidget {
       // in flight. Never let an older response overwrite the newer cache.
       if ((_versions[id] ?? 0) != generation) return null;
       await ProductPhotoCache.write(id, compressed, version);
-      _memory[id] = compressed;
-      _memoryVersions[id] = version;
+      if (retainInMemory) _remember(id, compressed, version);
       return compressed;
     } catch (_) {
       // If the server is unavailable while an image revision changes, keep
       // showing the last known good photo until the replacement can download.
       if (cached != null) {
-        _memory[id] = cached;
-        _memoryVersions[id] = cachedVersion ?? '';
+        if (retainInMemory) _remember(id, cached, cachedVersion ?? '');
         return cached;
       }
       return null;
