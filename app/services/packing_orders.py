@@ -183,6 +183,8 @@ def force_stock_intake_mode(purchase, target_mode, actor_id, peer_purchase_ids):
         raise PackingOrderError("This intake already matches the majority shipment mode.")
     if purchase.status == "cancelled" or purchase.shipment_batch_id is not None:
         raise PackingOrderError("Cancelled or shipped stock intakes cannot have their transport mode changed.")
+    if not purchase.items:
+        raise PackingOrderError("A stock intake without product lines cannot be assigned a shipment mode.")
     if PackingOrderPurchase.query.filter_by(purchase_id=purchase.id).first():
         raise PackingOrderError("Remove this intake from its existing draft packing order before changing its mode.")
     _assert_costs_not_consumed([purchase.id])
