@@ -940,6 +940,7 @@ class _StockPurchaseDetailsState extends State<_StockPurchaseDetails> {
         final events = (p['events'] as List? ?? []);
         final summary = Map<String, dynamic>.from(p['cost_summary'] as Map? ?? {});
         final canCorrect = !offline &&
+            p['status'] != 'cancelled' &&
             p['shipment_batch_id'] == null &&
             p['is_in_packing_order'] != true &&
             receipts.isEmpty && payments.isEmpty && expenses.isEmpty;
@@ -951,7 +952,7 @@ class _StockPurchaseDetailsState extends State<_StockPurchaseDetails> {
                 style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w900))),
               if (offline) const Chip(label: Text('Offline copy')),
               if (busy) const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)),
-              if (!offline)
+              if (!offline && p['status'] != 'cancelled')
                 PopupMenuButton<String>(
                   tooltip: 'Stock intake actions',
                   onSelected: (value) {
