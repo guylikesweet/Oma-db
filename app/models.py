@@ -1413,6 +1413,8 @@ class StockPurchaseExpense(db.Model):
     service_to = db.Column(db.Date, nullable=True)
     is_estimate = db.Column(db.Boolean, nullable=False, default=False, server_default="false")
     actualizes_expense_id = db.Column(db.Integer, db.ForeignKey("stock_purchase_expenses.id", ondelete="SET NULL"))
+    purchase_item_id = db.Column(db.Integer, db.ForeignKey("stock_purchase_items.id", ondelete="RESTRICT"), nullable=True, index=True)
+    packing_order_expense_id = db.Column(db.Integer, db.ForeignKey("packing_order_expenses.id", ondelete="SET NULL"), nullable=True, index=True)
     created_by_user_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="SET NULL"))
     created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
     actualizes = db.relationship("StockPurchaseExpense", remote_side="StockPurchaseExpense.id", uselist=False)
@@ -1429,6 +1431,68 @@ class StockPurchaseEvent(db.Model):
     created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
     actor_user = db.relationship("User")
     purchase = db.relationship("StockPurchase", backref=db.backref("events", lazy="selectin", cascade="all, delete-orphan"))
+
+
+
+class PackingOrder(db.Model):
+    """A physical packing run consolidating stock intakes."""
+    __tablename__ = "packing_orders"
+    __table_args__ = (db.CheckConstraint("status IN ('draft', 'packed')", name="ck_packing_order_status"),)
+    id = db.Column(db.Integer, primary_key=True)
+    reference = db.Column(db.String(32), unique=True, nullable=False, index=True)
+    name = db.Column(db.String(160), nullable=False)
+    status = db.Column(db.String(16), nullable=False, default="draft", server_default="draft")
+    notes = db.Column(db.Text)
+    created_by_user_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="SET NULL"))
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+    updated_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow, onupdate=datetime.utcnow)
+    purchases = db.relationship("PackingOrderPurchase", backref="packing_order", lazy="selectin", cascade="all, delete-orphan")
+    expenses = db.relationship("PackingOrderExpense", backref="packing_order", lazy="selectin", cascade="all, delete-orphan")
+
+
+class PackingOrderPurchase(db.Model):
+    __tablename__ = "packing_order_purchases"
+    __table_args__ = (
+        db.UniqueConstraint("packing_order_id", "purchase_id", name="uq_packing_order_purchase"),
+        db.UniqueConstraint("purchase_id", name="uq_stock_purchase_packing_order"),
+    )
+    id = db.Column(db.Integer, primary_key=True)
+    packing_order_id = db.Column(db.Integer, db.ForeignKey("packing_orders.id", ondelete="CASCADE"), nullable=False, index=True)
+    purchase_id = db.Column(db.Integer, db.ForeignKey("stock_purchases.id", ondelete="RESTRICT"), nullable=False, index=True)
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+    purchase = db.relationship("StockPurchase")
+
+
+class PackingOrderExpense(db.Model):
+    __tablename__ = "packing_order_expenses"
+    __table_args__ = (
+        db.CheckConstraint("amount_ngn > 0", name="ck_packing_order_expense_positive"),
+        db.CheckConstraint("allocation_basis IN ('weight', 'cbm', 'equal')", name="ck_packing_order_expense_basis"),
+        db.CheckConstraint("funding_source IN ('business', 'other')", name="ck_packing_order_expense_funding"),
+    )
+    id = db.Column(db.Integer, primary_key=True)
+    packing_order_id = db.Column(db.Integer, db.ForeignKey("packing_orders.id", ondelete="CASCADE"), nullable=False, index=True)
+    description = db.Column(db.String(255), nullable=False)
+    amount_ngn = db.Column(db.Numeric(14, 2), nullable=False)
+    allocation_basis = db.Column(db.String(12), nullable=False)
+    funding_source = db.Column(db.String(16), nullable=False, default="business", server_default="business")
+    paid_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+    created_by_user_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="SET NULL"))
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+    allocations = db.relationship("PackingOrderExpenseAllocation", backref="expense", lazy="selectin", cascade="all, delete-orphan")
+
+
+class PackingOrderExpenseAllocation(db.Model):
+    __tablename__ = "packing_order_expense_allocations"
+    __table_args__ = (
+        db.UniqueConstraint("expense_id", "purchase_item_id", name="uq_packing_expense_item"),
+        db.CheckConstraint("amount_ngn >= 0", name="ck_packing_allocation_nonnegative"),
+    )
+    id = db.Column(db.Integer, primary_key=True)
+    expense_id = db.Column(db.Integer, db.ForeignKey("packing_order_expenses.id", ondelete="CASCADE"), nullable=False, index=True)
+    purchase_item_id = db.Column(db.Integer, db.ForeignKey("stock_purchase_items.id", ondelete="RESTRICT"), nullable=False, index=True)
+    amount_ngn = db.Column(db.Numeric(14, 2), nullable=False)
+    purchase_item = db.relationship("StockPurchaseItem")
 
 
 class StockReceipt(db.Model):
