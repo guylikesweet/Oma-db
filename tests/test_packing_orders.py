@@ -4,7 +4,7 @@ import pytest
 
 from app import create_app, db
 from app.models import User, Product, InventoryLot, PackingOrderExpenseAllocation
-from app.services.stock_costing import create_stock_purchase, receive_stock, mark_stock_sale_ready
+from app.services.stock_costing import create_stock_purchase, receive_stock, mark_stock_sale_ready, record_stock_payment
 from app.services.packing_orders import (
     create_packing_order, record_packing_order_expense,
     mark_packing_order_packed, add_purchase_to_packing_order, remove_purchase_from_packing_order,
@@ -53,6 +53,45 @@ def _intake(user, product, supplier, quantity, weight, cbm, unit_cost=1000):
     db.session.flush()
     return purchase
 
+
+
+
+def test_supplier_payments_remain_independent_within_packing_order(app):
+    with app.app_context():
+        user = User(username="packing-independent-payment-admin", password_hash="x", role="admin")
+        first = Product(name="Independent payment stock A", stock=0, actual_weight_kg=1)
+        second = Product(name="Independent payment stock B", stock=0, actual_weight_kg=1)
+        db.session.add_all([user, first, second])
+        db.session.commit()
+        p1 = _intake(user, first, "Supplier A", 2, "2", "0.2", unit_cost=1000)
+        p2 = _intake(user, second, "Supplier B", 1, "1", "0.1", unit_cost=1000)
+        order = create_packing_order({
+            "name": "Independent supplier settlements",
+            "purchase_ids": [p1.id, p2.id],
+        }, user.id)
+
+        record_stock_payment(p1, {
+            "amount": "300", "currency": "NGN", "exchange_rate": "1",
+            "funding_source": "business", "payment_method": "bank_transfer",
+            "transaction_reference": "SUP-A-001",
+        }, user.id)
+        record_stock_payment(p2, {
+            "amount": "100", "currency": "NGN", "exchange_rate": "1",
+            "funding_source": "business", "payment_method": "cash",
+            "transaction_reference": "SUP-B-001",
+        }, user.id)
+        db.session.flush()
+
+        result = packing_order_json(order)
+        suppliers = {row["id"]: row for row in result["purchases"]}
+        assert suppliers[p1.id]["supplier_paid_ngn"] == 300.0
+        assert suppliers[p1.id]["supplier_balance_ngn"] == 1700.0
+        assert suppliers[p2.id]["supplier_paid_ngn"] == 100.0
+        assert suppliers[p2.id]["supplier_balance_ngn"] == 900.0
+        assert len(suppliers[p1.id]["payments"]) == 1
+        assert len(suppliers[p2.id]["payments"]) == 1
+        assert suppliers[p1.id]["payments"][0]["transaction_reference"] == "SUP-A-001"
+        assert suppliers[p2.id]["payments"][0]["transaction_reference"] == "SUP-B-001"
 
 
 def test_handler_can_force_outlier_intake_to_verified_majority_mode(app, monkeypatch):
