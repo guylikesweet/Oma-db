@@ -155,10 +155,30 @@ def _rebuild_expense_allocations(order, expense):
 
 
 
-def force_stock_intake_mode(purchase, target_mode, actor_id):
-    """Explicitly correct every product line on an outlier intake to the packing-order majority mode."""
+def force_stock_intake_mode(purchase, target_mode, actor_id, peer_purchase_ids):
+    """Correct an outlier only when the other selected intakes establish a clear majority."""
     from app.services.stock_costing import _shipping_snapshot, _refresh_purchase_costs, _record_event
     target_mode = _normalise_intake_mode(target_mode)
+    try:
+        peer_ids = list(dict.fromkeys(int(value) for value in (peer_purchase_ids or []) if int(value) != purchase.id))
+    except (TypeError, ValueError):
+        raise PackingOrderError("Select the other stock intakes used to establish the majority mode.")
+    peers = StockPurchase.query.filter(StockPurchase.id.in_(peer_ids)).order_by(StockPurchase.id.asc()).all() if peer_ids else []
+    if len(peers) < 2 or len(peers) != len(peer_ids):
+        raise PackingOrderError("At least two other selected stock intakes are required to establish a majority mode.")
+    peer_modes = [_purchase_mode(peer) for peer in peers]
+    if any(mode is None for mode in peer_modes):
+        raise PackingOrderError("The peer stock intakes contain mixed product-line modes. Correct their records first.")
+    counts = {}
+    for mode in peer_modes:
+        counts[mode] = counts.get(mode, 0) + 1
+    ranked = sorted(counts.items(), key=lambda row: row[1], reverse=True)
+    if len(ranked) > 1 and ranked[0][1] == ranked[1][1]:
+        raise PackingOrderError("The other selected intakes do not establish a clear majority shipment mode.")
+    if ranked[0][0] != target_mode:
+        raise PackingOrderError("The requested correction does not match the majority mode of the other selected stock intakes.")
+    if _purchase_mode(purchase) == target_mode:
+        raise PackingOrderError("This intake already matches the majority shipment mode.")
     if purchase.status == "cancelled" or purchase.shipment_batch_id is not None:
         raise PackingOrderError("Cancelled or shipped stock intakes cannot have their transport mode changed.")
     if PackingOrderPurchase.query.filter_by(purchase_id=purchase.id).first():
