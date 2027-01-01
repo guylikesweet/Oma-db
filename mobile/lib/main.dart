@@ -448,13 +448,12 @@ class _AuthenticatedShellState extends State<_AuthenticatedShell> {
   @override
   void initState() {
     super.initState();
-    if (!kIsWeb) {
-      // Warm every product thumbnail after the first authenticated frame.
-      // This runs in the background and never blocks login or first paint.
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        unawaited(_prefetchProductThumbnails());
-      });
-    }
+    // Warm every product thumbnail after the first authenticated frame.
+    // Native apps use compressed files; web uses the persistent IndexedDB cache.
+    // This runs in the background and never blocks login or first paint.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      unawaited(_prefetchProductThumbnails());
+    });
   }
 
   Future<void> _prefetchProductThumbnails() async {
