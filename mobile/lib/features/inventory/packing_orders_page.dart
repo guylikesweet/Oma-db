@@ -321,6 +321,80 @@ class _PackingOrderDetailPageState extends State<_PackingOrderDetailPage> {
     await next;
   }
 
+
+  Future<void> _payment(Map<String, dynamic> order) async {
+    final purchases = (order['purchases'] as List? ?? [])
+        .map((raw) => Map<String, dynamic>.from(raw as Map)).toList();
+    final outstanding = purchases.fold<double>(0, (sum, row) =>
+      sum + (double.tryParse(row['supplier_balance_ngn']?.toString() ?? '') ?? 0));
+    if (outstanding <= 0) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('All supplier balances in this packing order are settled.')),
+      );
+      return;
+    }
+    final amount = TextEditingController(text: outstanding.toStringAsFixed(2));
+    final reference = TextEditingController();
+    final note = TextEditingController();
+    String method = 'bank_transfer';
+    String funding = 'business';
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => StatefulBuilder(builder: (context, setDialog) => AlertDialog(
+        title: const Text('Settle packing-order suppliers'),
+        content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Text('Combined outstanding supplier balance: ₦${outstanding.toStringAsFixed(2)}'),
+          const SizedBox(height: 8),
+          TextField(controller: amount, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'One total payment (₦)')),
+          DropdownButtonFormField<String>(
+            value: method, decoration: const InputDecoration(labelText: 'Payment method'),
+            items: const [
+              DropdownMenuItem(value: 'bank_transfer', child: Text('Bank transfer')),
+              DropdownMenuItem(value: 'pos', child: Text('POS')),
+              DropdownMenuItem(value: 'cash', child: Text('Cash')),
+              DropdownMenuItem(value: 'ussd', child: Text('USSD')),
+              DropdownMenuItem(value: 'other', child: Text('Other')),
+            ],
+            onChanged: (value) => setDialog(() => method = value ?? method),
+          ),
+          DropdownButtonFormField<String>(
+            value: funding, decoration: const InputDecoration(labelText: 'Paid by'),
+            items: const [
+              DropdownMenuItem(value: 'business', child: Text('Company')),
+              DropdownMenuItem(value: 'other', child: Text('Other funding')),
+            ],
+            onChanged: (value) => setDialog(() => funding = value ?? funding),
+          ),
+          TextField(controller: reference, decoration: const InputDecoration(labelText: 'Transaction reference (optional)')),
+          TextField(controller: note, decoration: const InputDecoration(labelText: 'Note (optional)')),
+          const SizedBox(height: 8),
+          const Text('The amount will be distributed proportionally across the outstanding balances of every supplier. Each allocation remains recorded against its original stock intake.', style: TextStyle(fontSize: 12)),
+        ])),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialog, false), child: const Text('Cancel')),
+          FilledButton(
+            onPressed: (double.tryParse(amount.text.trim()) ?? 0) <= 0 ||
+                (double.tryParse(amount.text.trim()) ?? 0) > outstanding
+                ? null : () => Navigator.pop(dialog, true),
+            child: const Text('Record consolidated payment'),
+          ),
+        ],
+      )),
+    );
+    if (ok != true) return;
+    await _perform(() async {
+      await widget.api.recordPackingOrderPayment(widget.orderId, {
+        'operation_id': _uuid.v4(),
+        'amount_ngn': amount.text.trim(),
+        'payment_method': method,
+        'funding_source': funding,
+        'transaction_reference': reference.text.trim(),
+        'note': note.text.trim(),
+        'paid_at': DateTime.now().toIso8601String(),
+      });
+    });
+  }
+
   Future<void> _expense() async {
     final orderSnapshot = await _future;
     final mode = (orderSnapshot['transport_mode'] ?? 'sea').toString();
@@ -447,6 +521,17 @@ class _PackingOrderDetailPageState extends State<_PackingOrderDetailPage> {
                   style: TextStyle(color: Colors.redAccent, fontWeight: FontWeight.w700)),
               ),
             const SizedBox(height: 14),
+            const Text('Supplier payment summary', style: TextStyle(fontWeight: FontWeight.w900)),
+            ...purchases.map((raw) {
+              final purchase = raw as Map;
+              return ListTile(
+                dense: true, contentPadding: EdgeInsets.zero,
+                title: Text('${purchase['reference']} • ${purchase['supplier_name']}'),
+                subtitle: Text('Invoice ₦${purchase['supplier_invoice_ngn']} • Paid ₦${purchase['supplier_paid_ngn']}'),
+                trailing: Text('Due ₦${purchase['supplier_balance_ngn']}', style: const TextStyle(fontWeight: FontWeight.w800)),
+              );
+            }),
+            const SizedBox(height: 14),
             const Text('Included stock intakes', style: TextStyle(fontWeight: FontWeight.w900)),
             ...purchases.map((raw) {
               final purchase = raw as Map;
@@ -500,6 +585,14 @@ class _PackingOrderDetailPageState extends State<_PackingOrderDetailPage> {
                 ]),
               ));
             }),
+            if (!mixedMode && order['status'] != 'cancelled') ...[
+              const SizedBox(height: 14),
+              OutlinedButton.icon(
+                onPressed: _busy ? null : () => _payment(order),
+                icon: const Icon(Icons.payments_outlined),
+                label: const Text('Record one consolidated supplier payment'),
+              ),
+            ],
             if (!packed && !mixedMode) ...[
               const SizedBox(height: 14),
               OutlinedButton.icon(onPressed: _busy ? null : _expense, icon: const Icon(Icons.receipt_long_outlined), label: const Text('Add shared expense')),
