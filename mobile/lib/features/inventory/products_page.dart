@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show kIsWeb;
@@ -52,6 +53,17 @@ class _WebProductsPageState extends State<WebProductsPage> {
       try {
         final remote = await widget.api.products();
         rows = remote;
+        // Warm every product thumbnail in the background with bounded
+        // concurrency. ProductPhoto shares in-flight requests with visible
+        // rows, so the first render downloads once and later renders are local.
+        unawaited(
+          ProductPhoto.prefetchAll(
+            widget.api,
+            remote
+                .whereType<Map>()
+                .map((raw) => Map<String, dynamic>.from(raw)),
+          ).catchError((_) {}),
+        );
         if (!kIsWeb) {
           await LocalDatabase.instance.applyChanges([
             for (final raw in remote)
