@@ -8,7 +8,7 @@ from app.services.stock_costing import create_stock_purchase, receive_stock, mar
 from app.services.packing_orders import (
     create_packing_order, record_packing_order_expense,
     mark_packing_order_packed, add_purchase_to_packing_order, remove_purchase_from_packing_order,
-    packing_order_json, PackingOrderError,
+    packing_order_json, PackingOrderError, force_stock_intake_mode,
 )
 
 
@@ -52,6 +52,44 @@ def _intake(user, product, supplier, quantity, weight, cbm, unit_cost=1000):
     mark_stock_sale_ready(purchase, receipt.id, {"quantity": quantity}, user.id)
     db.session.flush()
     return purchase
+
+
+def test_handler_can_force_outlier_intake_to_verified_majority_mode(app, monkeypatch):
+    from app.services import stock_costing
+    monkeypatch.setattr(stock_costing, "get_rate_for_month", lambda _date: Decimal("0"))
+    monkeypatch.setattr(stock_costing, "get_rate_per_kg", lambda: Decimal("25"))
+
+    with app.app_context():
+        user = User(username="packing-mode-admin", password_hash="x", role="admin")
+        products = [
+            Product(name=f"Mode product {i}", stock=0, actual_weight_kg=2,
+                    length_cm=100, width_cm=100, height_cm=100)
+            for i in range(3)
+        ]
+        db.session.add_all([user, *products])
+        db.session.commit()
+        sea_a = _intake(user, products[0], "Sea Supplier A", 1, 2, "0.1")
+        sea_b = _intake(user, products[1], "Sea Supplier B", 1, 2, "0.1")
+        air_outlier = create_stock_purchase({
+            "supplier_name": "Air Supplier",
+            "currency": "NGN",
+            "exchange_rate": 1,
+            "items": [{
+                "product_id": products[2].id,
+                "quantity_ordered": 1,
+                "supplier_unit_cost": 100,
+                "shipping_method": "normal",
+                "shipping_weight_kg": 2,
+                "shipping_cbm": "0.1",
+            }],
+        }, user.id)
+
+        with pytest.raises(PackingOrderError, match="At least two other"):
+            force_stock_intake_mode(air_outlier, "sea", user.id, [sea_a.id])
+        force_stock_intake_mode(air_outlier, "sea", user.id, [sea_a.id, sea_b.id])
+        assert {item.shipping_method for item in air_outlier.items} == {"sea"}
+        assert air_outlier.items[0].batch_freight_pending is True
+        assert air_outlier.items[0].shipping_cost_total == Decimal("50.00")
 
 
 def test_shared_packing_expense_allocates_by_cbm_to_item_landed_cost(app, monkeypatch):
