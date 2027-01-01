@@ -510,7 +510,7 @@ def mark_arrived(batch_id, *, commit=True):
         sale.shipping_discount_amount = discount_total
         sale.actual_shipping_volume_cost = volume_total
         sale.actual_shipping_weight_cost = weight_total
-        sale.actual_shipping_cost = final_total - discount_total + sale_packing_cost
+        sale.actual_shipping_cost = final_total + sale_packing_cost
         sale.total_amount = (sale.subtotal_amount or Decimal("0")) + sale.actual_shipping_cost
         # Recalculate net profit using the immutable landed-cost snapshots on
         # the sale items and the actual shipping cost locked at arrival.
