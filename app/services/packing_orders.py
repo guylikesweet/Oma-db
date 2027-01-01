@@ -144,6 +144,8 @@ def create_packing_order(data, actor_id):
         raise PackingOrderError("One or more selected stock intakes no longer exist.")
     if any(purchase.status == "cancelled" for purchase in purchases):
         raise PackingOrderError("Cancelled stock intakes cannot be packed.")
+    if any(purchase.shipment_batch_id is not None for purchase in purchases):
+        raise PackingOrderError("A stock intake already assigned to a shipment batch cannot be added to a new packing order.")
     if PackingOrderPurchase.query.filter(PackingOrderPurchase.purchase_id.in_(ids)).first():
         raise PackingOrderError("A selected stock intake already belongs to a packing order.")
 
@@ -159,6 +161,14 @@ def create_packing_order(data, actor_id):
         raise PackingOrderError("One or more selected preorder sales no longer exist.")
     if any(sale.sale_type != "preorder" for sale in sales):
         raise PackingOrderError("Only preorder sales can be included in a packing order.")
+    if any(
+        sale.order_status == "Cancelled"
+        or sale.batch_id is not None
+        or sale.shipping_payment_settled
+        or sale.delivery_id is not None
+        for sale in sales
+    ):
+        raise PackingOrderError("Cancelled, shipped, settled or delivery-assigned sales cannot be added to a new packing order.")
     if sale_ids and PackingOrderSale.query.filter(PackingOrderSale.sale_id.in_(sale_ids)).first():
         raise PackingOrderError("A selected preorder sale already belongs to a packing order.")
     order = PackingOrder(
@@ -189,6 +199,8 @@ def add_purchase_to_packing_order(order, purchase_id, actor_id):
     purchase = StockPurchase.query.filter_by(id=purchase_id).with_for_update().first()
     if not purchase or purchase.status == "cancelled":
         raise PackingOrderError("Choose an existing, active stock intake.")
+    if purchase.shipment_batch_id is not None:
+        raise PackingOrderError("A stock intake already assigned to a shipment batch cannot be added to a packing order.")
     if PackingOrderPurchase.query.filter_by(purchase_id=purchase.id).first():
         raise PackingOrderError("This stock intake already belongs to a packing order.")
     _assert_costs_not_consumed([p.id for p in _purchases(order)] + [purchase.id])
