@@ -8,7 +8,7 @@ def test_new_batch_requires_a_complete_sales_manifest():
 
     with pytest.raises(
         shipment_batches.BatchValidationError,
-        match="Select at least one sale",
+        match="Select at least one preorder sale or stock intake",
     ):
         shipment_batches.create_batch("November Sea 01", sale_ids=[])
 
