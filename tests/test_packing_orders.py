@@ -1,0 +1,163 @@
+from decimal import Decimal
+
+import pytest
+
+from app import create_app, db
+from app.models import User, Product, InventoryLot
+from app.services.stock_costing import create_stock_purchase, receive_stock, mark_stock_sale_ready
+from app.services.packing_orders import (
+    create_packing_order, record_packing_order_expense,
+    mark_packing_order_packed, add_purchase_to_packing_order, PackingOrderError,
+)
+
+
+class PackingOrderConfig:
+    TESTING = True
+    SECRET_KEY = "packing-order-test"
+    SQLALCHEMY_DATABASE_URI = "sqlite://"
+    SQLALCHEMY_TRACK_MODIFICATIONS = False
+    WTF_CSRF_ENABLED = False
+    RATELIMIT_ENABLED = False
+
+
+@pytest.fixture()
+def app():
+    application = create_app(PackingOrderConfig)
+    with application.app_context():
+        db.create_all()
+        yield application
+        db.session.remove()
+        db.drop_all()
+
+
+def _intake(user, product, supplier, quantity, weight, cbm, unit_cost=1000):
+    purchase = create_stock_purchase({
+        "supplier_name": supplier,
+        "currency": "NGN",
+        "exchange_rate": 1,
+        "items": [{
+            "product_id": product.id,
+            "quantity_ordered": quantity,
+            "supplier_unit_cost": unit_cost,
+            "shipping_method": "sea",
+            "shipping_weight_kg": weight,
+            "shipping_cbm": cbm,
+        }],
+    }, user.id)
+    receipt = receive_stock(purchase, {
+        "purchase_item_id": purchase.items[0].id,
+        "quantity_received": quantity,
+    }, user.id)
+    mark_stock_sale_ready(purchase, receipt.id, {"quantity": quantity}, user.id)
+    db.session.flush()
+    return purchase
+
+
+def test_shared_packing_expense_allocates_by_weight_to_item_landed_cost(app, monkeypatch):
+    from app.services import stock_costing
+    monkeypatch.setattr(stock_costing, "get_rate_for_month", lambda _date: Decimal("0"))
+    monkeypatch.setattr(stock_costing, "get_rate_per_kg", lambda: Decimal("0"))
+
+    with app.app_context():
+        user = User(username="packing-weight-admin", password_hash="x", role="admin")
+        first = Product(name="Heavy stock", stock=0, actual_weight_kg=2,
+                        length_cm=100, width_cm=100, height_cm=100)
+        second = Product(name="Light stock", stock=0, actual_weight_kg=1,
+                         length_cm=50, width_cm=100, height_cm=100)
+        db.session.add_all([user, first, second])
+        db.session.commit()
+
+        p1 = _intake(user, first, "Supplier A", 2, 4, "0.2")
+        p2 = _intake(user, second, "Supplier B", 1, 2, "0.1")
+        order = create_packing_order({
+            "name": "Combined cartons",
+            "purchase_ids": [p1.id, p2.id],
+        }, user.id)
+        expense = record_packing_order_expense(order, {
+            "amount_ngn": "300",
+            "description": "Shared cartons and labour",
+            "allocation_basis": "weight",
+            "funding_source": "business",
+        }, user.id)
+        db.session.flush()
+
+        allocations = {
+            row.purchase_item_id: row.amount_ngn
+            for row in expense.allocations
+        }
+        assert allocations[p1.items[0].id] == Decimal("200.00")
+        assert allocations[p2.items[0].id] == Decimal("100.00")
+
+        lot1 = InventoryLot.query.filter_by(purchase_id=p1.id).one()
+        lot2 = InventoryLot.query.filter_by(purchase_id=p2.id).one()
+        assert lot1.allocated_expense_total == Decimal("200.00")
+        assert lot2.allocated_expense_total == Decimal("100.00")
+        assert lot1.shipping_cost_total == p1.items[0].shipping_cost_total
+        assert lot2.shipping_cost_total == p2.items[0].shipping_cost_total
+        assert sum(allocations.values()) == Decimal("300.00")
+
+
+def test_equal_shared_packing_expense_is_equal_per_intake_then_per_line(app, monkeypatch):
+    from app.services import stock_costing
+    monkeypatch.setattr(stock_costing, "get_rate_for_month", lambda _date: Decimal("0"))
+    monkeypatch.setattr(stock_costing, "get_rate_per_kg", lambda: Decimal("0"))
+
+    with app.app_context():
+        user = User(username="packing-equal-admin", password_hash="x", role="admin")
+        products = [
+            Product(name="A", stock=0, actual_weight_kg=1, length_cm=100, width_cm=100, height_cm=100),
+            Product(name="B", stock=0, actual_weight_kg=1, length_cm=100, width_cm=100, height_cm=100),
+            Product(name="C", stock=0, actual_weight_kg=1, length_cm=100, width_cm=100, height_cm=100),
+        ]
+        db.session.add_all([user, *products])
+        db.session.commit()
+
+        p1 = create_stock_purchase({
+            "supplier_name": "Supplier A", "currency": "NGN", "exchange_rate": 1,
+            "items": [
+                {"product_id": products[0].id, "quantity_ordered": 1, "supplier_unit_cost": 100, "shipping_method": "sea", "shipping_weight_kg": 1, "shipping_cbm": "0.1"},
+                {"product_id": products[1].id, "quantity_ordered": 1, "supplier_unit_cost": 100, "shipping_method": "sea", "shipping_weight_kg": 1, "shipping_cbm": "0.1"},
+            ],
+        }, user.id)
+        p2 = _intake(user, products[2], "Supplier B", 1, 2, "0.2")
+        for item in p1.items:
+            receipt = receive_stock(p1, {"purchase_item_id": item.id, "quantity_received": 1}, user.id)
+            mark_stock_sale_ready(p1, receipt.id, {"quantity": 1}, user.id)
+
+        order = create_packing_order({"name": "Equal split", "purchase_ids": [p1.id, p2.id]}, user.id)
+        expense = record_packing_order_expense(order, {
+            "amount_ngn": 300, "allocation_basis": "equal",
+            "description": "Shared handling", "funding_source": "business",
+        }, user.id)
+        db.session.flush()
+
+        allocations = {row.purchase_item_id: row.amount_ngn for row in expense.allocations}
+        assert allocations[p1.items[0].id] == Decimal("75.00")
+        assert allocations[p1.items[1].id] == Decimal("75.00")
+        assert allocations[p2.items[0].id] == Decimal("150.00")
+        assert sum(allocations.values()) == Decimal("300.00")
+
+
+def test_packed_order_is_locked_against_cost_or_membership_changes(app, monkeypatch):
+    from app.services import stock_costing
+    monkeypatch.setattr(stock_costing, "get_rate_for_month", lambda _date: Decimal("0"))
+    monkeypatch.setattr(stock_costing, "get_rate_per_kg", lambda: Decimal("0"))
+
+    with app.app_context():
+        user = User(username="packing-lock-admin", password_hash="x", role="admin")
+        products = [Product(name=f"Lock product {i}", stock=0, actual_weight_kg=1,
+                            length_cm=100, width_cm=100, height_cm=100) for i in range(3)]
+        db.session.add_all([user, *products])
+        db.session.commit()
+        p1 = _intake(user, products[0], "Supplier A", 1, 1, "0.1")
+        p2 = _intake(user, products[1], "Supplier B", 1, 1, "0.1")
+        p3 = _intake(user, products[2], "Supplier C", 1, 1, "0.1")
+        order = create_packing_order({"name": "Locked order", "purchase_ids": [p1.id, p2.id]}, user.id)
+        mark_packing_order_packed(order, user.id)
+        with pytest.raises(PackingOrderError, match="locked"):
+            add_purchase_to_packing_order(order, p3.id, user.id)
+        with pytest.raises(PackingOrderError, match="locked"):
+            record_packing_order_expense(order, {
+                "amount_ngn": 100, "allocation_basis": "weight",
+                "description": "Late cost",
+            }, user.id)
