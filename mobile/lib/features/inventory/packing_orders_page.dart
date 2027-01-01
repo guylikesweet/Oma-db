@@ -116,6 +116,17 @@ class _PackingOrdersPageState extends State<PackingOrdersPage> {
       final mode = modeOf(purchase);
       if (mode != null) modeCounts[mode] = (modeCounts[mode] ?? 0) + 1;
     }
+    if (modeCounts.isEmpty) {
+      await showDialog<void>(
+        context: context,
+        builder: (dialog) => AlertDialog(
+          title: const Text('Shipment modes need review'),
+          content: const Text('The selected intakes do not establish a majority shipment mode. Check the off-platform records and correct the intake modes or place different-mode intakes in separate packing orders.'),
+          actions: [TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('Okay'))],
+        ),
+      );
+      return;
+    }
     if (modeCounts.isNotEmpty) {
       final rankedModes = modeCounts.entries.toList()..sort((a, b) => b.value.compareTo(a.value));
       final hasMajority = rankedModes.length == 1 || rankedModes[0].value > rankedModes[1].value;
