@@ -24,8 +24,8 @@ class _PackingOrdersPageState extends State<PackingOrdersPage> {
   }
 
   Future<Map<String, dynamic>> _load() async {
-    final values = await Future.wait([widget.api.packingOrders(), widget.api.stockPurchases()]);
-    return {'packing_orders': values[0]['packing_orders'] ?? [], 'purchases': values[1]['purchases'] ?? []};
+    final values = await Future.wait([widget.api.packingOrders(), widget.api.stockPurchases(), widget.api.sales()]);
+    return {'packing_orders': values[0]['packing_orders'] ?? [], 'purchases': values[1]['purchases'] ?? [], 'sales': values[2]};
   }
 
   Future<void> _reload() async {
@@ -34,10 +34,11 @@ class _PackingOrdersPageState extends State<PackingOrdersPage> {
     await next;
   }
 
-  Future<void> _create(List<Map<String, dynamic>> purchases) async {
+  Future<void> _create(List<Map<String, dynamic>> purchases, List<Map<String, dynamic>> sales) async {
     final name = TextEditingController(text: 'Stock packing order');
     final selected = <int>{};
-    final result = await showDialog<List<int>>(
+    final selectedSales = <int>{};
+    final result = await showDialog<Map<String, List<int>>>(
       context: context,
       builder: (dialog) => StatefulBuilder(builder: (context, setDialog) => AlertDialog(
         title: const Text('Create packing order'),
@@ -46,27 +47,45 @@ class _PackingOrdersPageState extends State<PackingOrdersPage> {
           child: Column(children: [
             TextField(controller: name, decoration: const InputDecoration(labelText: 'Packing order name')),
             const SizedBox(height: 10),
-            const Align(alignment: Alignment.centerLeft, child: Text('Select at least two stock intakes')),
-            Expanded(child: ListView(children: purchases.map((purchase) {
-              final id = (purchase['id'] as num).toInt();
-              final checked = selected.contains(id);
-              final items = (purchase['items'] as List? ?? []);
-              final count = items.fold<int>(0, (sum, row) => sum + ((row['quantity_ordered'] as num?)?.toInt() ?? 0));
-              return CheckboxListTile(
-                value: checked, controlAffinity: ListTileControlAffinity.leading,
-                title: Text('${purchase['reference']} • ${purchase['supplier_name']}'),
-                subtitle: Text('$count units • ${purchase['status']}'),
-                onChanged: (value) => setDialog(() {
-                  if (value == true) { selected.add(id); } else { selected.remove(id); }
+            const Align(alignment: Alignment.centerLeft, child: Text('Stock intakes — select at least two')),
+            Expanded(child: ListView(children: [
+              ...purchases.map((purchase) {
+                final id = (purchase['id'] as num).toInt();
+                final checked = selected.contains(id);
+                final items = (purchase['items'] as List? ?? []);
+                final count = items.fold<int>(0, (sum, row) => sum + ((row['quantity_ordered'] as num?)?.toInt() ?? 0));
+                return CheckboxListTile(
+                  value: checked, controlAffinity: ListTileControlAffinity.leading,
+                  title: Text('${purchase['reference']} • ${purchase['supplier_name']}'),
+                  subtitle: Text('$count units • ${purchase['status']}'),
+                  onChanged: (value) => setDialog(() {
+                    if (value == true) { selected.add(id); } else { selected.remove(id); }
+                  }),
+                );
+              }),
+              if (sales.isNotEmpty) ...[
+                const Divider(),
+                const Padding(padding: EdgeInsets.symmetric(vertical: 8), child: Text('Preorder sales — optional', style: TextStyle(fontWeight: FontWeight.w800))),
+                ...sales.map((sale) {
+                  final id = (sale['id'] as num).toInt();
+                  final checked = selectedSales.contains(id);
+                  return CheckboxListTile(
+                    value: checked, controlAffinity: ListTileControlAffinity.leading,
+                    title: Text('${sale['order_id']} • ${sale['customer_name']}'),
+                    subtitle: Text('${sale['items'] is List ? (sale['items'] as List).length : 0} products • ${sale['order_status'] ?? sale['status'] ?? 'Preorder'}'),
+                    onChanged: (value) => setDialog(() {
+                      if (value == true) { selectedSales.add(id); } else { selectedSales.remove(id); }
+                    }),
+                  );
                 }),
-              );
-            }).toList())),
+              ],
+            ])),
           ]),
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('Cancel')),
           FilledButton(
-            onPressed: selected.length < 2 || name.text.trim().isEmpty ? null : () => Navigator.pop(dialog, selected.toList()),
+            onPressed: selected.length < 2 || name.text.trim().isEmpty ? null : () => Navigator.pop(dialog, {'purchase_ids': selected.toList(), 'sale_ids': selectedSales.toList()}),
             child: const Text('Create'),
           ),
         ],
@@ -99,21 +118,29 @@ class _PackingOrdersPageState extends State<PackingOrdersPage> {
         onPressed: _busy ? null : () async {
           final snapshot = await _future;
           final assigned = <int>{};
+          final assignedSales = <int>{};
           for (final order in (snapshot['packing_orders'] as List? ?? [])) {
             for (final purchase in (order['purchases'] as List? ?? [])) {
               assigned.add((purchase['id'] as num).toInt());
+            }
+            for (final sale in (order['sales'] as List? ?? [])) {
+              assignedSales.add((sale['id'] as num).toInt());
             }
           }
           final available = (snapshot['purchases'] as List? ?? [])
               .map((row) => Map<String, dynamic>.from(row as Map))
               .where((row) => !assigned.contains((row['id'] as num).toInt()) && row['status'] != 'cancelled')
               .toList();
+          final availableSales = (snapshot['sales'] as List? ?? [])
+              .map((row) => Map<String, dynamic>.from(row as Map))
+              .where((row) => row['sale_type'] == 'preorder' && !assignedSales.contains((row['id'] as num).toInt()))
+              .toList();
           if (!mounted) return;
           if (available.length < 2) {
             ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('You need at least two unassigned stock intakes.')));
             return;
           }
-          await _create(available);
+          await _create(available, availableSales);
         },
         icon: const Icon(Icons.inventory_2_outlined), label: const Text('Merge stock intakes'),
       ),
@@ -137,10 +164,11 @@ class _PackingOrdersPageState extends State<PackingOrdersPage> {
                 final order = Map<String, dynamic>.from(raw as Map);
                 final members = (order['purchases'] as List? ?? []);
                 final expenses = (order['expenses'] as List? ?? []);
+                final sales = (order['sales'] as List? ?? []);
                 return Card(child: ListTile(
                   leading: const CircleAvatar(child: Icon(Icons.inventory_2_outlined)),
                   title: Text('${order['reference']} • ${order['name']}', style: const TextStyle(fontWeight: FontWeight.w800)),
-                  subtitle: Text('${members.length} stock intakes • ${expenses.length} shared expenses • ${order['status']}'),
+                  subtitle: Text('${members.length} stock intakes • ${sales.length} preorder sales • ${expenses.length} shared expenses • ${order['status']}'),
                   trailing: const Icon(Icons.chevron_right_rounded),
                   onTap: () async {
                     await Navigator.of(context).push(MaterialPageRoute(
@@ -291,9 +319,22 @@ class _PackingOrderDetailPageState extends State<_PackingOrderDetailPage> {
                 subtitle: Text('${purchase['total_weight_kg']} kg • ${purchase['total_cbm']} CBM • ${purchase['item_count']} product lines'),
               );
             }),
+            if ((order['sales'] as List? ?? []).isNotEmpty) ...[
+              const Divider(),
+              const Text('Preorder sales packed together', style: TextStyle(fontWeight: FontWeight.w900)),
+              ...((order['sales'] as List).map((raw) {
+                final sale = raw as Map;
+                return ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text('${sale['order_id']} • ${sale['customer_name']}'),
+                  subtitle: Text('${sale['item_count']} product lines • ${sale['status']}'),
+                );
+              })),
+              const Text('Preorder freight remains calculated by the existing shipping-batch rules.', style: TextStyle(fontSize: 12)),
+            ],
             const Divider(),
-            const Text('Shared packing expenses', style: TextStyle(fontWeight: FontWeight.w900)),
-            if (expenses.isEmpty) const Text('No shared expenses recorded.'),
+            const Text('Shared stock-intake packing expenses', style: TextStyle(fontWeight: FontWeight.w900)),
+            if (expenses.isEmpty) const Text('No shared stock-intake packing expenses recorded.'),
             ...expenses.map((raw) {
               final expense = raw as Map;
               final allocations = (expense['allocations'] as List? ?? []);
