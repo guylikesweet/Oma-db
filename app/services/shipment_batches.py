@@ -17,7 +17,7 @@ from zoneinfo import ZoneInfo
 from decimal import Decimal
 
 from app import db
-from app.models import (ShipmentBatch, Sale, SaleJourneyEvent, StockPurchase, PackingOrderPurchase, PackingOrderSale, PackingOrder, InventoryLot, InventoryLotConsumption)
+from app.models import (ShipmentBatch, Sale, SaleJourneyEvent, StockPurchase, PackingOrderPurchase, PackingOrderSale, PackingOrder, InventoryLot, InventoryLotConsumption, SaleItem, ProfitAllocation, ProfitAllocationAdjustment)
 from app.services.rates import get_volume_rate, get_rate_per_kg, get_rate_for_month, RateMissingError
 from app.services.sales import shipping_cost_for_items, refresh_sale_profit
 from app.services.push_notifications import flush_outbox
@@ -90,6 +90,95 @@ def normalize_mode(value):
         raise BatchValidationError("Choose Sea, Normal Air, or Express Air.")
     return mode
 
+
+
+
+def _capture_stock_sale_profits(purchases):
+    purchase_ids = [purchase.id for purchase in purchases]
+    if not purchase_ids:
+        return {}
+    consumptions = (
+        db.session.query(InventoryLotConsumption)
+        .join(InventoryLot, InventoryLot.id == InventoryLotConsumption.inventory_lot_id)
+        .filter(InventoryLot.purchase_id.in_(purchase_ids))
+        .all()
+    )
+    sale_item_ids = {row.sale_item_id for row in consumptions}
+    if not sale_item_ids:
+        return {}
+    sale_items = SaleItem.query.filter(SaleItem.id.in_(sale_item_ids)).all()
+    return {
+        item.sale_id: Decimal(item.sale.profit or 0)
+        for item in sale_items if item.sale is not None
+    }
+
+
+def _refresh_batch_stock_costs(purchases, batch_id, direction, old_profit_by_sale):
+    """Revalue open lots and their FIFO sale snapshots without rewriting payout history."""
+    if not purchases:
+        return
+    from app.services.stock_costing import _refresh_purchase_costs
+    lot_deltas = {}
+    for purchase in purchases:
+        lots = InventoryLot.query.filter_by(purchase_id=purchase.id).all()
+        before = {lot.id: Decimal(lot.unit_cost or 0) for lot in lots}
+        _refresh_purchase_costs(purchase)
+        for lot in lots:
+            after = Decimal(lot.unit_cost or 0)
+            delta = (after - before[lot.id]).quantize(Decimal("0.01"))
+            if delta:
+                lot_deltas[lot.id] = delta
+
+    affected_sale_item_ids = set()
+    for lot_id, delta in lot_deltas.items():
+        consumptions = InventoryLotConsumption.query.filter_by(inventory_lot_id=lot_id).all()
+        for consumption in consumptions:
+            consumption.unit_cost_snapshot = max(
+                Decimal("0"),
+                Decimal(consumption.unit_cost_snapshot or 0) + delta,
+            ).quantize(Decimal("0.01"))
+            affected_sale_item_ids.add(consumption.sale_item_id)
+
+    affected_sale_ids = set()
+    for sale_item in SaleItem.query.filter(SaleItem.id.in_(affected_sale_item_ids)).all() if affected_sale_item_ids else []:
+        consumptions = InventoryLotConsumption.query.filter_by(sale_item_id=sale_item.id).all()
+        total_quantity = sum(row.quantity for row in consumptions)
+        if total_quantity:
+            total_cost = sum(
+                (Decimal(row.unit_cost_snapshot or 0) * row.quantity for row in consumptions),
+                Decimal("0"),
+            )
+            sale_item.unit_cost = (total_cost / Decimal(total_quantity)).quantize(Decimal("0.01"))
+            affected_sale_ids.add(sale_item.sale_id)
+
+    for sale_id in affected_sale_ids:
+        sale = Sale.query.get(sale_id)
+        if sale is None:
+            continue
+        previous_profit = old_profit_by_sale.get(sale_id, Decimal(sale.profit or 0))
+        refresh_sale_profit(sale)
+        delta_profit = (Decimal(sale.profit or 0) - previous_profit).quantize(Decimal("0.01"))
+        if delta_profit == 0:
+            continue
+        allocation = ProfitAllocation.query.filter_by(sale_id=sale.id).with_for_update().first()
+        if allocation is None or allocation.reversed_at is not None:
+            continue
+        from app.services.profit_allocations import _next_open_period, _split_profit
+        target_period = allocation.period
+        if target_period.disbursements:
+            target_period = _next_open_period(target_period)
+        owner, growth, tax = _split_profit(delta_profit)
+        db.session.add(ProfitAllocationAdjustment(
+            period_id=target_period.id,
+            source_key=f"batch-cost-{direction}:{batch_id}:sale:{sale.id}",
+            sale_order_id=sale.order_id,
+            customer_name=sale.customer_name,
+            reason="cost_adjustment",
+            eligible_profit=delta_profit,
+            owner_salary=owner,
+            business_growth=growth,
+            tax_emergency=tax,
+        ))
 
 def create_batch(
     name, notes=None, transport_mode=ShipmentBatch.MODE_SEA, *,
@@ -309,20 +398,10 @@ def mark_arrived(batch_id, *, commit=True):
         raise BatchValidationError(str(e))
     packing_rate = get_rate_per_kg()
 
+    old_stock_sale_profits = _capture_stock_sale_profits(batch.stock_purchases)
+    changed_stock_purchases = []
     for purchase in batch.stock_purchases:
         pending_items = [item for item in purchase.items if item.batch_freight_pending]
-        if pending_items:
-            consumed = (
-                db.session.query(InventoryLotConsumption.id)
-                .join(InventoryLot, InventoryLot.id == InventoryLotConsumption.inventory_lot_id)
-                .filter(InventoryLot.purchase_id == purchase.id)
-                .first()
-            )
-            if consumed:
-                raise BatchValidationError(
-                    f"Stock intake {purchase.reference} already has FIFO sales. Its pending batch freight "
-                    "cannot be applied without a controlled historical cost correction."
-                )
         for item in pending_items:
             cbm = Decimal(item.shipping_cbm or 0)
             if cbm <= 0:
@@ -334,8 +413,8 @@ def mark_arrived(batch_id, *, commit=True):
             item.batch_freight_pending = False
             item.batch_freight_recorded_at = datetime.utcnow()
         if pending_items:
-            from app.services.stock_costing import _refresh_purchase_costs, _record_event
-            _refresh_purchase_costs(purchase)
+            changed_stock_purchases.append(purchase)
+            from app.services.stock_costing import _record_event
             _record_event(
                 purchase, "shipment_batch_freight_applied",
                 details=(
@@ -343,6 +422,9 @@ def mark_arrived(batch_id, *, commit=True):
                     f"{sum((Decimal(i.batch_freight_cost_total or 0) for i in pending_items), Decimal('0'))}"
                 ),
             )
+    _refresh_batch_stock_costs(
+        changed_stock_purchases, batch.id, "arrive", old_stock_sale_profits,
+    )
 
     from app.services.sales import shipping_cost_components, item_weight_kg, shared_space_discount_for_line
     for sale in batch.sales:
@@ -424,18 +506,8 @@ def mark_unarrived(batch_id, user_id=None, *, commit=True):
         raise BatchValidationError(
             "Arrival cannot be undone after a sale in this batch has been assigned to a delivery."
         )
-    for purchase in batch.stock_purchases:
-        consumed = (
-            db.session.query(InventoryLotConsumption.id)
-            .join(InventoryLot, InventoryLot.id == InventoryLotConsumption.inventory_lot_id)
-            .filter(InventoryLot.purchase_id == purchase.id)
-            .first()
-        )
-        if consumed:
-            raise BatchValidationError(
-                f"Arrival cannot be undone: stock intake {purchase.reference} has FIFO sales."
-            )
-
+    old_stock_sale_profits = _capture_stock_sale_profits(batch.stock_purchases)
+    reversed_stock_purchases = []
     for purchase in batch.stock_purchases:
         changed = False
         for item in purchase.items:
@@ -446,12 +518,15 @@ def mark_unarrived(batch_id, user_id=None, *, commit=True):
                 item.batch_freight_pending = True
                 changed = True
         if changed:
-            from app.services.stock_costing import _refresh_purchase_costs, _record_event
-            _refresh_purchase_costs(purchase)
+            reversed_stock_purchases.append(purchase)
+            from app.services.stock_costing import _record_event
             _record_event(
                 purchase, "shipment_batch_freight_reversed",
                 details=f"Batch {batch.name} arrival reversed; CBM freight returned to pending.",
             )
+    _refresh_batch_stock_costs(
+        reversed_stock_purchases, batch.id, "undo", old_stock_sale_profits,
+    )
 
     for sale in batch.sales:
         sale.actual_shipping_cost = None
