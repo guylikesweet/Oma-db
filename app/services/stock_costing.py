@@ -8,7 +8,7 @@ from app.models import (
     Product, StockPurchase, StockPurchaseItem, StockPurchasePayment,
     StockPurchaseExpense, StockPurchaseEvent, StockReceipt, InventoryLot,
 )
-from app.services.rates import get_rate_for_month, get_air_rate_for_month, get_rate_per_kg
+from app.services.rates import get_rate_per_kg
 
 CENT = Decimal("0.01")
 ZERO = Decimal("0")
@@ -105,22 +105,18 @@ def _shipping_snapshot(product, data, purchase_date):
         raise StockCostingError(f"Add valid dimensions/CBM to {product.name} before selecting a shipping batch.")
     if weight <= 0:
         raise StockCostingError(f"Add the true weight (kg) to {product.name} so packing can be calculated.")
+    # Stock freight is always charged by CBM at the shipment-batch stage.
+    # The only cost collected here is Sea packing weight; Air has no intake
+    # packing charge. The actual CBM rate is frozen at batch arrival, not now.
+    freight_rate = ZERO
     if method == "sea":
-        freight_rate = _decimal(get_rate_for_month(purchase_date), "Sea rate", minimum=ZERO, maximum=Decimal("999999999999.99"))
-        packing_rate = _decimal(get_rate_per_kg(), "Sea packing rate", minimum=ZERO, maximum=Decimal("999999999999.99"))
-        # Packing weight is paid at stock-intake time. CBM freight is deferred
-        # until the unified shipment batch arrives, when its arrival-month rate
-        # is known. This keeps the two charges separate and prevents duplicates.
+        packing_rate = _decimal(
+            get_rate_per_kg(), "Sea packing rate",
+            minimum=ZERO, maximum=Decimal("999999999999.99"),
+        )
         total = weight * packing_rate
     else:
-        rate_type = "express" if method == "express" else "normal"
-        freight_rate_value = get_air_rate_for_month(purchase_date, rate_type=rate_type)
-        if freight_rate_value is None:
-            label = "Express Air" if method == "express" else "Normal Air"
-            raise StockCostingError(f"No {label} rate is available for the purchase month.")
-        freight_rate = _decimal(freight_rate_value, "Air rate", minimum=ZERO, maximum=Decimal("999999999999.99"))
         packing_rate = ZERO
-        # Stock intake freight is consistently CBM-only at batch arrival.
         total = ZERO
     if total > Decimal("999999999999.99"):
         raise StockCostingError("The calculated shipping cost exceeds the supported database range.")
