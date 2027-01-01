@@ -79,8 +79,10 @@ def test_flutter_stable_bundle_files_are_revalidated_after_deploy(tmp_path, monk
 
         missing_asset = client.get("/webapp/assets/missing-image.png")
         assert missing_asset.status_code == 404
+        assert missing_asset.headers["Cache-Control"] == "no-store"
         missing_script = client.get("/webapp/main.dart.js")
         assert missing_script.status_code == 404
+        assert missing_script.headers["Cache-Control"] == "no-store"
 
 
 
