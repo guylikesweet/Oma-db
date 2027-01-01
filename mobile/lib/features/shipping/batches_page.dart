@@ -163,7 +163,24 @@ class _BatchesPageState extends State<BatchesPage> {
                       ButtonSegment(value: 'air_express', label: Text('Express Air'), icon: Icon(Icons.bolt)),
                     ],
                     selected: {mode},
-                    onSelectionChanged: (value) => setDialogState(() => mode = value.first),
+                    onSelectionChanged: (value) => setDialogState(() {
+                      mode = value.first;
+                      final expected = mode == 'sea'
+                          ? 'sea'
+                          : mode == 'air_express' ? 'express' : 'normal';
+                      selectedPurchases.removeWhere((purchaseId) {
+                        final purchase = allPurchases.firstWhere(
+                          (row) => row['id'] == purchaseId,
+                          orElse: () => <String, dynamic>{},
+                        );
+                        final items = purchase['items'] as List? ?? const [];
+                        return items.any((raw) {
+                          final item = raw as Map;
+                          return item['batch_freight_pending'] == true &&
+                              (item['shipping_method'] ?? 'sea') != expected;
+                        });
+                      });
+                    }),
                   ),
                   const SizedBox(height: 12),
                   TextField(controller: notes, decoration: const InputDecoration(labelText: 'Notes (optional)')),
