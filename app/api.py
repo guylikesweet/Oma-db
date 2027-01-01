@@ -524,7 +524,7 @@ def _product_json(p):
     return {
         "id": p.id,
         "name": p.name,
-        "has_image": bool(p.image_data),
+        "has_image": bool(p.image_mimetype),
         "image_url": f"/api/v1/products/{p.id}/image" if p.image_data else None,
         "image_updated_at": p.image_updated_at.isoformat() if p.image_updated_at else None,
         "sku": p.sku,
