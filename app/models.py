@@ -446,6 +446,8 @@ class Sale(db.Model):
     actual_shipping_cost = db.Column(db.Numeric(12, 2))
     actual_shipping_volume_cost = db.Column(db.Numeric(12, 2))
     actual_shipping_weight_cost = db.Column(db.Numeric(12, 2))
+    # Company-funded packing-order share attributable to this preorder; recovered through its shipping settlement.
+    actual_packing_cost = db.Column(db.Numeric(12, 2), nullable=False, default=0, server_default="0")
     shipping_cost_before_discount = db.Column(db.Numeric(12, 2))
     shipping_discount_amount = db.Column(db.Numeric(12, 2), nullable=False, default=0, server_default="0")
     # Stage 8: settlement is per-order, not per-batch — a batch arrives as one unit,
@@ -1509,13 +1511,17 @@ class PackingOrderExpenseAllocation(db.Model):
     __tablename__ = "packing_order_expense_allocations"
     __table_args__ = (
         db.UniqueConstraint("expense_id", "purchase_item_id", name="uq_packing_expense_item"),
+        db.UniqueConstraint("expense_id", "sale_item_id", name="uq_packing_expense_sale_item"),
         db.CheckConstraint("amount_ngn >= 0", name="ck_packing_allocation_nonnegative"),
+        db.CheckConstraint("(purchase_item_id IS NOT NULL AND sale_item_id IS NULL) OR (purchase_item_id IS NULL AND sale_item_id IS NOT NULL)", name="ck_packing_allocation_one_content"),
     )
     id = db.Column(db.Integer, primary_key=True)
     expense_id = db.Column(db.Integer, db.ForeignKey("packing_order_expenses.id", ondelete="CASCADE"), nullable=False, index=True)
-    purchase_item_id = db.Column(db.Integer, db.ForeignKey("stock_purchase_items.id", ondelete="RESTRICT"), nullable=False, index=True)
+    purchase_item_id = db.Column(db.Integer, db.ForeignKey("stock_purchase_items.id", ondelete="RESTRICT"), nullable=True, index=True)
+    sale_item_id = db.Column(db.Integer, db.ForeignKey("sale_items.id", ondelete="RESTRICT"), nullable=True, index=True)
     amount_ngn = db.Column(db.Numeric(14, 2), nullable=False)
     purchase_item = db.relationship("StockPurchaseItem")
+    sale_item = db.relationship("SaleItem")
 
 
 class StockReceipt(db.Model):
