@@ -96,6 +96,7 @@ class _PackingOrdersPageState extends State<PackingOrdersPage> {
     // A packing order is one physical shipment mode. Detect outlier intakes
     // before creation and require the handler to approve any correction.
     final selectedIds = result['purchase_ids'] ?? <int>[];
+    var finalPurchaseIds = List<int>.from(selectedIds);
     final selectedPurchases = purchases.where((row) => selectedIds.contains((row['id'] as num).toInt())).toList();
     String? modeOf(Map<String, dynamic> purchase) {
       final items = (purchase['items'] as List? ?? []);
@@ -145,41 +146,51 @@ class _PackingOrdersPageState extends State<PackingOrdersPage> {
       final majority = rankedModes.first.key;
       final outliers = selectedPurchases.where((purchase) => modeOf(purchase) != majority).toList();
       if (outliers.isNotEmpty) {
-        final force = await showDialog<bool>(
+        final modeAction = await showDialog<String>(
           context: context,
           builder: (dialog) => AlertDialog(
-            title: Text('Mixed shipment modes detected'),
+            title: const Text('Mixed shipment modes detected'),
             content: Text(
               'Majority mode: ${majority == 'sea' ? 'Sea' : majority == 'normal' ? 'Normal Air' : 'Express Air'}.\n\n'
               'Outlier intakes:\n${outliers.map((p) => '• ${p['reference']}').join('\n')}\n\n'
               'Only force these intakes to the majority mode if your off-platform records confirm the difference was a data-entry error. Otherwise, keep them out and create a separate packing order.',
             ),
             actions: [
-              TextButton(onPressed: () => Navigator.pop(dialog, false), child: const Text('Keep separate')),
-              FilledButton(onPressed: () => Navigator.pop(dialog, true), child: const Text('Force to majority mode')),
+              TextButton(onPressed: () => Navigator.pop(dialog, 'cancel'), child: const Text('Cancel')),
+              OutlinedButton(onPressed: () => Navigator.pop(dialog, 'separate'), child: const Text('Keep outlier separate')),
+              FilledButton(onPressed: () => Navigator.pop(dialog, 'force'), child: const Text('Force to majority mode')),
             ],
           ),
         );
-        if (force != true) return;
-        await _perform(() async {
-          for (final purchase in outliers) {
-            await widget.api.forceStockPurchaseMode(
+        if (modeAction == null || modeAction == 'cancel') return;
+        if (modeAction == 'separate') {
+          // Build the majority-mode order now; leave outliers unassigned so the
+          // handler can place them in another order after checking records.
+          finalPurchaseIds = selectedPurchases
+              .where((purchase) => modeOf(purchase) == majority)
+              .map((purchase) => (purchase['id'] as num).toInt())
+              .toList();
+        } else {
+          await _perform(() async {
+            for (final purchase in outliers) {
+              await widget.api.forceStockPurchaseMode(
               (purchase['id'] as num).toInt(),
               {
                 'operation_id': _uuid.v4(),
                 'target_mode': majority,
                 'peer_purchase_ids': selectedIds,
                 'confirm_majority_mode': true,
-              },
-            );
-          }
-        });
+                },
+              );
+            }
+          });
+        }
       }
     }
 
     if (!mounted) return;
     await _perform(() async {
-      await widget.api.createPackingOrder({'operation_id': _uuid.v4(), 'name': name.text.trim(), 'purchase_ids': result['purchase_ids'], 'sale_ids': result['sale_ids']});
+      await widget.api.createPackingOrder({'operation_id': _uuid.v4(), 'name': name.text.trim(), 'purchase_ids': finalPurchaseIds, 'sale_ids': result['sale_ids']});
     });
   }
 
