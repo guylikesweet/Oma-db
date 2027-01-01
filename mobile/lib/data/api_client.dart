@@ -2000,6 +2000,179 @@ class ApiClient {
       },
     );
   }
+  Future<Uint8List> productThumbnail(int id) async {
+    final savedToken = await token();
+    final base = Uri.parse(AppConfig.apiBaseUrl);
+    final basePath = base.path.replaceFirst(RegExp(r'/
+    final savedToken = await token();
+    final base = Uri.parse(AppConfig.apiBaseUrl);
+    final basePath = base.path.replaceFirst(RegExp(r'/$'), '');
+    final uri = base.replace(path: '$basePath/v1/products/$id/image');
+    final headers = <String, String>{'Accept': 'image/*', 'Cache-Control': 'no-cache', 'Pragma': 'no-cache'};
+    if (savedToken != null && savedToken.isNotEmpty) headers['Authorization'] = 'Bearer $savedToken';
+    final response = await _client.get(uri, headers: headers).timeout(const Duration(seconds: 30));
+    if (response.statusCode < 200 || response.statusCode >= 300) throw ApiException(response.statusCode, 'Could not load product photo.');
+    return response.bodyBytes;
+  }
+
+  Future<Uint8List> productBarcodeImage(int id) async {
+    final savedToken = await token();
+    final base = Uri.parse(AppConfig.apiBaseUrl);
+    final basePath = base.path.replaceFirst(RegExp(r'/$'), '');
+    final uri = base.replace(path: '$basePath/v1/products/$id/barcode.png');
+    final headers = <String, String>{'Accept': 'image/png'};
+    if (savedToken != null && savedToken.isNotEmpty) headers['Authorization'] = 'Bearer $savedToken';
+    final response = await _client.get(uri, headers: headers).timeout(const Duration(seconds: 30));
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      String message = 'Could not generate product barcode.';
+      try { final body = jsonDecode(response.body); if (body is Map && body['error'] != null) message = body['error'].toString(); } catch (_) {}
+      throw ApiException(response.statusCode, message);
+    }
+    return response.bodyBytes;
+  }
+
+  Future<Map<String, dynamic>> uploadProductImage(int id, Uint8List bytes, {required String mimetype, String? filename}) {
+    return _map('POST', '/v1/products/$id/image', body: {
+      'image_base64': base64Encode(bytes), 'mimetype': mimetype,
+      if (filename != null && filename.isNotEmpty) 'filename': filename,
+    });
+  }
+
+  Future<Map<String, dynamic>> deleteProductImage(int id) => _map('DELETE', '/v1/products/$id/image');
+
+
+  // ============================================================
+  // PRODUCT CATALOG — independent from inventory product records
+  // ============================================================
+
+  Future<Map<String, dynamic>> productCatalog() =>
+      _map('GET', '/v1/catalog');
+
+  Future<Map<String, dynamic>> createCatalogItem(Map<String, dynamic> payload) =>
+      _map('POST', '/v1/catalog/items', body: payload);
+
+  Future<Map<String, dynamic>> importCatalogProduct(
+    int productId, {
+    Map<String, dynamic> catalogOverrides = const {},
+  }) => _map('POST', '/v1/catalog/items/import', body: {
+    'product_id': productId,
+    ...catalogOverrides,
+  });
+
+  Future<Map<String, dynamic>> updateCatalogItem(
+    int id,
+    Map<String, dynamic> payload,
+  ) => _map('PATCH', '/v1/catalog/items/$id', body: payload);
+
+  Future<Map<String, dynamic>> deleteCatalogItem(int id) =>
+      _map('DELETE', '/v1/catalog/items/$id', body: const {});
+
+  Future<Map<String, dynamic>> addCatalogImage(
+    int itemId,
+    Uint8List bytes, {
+    required String filename,
+    required String mimetype,
+    bool isThumbnail = false,
+  }) => _map('POST', '/v1/catalog/items/$itemId/images', body: {
+    'image_base64': base64Encode(bytes),
+    'filename': filename,
+    'mimetype': mimetype,
+    'is_thumbnail': isThumbnail,
+  });
+
+  Future<Map<String, dynamic>> deleteCatalogImage(int imageId) =>
+      _map('DELETE', '/v1/catalog/images/$imageId', body: const {});
+
+  Future<Map<String, dynamic>> setCatalogThumbnail(int imageId) =>
+      _map('POST', '/v1/catalog/images/$imageId/thumbnail', body: const {});
+
+  Future<Map<String, dynamic>> reorderCatalogItems(List<int> ids) =>
+      _map('POST', '/v1/catalog/reorder', body: {'item_ids': ids});
+
+  Future<Map<String, dynamic>> catalogPdfs() =>
+      _map('GET', '/v1/catalog/pdfs');
+
+  Future<Map<String, dynamic>> generateCatalogPdf() =>
+      _map('POST', '/v1/catalog/pdfs', body: const {});
+
+  Future<Map<String, dynamic>> deleteCatalogPdf(int id) =>
+      _map('DELETE', '/v1/catalog/pdfs/$id', body: const {});
+
+  Future<Map<String, dynamic>> updateCatalogProfile(
+    Map<String, dynamic> payload,
+  ) => _map('PATCH', '/v1/catalog/profile', body: payload);
+
+  Future<Uint8List> previewCatalogPdf() async {
+    final savedToken = await token();
+    final base = Uri.parse(AppConfig.apiBaseUrl);
+    final basePath = base.path.replaceFirst(RegExp(r'/$'), '');
+    final uri = base.replace(path: '$basePath/v1/catalog/pdfs/preview');
+    final response = await _client.post(uri, headers: {
+      'Accept': 'application/pdf',
+      'Content-Type': 'application/json',
+      if (savedToken != null && savedToken.isNotEmpty)
+        'Authorization': 'Bearer $savedToken',
+    }, body: '{}').timeout(const Duration(seconds: 90));
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw ApiException(response.statusCode, 'Could not prepare catalog PDF preview.');
+    }
+    return response.bodyBytes;
+  }
+
+  Future<Uint8List> downloadCatalogPdf(int id) async {
+    final savedToken = await token();
+    final base = Uri.parse(AppConfig.apiBaseUrl);
+    final basePath = base.path.replaceFirst(RegExp(r'/$'), '');
+    final uri = base.replace(path: '$basePath/v1/catalog/pdfs/$id/download');
+    final response = await _client.get(uri, headers: {
+      'Accept': 'application/pdf',
+      if (savedToken != null && savedToken.isNotEmpty)
+        'Authorization': 'Bearer $savedToken',
+    }).timeout(const Duration(seconds: 90));
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw ApiException(response.statusCode, 'Could not download saved catalog PDF.');
+    }
+    return response.bodyBytes;
+  }
+
+  Future<Uint8List> catalogImage(int imageId) async {
+    final savedToken = await token();
+    final base = Uri.parse(AppConfig.apiBaseUrl);
+    final basePath = base.path.replaceFirst(RegExp(r'/$'), '');
+    final uri = base.replace(path: '$basePath/v1/catalog/images/$imageId');
+    final response = await _client.get(uri, headers: {
+      if (savedToken != null && savedToken.isNotEmpty)
+        'Authorization': 'Bearer $savedToken',
+      'Accept': 'image/*',
+    }).timeout(const Duration(seconds: 30));
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw ApiException(response.statusCode, 'Could not load catalog photo.');
+    }
+    return response.bodyBytes;
+  }
+}
+), '');
+    final uri = base.replace(path: '$basePath/v1/products/$id/thumbnail');
+    final headers = <String, String>{
+      'Accept': 'image/jpeg',
+      'Cache-Control': 'no-cache',
+      'Pragma': 'no-cache',
+    };
+    if (savedToken != null && savedToken.isNotEmpty) {
+      headers['Authorization'] = 'Bearer $savedToken';
+    }
+    final response = await _client
+        .get(uri, headers: headers)
+        .timeout(const Duration(seconds: 30));
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw ApiException(
+        response.statusCode,
+        'Could not load product thumbnail.',
+      );
+    }
+    return response.bodyBytes;
+  }
+
   Future<Uint8List> productImage(int id) async {
     final savedToken = await token();
     final base = Uri.parse(AppConfig.apiBaseUrl);
