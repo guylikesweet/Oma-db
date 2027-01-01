@@ -372,30 +372,6 @@ class _ProductDialogState extends State<ProductDialog> {
                         size: 64,
                         borderRadius: 10,
                       )
-                    /* Legacy network-only photo loader removed: ProductPhoto
-                       now uses the compressed persistent thumbnail cache. */
-                    else if (false)
-                      FutureBuilder<Uint8List>(
-                        future: widget.api.productImage(widget.product!['id'] as int),
-                        builder: (context, snapshot) {
-                          if (!snapshot.hasData) {
-                            return const SizedBox(
-                              width: 64,
-                              height: 64,
-                              child: Center(child: Icon(Icons.image_outlined)),
-                            );
-                          }
-                          return ClipRRect(
-                            borderRadius: BorderRadius.circular(10),
-                            child: Image.memory(
-                              snapshot.data!,
-                              width: 64,
-                              height: 64,
-                              fit: BoxFit.cover,
-                            ),
-                          );
-                        },
-                      )
                     else
                       const SizedBox(
                         width: 64,
