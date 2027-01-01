@@ -193,7 +193,7 @@ class _BatchesPageState extends State<BatchesPage> {
                     ),
                   ),
                   const SizedBox(height: 12),
-                  TextField(controller: notes, decoration: const InputDecoration(labelText: 'Notes (optional)'),
+                  TextField(controller: notes, decoration: const InputDecoration(labelText: 'Notes (optional)')),
                   const SizedBox(height: 18),
                   Text('Select stock intakes (${selectedPurchases.length} selected)', style: const TextStyle(fontWeight: FontWeight.bold)),
                   const SizedBox(height: 6),
