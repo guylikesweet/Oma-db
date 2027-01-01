@@ -19,7 +19,11 @@ class TestConfig:
 
 def _png(width, height, color):
     output = BytesIO()
-    Image.new("RGB", (width, height), color).save(output, format="PNG")
+    noise = Image.effect_noise((width, height), 90).convert("RGB")
+    tint = Image.new("RGB", (width, height), color)
+    Image.blend(noise, tint, 0.45).save(
+        output, format="PNG", compress_level=1,
+    )
     return output.getvalue()
 
 
