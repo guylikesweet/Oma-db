@@ -17,8 +17,8 @@ from zoneinfo import ZoneInfo
 from decimal import Decimal
 
 from app import db
-from app.models import ShipmentBatch, Sale, SaleJourneyEvent
-from app.services.rates import get_volume_rate, get_rate_per_kg, RateMissingError
+from app.models import (ShipmentBatch, Sale, SaleJourneyEvent, StockPurchase, PackingOrderPurchase, PackingOrderSale, PackingOrder, InventoryLot, InventoryLotConsumption)
+from app.services.rates import get_volume_rate, get_rate_per_kg, get_rate_for_month, RateMissingError
 from app.services.sales import shipping_cost_for_items, refresh_sale_profit
 from app.services.push_notifications import flush_outbox
 from app.services.audit import record_audit
@@ -93,22 +93,69 @@ def normalize_mode(value):
 
 def create_batch(
     name, notes=None, transport_mode=ShipmentBatch.MODE_SEA, *,
-    sale_ids=None, shared_space_discounts=None, shared_space_usable_space=None,
-    shared_space_discount_reasons=None, user=None, commit=True,
+    sale_ids=None, purchase_ids=None, shared_space_discounts=None,
+    shared_space_usable_space=None, shared_space_discount_reasons=None,
+    user=None, commit=True,
 ):
     """Create a departed batch and lock its complete sale manifest atomically."""
     if not name or not str(name).strip():
         raise BatchValidationError("Batch needs a name.")
 
     ids = list(dict.fromkeys(int(value) for value in (sale_ids or [])))
-    if not ids:
-        raise BatchValidationError("Select at least one sale before creating a shipment batch.")
+    stock_ids = list(dict.fromkeys(int(value) for value in (purchase_ids or [])))
+    if not ids and not stock_ids:
+        raise BatchValidationError("Select at least one preorder sale or stock intake.")
 
-    sales = Sale.query.filter(Sale.id.in_(ids)).with_for_update().all()
+    sales = Sale.query.filter(Sale.id.in_(ids)).order_by(Sale.id.asc()).with_for_update().all() if ids else []
     found = {sale.id for sale in sales}
     missing = [sale_id for sale_id in ids if sale_id not in found]
     if missing:
         raise BatchValidationError("Sales not found: " + ", ".join(map(str, missing)) + ".")
+
+    purchases = (
+        StockPurchase.query.filter(StockPurchase.id.in_(stock_ids))
+        .order_by(StockPurchase.id.asc()).with_for_update().all()
+        if stock_ids else []
+    )
+    found_purchase_ids = {purchase.id for purchase in purchases}
+    missing_purchases = [purchase_id for purchase_id in stock_ids if purchase_id not in found_purchase_ids]
+    if missing_purchases:
+        raise BatchValidationError("Stock intakes not found: " + ", ".join(map(str, missing_purchases)) + ".")
+    for purchase in purchases:
+        if purchase.status == "cancelled":
+            raise BatchValidationError(f"Stock intake {purchase.reference} is cancelled.")
+        if purchase.shipment_batch_id is not None:
+            raise BatchValidationError(f"Stock intake {purchase.reference} already belongs to a shipment batch.")
+        if not purchase.items:
+            raise BatchValidationError(f"Stock intake {purchase.reference} has no product lines.")
+        for item in purchase.items:
+            if item.batch_freight_pending and (item.shipping_cbm or Decimal("0")) <= 0:
+                raise BatchValidationError(
+                    f"Stock intake {purchase.reference}: every pending-freight line needs positive CBM."
+                )
+
+    # Packing orders are indivisible physical consolidations. All linked stock
+    # intakes and preorder sales must be assigned to the same shipment batch.
+    selected_purchase_ids = set(stock_ids)
+    selected_sale_ids = set(ids)
+    for purchase in purchases:
+        links = PackingOrderPurchase.query.filter_by(purchase_id=purchase.id).all()
+        for link in links:
+            order = PackingOrder.query.get(link.packing_order_id)
+            if order is None or order.status != "packed":
+                raise BatchValidationError(
+                    f"Packing order {order.reference if order else ''} must be marked packed before shipment."
+                )
+            order_purchase_ids = {
+                row.purchase_id for row in PackingOrderPurchase.query.filter_by(packing_order_id=order.id).all()
+            }
+            order_sale_ids = {
+                row.sale_id for row in PackingOrderSale.query.filter_by(packing_order_id=order.id).all()
+            }
+            if not order_purchase_ids.issubset(selected_purchase_ids) or not order_sale_ids.issubset(selected_sale_ids):
+                raise BatchValidationError(
+                    f"Include every stock intake and preorder sale from packing order {order.reference} in this shipment batch."
+                )
 
     for sale in sales:
         if sale.order_status == "Cancelled":
@@ -147,6 +194,16 @@ def create_batch(
             reason_map.get(item_id),
             item_id=item_id,
         )
+    from app.services.stock_costing import _record_event
+    for purchase in purchases:
+        purchase.shipment_batch_id = batch.id
+        purchase.updated_at = now
+        _record_event(
+            purchase, "shipment_batch_assigned",
+            details=f"Assigned to shipment batch {batch.name}",
+            actor_id=getattr(user, "id", None),
+        )
+
     for sale in sales:
         sale.batch_id = batch.id
         sale.batch_assigned_at = now
@@ -170,6 +227,8 @@ def create_batch(
             "transport_mode": batch.transport_mode,
             "sale_ids": ids,
             "sale_count": len(ids),
+            "stock_purchase_ids": stock_ids,
+            "stock_purchase_count": len(stock_ids),
         },
         user=user,
     )
@@ -215,16 +274,58 @@ def mark_arrived(batch_id, *, commit=True):
         raise BatchValidationError("Batch not found.")
     if batch.status != ShipmentBatch.STATUS_IN_TRANSIT:
         raise BatchValidationError(f"Batch must be 'In Transit' to mark arrived (currently '{batch.status}').")
-    if not batch.sales:
-        raise BatchValidationError("Batch has no sales assigned.")
+    if not batch.sales and not batch.stock_purchases:
+        raise BatchValidationError("Batch has no sales or stock intakes assigned.")
 
-    # The batch's method decides the volume rate. An air batch can't arrive
-    # until this month's air rate has been set — never charged as zero.
+    arrival_date = datetime.now(ZoneInfo('Africa/Lagos')).date()
+    # Preorders retain the existing mode-specific formula. Stock intake freight
+    # is a separate CBM-only charge using the arrival-month Sea NGN/CBM rate;
+    # intake packing weight was paid earlier and is never charged here.
     try:
-        volume_rate = get_volume_rate(batch.transport_mode, datetime.now(ZoneInfo('Africa/Lagos')).date())
+        volume_rate = get_volume_rate(batch.transport_mode, arrival_date) if batch.sales else Decimal("0")
+        stock_cbm_rate = (
+            get_rate_for_month(arrival_date)
+            if any(item.batch_freight_pending for purchase in batch.stock_purchases for item in purchase.items)
+            else Decimal("0")
+        )
     except RateMissingError as e:
         raise BatchValidationError(str(e))
     packing_rate = get_rate_per_kg()
+
+    for purchase in batch.stock_purchases:
+        pending_items = [item for item in purchase.items if item.batch_freight_pending]
+        if pending_items:
+            consumed = (
+                db.session.query(InventoryLotConsumption.id)
+                .join(InventoryLot, InventoryLot.id == InventoryLotConsumption.inventory_lot_id)
+                .filter(InventoryLot.purchase_id == purchase.id)
+                .first()
+            )
+            if consumed:
+                raise BatchValidationError(
+                    f"Stock intake {purchase.reference} already has FIFO sales. Its pending batch freight "
+                    "cannot be applied without a controlled historical cost correction."
+                )
+        for item in pending_items:
+            cbm = Decimal(item.shipping_cbm or 0)
+            if cbm <= 0:
+                raise BatchValidationError(
+                    f"Stock intake {purchase.reference}: valid CBM is required for every pending-freight line."
+                )
+            item.batch_freight_rate = stock_cbm_rate
+            item.batch_freight_cost_total = (cbm * stock_cbm_rate).quantize(Decimal("0.01"))
+            item.batch_freight_pending = False
+            item.batch_freight_recorded_at = datetime.utcnow()
+        if pending_items:
+            from app.services.stock_costing import _refresh_purchase_costs, _record_event
+            _refresh_purchase_costs(purchase)
+            _record_event(
+                purchase, "shipment_batch_freight_applied",
+                details=(
+                    f"Batch {batch.name}: CBM-only freight NGN "
+                    f"{sum((Decimal(i.batch_freight_cost_total or 0) for i in pending_items), Decimal('0'))}"
+                ),
+            )
 
     from app.services.sales import shipping_cost_components, item_weight_kg, shared_space_discount_for_line
     for sale in batch.sales:
@@ -306,6 +407,34 @@ def mark_unarrived(batch_id, user_id=None, *, commit=True):
         raise BatchValidationError(
             "Arrival cannot be undone after a sale in this batch has been assigned to a delivery."
         )
+    for purchase in batch.stock_purchases:
+        consumed = (
+            db.session.query(InventoryLotConsumption.id)
+            .join(InventoryLot, InventoryLot.id == InventoryLotConsumption.inventory_lot_id)
+            .filter(InventoryLot.purchase_id == purchase.id)
+            .first()
+        )
+        if consumed:
+            raise BatchValidationError(
+                f"Arrival cannot be undone: stock intake {purchase.reference} has FIFO sales."
+            )
+
+    for purchase in batch.stock_purchases:
+        changed = False
+        for item in purchase.items:
+            if item.batch_freight_recorded_at is not None:
+                item.batch_freight_cost_total = Decimal("0")
+                item.batch_freight_rate = Decimal("0")
+                item.batch_freight_recorded_at = None
+                item.batch_freight_pending = True
+                changed = True
+        if changed:
+            from app.services.stock_costing import _refresh_purchase_costs, _record_event
+            _refresh_purchase_costs(purchase)
+            _record_event(
+                purchase, "shipment_batch_freight_reversed",
+                details=f"Batch {batch.name} arrival reversed; CBM freight returned to pending.",
+            )
 
     for sale in batch.sales:
         sale.actual_shipping_cost = None
