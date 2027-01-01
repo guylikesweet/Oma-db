@@ -525,7 +525,10 @@ def _product_json(p):
         "id": p.id,
         "name": p.name,
         "has_image": bool(p.image_mimetype),
-        "image_url": f"/api/v1/products/{p.id}/image" if p.image_data else None,
+        # image_mimetype is lightweight metadata; touching deferred image_data
+        # here would issue one large-BLOB query per product in every catalogue
+        # response and defeat the thumbnail endpoint.
+        "image_url": f"/api/v1/products/{p.id}/image" if p.image_mimetype else None,
         "image_updated_at": p.image_updated_at.isoformat() if p.image_updated_at else None,
         "sku": p.sku,
         "barcode": p.barcode,
