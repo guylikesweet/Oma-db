@@ -184,16 +184,35 @@ class _BatchesPageState extends State<BatchesPage> {
                           final id = purchase['id'] as int;
                           final checked = selectedPurchases.contains(id);
                           final items = purchase['items'] as List? ?? const [];
-                          final cbm = items.fold<double>(0, (sum, raw) =>
-                            sum + ((raw as Map)['shipping_cbm'] as num? ?? 0).toDouble());
+                          final isAir = mode == 'air' || mode == 'air_express';
+                          final expectedIntakeMode = mode == 'sea'
+                              ? 'sea'
+                              : mode == 'air_express' ? 'express' : 'normal';
+                          final pendingItems = items.where((raw) =>
+                              (raw as Map)['batch_freight_pending'] == true);
+                          final compatible = pendingItems.every((raw) =>
+                              ((raw as Map)['shipping_method'] ?? 'sea') == expectedIntakeMode);
+                          final measure = items.fold<double>(0, (sum, raw) {
+                            final item = raw as Map;
+                            final value = isAir
+                                ? (item['shipping_weight_kg'] as num? ?? 0)
+                                : (item['shipping_cbm'] as num? ?? 0);
+                            return sum + value.toDouble();
+                          });
+                          final measureLabel = isAir
+                              ? '${measure.toStringAsFixed(3)} kg true weight'
+                              : '${measure.toStringAsFixed(4)} CBM';
+                          final modeHelp = compatible
+                              ? '${purchase['status']} • ${items.length} product lines • $measureLabel'
+                              : 'Intake mode mismatch • use ${expectedIntakeMode == 'sea' ? 'Sea' : expectedIntakeMode == 'express' ? 'Express Air' : 'Normal Air'} batch';
                           return CheckboxListTile(
                             dense: true,
                             value: checked,
-                            onChanged: (value) => setDialogState(() {
+                            onChanged: compatible ? (value) => setDialogState(() {
                               if (value == true) { selectedPurchases.add(id); } else { selectedPurchases.remove(id); }
-                            }),
+                            }) : null,
                             title: Text('${purchase['reference']} • ${purchase['supplier_name']}'),
-                            subtitle: Text('${purchase['status']} • ${items.length} product lines • ${cbm.toStringAsFixed(4)} CBM'),
+                            subtitle: Text(modeHelp),
                             controlAffinity: ListTileControlAffinity.leading,
                             contentPadding: EdgeInsets.zero,
                           );
@@ -401,10 +420,19 @@ class _BatchesPageState extends State<BatchesPage> {
               else ...stockPurchases.map((purchase) => Card(child: ListTile(
                 leading: const Icon(Icons.inventory_2_outlined),
                 title: Text('${purchase['reference']} • ${purchase['supplier_name']}'),
-                subtitle: Text('${purchase['item_count']} product lines • ${(purchase['total_cbm'] as num? ?? 0).toStringAsFixed(4)} CBM • ' +
-                  ((purchase['pending_cbm_freight'] == true)
-                    ? 'CBM freight pending'
-                    : 'CBM freight ₦${_money(purchase['cbm_freight_cost'])}')),
+                subtitle: Text(
+                  '${purchase['item_count']} product lines • ' +
+                  (batch['transport_mode'] == 'air' || batch['transport_mode'] == 'air_express'
+                      ? '${(purchase['total_true_weight_kg'] as num? ?? 0).toStringAsFixed(3)} kg true weight • '
+                      : '${(purchase['total_cbm'] as num? ?? 0).toStringAsFixed(4)} CBM • ') +
+                  ((purchase['pending_freight'] ?? purchase['pending_cbm_freight']) == true
+                      ? (batch['transport_mode'] == 'air' || batch['transport_mode'] == 'air_express'
+                          ? 'True-weight Air freight pending'
+                          : 'CBM Sea freight pending')
+                      : (batch['transport_mode'] == 'air' || batch['transport_mode'] == 'air_express'
+                          ? 'True-weight Air freight ₦${_money(purchase['freight_cost'] ?? purchase['cbm_freight_cost'])}'
+                          : 'CBM Sea freight ₦${_money(purchase['freight_cost'] ?? purchase['cbm_freight_cost'])}')),
+                ),
               ))),
               const Divider(height: 28),
               Text('Preorder sales in this batch (${assigned.length})', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
