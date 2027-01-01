@@ -1,7 +1,7 @@
 from datetime import datetime, date
 from decimal import Decimal
 from sqlalchemy import Computed, event, inspect as sa_inspect
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, deferred
 from flask_login import UserMixin
 from app import db
 
@@ -61,12 +61,12 @@ class Product(db.Model):
     sku = db.Column(db.String(128), unique=True)
     barcode = db.Column(db.String(128), unique=True, nullable=True, index=True)
     # Optional catalogue photo; upload layers cap media size and type.
-    image_data = db.Column(db.LargeBinary, nullable=True)
+    image_data = deferred(db.Column(db.LargeBinary, nullable=True))
     image_mimetype = db.Column(db.String(50), nullable=True)
     image_filename = db.Column(db.String(255), nullable=True)
     image_updated_at = db.Column(db.DateTime, nullable=True)
     # Precomputed 768px JPEG thumbnail for low-bandwidth app downloads.
-    thumbnail_data = db.Column(db.LargeBinary, nullable=True)
+    thumbnail_data = deferred(db.Column(db.LargeBinary, nullable=True))
     thumbnail_image_updated_at = db.Column(db.DateTime, nullable=True)
 
     # cost is the current landed/true inventory cost used for COGS.
