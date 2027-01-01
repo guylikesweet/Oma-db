@@ -7,7 +7,7 @@ Both clients authenticate directly against /api/v1 with bearer tokens.
 """
 import os
 
-from flask import Blueprint, current_app, send_from_directory
+from flask import Blueprint, current_app, redirect, send_from_directory
 
 webapp_bp = Blueprint("webapp", __name__)
 
@@ -18,6 +18,12 @@ WEBAPP_DIR = os.path.join(_STATIC_ROOT, "next-web" if _USE_NEXT_WEB else "webapp
 # Flutter's static filenames are not all content-hashed. Every asset is
 # revalidated after a deploy; Next.js chunk names remain cacheable.
 
+
+
+@webapp_bp.route("/")
+def webapp_root():
+    """Make the deployed staff workspace the obvious root entry point."""
+    return redirect("/webapp/", code=302)
 
 
 @webapp_bp.route("/firebase-messaging-sw.js")
