@@ -1447,6 +1447,7 @@ class PackingOrder(db.Model):
     created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
     updated_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow, onupdate=datetime.utcnow)
     purchases = db.relationship("PackingOrderPurchase", backref="packing_order", lazy="selectin", cascade="all, delete-orphan")
+    sales = db.relationship("PackingOrderSale", backref="packing_order", lazy="selectin", cascade="all, delete-orphan")
     expenses = db.relationship("PackingOrderExpense", backref="packing_order", lazy="selectin", cascade="all, delete-orphan")
 
 
@@ -1461,6 +1462,17 @@ class PackingOrderPurchase(db.Model):
     purchase_id = db.Column(db.Integer, db.ForeignKey("stock_purchases.id", ondelete="RESTRICT"), nullable=False, index=True)
     created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
     purchase = db.relationship("StockPurchase")
+
+
+class PackingOrderSale(db.Model):
+    """Preorder sales physically included in the same packing run."""
+    __tablename__ = "packing_order_sales"
+    __table_args__ = (db.UniqueConstraint("packing_order_id", "sale_id", name="uq_packing_order_sale"), db.UniqueConstraint("sale_id", name="uq_sale_packing_order"))
+    id = db.Column(db.Integer, primary_key=True)
+    packing_order_id = db.Column(db.Integer, db.ForeignKey("packing_orders.id", ondelete="CASCADE"), nullable=False, index=True)
+    sale_id = db.Column(db.Integer, db.ForeignKey("sales.id", ondelete="RESTRICT"), nullable=False, index=True)
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+    sale = db.relationship("Sale")
 
 
 class PackingOrderExpense(db.Model):
