@@ -275,8 +275,10 @@ def mark_packing_order_packed(order, actor_id):
 
 def packing_order_json(order):
     purchases = _purchases(order)
+    sale_links = PackingOrderSale.query.filter_by(packing_order_id=order.id).order_by(PackingOrderSale.id.asc()).all()
+    expense_rows = PackingOrderExpense.query.filter_by(packing_order_id=order.id).order_by(PackingOrderExpense.id.asc()).all()
     expenses = []
-    for expense in order.expenses:
+    for expense in expense_rows:
         allocations = []
         for allocation in expense.allocations:
             item = allocation.purchase_item
@@ -309,7 +311,7 @@ def packing_order_json(order):
             "customer_name": link.sale.customer_name,
             "sale_type": link.sale.sale_type, "status": link.sale.order_status,
             "item_count": len(link.sale.items),
-        } for link in order.sales],
+        } for link in sale_links],
         "expenses": expenses,
     }
 
