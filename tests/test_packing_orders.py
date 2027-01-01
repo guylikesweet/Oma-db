@@ -318,6 +318,7 @@ def test_preorder_sales_can_share_physical_packing_order_without_changing_freigh
         db.session.flush()
         assert sale.actual_packing_cost == preorder_share
         assert sale.actual_shipping_cost >= sale.actual_packing_cost
+        assert sale.actual_shipping_cost == sale.shipping_cost_before_discount - sale.shipping_discount_amount
         assert sale.total_amount == sale.subtotal_amount + sale.actual_shipping_cost
 
 
