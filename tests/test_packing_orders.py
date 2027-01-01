@@ -242,3 +242,45 @@ def test_preorder_sales_can_share_physical_packing_order_without_changing_freigh
         assert result["sales"][0]["id"] == sale.id
         assert result["sales"][0]["order_id"] == sale.order_id
         assert sale.estimated_shipping_sea == original_estimate
+
+
+def test_shared_packing_expense_allocates_by_cbm_to_item_landed_cost(app, monkeypatch):
+    from app.services import stock_costing
+    monkeypatch.setattr(stock_costing, "get_rate_for_month", lambda _date: Decimal("0"))
+    monkeypatch.setattr(stock_costing, "get_rate_per_kg", lambda: Decimal("0"))
+
+    with app.app_context():
+        user = User(username="packing-cbm-admin", password_hash="x", role="admin")
+        first = Product(name="Large volume stock", stock=0, actual_weight_kg=1,
+                        length_cm=100, width_cm=100, height_cm=100)
+        second = Product(name="Small volume stock", stock=0, actual_weight_kg=1,
+                         length_cm=50, width_cm=100, height_cm=100)
+        db.session.add_all([user, first, second])
+        db.session.commit()
+
+        p1 = _intake(user, first, "Supplier A", 1, 1, "0.2")
+        p2 = _intake(user, second, "Supplier B", 1, 1, "0.1")
+        order = create_packing_order({
+            "name": "CBM consolidated cartons",
+            "purchase_ids": [p1.id, p2.id],
+        }, user.id)
+        expense = record_packing_order_expense(order, {
+            "amount_ngn": "300",
+            "description": "Shared container handling",
+            "allocation_basis": "cbm",
+            "funding_source": "business",
+        }, user.id)
+        db.session.flush()
+
+        allocations = {
+            row.purchase_item_id: row.amount_ngn
+            for row in expense.allocations
+        }
+        assert allocations[p1.items[0].id] == Decimal("200.00")
+        assert allocations[p2.items[0].id] == Decimal("100.00")
+        assert sum(allocations.values()) == Decimal("300.00")
+
+        lot1 = InventoryLot.query.filter_by(purchase_id=p1.id).one()
+        lot2 = InventoryLot.query.filter_by(purchase_id=p2.id).one()
+        assert lot1.allocated_expense_total == Decimal("200.00")
+        assert lot2.allocated_expense_total == Decimal("100.00")
