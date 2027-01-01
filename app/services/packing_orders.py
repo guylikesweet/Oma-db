@@ -6,8 +6,8 @@ import secrets
 from app import db
 from app.models import (
     PackingOrder, PackingOrderPurchase, PackingOrderExpense,
-    PackingOrderExpenseAllocation, StockPurchase, StockPurchaseExpense,
-    StockPurchaseEvent, InventoryLot, InventoryLotConsumption,
+    PackingOrderExpenseAllocation, PackingOrderSale, StockPurchase, StockPurchaseExpense,
+    StockPurchaseEvent, Sale, InventoryLot, InventoryLotConsumption,
 )
 from app.services.stock_costing import _refresh_purchase_costs
 
@@ -143,6 +143,21 @@ def create_packing_order(data, actor_id):
         raise PackingOrderError("Cancelled stock intakes cannot be packed.")
     if PackingOrderPurchase.query.filter(PackingOrderPurchase.purchase_id.in_(ids)).first():
         raise PackingOrderError("A selected stock intake already belongs to a packing order.")
+
+    raw_sale_ids = data.get("sale_ids") or []
+    if not isinstance(raw_sale_ids, list):
+        raise PackingOrderError("The selected preorder sales are invalid.")
+    try:
+        sale_ids = list(dict.fromkeys(int(value) for value in raw_sale_ids))
+    except (TypeError, ValueError):
+        raise PackingOrderError("The selected preorder sales are invalid.")
+    sales = Sale.query.filter(Sale.id.in_(sale_ids)).order_by(Sale.id.asc()).with_for_update().all() if sale_ids else []
+    if len(sales) != len(sale_ids):
+        raise PackingOrderError("One or more selected preorder sales no longer exist.")
+    if any(sale.sale_type != "preorder" for sale in sales):
+        raise PackingOrderError("Only preorder sales can be included in a packing order.")
+    if sale_ids and PackingOrderSale.query.filter(PackingOrderSale.sale_id.in_(sale_ids)).first():
+        raise PackingOrderError("A selected preorder sale already belongs to a packing order.")
     order = PackingOrder(
         reference="PKO-" + secrets.token_hex(4).upper(),
         name=name,
@@ -159,6 +174,8 @@ def create_packing_order(data, actor_id):
             details=f"Added to packing order {order.reference}",
             actor_user_id=actor_id,
         ))
+    for sale in sales:
+        db.session.add(PackingOrderSale(packing_order_id=order.id, sale_id=sale.id))
     db.session.flush()
     return order
 
@@ -284,6 +301,12 @@ def packing_order_json(order):
             "total_weight_kg": float(sum((Decimal(i.shipping_weight_kg or 0) for i in purchase.items), ZERO)),
             "total_cbm": float(sum((Decimal(i.shipping_cbm or 0) for i in purchase.items), ZERO)),
         } for purchase in purchases],
+        "sales": [{
+            "id": link.sale.id, "order_id": link.sale.order_id,
+            "customer_name": link.sale.customer_name,
+            "sale_type": link.sale.sale_type, "status": link.sale.order_status,
+            "item_count": len(link.sale.items),
+        } for link in order.sales],
         "expenses": expenses,
     }
 
