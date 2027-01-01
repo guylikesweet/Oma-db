@@ -368,8 +368,7 @@ def test_preorder_sales_can_share_physical_packing_order_without_changing_freigh
         batch = create_batch(
             "Mixed stock/preorder arrival",
             transport_mode="sea",
-            sale_ids=[sale.id],
-            purchase_ids=[p1.id, p2.id],
+            packing_order_ids=[order.id],
             user=user,
             commit=False,
         )
