@@ -133,7 +133,12 @@ class _PackingOrdersPageState extends State<PackingOrdersPage> {
               .toList();
           final availableSales = (snapshot['sales'] as List? ?? [])
               .map((row) => Map<String, dynamic>.from(row as Map))
-              .where((row) => row['sale_type'] == 'preorder' && !assignedSales.contains((row['id'] as num).toInt()))
+              .where((row) => row['sale_type'] == 'preorder' &&
+                  row['batch_id'] == null &&
+                  row['order_status'] != 'Cancelled' &&
+                  row['shipping_payment_settled'] != true &&
+                  row['delivery_id'] == null &&
+                  !assignedSales.contains((row['id'] as num).toInt()))
               .toList();
           if (!mounted) return;
           if (available.length < 2) {
