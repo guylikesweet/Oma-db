@@ -75,7 +75,12 @@ def test_flutter_stable_bundle_files_are_revalidated_after_deploy(tmp_path, monk
 
         image = client.get("/webapp/assets/logo.png")
         assert image.status_code == 200
-        assert image.headers["Cache-Control"] == "public, max-age=86400"
+        assert image.headers["Cache-Control"] == "no-cache"
+
+        missing_asset = client.get("/webapp/assets/missing-image.png")
+        assert missing_asset.status_code == 404
+        missing_script = client.get("/webapp/main.dart.js")
+        assert missing_script.status_code == 404
 
 
 
