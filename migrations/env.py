@@ -122,6 +122,10 @@ def run_migrations_online():
                 # so discard the already-applied ancestor marker before
                 # Alembic resolves the current heads.
                 ("oma20270109_profit_stages", "oma20261230_sharedspace_approval"),
+                # The SKU identifiers revision is a direct child of legacy_cost.
+                # If an interrupted deployment left both markers, retain the child
+                # marker and remove only its already-applied ancestor marker.
+                ("oma20270114_legacy_cost", "oma20270114_product_identifiers"),
             )
             for stale, descendant in redundant_ancestor_pairs:
                 if stale not in version_rows or descendant not in version_rows:
