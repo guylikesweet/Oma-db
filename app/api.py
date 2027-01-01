@@ -5652,7 +5652,7 @@ def mobile_stock_purchase_shipping_mode(purchase_id):
         )
         db.session.flush()
         return _mobile_finish(op, "stock_purchase_shipping_mode", 200, stock_purchase_json(updated))
-    except PackingOrderError as exc:
+    except (PackingOrderError, StockCostingError) as exc:
         db.session.rollback()
         return jsonify({"error": str(exc)}), 400
 
