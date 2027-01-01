@@ -759,6 +759,7 @@ def stock_purchase_json(purchase):
             "packing_rate": float(i.packing_rate or 0),
             "packing_cost_total": float((i.shipping_weight_kg or ZERO) * (i.packing_rate or ZERO)),
             "batch_freight_pending": bool(i.batch_freight_pending),
+            "batch_freight_applied": i.batch_freight_recorded_at is not None,
             "batch_freight_rate": float(i.batch_freight_rate or 0),
             "batch_freight_cost_total": float(i.batch_freight_cost_total or 0),
             "freight_cost_total": float(
