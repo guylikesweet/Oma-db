@@ -3,7 +3,7 @@ from decimal import Decimal
 import pytest
 
 from app import create_app, db
-from app.models import User, Product, InventoryLot
+from app.models import User, Product, InventoryLot, PackingOrderExpenseAllocation
 from app.services.stock_costing import create_stock_purchase, receive_stock, mark_stock_sale_ready
 from app.services.packing_orders import (
     create_packing_order, record_packing_order_expense,
@@ -54,7 +54,7 @@ def _intake(user, product, supplier, quantity, weight, cbm, unit_cost=1000):
     return purchase
 
 
-def test_shared_packing_expense_allocates_by_weight_to_item_landed_cost(app, monkeypatch):
+def test_shared_packing_expense_allocates_by_cbm_to_item_landed_cost(app, monkeypatch):
     from app.services import stock_costing
     monkeypatch.setattr(stock_costing, "get_rate_for_month", lambda _date: Decimal("0"))
     monkeypatch.setattr(stock_costing, "get_rate_per_kg", lambda: Decimal("0"))
@@ -77,7 +77,7 @@ def test_shared_packing_expense_allocates_by_weight_to_item_landed_cost(app, mon
         expense = record_packing_order_expense(order, {
             "amount_ngn": "300",
             "description": "Shared cartons and labour",
-            "allocation_basis": "weight",
+            "allocation_basis": "cbm",
             "funding_source": "business",
         }, user.id)
         db.session.flush()
@@ -98,7 +98,7 @@ def test_shared_packing_expense_allocates_by_weight_to_item_landed_cost(app, mon
         assert sum(allocations.values()) == Decimal("300.00")
 
 
-def test_equal_shared_packing_expense_is_equal_per_intake_then_per_line(app, monkeypatch):
+def test_shared_packing_expense_is_allocated_by_total_content_cbm(app, monkeypatch):
     from app.services import stock_costing
     monkeypatch.setattr(stock_costing, "get_rate_for_month", lambda _date: Decimal("0"))
     monkeypatch.setattr(stock_costing, "get_rate_per_kg", lambda: Decimal("0"))
@@ -242,6 +242,25 @@ def test_preorder_sales_can_share_physical_packing_order_without_changing_freigh
         assert result["sales"][0]["id"] == sale.id
         assert result["sales"][0]["order_id"] == sale.order_id
         assert sale.estimated_shipping_sea == original_estimate
+
+        # The company pays the full physical packing expense. Stock content
+        # receives its CBM share in landed cost; preorder content receives a
+        # recoverable allocation tied to its sale item, not a stock expense.
+        expense = record_packing_order_expense(order, {
+            "amount_ngn": "1200",
+            "description": "Mixed stock and preorder packing",
+            "allocation_basis": "cbm",
+            "funding_source": "business",
+        }, user.id)
+        db.session.flush()
+        rows = PackingOrderExpenseAllocation.query.filter_by(expense_id=expense.id).all()
+        stock_share = sum((row.amount_ngn for row in rows if row.purchase_item_id is not None), Decimal("0"))
+        preorder_share = sum((row.amount_ngn for row in rows if row.sale_item_id is not None), Decimal("0"))
+        assert stock_share + preorder_share == Decimal("1200.00")
+        assert preorder_share > 0
+        assert all(row.purchase_item_id is None for row in rows if row.sale_item_id is not None)
+        assert all(row.sale_item_id is None for row in rows if row.purchase_item_id is not None)
+        assert sale.actual_packing_cost == Decimal("0")  # recovered only when the batch arrives
 
 
 def test_shared_packing_expense_allocates_by_cbm_to_item_landed_cost(app, monkeypatch):
