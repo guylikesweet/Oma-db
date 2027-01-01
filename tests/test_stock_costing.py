@@ -57,10 +57,12 @@ def test_stock_intake_freezes_sea_normal_and_express_shipping_per_lot(app, monke
         db.session.add_all([user, product])
         db.session.commit()
 
+        # Packing weight is paid at intake. All stock CBM freight is
+        # deferred to the unified shipment batch and must not be pre-charged.
         expected = {
-            "sea": (Decimal("611150.00"), Decimal("612150.00")),
-            "normal": (Decimal("30000.00"), Decimal("31000.00")),
-            "express": (Decimal("50000.00"), Decimal("51000.00")),
+            "sea": (Decimal("11150.00"), Decimal("12150.00")),
+            "normal": (Decimal("0.00"), Decimal("1000.00")),
+            "express": (Decimal("0.00"), Decimal("1000.00")),
         }
         lots = {}
         purchases = {}
@@ -74,6 +76,8 @@ def test_stock_intake_freezes_sea_normal_and_express_shipping_per_lot(app, monke
             }, user.id)
             item = purchase.items[0]
             assert item.shipping_cost_total == shipping_cost
+            assert item.batch_freight_pending is True
+            assert item.batch_freight_cost_total == Decimal("0")
             receipt = receive_stock(purchase, {
                 "purchase_item_id": item.id, "quantity_received": 1,
             }, user.id)
@@ -94,7 +98,7 @@ def test_stock_intake_freezes_sea_normal_and_express_shipping_per_lot(app, monke
         assert lots["sea"].unit_cost == expected["sea"][1]
 
         assert lots["sea"].unit_cost > lots["normal"].unit_cost
-        assert lots["express"].unit_cost > lots["normal"].unit_cost
+        assert lots["express"].unit_cost == lots["normal"].unit_cost
         # Catalogue pricing is a weighted average of remaining lots, while each
         # lot retains its own authoritative cost and its own shipping method.
         expected_average = (
