@@ -1154,7 +1154,16 @@ def product_thumbnail(product_id):
             from app.services.product_images import make_product_thumbnail
             product.thumbnail_data = make_product_thumbnail(product.image_data)
             product.thumbnail_image_updated_at = product.image_updated_at
-            db.session.commit()
+            session = db.session()
+            previous_sync_flag = session.info.get("_recording_sync_changes")
+            session.info["_recording_sync_changes"] = True
+            try:
+                db.session.commit()
+            finally:
+                if previous_sync_flag is None:
+                    session.info.pop("_recording_sync_changes", None)
+                else:
+                    session.info["_recording_sync_changes"] = previous_sync_flag
         except Exception:
             db.session.rollback()
             current_app.logger.exception(
