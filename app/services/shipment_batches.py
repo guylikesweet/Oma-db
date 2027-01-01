@@ -185,7 +185,7 @@ def _refresh_batch_stock_costs(purchases, batch_id, direction, old_profit_by_sal
 
 def create_batch(
     name, notes=None, transport_mode=ShipmentBatch.MODE_SEA, *,
-    sale_ids=None, purchase_ids=None, shared_space_discounts=None,
+    sale_ids=None, purchase_ids=None, packing_order_ids=None, shared_space_discounts=None,
     shared_space_usable_space=None, shared_space_discount_reasons=None,
     user=None, commit=True,
 ):
@@ -196,8 +196,35 @@ def create_batch(
     mode = normalize_mode(transport_mode)
     ids = list(dict.fromkeys(int(value) for value in (sale_ids or [])))
     stock_ids = list(dict.fromkeys(int(value) for value in (purchase_ids or [])))
+    order_ids = list(dict.fromkeys(int(value) for value in (packing_order_ids or [])))
+    if order_ids:
+        orders = (
+            PackingOrder.query.filter(PackingOrder.id.in_(order_ids))
+            .order_by(PackingOrder.id.asc()).with_for_update().all()
+        )
+        if len(orders) != len(order_ids):
+            raise BatchValidationError("One or more selected packing orders no longer exist.")
+        for order in orders:
+            if order.status != "packed":
+                raise BatchValidationError(
+                    f"Packing order {order.reference} must be marked packed before shipment."
+                )
+            order_purchases = PackingOrderPurchase.query.filter_by(
+                packing_order_id=order.id
+            ).all()
+            order_sales = PackingOrderSale.query.filter_by(
+                packing_order_id=order.id
+            ).all()
+            if len(order_purchases) < 2:
+                raise BatchValidationError(
+                    f"Packing order {order.reference} has an incomplete stock-intake manifest."
+                )
+            stock_ids.extend(row.purchase_id for row in order_purchases)
+            ids.extend(row.sale_id for row in order_sales)
+        stock_ids = list(dict.fromkeys(stock_ids))
+        ids = list(dict.fromkeys(ids))
     if not ids and not stock_ids:
-        raise BatchValidationError("Select at least one preorder sale or stock intake.")
+        raise BatchValidationError("Select at least one packing order, preorder sale or stock intake.")
 
     sales = Sale.query.filter(Sale.id.in_(ids)).order_by(Sale.id.asc()).with_for_update().all() if ids else []
     found = {sale.id for sale in sales}
