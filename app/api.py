@@ -2542,6 +2542,7 @@ def mobile_create_batch():
             transport_mode=str(data.get("transport_mode") or ShipmentBatch.MODE_SEA).strip().lower(),
             sale_ids=data.get("sale_ids") or [],
             purchase_ids=data.get("purchase_ids") or [],
+            packing_order_ids=data.get("packing_order_ids") or [],
             shared_space_discounts=shared_space_discounts,
             shared_space_usable_space=shared_space_usable_space,
             shared_space_discount_reasons=shared_space_discount_reasons,
