@@ -607,6 +607,7 @@ class _StockPurchaseDetailsState extends State<_StockPurchaseDetails> {
     setState(() => busy = true);
     try {
       await widget.api.deleteStockPurchase(widget.purchaseId, {'operation_id': _uuid.v4()});
+      await LocalDatabase.instance.deleteCachedStockPurchase(widget.purchaseId);
       if (!mounted) return;
       Navigator.of(context).pop();
       await widget.onChanged();
