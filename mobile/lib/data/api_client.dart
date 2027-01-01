@@ -701,6 +701,30 @@ class ApiClient {
     return _map('POST', '/v1/stock-purchases/$purchaseId/receipts/$receiptId/sale-ready', body: payload);
   }
 
+  Future<Map<String, dynamic>> packingOrders() {
+    return _map('GET', '/v1/packing-orders');
+  }
+
+  Future<Map<String, dynamic>> packingOrder(int id) {
+    return _map('GET', '/v1/packing-orders/$id');
+  }
+
+  Future<Map<String, dynamic>> createPackingOrder(Map<String, dynamic> payload) {
+    return _map('POST', '/v1/packing-orders', body: payload);
+  }
+
+  Future<Map<String, dynamic>> addPackingOrderPurchase(int id, Map<String, dynamic> payload) {
+    return _map('POST', '/v1/packing-orders/$id/purchases', body: payload);
+  }
+
+  Future<Map<String, dynamic>> recordPackingOrderExpense(int id, Map<String, dynamic> payload) {
+    return _map('POST', '/v1/packing-orders/$id/expenses', body: payload);
+  }
+
+  Future<Map<String, dynamic>> markPackingOrderPacked(int id, Map<String, dynamic> payload) {
+    return _map('POST', '/v1/packing-orders/$id/packed', body: payload);
+  }
+
   Future<Map<String, dynamic>> inventoryLots({int? productId}) {
     return _map('GET', '/v1/inventory/lots',
       query: productId == null ? null : {'product_id': '$productId'});
