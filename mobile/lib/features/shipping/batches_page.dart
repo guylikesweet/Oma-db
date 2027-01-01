@@ -124,7 +124,7 @@ class _BatchesPageState extends State<BatchesPage> {
     final discountReasonControllers = <int, TextEditingController>{};
     List<Map<String, dynamic>> selectedEligibleLines() {
       final result = <Map<String, dynamic>>[];
-      for (final rawSale in available) {
+      for (final rawSale in allSales) {
         final sale = Map<String, dynamic>.from(rawSale as Map);
         if (!selected.contains(sale['id'])) continue;
         for (final rawItem in (sale['items'] as List? ?? const [])) {
