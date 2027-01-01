@@ -182,8 +182,18 @@ class _BatchesPageState extends State<BatchesPage> {
                       });
                     }),
                   ),
+                  const SizedBox(height: 8),
+                  Text(
+                    mode == 'sea'
+                        ? 'Sea: stock freight is allocated by CBM. Preorders are charged CBM plus packing weight. Stock packing was paid at intake and will not be charged twice.'
+                        : 'Air: stock and preorder freight are allocated by true weight (kg). Air has no packing-weight charge.',
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      fontSize: 12,
+                    ),
+                  ),
                   const SizedBox(height: 12),
-                  TextField(controller: notes, decoration: const InputDecoration(labelText: 'Notes (optional)')),
+                  TextField(controller: notes, decoration: const InputDecoration(labelText: 'Notes (optional)'),
                   const SizedBox(height: 18),
                   Text('Select stock intakes (${selectedPurchases.length} selected)', style: const TextStyle(fontWeight: FontWeight.bold)),
                   const SizedBox(height: 6),
