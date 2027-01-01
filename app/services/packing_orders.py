@@ -175,6 +175,8 @@ def force_stock_intake_mode(purchase, target_mode, actor_id, peer_purchase_ids):
     ranked = sorted(counts.items(), key=lambda row: row[1], reverse=True)
     if len(ranked) > 1 and ranked[0][1] == ranked[1][1]:
         raise PackingOrderError("The other selected intakes do not establish a clear majority shipment mode.")
+    if ranked[0][1] * 2 <= len(peers) + 1:
+        raise PackingOrderError("The requested mode is not the majority of all selected stock intakes.")
     if ranked[0][0] != target_mode:
         raise PackingOrderError("The requested correction does not match the majority mode of the other selected stock intakes.")
     if _purchase_mode(purchase) == target_mode:
