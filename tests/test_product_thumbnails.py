@@ -58,10 +58,7 @@ def test_product_thumbnail_is_compact_cached_and_replaced_after_server_update():
     assert login.status_code == 200
     headers = {"Authorization": f"Bearer {login.get_json()['token']}"}
 
-    first = client.get(f"/api/v1/v1/products/{product_id}/thumbnail", headers=headers)
-    # The API blueprint is mounted at /api; product routes use /v1.
-    if first.status_code == 404:
-        first = client.get(f"/api/v1/products/{product_id}/thumbnail", headers=headers)
+    first = client.get(f"/api/v1/products/{product_id}/thumbnail", headers=headers)
     assert first.status_code == 200
     assert first.mimetype == "image/jpeg"
     assert len(first.data) < len(_png(1600, 1200, (210, 30, 30)))
