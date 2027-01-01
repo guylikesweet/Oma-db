@@ -171,7 +171,6 @@ def test_mixed_batch_charges_stock_cbm_only_and_preorders_cbm_plus_packing(monke
     app = create_app(TestConfig)
     monkeypatch.setattr(stock_costing, "get_rate_for_month", lambda _date: Decimal("600000"))
     monkeypatch.setattr(stock_costing, "get_rate_per_kg", lambda: Decimal("1115"))
-    monkeypatch.setattr(shipment_batches, "get_rate_for_month", lambda _date: Decimal("600000"))
     monkeypatch.setattr(shipment_batches, "get_volume_rate", lambda _mode, _date: Decimal("600000"))
     monkeypatch.setattr(shipment_batches, "get_rate_per_kg", lambda: Decimal("1115"))
 
