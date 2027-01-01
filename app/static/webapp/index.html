@@ -57,9 +57,35 @@
     }
   </style>
   <script>
-    window.addEventListener('flutter-first-frame', function(){
-      document.documentElement.classList.add('oma-flutter-ready');
-    });
+    (function () {
+      var timer = window.setTimeout(function () {
+        showBootFailure();
+      }, 30000);
+
+      function showBootFailure() {
+        if (document.documentElement.classList.contains('oma-flutter-ready')) return;
+        var loader = document.getElementById('oma-first-paint-loader');
+        if (!loader || loader.dataset.failed === 'true') return;
+        loader.dataset.failed = 'true';
+        var text = loader.querySelector('.oma-first-paint-text');
+        if (text) text.textContent = 'OmaSales could not finish loading. Check your connection and reload.';
+        var button = document.createElement('button');
+        button.type = 'button';
+        button.textContent = 'Reload app';
+        button.style.cssText = 'margin-top:8px;padding:12px 22px;border:0;border-radius:10px;background:#039664;color:#fff;font-weight:700;cursor:pointer';
+        button.addEventListener('click', function () { window.location.reload(); });
+        loader.appendChild(button);
+      }
+
+      window.addEventListener('error', function (event) {
+        if (event.target && event.target.tagName === 'SCRIPT') showBootFailure();
+      }, true);
+
+      window.addEventListener('flutter-first-frame', function () {
+        window.clearTimeout(timer);
+        document.documentElement.classList.add('oma-flutter-ready');
+      });
+    })();
   </script>
   <script src="flutter_bootstrap.js" async></script>
 </body>
