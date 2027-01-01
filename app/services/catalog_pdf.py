@@ -381,7 +381,7 @@ def render_catalog_pdf(catalog, settings, valid_as_of=None):
         author=getattr(settings, "business_name", None) or "OmaBuy",
         subject=f"Wholesale product catalogue current as of {_date(valid_as_of)}",
     )
-    story = [EditorialCover(doc.width, doc.height, catalog, settings, valid_as_of, logo, items)]
+    story = [EditorialCover(doc.width - 12, doc.height - 12, catalog, settings, valid_as_of, logo, items)]
     for offset in range(0, len(items), 6):
         story.append(PageBreak())
         story.append(ProductGridPage(items[offset:offset + 6], doc.width, doc.height, offset + 1))
