@@ -1,6 +1,6 @@
 """Stock-intake packing orders and shared expense allocation."""
 from datetime import datetime
-from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP, ROUND_FLOOR
 import secrets
 
 from app import db
@@ -115,14 +115,24 @@ def _rebuild_expense_allocations(order, expense):
         )
     total_basis = sum((basis for _, _, _, basis in entries), ZERO)
     total_cents = int((Decimal(expense.amount_ngn) * 100).to_integral_value(rounding=ROUND_HALF_UP))
-    allocated_cents = 0
+    exact_cents = [Decimal(total_cents) * basis / total_basis for _, _, _, basis in entries]
+    cents_by_entry = [
+        int(value.to_integral_value(rounding=ROUND_FLOOR))
+        for value in exact_cents
+    ]
+    remainder_cents = total_cents - sum(cents_by_entry)
+    # Largest-remainder allocation preserves exact proportionality to the
+    # nearest kobo while guaranteeing no negative final line.
+    remainder_order = sorted(
+        range(len(entries)),
+        key=lambda index: exact_cents[index] - Decimal(cents_by_entry[index]),
+        reverse=True,
+    )
+    for index in remainder_order[:remainder_cents]:
+        cents_by_entry[index] += 1
+
     refresh_purchases = {}
-    for index, (kind, owner, item, basis) in enumerate(entries):
-        if index == len(entries) - 1:
-            cents = total_cents - allocated_cents
-        else:
-            cents = int((Decimal(total_cents) * basis / total_basis).to_integral_value(rounding=ROUND_HALF_UP))
-            allocated_cents += cents
+    for (kind, owner, item, basis), cents in zip(entries, cents_by_entry):
         allocated = (Decimal(cents) / 100).quantize(CENT)
         db.session.add(PackingOrderExpenseAllocation(
             expense_id=expense.id,
