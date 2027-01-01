@@ -101,13 +101,13 @@ def _shipping_snapshot(product, data, purchase_date):
     ) * quantity
     if weight > Decimal("99999999999.999") or cbm > Decimal("99999999.999999"):
         raise StockCostingError("The total shipping weight or CBM exceeds the supported database range.")
-    if cbm <= 0:
-        raise StockCostingError(f"Add valid dimensions/CBM to {product.name} before selecting a shipping batch.")
+    if method == "sea" and cbm <= 0:
+        raise StockCostingError(f"Add valid dimensions/CBM to {product.name} before selecting a Sea shipment batch.")
     if weight <= 0:
-        raise StockCostingError(f"Add the true weight (kg) to {product.name} so packing can be calculated.")
-    # Stock freight is always charged by CBM at the shipment-batch stage.
-    # The only cost collected here is Sea packing weight; Air has no intake
-    # packing charge. The actual CBM rate is frozen at batch arrival, not now.
+        raise StockCostingError(f"Add the true weight (kg) to {product.name} before selecting a shipping batch.")
+    # Sea collects its packing-weight expense at intake and settles CBM freight
+    # on batch arrival. Air collects no intake packing expense; its true-weight
+    # freight is settled once at batch arrival using the monthly Air rate.
     freight_rate = ZERO
     if method == "sea":
         packing_rate = _decimal(
