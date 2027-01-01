@@ -5624,6 +5624,35 @@ def mobile_stock_purchase(purchase_id):
         return jsonify({"error": str(exc)}), 400
 
 
+@api_bp.route("/v1/stock-purchases/<int:purchase_id>/shipping-mode", methods=("POST",))
+@require_api_token
+def mobile_stock_purchase_shipping_mode(purchase_id):
+    from app.models import StockPurchase
+    from app.services.packing_orders import force_stock_intake_mode, PackingOrderError
+    data = request.get_json(silent=True) or {}
+    try:
+        op, existing = _stock_operation(data)
+        if existing:
+            return _mobile_replay(existing)
+        if data.get("confirm_majority_mode") is not True:
+            raise PackingOrderError("Explicit handler confirmation is required before changing a stock intake's shipment mode.")
+        purchase = StockPurchase.query.filter_by(id=purchase_id).with_for_update().first_or_404()
+        old_mode = sorted({str(item.shipping_method or "sea") for item in purchase.items})
+        updated = force_stock_intake_mode(purchase, data.get("target_mode"), g.api_user.id)
+        record_audit(
+            "stock_purchase.shipping_mode_corrected",
+            target_type="stock_purchase", target_id=updated.id,
+            details={"previous_modes": old_mode, "new_mode": data.get("target_mode"),
+                     "reason": "Explicitly matched packing-order majority mode"},
+            user=g.api_user,
+        )
+        db.session.flush()
+        return _mobile_finish(op, "stock_purchase_shipping_mode", 200, stock_purchase_json(updated))
+    except PackingOrderError as exc:
+        db.session.rollback()
+        return jsonify({"error": str(exc)}), 400
+
+
 @api_bp.route("/v1/stock-purchases/<int:purchase_id>/items", methods=("POST",))
 @require_api_token
 def mobile_stock_purchase_add_item(purchase_id):
