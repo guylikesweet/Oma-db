@@ -1,10 +1,10 @@
-from datetime import datetime, timedelta
+from datetime import datetime
 from flask import Blueprint, render_template, request, redirect, url_for, flash
 from flask_login import login_required, current_user
 
 from app.access import admin_required, password_required
 from app.models import ShipmentBatch, Sale
-from app.services.payments import build_batch_payment_reminders, PaymentError
+from app.services.payments import (\n    build_batch_payment_reminders, batch_has_customer_preorders,\n    batch_reminders_available_at, PaymentError,\n)
 from app.services.notifications import build_batch_arrival_notices, NotificationError
 from app.services.shipment_batches import (
     create_batch, add_sale_to_batch, remove_sale_from_batch, update_batch_sales,
@@ -54,11 +54,11 @@ def create_batch_route():
 @login_required
 def batch_detail(batch_id):
     batch = ShipmentBatch.query.get_or_404(batch_id)
-    reminders_available_at = (
-        batch.created_at + timedelta(days=45) if batch.created_at else None
-    )
+    has_customer_preorders = batch_has_customer_preorders(batch)
+    reminders_available_at = batch_reminders_available_at(batch)
     reminders_available = bool(
-        batch.status == ShipmentBatch.STATUS_IN_TRANSIT
+        has_customer_preorders
+        and batch.status == ShipmentBatch.STATUS_IN_TRANSIT
         and reminders_available_at
         and datetime.utcnow() >= reminders_available_at
     )
@@ -66,7 +66,7 @@ def batch_detail(batch_id):
         "batches/detail.html",
         batch=batch,
         reminders_available=reminders_available,
-        reminders_available_at=reminders_available_at,
+        reminders_available_at=reminders_available_at,\n        has_customer_preorders=has_customer_preorders,
     )
 
 
