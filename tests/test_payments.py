@@ -5,7 +5,7 @@ from types import SimpleNamespace
 import pytest
 
 from app.models import ShipmentBatch
-from app.services.payments import PaymentError, build_batch_payment_reminders
+from app.services.payments import (\n    PaymentError, build_batch_payment_reminders, batch_reminder_delay_days,\n)
 from app.services.notifications import NotificationError, build_batch_arrival_notices
 
 
@@ -287,3 +287,8 @@ def test_stock_only_arrived_batch_has_no_customer_arrival_notifications():
     )
     with pytest.raises(NotificationError, match="stock-only"):
         build_batch_arrival_notices(batch)
+
+def test_reminder_delay_is_selected_from_shipping_mode():
+    assert batch_reminder_delay_days(SimpleNamespace(transport_mode=ShipmentBatch.MODE_SEA)) == 45
+    assert batch_reminder_delay_days(SimpleNamespace(transport_mode=ShipmentBatch.MODE_AIR)) == 10
+    assert batch_reminder_delay_days(SimpleNamespace(transport_mode=ShipmentBatch.MODE_AIR_EXPRESS)) == 5
