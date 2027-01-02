@@ -482,6 +482,39 @@ def delete_stock_purchase(purchase, actor_id=None):
 
 
 def record_stock_payment(purchase, data, actor_id):
+    # "Mark fully paid" is calculated on the server while holding the intake
+    # row lock. This prevents a stale screen or concurrent payment from
+    # creating an accidental supplier overpayment.
+    if data.get("pay_full_balance") is True:
+        locked_purchase = (
+            StockPurchase.query.filter_by(id=purchase.id).with_for_update().first()
+        )
+        if locked_purchase is None:
+            raise StockCostingError("This stock intake no longer exists.")
+        purchase = locked_purchase
+        invoice_total = sum((
+            Decimal(item.supplier_unit_cost or 0)
+            * Decimal(item.quantity_ordered)
+            * Decimal(purchase.exchange_rate)
+            for item in purchase.items
+        ), ZERO).quantize(CENT, rounding=ROUND_HALF_UP)
+        already_paid = sum((
+            Decimal(payment.amount_ngn or 0) for payment in purchase.payments
+        ), ZERO)
+        outstanding = max(ZERO, invoice_total - already_paid).quantize(
+            CENT, rounding=ROUND_HALF_UP
+        )
+        if outstanding <= ZERO:
+            raise StockCostingError("This supplier has no outstanding balance on this stock intake.")
+        # Store this settlement in NGN at rate 1 so the ledger records the
+        # exact outstanding naira amount, independent of the intake currency.
+        data = {
+            **data,
+            "amount": str(outstanding),
+            "currency": "NGN",
+            "exchange_rate": "1",
+            "note": str(data.get("note") or "Full outstanding supplier balance settled."),
+        }
     original = _decimal(data.get("amount"), "payment amount", minimum=ZERO, maximum=Decimal("999999999999.99"), allow_zero=False)
     rate = _decimal(data.get("exchange_rate", purchase.exchange_rate), "exchange rate", minimum=Decimal("0.000001"), maximum=Decimal("99999999.999999"), allow_zero=False)
     currency = str(data.get("currency") or purchase.currency).upper().strip()
