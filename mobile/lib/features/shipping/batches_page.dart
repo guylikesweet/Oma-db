@@ -475,8 +475,11 @@ class _BatchesPageState extends State<BatchesPage> {
     final hasCustomerPreorders = batch.containsKey('has_customer_preorders')
         ? batch['has_customer_preorders'] == true
         : (batch['sale_ids'] as List? ?? const []).isNotEmpty;
-    final remindAt = hasCustomerPreorders && createdAt != null
-        ? createdAt.add(Duration(days: reminderDays))
+    final serverRemindAt = DateTime.tryParse(
+      '${batch['reminder_available_at'] ?? ''}',
+    )?.toLocal();
+    final remindAt = hasCustomerPreorders
+        ? serverRemindAt ?? createdAt?.add(Duration(days: reminderDays))
         : null;
     final reminderDue = hasCustomerPreorders && inTransit && remindAt != null &&
         !DateTime.now().isBefore(remindAt);
