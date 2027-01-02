@@ -4,7 +4,10 @@ from flask_login import login_required, current_user
 
 from app.access import admin_required, password_required
 from app.models import ShipmentBatch, Sale
-from app.services.payments import (\n    build_batch_payment_reminders, batch_has_customer_preorders,\n    batch_reminders_available_at, PaymentError,\n)
+from app.services.payments import (
+    build_batch_payment_reminders, batch_has_customer_preorders,
+    batch_reminders_available_at, PaymentError,
+)
 from app.services.notifications import build_batch_arrival_notices, NotificationError
 from app.services.shipment_batches import (
     create_batch, add_sale_to_batch, remove_sale_from_batch, update_batch_sales,
