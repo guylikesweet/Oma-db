@@ -5,7 +5,9 @@ from types import SimpleNamespace
 import pytest
 
 from app.models import ShipmentBatch
-from app.services.payments import (\n    PaymentError, build_batch_payment_reminders, batch_reminder_delay_days,\n)
+from app.services.payments import (
+    PaymentError, build_batch_payment_reminders, batch_reminder_delay_days,
+)
 from app.services.notifications import NotificationError, build_batch_arrival_notices
 
 
