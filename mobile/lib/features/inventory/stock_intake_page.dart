@@ -670,6 +670,40 @@ class _StockPurchaseDetailsState extends State<_StockPurchaseDetails> {
     }
   }
 
+  Future<void> _payFullBalance(Map<String, dynamic> p) async {
+    final summary = Map<String, dynamic>.from(p['cost_summary'] as Map? ?? {});
+    final balance = double.tryParse(summary['supplier_balance']?.toString() ?? '0') ?? 0;
+    if (balance <= 0) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('This supplier intake is already fully paid.')),
+      );
+      return;
+    }
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: const Text('Mark supplier fully paid?'),
+        content: Text(
+          'Record a supplier payment of ₦' + balance.toStringAsFixed(2) +
+          ' for ' + p['reference'].toString() + '? This settles only this stock intake and keeps its own payment history.',
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialog, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(dialog, true), child: const Text('Confirm full payment')),
+        ],
+      ),
+    );
+    if (confirm != true) return;
+    await _run(() => widget.api.recordStockPurchasePayment(widget.purchaseId, {
+      'operation_id': _uuid.v4(),
+      'pay_full_balance': true,
+      'funding_source': 'business',
+      'payment_method': 'bank_transfer',
+      'paid_at': DateTime.now().toIso8601String(),
+      'note': 'Full outstanding supplier balance settled.',
+    }));
+  }
+
   Future<void> _payment(Map<String, dynamic> p) async {
     final amount = TextEditingController();
     final exchange = TextEditingController(text: p['exchange_rate'].toString());
@@ -1077,6 +1111,12 @@ class _StockPurchaseDetailsState extends State<_StockPurchaseDetails> {
             Wrap(spacing: 8, runSpacing: 8, children: [
               OutlinedButton.icon(onPressed: busy || offline ? null : () => _addItem(p), icon: const Icon(Icons.add_box_outlined), label: const Text('Add product')),
               OutlinedButton.icon(onPressed: busy || offline ? null : () => _payment(p), icon: const Icon(Icons.payments_outlined), label: const Text('Payment')),
+              if ((double.tryParse(summary['supplier_balance']?.toString() ?? '0') ?? 0) > 0)
+                FilledButton.tonalIcon(
+                  onPressed: busy || offline ? null : () => _payFullBalance(p),
+                  icon: const Icon(Icons.task_alt_rounded),
+                  label: const Text('Mark fully paid'),
+                ),
               OutlinedButton.icon(onPressed: busy || offline ? null : () => _expense(p), icon: const Icon(Icons.receipt_long_outlined), label: const Text('Expense')),
               OutlinedButton.icon(onPressed: busy || offline ? null : () => _receive(p), icon: const Icon(Icons.inventory_2_outlined), label: const Text('Receive')),
               FilledButton.icon(onPressed: busy || offline ? null : () => _saleReady(p), icon: const Icon(Icons.check_circle_outline), label: const Text('Sale-ready')),
