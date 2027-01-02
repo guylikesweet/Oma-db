@@ -470,8 +470,15 @@ class _BatchesPageState extends State<BatchesPage> {
     final inTransit = batch['status'] == 'In Transit';
     final arrived = batch['status'] == 'Arrived - Awaiting Shipping Payment';
     final createdAt = DateTime.tryParse('${batch['created_at'] ?? ''}')?.toLocal();
-    final remindAt = createdAt?.add(const Duration(days: 35));
-    final reminderDue = inTransit && remindAt != null && !DateTime.now().isBefore(remindAt);
+    final mode = batch['transport_mode']?.toString() ?? 'sea';
+    final reminderDays = mode == 'air_express' ? 5 : mode == 'air' ? 10 : 45;
+    final hasCustomerPreorders = batch['has_customer_preorders'] == true ||
+        (batch['sale_ids'] as List? ?? const []).isNotEmpty;
+    final remindAt = hasCustomerPreorders && createdAt != null
+        ? createdAt.add(Duration(days: reminderDays))
+        : null;
+    final reminderDue = hasCustomerPreorders && inTransit && remindAt != null &&
+        !DateTime.now().isBefore(remindAt);
 
     await showModalBottomSheet<void>(
       context: context,
@@ -493,9 +500,9 @@ class _BatchesPageState extends State<BatchesPage> {
                   label: Text(reminderDue ? 'Remind customers of shipping cost' : remindAt == null ? 'Shipping reminder unavailable' : 'Reminder available ${MaterialLocalizations.of(sheetContext).formatMediumDate(remindAt)}'),
                 ),
                 const SizedBox(height: 6),
-                const Text('The 35-day reminder uses estimated shipping cost and groups matching phone numbers within this batch only.', style: TextStyle(color: Colors.grey, fontSize: 12)),
+                Text('The $reminderDays-day ${mode == 'sea' ? 'Sea' : mode == 'air_express' ? 'Express Air' : 'Normal Air'} reminder uses estimated shipping cost and groups matching phone numbers within this batch only.', style: const TextStyle(color: Colors.grey, fontSize: 12)),
               ],
-              if (arrived) ...[
+              if (arrived && hasCustomerPreorders) ...[
                 FilledButton.icon(
                   onPressed: () => notifyBatchCustomers(sheetContext, batch['id'] as int),
                   icon: const Icon(Icons.chat_outlined),
