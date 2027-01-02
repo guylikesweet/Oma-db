@@ -773,6 +773,7 @@ def _delivery_json(d):
 
 def _batch_json(b):
     from app.services.payments import batch_has_customer_preorders, batch_reminders_available_at
+    reminder_at = batch_reminders_available_at(b)
     return {
         "id": b.id,
         "name": b.name,
@@ -780,8 +781,7 @@ def _batch_json(b):
         "transport_mode": b.transport_mode,
         "has_customer_preorders": batch_has_customer_preorders(b),
         "reminder_available_at": (
-            batch_reminders_available_at(b).isoformat()
-            if batch_reminders_available_at(b) else None
+            reminder_at.isoformat() + "Z" if reminder_at else None
         ),
         "departed_at": b.departed_at.isoformat() if b.departed_at else None,
         "arrived_at": b.arrived_at.isoformat() if b.arrived_at else None,
