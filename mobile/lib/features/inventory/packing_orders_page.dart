@@ -171,7 +171,7 @@ class _PackingOrdersPageState extends State<PackingOrdersPage> {
               .map((purchase) => (purchase['id'] as num).toInt())
               .toList();
         } else {
-          await _perform(() async {
+          final corrected = await _perform(() async {
             for (final purchase in outliers) {
               await widget.api.forceStockPurchaseMode(
               (purchase['id'] as num).toInt(),
@@ -184,6 +184,7 @@ class _PackingOrdersPageState extends State<PackingOrdersPage> {
               );
             }
           });
+          if (!corrected) return;
         }
       }
     }
@@ -200,8 +201,10 @@ class _PackingOrdersPageState extends State<PackingOrdersPage> {
       await action();
       await _reload();
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Packing order updated.')));
+      return true;
     } catch (error) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(userFacingError(error))));
+      return false;
     } finally {
       if (mounted) setState(() => _busy = false);
     }
