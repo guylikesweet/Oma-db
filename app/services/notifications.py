@@ -107,6 +107,11 @@ def build_batch_arrival_notices(batch):
     """Build compact WhatsApp notices, merging every unsettled sale per phone."""
     if not batch or batch.status != ShipmentBatch.STATUS_ARRIVED:
         raise NotificationError("This shipment batch hasn't been marked as arrived yet.")
+    if not any(
+        not sale.is_stock_sale and sale.order_status != "Cancelled"
+        for sale in (batch.sales or [])
+    ):
+        raise NotificationError("This stock-only shipment has no customer preorders to notify.")
 
     settings = get_settings()
     missing = [
