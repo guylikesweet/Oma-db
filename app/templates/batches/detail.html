@@ -22,10 +22,10 @@
 
   <div style="display:flex;flex-wrap:wrap;gap:8px;margin:16px 0;">
     {% if batch.status == 'In Transit' %}
-      {% if reminders_available %}
-      <a href="{{ url_for('batches.remind_customers', batch_id=batch.id) }}" class="btn btn-success btn-sm">Remind customers of shipping cost</a>
-      {% else %}
-        {% if reminders_available_at %}
+      {% if has_customer_preorders %}
+        {% if reminders_available %}
+        <a href="{{ url_for('batches.remind_customers', batch_id=batch.id) }}" class="btn btn-success btn-sm">Remind customers of shipping cost</a>
+        {% elif reminders_available_at %}
         <button type="button" class="btn btn-default btn-sm" disabled>Remind customers (available {{ reminders_available_at.strftime('%d %b %Y') }})</button>
         {% else %}
         <button type="button" class="btn btn-default btn-sm" disabled>Shipping reminder unavailable</button>
@@ -35,8 +35,10 @@
         <button type="submit" class="btn btn-primary btn-sm">Mark Arrived</button>
       </form>
     {% elif batch.status == 'Arrived - Awaiting Shipping Payment' %}
+      {% if has_customer_preorders %}
       <a href="{{ url_for('batches.notify_customers', batch_id=batch.id) }}" class="btn btn-success btn-sm">Notify customers of arrival</a>
-      <span class="text-muted" style="align-self:center;">Actual shipping cost is calculated. Settle each order's shipping individually; only settled orders become eligible for delivery.</span>\n      {% endif %}
+      <span class="text-muted" style="align-self:center;">Actual shipping cost is calculated. Settle each order's shipping individually; only settled orders become eligible for delivery.</span>
+      {% endif %}
       {% if current_user.is_admin %}
       <form method="post" action="{{ url_for('batches.undo_arrival_route', batch_id=batch.id) }}" style="display:inline-block;">
         <button type="submit" class="btn btn-warning btn-sm">Undo Arrival</button>
