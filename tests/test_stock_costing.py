@@ -257,6 +257,53 @@ def test_progressive_stock_purchase_and_costing(app):
         assert InventoryLot.query.count() == 2
 
 
+def test_mark_stock_intake_fully_paid_records_only_outstanding_supplier_balance(app):
+    with app.app_context():
+        user = User(username="full-payment-admin", password_hash="x", role="admin")
+        product = Product(name="Full payment product", stock=0)
+        db.session.add_all([user, product])
+        db.session.commit()
+
+        purchase = create_stock_purchase({
+            "supplier_name": "Independent Supplier",
+            "currency": "CNY",
+            "exchange_rate": "150",
+            "items": [{
+                "product_id": product.id,
+                "quantity_ordered": 3,
+                "supplier_unit_cost": "250",
+            }],
+        }, user.id)
+        # Existing partial payment: 100 CNY × 150 = ₦15,000.
+        record_stock_payment(purchase, {
+            "amount": "100",
+            "currency": "CNY",
+            "exchange_rate": "150",
+            "funding_source": "business",
+        }, user.id)
+        db.session.commit()
+
+        payment = record_stock_payment(purchase, {
+            "pay_full_balance": True,
+            "funding_source": "business",
+            "payment_method": "bank_transfer",
+        }, user.id)
+        db.session.commit()
+
+        assert payment.currency == "NGN"
+        assert payment.exchange_rate == Decimal("1")
+        assert payment.amount_original == Decimal("97500.00")
+        assert payment.amount_ngn == Decimal("97500.00")
+        assert len(purchase.payments) == 2
+        summary = __import__("app.services.stock_costing", fromlist=["stock_purchase_json"]).stock_purchase_json(purchase)["cost_summary"]
+        assert summary["supplier_invoice"] == 112500.0
+        assert summary["supplier_paid"] == 112500.0
+        assert summary["supplier_balance"] == 0.0
+
+        with pytest.raises(StockCostingError, match="no outstanding balance"):
+            record_stock_payment(purchase, {"pay_full_balance": True}, user.id)
+
+
 def test_preorder_funding_is_not_part_of_stock_capital_locking(app):
     with app.app_context():
         user = User(username="stockadmin2", password_hash="x", role="admin")
