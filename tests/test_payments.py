@@ -31,7 +31,7 @@ def _sale(sale_id, phone, subtotal, paid, qty, estimate=0):
     )
 
 
-def test_batch_payment_reminders_require_35_days():
+def test_sea_batch_payment_reminders_require_45_days():
     created = datetime(2026, 1, 1)
     batch = SimpleNamespace(
         status=ShipmentBatch.STATUS_IN_TRANSIT,
@@ -247,3 +247,32 @@ def test_batch_reminder_shows_saved_volume_and_weight_components_and_volume_only
     assert "CBM freight: NGN 1,000.00" in notice["message"]
     assert "Sea packing: NGN 500.00" in notice["message"]
     assert "Sea packing and all Air freight are not discounted" in notice["message"]
+
+def test_express_air_reminder_is_ready_after_five_days():
+    created = datetime(2026, 1, 1)
+    batch = SimpleNamespace(
+        status=ShipmentBatch.STATUS_IN_TRANSIT,
+        is_air=True,
+        transport_mode=ShipmentBatch.MODE_AIR_EXPRESS,
+        mode_label="Express Air",
+        created_at=created,
+        sales=[_sale(21, "08012345678", 10000, 0, 1, 500)],
+    )
+    with pytest.raises(PaymentError, match="5 days"):
+        build_batch_payment_reminders(batch, now=created + timedelta(days=4))
+    assert len(build_batch_payment_reminders(batch, now=created + timedelta(days=5))) == 1
+
+
+def test_stock_only_batch_never_has_customer_payment_reminders():
+    from app.services.payments import batch_has_customer_preorders
+    created = datetime(2026, 1, 1)
+    batch = SimpleNamespace(
+        status=ShipmentBatch.STATUS_IN_TRANSIT,
+        is_air=False,
+        transport_mode=ShipmentBatch.MODE_SEA,
+        created_at=created,
+        sales=[],
+    )
+    assert batch_has_customer_preorders(batch) is False
+    with pytest.raises(PaymentError, match="stock-only"):
+        build_batch_payment_reminders(batch, now=created + timedelta(days=100))
