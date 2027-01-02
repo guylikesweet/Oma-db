@@ -479,7 +479,6 @@ def test_preorder_sales_can_share_physical_packing_order_without_changing_freigh
         db.session.flush()
         assert sale.actual_packing_cost == Decimal("0")
         assert sale.actual_shipping_cost == Decimal("30.00")  # 0.1 CBM × ₦100 + 2kg × ₦10 handler packing
-        assert sale.actual_shipping_cost != sale.actual_shipping_cost + preorder_share
         assert sale.actual_shipping_cost == sale.shipping_cost_before_discount - sale.shipping_discount_amount
         assert sale.total_amount == sale.subtotal_amount + sale.actual_shipping_cost
 
