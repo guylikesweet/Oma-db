@@ -143,6 +143,68 @@ def test_handler_can_force_outlier_intake_to_verified_majority_mode(app, monkeyp
         assert packing_order_json(order)["transport_mode"] == "sea"
 
 
+def test_force_mode_preserves_sub_001kg_product_weight_and_creates_order(app, monkeypatch):
+    from app.services import stock_costing
+    monkeypatch.setattr(stock_costing, "get_rate_for_month", lambda _date: Decimal("0"))
+    monkeypatch.setattr(stock_costing, "get_rate_per_kg", lambda: Decimal("25"))
+
+    with app.app_context():
+        user = User(username="packing-decimal-weight-admin", password_hash="x", role="admin")
+        products = [
+            Product(name=f"Decimal mode product {i}", stock=0,
+                    actual_weight_kg=Decimal("0.007"),
+                    length_cm=10, width_cm=10, height_cm=10)
+            for i in range(3)
+        ]
+        db.session.add_all([user, *products])
+        db.session.commit()
+
+        normal_a = create_stock_purchase({
+            "supplier_name": "Normal Supplier A", "currency": "NGN", "exchange_rate": 1,
+            "items": [{
+                "product_id": products[0].id, "quantity_ordered": 1,
+                "supplier_unit_cost": 100, "shipping_method": "normal",
+                "shipping_weight_kg": "0.007", "shipping_cbm": "0.001",
+            }],
+        }, user.id)
+        normal_b = create_stock_purchase({
+            "supplier_name": "Normal Supplier B", "currency": "NGN", "exchange_rate": 1,
+            "items": [{
+                "product_id": products[1].id, "quantity_ordered": 1,
+                "supplier_unit_cost": 100, "shipping_method": "normal",
+                "shipping_weight_kg": "0.007", "shipping_cbm": "0.001",
+            }],
+        }, user.id)
+        outlier = create_stock_purchase({
+            "supplier_name": "Express Supplier", "currency": "NGN", "exchange_rate": 1,
+            "items": [{
+                "product_id": products[2].id, "quantity_ordered": 1,
+                "supplier_unit_cost": 100, "shipping_method": "express",
+                "shipping_weight_kg": "0.007", "shipping_cbm": "0.001",
+            }],
+        }, user.id)
+
+        # Simulate a legacy intake whose frozen weight snapshot is absent even
+        # though the product master has its true 7-gram weight.
+        outlier.items[0].shipping_weight_kg = Decimal("0")
+        db.session.flush()
+
+        force_stock_intake_mode(
+            outlier, "normal", user.id, [normal_a.id, normal_b.id],
+        )
+        db.session.flush()
+        assert outlier.items[0].shipping_method == "normal"
+        assert outlier.items[0].shipping_weight_kg == Decimal("0.007")
+        assert outlier.items[0].product.actual_weight_kg == Decimal("0.007")
+
+        order = create_packing_order({
+            "name": "Seven gram products",
+            "purchase_ids": [normal_a.id, normal_b.id, outlier.id],
+        }, user.id)
+        assert packing_order_json(order)["transport_mode"] == "normal"
+        assert len(packing_order_json(order)["purchases"]) == 3
+
+
 def test_air_packing_order_expenses_allocate_by_true_weight(app, monkeypatch):
     from app.services import stock_costing
     monkeypatch.setattr(stock_costing, "get_rate_for_month", lambda _date: Decimal("0"))
