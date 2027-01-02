@@ -76,12 +76,9 @@ def _rebuild_expense_allocations(order, expense):
         raise PackingOrderError("Add stock intakes before recording shared packing expenses.")
     _assert_costs_not_consumed([purchase.id for purchase in purchases])
     mode = _order_mode(order)
-    expected_basis = "cbm" if mode == "sea" else "weight"
+    expected_basis = "weight"
     if expense.allocation_basis != expected_basis:
-        raise PackingOrderError(
-            f"{mode.replace('_', ' ').title()} packing-order expenses must be allocated by "
-            f"{'CBM' if expected_basis == 'cbm' else 'true weight (kg)'}."
-        )
+        raise PackingOrderError("All packing-order expenses must be allocated by true weight (kg), for both Sea and Air.")
 
     PackingOrderExpenseAllocation.query.filter_by(expense_id=expense.id).delete(synchronize_session=False)
     StockPurchaseExpense.query.filter_by(packing_order_expense_id=expense.id).delete(synchronize_session=False)
@@ -90,7 +87,7 @@ def _rebuild_expense_allocations(order, expense):
     entries = []
     for purchase in purchases:
         for item in sorted(purchase.items, key=lambda row: row.id):
-            basis = Decimal(item.shipping_cbm or 0) if expected_basis == "cbm" else Decimal(item.shipping_weight_kg or 0)
+            basis = Decimal(item.shipping_weight_kg or 0)
             entries.append(("stock", purchase, item, basis))
 
     sale_links = PackingOrderSale.query.filter_by(packing_order_id=order.id).order_by(PackingOrderSale.id.asc()).all()
@@ -102,12 +99,12 @@ def _rebuild_expense_allocations(order, expense):
                 f"Preorder {sale.order_id} is already shipped, settled or assigned to delivery; its packing allocation is locked."
             )
         for item in sorted(sale.items, key=lambda row: row.id):
-            basis = Decimal(item.line_cbm or 0) if expected_basis == "cbm" else Decimal(item_weight_kg(item) or 0)
+            basis = Decimal(item_weight_kg(item) or 0)
             entries.append(("sale", sale, item, basis))
 
     if not entries:
         raise PackingOrderError("The packing order has no measurable contents to allocate.")
-    label = "CBM" if expected_basis == "cbm" else "true weight (kg)"
+    label = "true weight (kg)"
     if any(basis <= ZERO for _, _, _, basis in entries):
         raise PackingOrderError(
             f"Every stock and preorder product line needs a positive {label}; "
@@ -386,7 +383,7 @@ def remove_purchase_from_packing_order(order, purchase_id, actor_id):
             db.session.expire(member, ["expenses"])
             _refresh_purchase_costs(member)
     else:
-        expected_basis = "cbm" if mode == "sea" else "weight"
+        expected_basis = "weight"
         for expense in order.expenses:
             expense.allocation_basis = expected_basis
             _rebuild_expense_allocations(order, expense)
@@ -408,7 +405,7 @@ def record_packing_order_expense(order, data, actor_id):
     amount = _amount(data.get("amount_ngn", data.get("amount")))
     basis = str(data.get("allocation_basis") or "").strip().lower()
     mode = _order_mode(order)
-    expected_basis = "cbm" if mode == "sea" else "weight"
+    expected_basis = "weight"
     if basis != expected_basis:
         raise PackingOrderError(
             f"This {mode.replace('_', ' ').title()} packing order must allocate shared expenses by "
@@ -423,7 +420,7 @@ def record_packing_order_expense(order, data, actor_id):
     if PackingOrderSale.query.filter_by(packing_order_id=order.id).first() and funding != "business":
         raise PackingOrderError(
             "The company must fund a shared expense when preorder contents are included; "
-            "their allocated share is recovered through customer shipping settlement."
+            "preorder allocations remain company-borne and are not charged to customers."
         )
     raw_date = data.get("paid_at")
     try:
@@ -450,7 +447,7 @@ def mark_packing_order_packed(order, actor_id):
     mode = _order_mode(order)
     if len(order.purchases) < 2:
         raise PackingOrderError("A packing order needs at least two stock intakes.")
-    expected_basis = "cbm" if mode == "sea" else "weight"
+    expected_basis = "weight"
     for expense in order.expenses:
         # Mode is authoritative: rebuild any draft/legacy allocation against
         # every physical content line before locking the packing order.
