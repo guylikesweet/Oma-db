@@ -628,8 +628,8 @@ def _draw_content(img, ctx, logo, qr_img, gap):
     else:
         y += 6
 
-    # 9. QR + verify --------------------------------------------------------
-    hd = "TRACK YOUR ORDER & VERIFY THIS INVOICE"
+    # 9. Receipt verification QR --------------------------------------------
+    hd = "SCAN TO VERIFY THIS RECEIPT"
     _center_text(d, y, hd, _fit_font(hd, inner_w, 28, True, 20), GREEN)
     y += 38
     qs = qr_img.width
@@ -640,12 +640,9 @@ def _draw_content(img, ctx, logo, qr_img, gap):
     img.paste(qr_img, (qx + pad, y + pad))
     qr_top, qr_bottom = y, y + qs + 2 * pad
     y = qr_bottom + 14
-    line = "Scan QR or visit: " + ctx["track_display"]
-    _center_text(d, y, line, _fit_font(line, inner_w, 30, True, 20), GREEN)
-    y += 38
-    if ctx.get("code_text"):
-        _center_text(d, y, "Verification code: " + ctx["code_text"], _font(24), GREY)
-        y += 36
+    # The QR code is the only printed verification destination. Its payload
+    # is the server-generated signed verification URL; do not print a domain
+    # or a manually typed verification code beneath it.
     return y, (qr_top, qr_bottom)
 
 
