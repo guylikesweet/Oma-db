@@ -178,7 +178,10 @@ class _PackingOrdersPageState extends State<PackingOrdersPage> {
               {
                 'operation_id': _uuid.v4(),
                 'target_mode': majority,
-                'peer_purchase_ids': selectedPurchases\n                    .where((candidate) => modeOf(candidate) == majority)\n                    .map((candidate) => (candidate['id'] as num).toInt())\n                    .toList(),
+                'peer_purchase_ids': selectedPurchases
+                    .where((candidate) => modeOf(candidate) == majority)
+                    .map((candidate) => (candidate['id'] as num).toInt())
+                    .toList(),
                 'confirm_majority_mode': true,
                 },
               );
