@@ -12,7 +12,12 @@ from app.services.notifications import NotificationError, build_batch_arrival_no
 
 
 def _sale(sale_id, phone, subtotal, paid, qty, estimate=0):
-    item = SimpleNamespace(qty=qty, product=SimpleNamespace(name="Test product"))
+    item = SimpleNamespace(
+        qty=qty,
+        line_weight_kg=Decimal("1"),
+        actual_weight_kg_snapshot=Decimal("1"),
+        product=SimpleNamespace(name="Test product", actual_weight_kg=Decimal("1")),
+    )
     payment_rows = [SimpleNamespace(amount=Decimal(str(paid)))] if paid else []
     return SimpleNamespace(
         id=sale_id,
