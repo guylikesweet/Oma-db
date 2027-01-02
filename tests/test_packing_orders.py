@@ -289,8 +289,8 @@ def test_sea_packing_expense_allocates_by_true_weight_to_item_landed_cost(app, m
 
         lot1 = InventoryLot.query.filter_by(purchase_id=p1.id).one()
         lot2 = InventoryLot.query.filter_by(purchase_id=p2.id).one()
-        assert lot1.allocated_expense_total == Decimal("200.00")
-        assert lot2.allocated_expense_total == Decimal("100.00")
+        assert lot1.allocated_expense_total == expected_first
+        assert lot2.allocated_expense_total == expected_second
         assert lot1.shipping_cost_total == p1.items[0].shipping_cost_total
         assert lot2.shipping_cost_total == p2.items[0].shipping_cost_total
         assert sum(allocations.values()) == Decimal("300.00")
