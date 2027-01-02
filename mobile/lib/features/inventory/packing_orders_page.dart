@@ -331,7 +331,7 @@ class _PackingOrderDetailPageState extends State<_PackingOrderDetailPage> {
   Future<void> _expense() async {
     final orderSnapshot = await _future;
     final mode = (orderSnapshot['transport_mode'] ?? 'sea').toString();
-    final basis = mode == 'sea' ? 'cbm' : 'weight';
+    final basis = 'weight';
     final hasPreorders = (orderSnapshot['sales'] as List? ?? []).isNotEmpty;
     final amount = TextEditingController();
     final description = TextEditingController(text: 'Shared packing expense');
@@ -345,7 +345,7 @@ class _PackingOrderDetailPageState extends State<_PackingOrderDetailPage> {
           TextField(controller: amount, keyboardType: const TextInputType.numberWithOptions(decimal: true), onChanged: (_) => setDialog(() {}), decoration: const InputDecoration(labelText: 'Total amount (₦)')),
           Align(
             alignment: Alignment.centerLeft,
-            child: Text('Automatically allocated by ${basis == 'cbm' ? 'CBM' : 'true weight (kg)'} across stock and preorder contents.'),
+            child: Text('Automatically allocated by true weight (kg) across all stock and preorder contents, for both Sea and Air.'),
           ),
           if (!hasPreorders)
             DropdownButtonFormField<String>(
@@ -357,7 +357,7 @@ class _PackingOrderDetailPageState extends State<_PackingOrderDetailPage> {
               onChanged: (value) => setDialog(() => funding = value ?? funding),
             )
           else
-            const Align(alignment: Alignment.centerLeft, child: Text('Company-funded: the preorder share will be recovered through each customer’s shipping settlement.')),
+            const Align(alignment: Alignment.centerLeft, child: Text('Company-funded: preorder allocations are borne by Oma and are not added to customer shipping.')),
         ]),
         actions: [
           TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('Cancel')),
