@@ -5,7 +5,8 @@ from types import SimpleNamespace
 import pytest
 
 from app.models import ShipmentBatch
-from app.services.payments import PaymentError, build_batch_payment_reminders\nfrom app.services.notifications import NotificationError, build_batch_arrival_notices
+from app.services.payments import PaymentError, build_batch_payment_reminders
+from app.services.notifications import NotificationError, build_batch_arrival_notices
 
 
 def _sale(sale_id, phone, subtotal, paid, qty, estimate=0):
