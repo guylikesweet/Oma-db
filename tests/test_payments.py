@@ -5,7 +5,7 @@ from types import SimpleNamespace
 import pytest
 
 from app.models import ShipmentBatch
-from app.services.payments import PaymentError, build_batch_payment_reminders
+from app.services.payments import PaymentError, build_batch_payment_reminders\nfrom app.services.notifications import NotificationError, build_batch_arrival_notices
 
 
 def _sale(sale_id, phone, subtotal, paid, qty, estimate=0):
@@ -276,3 +276,11 @@ def test_stock_only_batch_never_has_customer_payment_reminders():
     assert batch_has_customer_preorders(batch) is False
     with pytest.raises(PaymentError, match="stock-only"):
         build_batch_payment_reminders(batch, now=created + timedelta(days=100))
+
+def test_stock_only_arrived_batch_has_no_customer_arrival_notifications():
+    batch = SimpleNamespace(
+        status=ShipmentBatch.STATUS_ARRIVED,
+        sales=[],
+    )
+    with pytest.raises(NotificationError, match="stock-only"):
+        build_batch_arrival_notices(batch)
