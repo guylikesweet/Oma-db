@@ -472,8 +472,9 @@ class _BatchesPageState extends State<BatchesPage> {
     final createdAt = DateTime.tryParse('${batch['created_at'] ?? ''}')?.toLocal();
     final mode = batch['transport_mode']?.toString() ?? 'sea';
     final reminderDays = mode == 'air_express' ? 5 : mode == 'air' ? 10 : 45;
-    final hasCustomerPreorders = batch['has_customer_preorders'] == true ||
-        (batch['sale_ids'] as List? ?? const []).isNotEmpty;
+    final hasCustomerPreorders = batch.containsKey('has_customer_preorders')
+        ? batch['has_customer_preorders'] == true
+        : (batch['sale_ids'] as List? ?? const []).isNotEmpty;
     final remindAt = hasCustomerPreorders && createdAt != null
         ? createdAt.add(Duration(days: reminderDays))
         : null;
