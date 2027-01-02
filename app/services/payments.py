@@ -24,12 +24,42 @@ def _pieces(sale):
     return sum(int(item.qty or 0) for item in sale.items)
 
 
+def batch_reminder_delay_days(batch):
+    """Return the customer-preorder reminder delay for the batch's transport mode."""
+    mode = getattr(batch, "transport_mode", None)
+    if mode == ShipmentBatch.MODE_AIR_EXPRESS:
+        return 5
+    if mode == ShipmentBatch.MODE_AIR or (mode is None and getattr(batch, "is_air", False)):
+        return 10
+    return 45
+
+
+def batch_has_customer_preorders(batch):
+    """Stock intake alone never creates customer reminder/arrival notifications."""
+    return bool(batch and any(
+        not sale.is_stock_sale and sale.order_status != "Cancelled"
+        for sale in (batch.sales or [])
+    ))
+
+
+def batch_reminders_available_at(batch):
+    if not batch or not batch.created_at or not batch_has_customer_preorders(batch):
+        return None
+    return batch.created_at + timedelta(days=batch_reminder_delay_days(batch))
+
+
 def build_batch_payment_reminders(batch, now=None):
     now = now or datetime.utcnow()
     if not batch or batch.status != ShipmentBatch.STATUS_IN_TRANSIT:
         raise PaymentError("Payment reminders are available only while the shipment is in transit.")
-    if not batch.created_at or now < batch.created_at + timedelta(days=35):
-        raise PaymentError("Payment reminders become available 35 days after the batch was created.")
+    if not batch_has_customer_preorders(batch):
+        raise PaymentError("This stock-only shipment has no customer preorders to remind.")
+    available_at = batch_reminders_available_at(batch)
+    delay_days = batch_reminder_delay_days(batch)
+    if not available_at or now < available_at:
+        raise PaymentError(
+            f"{batch.mode_label if hasattr(batch, 'mode_label') else 'Shipment'} payment reminders become available {delay_days} days after the batch was created."
+        )
     groups = defaultdict(list)
     for sale in batch.sales:
         if sale.is_stock_sale or sale.order_status == "Cancelled":
