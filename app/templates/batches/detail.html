@@ -36,7 +36,7 @@
       </form>
     {% elif batch.status == 'Arrived - Awaiting Shipping Payment' %}
       <a href="{{ url_for('batches.notify_customers', batch_id=batch.id) }}" class="btn btn-success btn-sm">Notify customers of arrival</a>
-      <span class="text-muted" style="align-self:center;">Actual shipping cost is calculated. Settle each order's shipping individually; only settled orders become eligible for delivery.</span>
+      <span class="text-muted" style="align-self:center;">Actual shipping cost is calculated. Settle each order's shipping individually; only settled orders become eligible for delivery.</span>\n      {% endif %}
       {% if current_user.is_admin %}
       <form method="post" action="{{ url_for('batches.undo_arrival_route', batch_id=batch.id) }}" style="display:inline-block;">
         <button type="submit" class="btn btn-warning btn-sm">Undo Arrival</button>
