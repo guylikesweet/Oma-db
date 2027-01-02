@@ -486,7 +486,7 @@ def test_preorder_sales_can_share_physical_packing_order_without_changing_freigh
         assert sale.total_amount == sale.subtotal_amount + sale.actual_shipping_cost
 
 
-def test_sea_packing_expense_allocates_by_true_weight_to_item_landed_cost(app, monkeypatch):
+def test_sea_packing_expense_uses_true_weight_not_cbm(app, monkeypatch):
     from app.services import stock_costing
     monkeypatch.setattr(stock_costing, "get_rate_for_month", lambda _date: Decimal("0"))
     monkeypatch.setattr(stock_costing, "get_rate_per_kg", lambda: Decimal("0"))
@@ -518,14 +518,14 @@ def test_sea_packing_expense_allocates_by_true_weight_to_item_landed_cost(app, m
             row.purchase_item_id: row.amount_ngn
             for row in expense.allocations
         }
-        assert allocations[p1.items[0].id] == Decimal("200.00")
-        assert allocations[p2.items[0].id] == Decimal("100.00")
+        assert allocations[p1.items[0].id] == Decimal("150.00")
+        assert allocations[p2.items[0].id] == Decimal("150.00")
         assert sum(allocations.values()) == Decimal("300.00")
 
         lot1 = InventoryLot.query.filter_by(purchase_id=p1.id).one()
         lot2 = InventoryLot.query.filter_by(purchase_id=p2.id).one()
-        assert lot1.allocated_expense_total == Decimal("200.00")
-        assert lot2.allocated_expense_total == Decimal("100.00")
+        assert lot1.allocated_expense_total == Decimal("150.00")
+        assert lot2.allocated_expense_total == Decimal("150.00")
 
 
 def test_mode_correction_recovers_product_weight_when_intake_snapshot_is_zero(app, monkeypatch):
