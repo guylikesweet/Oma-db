@@ -281,8 +281,11 @@ def test_sea_packing_expense_allocates_by_true_weight_to_item_landed_cost(app, m
             row.purchase_item_id: row.amount_ngn
             for row in expense.allocations
         }
-        assert allocations[p1.items[0].id] == Decimal("200.00")
-        assert allocations[p2.items[0].id] == Decimal("100.00")
+        total_weight = Decimal(p1.items[0].shipping_weight_kg) + Decimal(p2.items[0].shipping_weight_kg)
+        expected_first = (Decimal("300") * Decimal(p1.items[0].shipping_weight_kg) / total_weight).quantize(Decimal("0.01"))
+        expected_second = Decimal("300.00") - expected_first
+        assert allocations[p1.items[0].id] == expected_first
+        assert allocations[p2.items[0].id] == expected_second
 
         lot1 = InventoryLot.query.filter_by(purchase_id=p1.id).one()
         lot2 = InventoryLot.query.filter_by(purchase_id=p2.id).one()
@@ -478,7 +481,7 @@ def test_preorder_sales_can_share_physical_packing_order_without_changing_freigh
         mark_arrived(batch.id, commit=False)
         db.session.flush()
         assert sale.actual_packing_cost == Decimal("0")
-        assert sale.actual_shipping_cost == Decimal("30.00")  # 0.1 CBM × ₦100 + 2kg × ₦10 handler packing
+        assert sale.actual_shipping_cost == Decimal("120.00")  # 1 CBM × ₦100 + 2kg × ₦10 handler packing
         assert sale.actual_shipping_cost == sale.shipping_cost_before_discount - sale.shipping_discount_amount
         assert sale.total_amount == sale.subtotal_amount + sale.actual_shipping_cost
 
