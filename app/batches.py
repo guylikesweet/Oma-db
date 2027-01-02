@@ -69,7 +69,8 @@ def batch_detail(batch_id):
         "batches/detail.html",
         batch=batch,
         reminders_available=reminders_available,
-        reminders_available_at=reminders_available_at,\n        has_customer_preorders=has_customer_preorders,
+        reminders_available_at=reminders_available_at,
+        has_customer_preorders=has_customer_preorders,
     )
 
 
