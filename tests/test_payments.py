@@ -55,7 +55,7 @@ def test_batch_payment_reminders_merge_normalized_phone_within_one_batch():
             _sale(3, "", 5000, 0, 1, 200),
         ],
     )
-    notices = build_batch_payment_reminders(batch, now=created + timedelta(days=35))
+    notices = build_batch_payment_reminders(batch, now=created + timedelta(days=45))
     assert len(notices) == 1
     notice = notices[0]
     assert notice["phone"] == "2348012345678"
@@ -174,7 +174,7 @@ def test_batch_reminders_use_the_batch_transport_estimate():
         created_at=created,
         sales=[sale],
     )
-    now = created + timedelta(days=35)
+    now = created + timedelta(days=45)
     assert build_batch_payment_reminders(sea, now=now)[0]["estimated_shipping"] == 1200
     assert build_batch_payment_reminders(air, now=now)[0]["estimated_shipping"] == 3400
 
@@ -238,7 +238,7 @@ def test_batch_reminder_shows_saved_volume_and_weight_components_and_volume_only
         created_at=created,
         sales=[sale],
     )
-    notice = build_batch_payment_reminders(batch, now=created + timedelta(days=35))[0]
+    notice = build_batch_payment_reminders(batch, now=created + timedelta(days=45))[0]
     assert notice["estimated_shipping_volume"] == 1000
     assert notice["estimated_shipping_weight"] == 500
     assert notice["estimated_shipping"] == 1500
