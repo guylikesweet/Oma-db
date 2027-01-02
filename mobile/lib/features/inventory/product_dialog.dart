@@ -567,9 +567,10 @@ class _ProductDialogState extends State<ProductDialog> {
                 const SizedBox(height: 14),
                 TextField(
                   controller: weight,
-                  keyboardType: TextInputType.number,
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
                   decoration: const InputDecoration(
                     labelText: 'Actual weight kg',
+                    helperText: 'Supports 3 decimal places. Example: 0.007 kg = 7 g.',
                   ),
                 ),
                 if (costResult != null) ...[
