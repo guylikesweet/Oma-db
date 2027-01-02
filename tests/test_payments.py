@@ -37,11 +37,13 @@ def test_sea_batch_payment_reminders_require_45_days():
     batch = SimpleNamespace(
         status=ShipmentBatch.STATUS_IN_TRANSIT,
         is_air=False,
+        transport_mode=ShipmentBatch.MODE_SEA,
         created_at=created,
-        sales=[],
+        sales=[_sale(30, "08012345678", 10000, 0, 1, 500)],
     )
-    with pytest.raises(PaymentError, match="35 days"):
-        build_batch_payment_reminders(batch, now=created + timedelta(days=34))
+    with pytest.raises(PaymentError, match="45 days"):
+        build_batch_payment_reminders(batch, now=created + timedelta(days=44))
+    assert len(build_batch_payment_reminders(batch, now=created + timedelta(days=45))) == 1
 
 
 def test_batch_payment_reminders_merge_normalized_phone_within_one_batch():
