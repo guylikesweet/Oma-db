@@ -253,7 +253,13 @@ def test_batch_reminder_shows_saved_volume_and_weight_components_and_volume_only
     assert "Sea packing: NGN 500.00" in notice["message"]
     assert "Sea packing and all Air freight are not discounted" in notice["message"]
 
-def test_express_air_reminder_is_ready_after_five_days():
+def test_express_air_reminder_is_ready_after_five_days(monkeypatch):
+    import app.services.rates as rates
+
+    monkeypatch.setattr(
+        rates, "get_air_rate_for_month",
+        lambda *args, **kwargs: Decimal("1000"),
+    )
     created = datetime(2026, 1, 1)
     batch = SimpleNamespace(
         status=ShipmentBatch.STATUS_IN_TRANSIT,
