@@ -1035,18 +1035,19 @@ def process_pending_annie_replies(limit=1):
 
 
 def process_due_payment_reminders(now=None):
-    """Post one idempotent Annie team update per batch once its 35-day reminder is due."""
+    """Post one idempotent Annie team update when each batch's mode-specific preorder reminder is due."""
     now = now or datetime.utcnow()
-    cutoff = now - timedelta(days=35)
     batches = ShipmentBatch.query.filter(
         ShipmentBatch.status == ShipmentBatch.STATUS_IN_TRANSIT,
-        ShipmentBatch.created_at <= cutoff,
     ).order_by(ShipmentBatch.created_at.asc()).all()
 
-    from app.services.payments import build_batch_payment_reminders, PaymentError
+    from app.services.payments import (
+        build_batch_payment_reminders, batch_reminder_delay_days, PaymentError,
+    )
     posted = 0
     for batch in batches:
-        event_key = f"annie-reminder-batch-{batch.id}-35d"
+        delay_days = batch_reminder_delay_days(batch)
+        event_key = f"annie-reminder-batch-{batch.id}-{delay_days}d"
         if ChatMessage.query.filter_by(client_operation_id=event_key).first():
             continue
         try:
@@ -1059,7 +1060,7 @@ def process_due_payment_reminders(now=None):
         shipping = sum(Decimal(str(item["estimated_shipping"])) for item in notices)
         pieces = sum(int(item["piece_count"]) for item in notices)
         body = (
-            f"35-day customer reminders are due for {batch.name}. "
+            f"{delay_days}-day customer reminders are due for {batch.name}. "
             f"{len(notices)} consolidated customer reminder(s), {pieces} pieces. "
             f"Outstanding product balance: {_money(outstanding)}. "
             f"Estimated shipping: {_money(shipping)} (separate from product payments). "
@@ -1069,7 +1070,7 @@ def process_due_payment_reminders(now=None):
         _, created = post_annie_message(
             body, event_key=event_key, recipient_user_ids=_active_staff_ids(),
             push_type="chat_message",
-            push_data={"event": "35_day_payment_reminder", "batch_id": str(batch.id)},
+            push_data={"event": "shipping_payment_reminder", "reminder_days": delay_days, "batch_id": str(batch.id)},
         )
         if created:
             posted += 1
