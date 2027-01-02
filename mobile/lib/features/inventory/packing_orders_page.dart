@@ -178,7 +178,7 @@ class _PackingOrdersPageState extends State<PackingOrdersPage> {
               {
                 'operation_id': _uuid.v4(),
                 'target_mode': majority,
-                'peer_purchase_ids': selectedIds,
+                'peer_purchase_ids': selectedPurchases\n                    .where((candidate) => modeOf(candidate) == majority)\n                    .map((candidate) => (candidate['id'] as num).toInt())\n                    .toList(),
                 'confirm_majority_mode': true,
                 },
               );
@@ -194,7 +194,7 @@ class _PackingOrdersPageState extends State<PackingOrdersPage> {
     });
   }
 
-  Future<void> _perform(Future<void> Function() action) async {
+  Future<bool> _perform(Future<void> Function() action) async {
     setState(() => _busy = true);
     try {
       await action();
