@@ -461,3 +461,36 @@ def test_shared_packing_expense_allocates_by_cbm_to_item_landed_cost(app, monkey
         lot2 = InventoryLot.query.filter_by(purchase_id=p2.id).one()
         assert lot1.allocated_expense_total == Decimal("200.00")
         assert lot2.allocated_expense_total == Decimal("100.00")
+
+
+def test_mode_correction_recovers_product_weight_when_intake_snapshot_is_zero(app, monkeypatch):
+    from app.services import stock_costing
+    monkeypatch.setattr(stock_costing, "get_rate_for_month", lambda _date: Decimal("0"))
+    monkeypatch.setattr(stock_costing, "get_rate_per_kg", lambda: Decimal("25"))
+
+    with app.app_context():
+        user = User(username="packing-mode-weight-fallback", password_hash="x", role="admin")
+        products = [
+            Product(name=f"Fallback product {i}", stock=0, actual_weight_kg=2,
+                    length_cm=100, width_cm=100, height_cm=100)
+            for i in range(3)
+        ]
+        db.session.add_all([user, *products])
+        db.session.commit()
+        sea_a = _intake(user, products[0], "Sea Supplier A", 1, 2, "0.1")
+        sea_b = _intake(user, products[1], "Sea Supplier B", 1, 2, "0.1")
+        outlier = create_stock_purchase({
+            "supplier_name": "Air Supplier", "currency": "NGN", "exchange_rate": 1,
+            "items": [{
+                "product_id": products[2].id, "quantity_ordered": 1,
+                "supplier_unit_cost": 100, "shipping_method": "normal",
+                "shipping_weight_kg": 2, "shipping_cbm": "0.1",
+            }],
+        }, user.id)
+        outlier.items[0].shipping_weight_kg = Decimal("0")
+        db.session.flush()
+
+        force_stock_intake_mode(outlier, "sea", user.id, [sea_a.id, sea_b.id])
+        assert outlier.items[0].shipping_method == "sea"
+        assert outlier.items[0].shipping_weight_kg == Decimal("2")
+        assert outlier.items[0].shipping_cost_total == Decimal("50.00")
