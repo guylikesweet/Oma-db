@@ -210,11 +210,18 @@ def force_stock_intake_mode(purchase, target_mode, actor_id, peer_purchase_ids):
         return purchase
     for item in purchase.items:
         quantity = Decimal(item.quantity_ordered)
+        # Prefer the intake's frozen measurements, but recover a missing
+        # legacy snapshot from the product master instead of overwriting a
+        # valid product weight with an explicit zero during mode correction.
+        stored_weight = Decimal(item.shipping_weight_kg or 0) / quantity
+        stored_cbm = Decimal(item.shipping_cbm or 0) / quantity
+        product_weight = Decimal(item.product.actual_weight_kg or 0)
+        product_cbm = Decimal(item.product.cbm or 0)
         payload = {
             "shipping_method": target_mode,
             "quantity_ordered": item.quantity_ordered,
-            "shipping_weight_kg": Decimal(item.shipping_weight_kg or 0) / quantity,
-            "shipping_cbm": Decimal(item.shipping_cbm or 0) / quantity,
+            "shipping_weight_kg": stored_weight if stored_weight > ZERO else product_weight,
+            "shipping_cbm": stored_cbm if stored_cbm > ZERO else product_cbm,
         }
         snapshot = _shipping_snapshot(item.product, payload, purchase.purchase_date)
         for key, value in snapshot.items():
