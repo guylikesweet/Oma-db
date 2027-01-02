@@ -493,7 +493,7 @@ class _BatchesPageState extends State<BatchesPage> {
               const SizedBox(height: 8),
               Text('This shipment departed when it was created. Its sales manifest is locked; no sales can be added or removed.', style: TextStyle(color: Theme.of(sheetContext).colorScheme.onSurfaceVariant)),
               const SizedBox(height: 14),
-              if (inTransit) ...[
+              if (inTransit && hasCustomerPreorders) ...[
                 FilledButton.icon(
                   onPressed: reminderDue ? () => notifyBatchPaymentReminders(sheetContext, batch['id'] as int) : null,
                   icon: const Icon(Icons.notifications_active_outlined),
