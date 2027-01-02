@@ -249,7 +249,7 @@ def test_air_packing_order_expenses_allocate_by_true_weight(app, monkeypatch):
         assert sum(allocations.values()) == Decimal("300.00")
 
 
-def test_shared_packing_expense_allocates_by_cbm_to_item_landed_cost(app, monkeypatch):
+def test_sea_packing_expense_allocates_by_true_weight_to_item_landed_cost(app, monkeypatch):
     from app.services import stock_costing
     monkeypatch.setattr(stock_costing, "get_rate_for_month", lambda _date: Decimal("0"))
     monkeypatch.setattr(stock_costing, "get_rate_per_kg", lambda: Decimal("0"))
@@ -272,7 +272,7 @@ def test_shared_packing_expense_allocates_by_cbm_to_item_landed_cost(app, monkey
         expense = record_packing_order_expense(order, {
             "amount_ngn": "300",
             "description": "Shared cartons and labour",
-            "allocation_basis": "cbm",
+            "allocation_basis": "weight",
             "funding_source": "business",
         }, user.id)
         db.session.flush()
@@ -293,7 +293,7 @@ def test_shared_packing_expense_allocates_by_cbm_to_item_landed_cost(app, monkey
         assert sum(allocations.values()) == Decimal("300.00")
 
 
-def test_shared_packing_expense_is_allocated_by_total_content_cbm(app, monkeypatch):
+def test_sea_packing_expense_is_allocated_by_total_content_true_weight(app, monkeypatch):
     from app.services import stock_costing
     monkeypatch.setattr(stock_costing, "get_rate_for_month", lambda _date: Decimal("0"))
     monkeypatch.setattr(stock_costing, "get_rate_per_kg", lambda: Decimal("0"))
@@ -322,7 +322,7 @@ def test_shared_packing_expense_is_allocated_by_total_content_cbm(app, monkeypat
 
         order = create_packing_order({"name": "Equal split", "purchase_ids": [p1.id, p2.id]}, user.id)
         expense = record_packing_order_expense(order, {
-            "amount_ngn": 300, "allocation_basis": "cbm",
+            "amount_ngn": 300, "allocation_basis": "weight",
             "description": "Shared handling", "funding_source": "business",
         }, user.id)
         db.session.flush()
@@ -354,7 +354,7 @@ def test_packed_order_is_locked_against_cost_or_membership_changes(app, monkeypa
             add_purchase_to_packing_order(order, p3.id, user.id)
         with pytest.raises(PackingOrderError, match="locked"):
             record_packing_order_expense(order, {
-                "amount_ngn": 100, "allocation_basis": "cbm",
+                "amount_ngn": 100, "allocation_basis": "weight",
                 "description": "Late cost",
             }, user.id)
 
@@ -376,7 +376,7 @@ def test_removing_intake_reverses_its_shared_cost_and_reallocates_remaining_inta
         p2 = _intake(user, products[1], "Supplier B", 1, 2, "0.2")
         order = create_packing_order({"name": "Editable draft", "purchase_ids": [p1.id, p2.id]}, user.id)
         record_packing_order_expense(order, {
-            "amount_ngn": 300, "allocation_basis": "cbm",
+            "amount_ngn": 300, "allocation_basis": "weight",
             "description": "Shared cartons",
         }, user.id)
         db.session.flush()
@@ -441,13 +441,13 @@ def test_preorder_sales_can_share_physical_packing_order_without_changing_freigh
         assert result["sales"][0]["order_id"] == sale.order_id
         assert sale.estimated_shipping_sea == original_estimate
 
-        # The company pays the full physical packing expense. Stock content
-        # receives its CBM share in landed cost; preorder content receives a
-        # recoverable allocation tied to its sale item, not a stock expense.
+        # The company pays the full physical packing expense. Allocation is
+        # always by true kg; stock shares enter landed cost and preorder shares
+        # remain company-borne, never customer shipping.
         expense = record_packing_order_expense(order, {
             "amount_ngn": "1200",
             "description": "Mixed stock and preorder packing",
-            "allocation_basis": "cbm",
+            "allocation_basis": "weight",
             "funding_source": "business",
         }, user.id)
         db.session.flush()
@@ -463,7 +463,7 @@ def test_preorder_sales_can_share_physical_packing_order_without_changing_freigh
         assert stock_landed_share == stock_share
         assert all(row.purchase_item_id is None for row in rows if row.sale_item_id is not None)
         assert all(row.sale_item_id is None for row in rows if row.purchase_item_id is not None)
-        assert sale.actual_packing_cost == Decimal("0")  # recovered only when the batch arrives
+        assert sale.actual_packing_cost == Decimal("0")  # company-borne; never recovered from customer
 
         from app.services.packing_orders import mark_packing_order_packed
         from app.services.shipment_batches import create_batch, mark_arrived
@@ -477,13 +477,14 @@ def test_preorder_sales_can_share_physical_packing_order_without_changing_freigh
         )
         mark_arrived(batch.id, commit=False)
         db.session.flush()
-        assert sale.actual_packing_cost == preorder_share
-        assert sale.actual_shipping_cost >= sale.actual_packing_cost
+        assert sale.actual_packing_cost == Decimal("0")
+        assert sale.actual_shipping_cost == Decimal("30.00")  # 0.1 CBM × ₦100 + 2kg × ₦10 handler packing
+        assert sale.actual_shipping_cost != sale.actual_shipping_cost + preorder_share
         assert sale.actual_shipping_cost == sale.shipping_cost_before_discount - sale.shipping_discount_amount
         assert sale.total_amount == sale.subtotal_amount + sale.actual_shipping_cost
 
 
-def test_shared_packing_expense_allocates_by_cbm_to_item_landed_cost(app, monkeypatch):
+def test_sea_packing_expense_allocates_by_true_weight_to_item_landed_cost(app, monkeypatch):
     from app.services import stock_costing
     monkeypatch.setattr(stock_costing, "get_rate_for_month", lambda _date: Decimal("0"))
     monkeypatch.setattr(stock_costing, "get_rate_per_kg", lambda: Decimal("0"))
@@ -506,7 +507,7 @@ def test_shared_packing_expense_allocates_by_cbm_to_item_landed_cost(app, monkey
         expense = record_packing_order_expense(order, {
             "amount_ngn": "300",
             "description": "Shared container handling",
-            "allocation_basis": "cbm",
+            "allocation_basis": "weight",
             "funding_source": "business",
         }, user.id)
         db.session.flush()
