@@ -330,7 +330,6 @@ class _PackingOrderDetailPageState extends State<_PackingOrderDetailPage> {
 
   Future<void> _expense() async {
     final orderSnapshot = await _future;
-    final mode = (orderSnapshot['transport_mode'] ?? 'sea').toString();
     final basis = 'weight';
     final hasPreorders = (orderSnapshot['sales'] as List? ?? []).isNotEmpty;
     final amount = TextEditingController();
